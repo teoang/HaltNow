@@ -58,7 +58,7 @@ While you set things up, nothing waits. When your profiles look right, turn on *
 - **Right now**: block everything for 15 min, 30 min, 1 h or 3 h in one tap.
 - **New apps**: anything you install stays blocked until you unblock it.
 
-**Prevent bypasses mode** guards the system settings that could switch HaltNow off, like Accessibility, force stop, uninstall and date and time. **Vacation Mode** pauses all profiles between two dates without lowering that guard.
+**Prevent bypasses mode** guards the system settings that could switch HaltNow off. **Vacation Mode** pauses all profiles between two dates without lowering that guard.
 
 ## Install
 

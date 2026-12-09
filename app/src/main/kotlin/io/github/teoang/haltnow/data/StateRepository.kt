@@ -71,11 +71,24 @@ class StateRepository(context: Context, private val clock: () -> Long = System::
   /** Replaces the whole state (restore after validation by the caller). */
   fun replace(state: AppState) = synchronized(lock) { write(state) }
 
-  fun updateUsage(f: (UsageLedger) -> UsageLedger) = synchronized(lock) {
+  private var usageDirty = false
+
+  /**
+   * Updates usage counters. With [persist] false the change stays in memory until the next
+   * [flushUsage]: the guard adds time every second and must not write a file each time.
+   */
+  fun updateUsage(persist: Boolean = true, f: (UsageLedger) -> UsageLedger) = synchronized(lock) {
     val next = f(_usage.value)
     if (next == _usage.value) return@synchronized
     _usage.value = next
-    save(usageFile, StateCodec.encodeUsage(next))
+    usageDirty = true
+    if (persist) flushUsage()
+  }
+
+  fun flushUsage() = synchronized(lock) {
+    if (!usageDirty) return@synchronized
+    usageDirty = false
+    save(usageFile, StateCodec.encodeUsage(_usage.value))
   }
 
   private fun write(next: AppState) {

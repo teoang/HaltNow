@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Limit
 import io.github.teoang.haltnow.core.LimitKind
@@ -144,6 +148,37 @@ fun AppsEditor(
           modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         )
       }
+    }
+    if (profile.newApps.isNotEmpty()) {
+      item {
+        Text(
+          stringResource(R.string.new_apps_title),
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        )
+      }
+      items(profile.newApps.sorted(), key = { "new/$it" }) { pkg ->
+        Column {
+          Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            AppIcon(pkg)
+            Text(
+              apps.firstOrNull { it.packageName == pkg }?.label ?: pkg,
+              style = MaterialTheme.typography.bodyLarge,
+              modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = { onChange(profile.copy(newApps = profile.newApps - pkg)) }) {
+              Text(stringResource(R.string.new_apps_unblock))
+            }
+          }
+          Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/new_app/$pkg") }
+        }
+      }
+      item { Spacer(Modifier.height(8.dp)) }
     }
     items(shown, key = { it.packageName }) { app ->
       val checked = app.packageName in profile.apps
@@ -478,5 +513,41 @@ fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusS
       }
       Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
     }
+    val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }
+    val granted by produceState(NotificationGuard.isGranted(context)) {
+      while (true) {
+        value = NotificationGuard.isGranted(context)
+        kotlinx.coroutines.delay(1000)
+      }
+    }
+    if (needsAccess && !granted) {
+      androidx.compose.material3.Card(
+        Modifier.padding(16.dp).fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+      ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.notification_access_title), style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(R.string.notification_access_text), style = MaterialTheme.typography.bodyMedium)
+          androidx.compose.material3.Button(onClick = { openNotificationAccess(context) }) {
+            Text(stringResource(R.string.notification_access_button))
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Opens HaltNow's notification access page. Anti-tampering lets it through while access is missing. */
+fun openNotificationAccess(context: android.content.Context) {
+  io.github.teoang.haltnow.guard.AntiTamper.allow(io.github.teoang.haltnow.core.CriticalPoint.CP07_SPECIAL_ACCESS, 3 * 60_000L)
+  val detail = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+    .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationGuard.component(context).flattenToString())
+    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+  try {
+    context.startActivity(detail)
+  } catch (_: Exception) {
+    context.startActivity(
+      android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
   }
 }

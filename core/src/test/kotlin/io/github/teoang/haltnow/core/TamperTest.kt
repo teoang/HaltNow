@@ -1,0 +1,62 @@
+package io.github.teoang.haltnow.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** SPEC §4: critical points are detected; innocent lookalikes are not. */
+class TamperTest {
+
+  private val v = TamperVocab(label = "HaltNow")
+  private val settings = TamperDetector.SETTINGS
+  private val perms = "com.google.android.permissioncontroller"
+
+  private fun hit(pkg: String, vararg texts: String) = TamperDetector.detect(listOf(WindowSnap(pkg, texts.toList())), v)?.point
+
+  @Test fun `app info of HaltNow is critical, of another app is not`() {
+    assertEquals(CriticalPoint.CP06_APP_INFO, hit(settings, "App info", "HaltNow", "Open", "Uninstall", "Force stop"))
+    assertNull(hit(settings, "App info", "Instagram", "Open", "Uninstall", "Force stop"))
+  }
+
+  @Test fun `app lists that only mention HaltNow are not critical`() {
+    assertNull(hit(settings, "All apps", "Chrome", "HaltNow", "Maps"))
+    assertNull(hit(settings, "Accessibility", "Downloaded apps", "HaltNow", "Blocks the apps and websites in your profiles"))
+  }
+
+  @Test fun `pages about HaltNow are critical`() {
+    assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "HaltNow", "Use HaltNow", "HaltNow shortcut"))
+    assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "Stop HaltNow?", "Cancel", "Stop"))
+    assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "Notifications", "All HaltNow notifications"))
+  }
+
+  @Test fun `device admin page is critical only when it can deactivate`() {
+    assertEquals(CriticalPoint.CP05_DEVICE_ADMIN, hit(settings, "HaltNow", "Deactivate this device admin app"))
+    assertNull(hit(settings, "HaltNow", "Activate this device admin app"))
+  }
+
+  @Test fun `permission pages for HaltNow are critical`() {
+    assertEquals(CriticalPoint.CP02_LOCATION_PERMISSION, hit(perms, "Location permission", "HaltNow", "Allow all the time", "Don’t allow"))
+    assertEquals(CriticalPoint.CP03_APP_PERMISSIONS, hit(perms, "App permissions", "HaltNow", "Allowed", "Not allowed"))
+    assertNull(hit(perms, "Location permission", "Maps", "Allow all the time", "Don’t allow"))
+    assertNull(hit(perms, "Location", "Allowed all the time", "Maps", "HaltNow"))
+  }
+
+  @Test fun `system pages that can bypass the delay are critical`() {
+    assertEquals(CriticalPoint.CP11_DATE_TIME, hit(settings, "Date & time", "Set time automatically"))
+    assertEquals(CriticalPoint.CP14_RESET_PREFERENCES, hit(settings, "Reset options", "Reset app preferences"))
+    assertEquals(CriticalPoint.CP15_MOCK_LOCATION, hit(settings, "Select mock location app", "None"))
+    assertNull(hit(settings, "Developer options", "USB debugging", "Select mock location app"))
+  }
+
+  @Test fun `package installer showing HaltNow is critical`() {
+    assertEquals(CriticalPoint.CP18_PACKAGE_INSTALLER, hit("com.google.android.packageinstaller", "HaltNow", "Do you want to uninstall this app?"))
+    assertNull(hit("com.google.android.packageinstaller", "Instagram", "Do you want to uninstall this app?"))
+  }
+
+  @Test fun `other apps and exceptions never trigger`() {
+    assertNull(hit("io.github.teoang.haltnow", "HaltNow", "Uninstall HaltNow", "Force stop"))
+    assertNull(hit("com.whatsapp", "HaltNow", "Force stop"))
+    val w = listOf(WindowSnap(settings, listOf("HaltNow", "Deactivate this device admin app")))
+    assertNull(TamperDetector.detect(w, v, allowed = setOf(CriticalPoint.CP05_DEVICE_ADMIN)))
+  }
+}

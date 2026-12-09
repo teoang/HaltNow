@@ -1,0 +1,56 @@
+package io.github.teoang.haltnow.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** SPEC §1: websites in supported browsers; other browsers blocked while a site rule is on. */
+class BrowsersTest {
+
+  private val browsers = setOf("com.android.chrome", "com.example.oddbrowser")
+  private fun sites(mode: BlockMode = BlockMode.ONLY_THESE, vararg d: String) =
+    work().copy(apps = emptySet(), siteMode = mode, sites = d.toSet())
+
+  @Test fun `address bar host is read only when the bar isn't being edited`() {
+    assertEquals("www.reddit.com", Browsers.hostFromBar("https://www.reddit.com/r/x", focused = false))
+    assertEquals("reddit.com", Browsers.hostFromBar("reddit.com/r/x", focused = false))
+    assertNull(Browsers.hostFromBar("reddit.com", focused = true))
+    assertNull(Browsers.hostFromBar("how to bake bread", focused = false))
+    assertNull(Browsers.hostFromBar("", focused = false))
+  }
+
+  @Test fun `listed site and its subdomains are blocked`() {
+    val s = strict(sites(BlockMode.ONLY_THESE, "reddit.com"))
+    val c = cond("2026-12-09T10:00")
+    assertNotNull(BlockEngine.decideSite(s, "old.reddit.com", c))
+    assertNotNull(BlockEngine.decideSite(s, "reddit.com", c))
+    assertNull(BlockEngine.decideSite(s, "notreddit.com", c))
+    assertNull(BlockEngine.decideSite(s, "reddit.com", cond("2026-12-09T19:00")))
+  }
+
+  @Test fun `allow-list sites block everything else`() {
+    val s = strict(sites(BlockMode.ALL_EXCEPT, "wikipedia.org"))
+    val c = cond("2026-12-09T10:00")
+    assertNull(BlockEngine.decideSite(s, "en.wikipedia.org", c))
+    assertEquals(BlockReason.Kind.NOT_IN_ALLOWED_SITES, BlockEngine.decideSite(s, "news.com", c)?.kind)
+  }
+
+  @Test fun `unsupported browsers are blocked only while a site rule is active`() {
+    val s = strict(sites(BlockMode.ONLY_THESE, "reddit.com"))
+    val c = cond("2026-12-09T10:00")
+    assertEquals(
+      BlockReason.Kind.UNSUPPORTED_BROWSER,
+      BlockEngine.decideBrowser(s, "com.example.oddbrowser", browsers, c)?.kind,
+    )
+    assertNull(BlockEngine.decideBrowser(s, "com.android.chrome", browsers, c))
+    assertNull(BlockEngine.decideBrowser(s, "com.whatsapp", browsers, c))
+    assertNull(BlockEngine.decideBrowser(s, "com.example.oddbrowser", browsers, cond("2026-12-09T19:00")))
+    assertNull(BlockEngine.decideBrowser(strict(work()), "com.example.oddbrowser", browsers, c))
+  }
+
+  @Test fun `url bar ids are fully qualified`() {
+    assertEquals(listOf("com.android.chrome:id/url_bar"), Browsers.urlBarIds("com.android.chrome"))
+    assertEquals(emptyList<String>(), Browsers.urlBarIds("com.whatsapp"))
+  }
+}

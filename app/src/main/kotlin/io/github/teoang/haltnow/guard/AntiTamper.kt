@@ -1,0 +1,247 @@
+package io.github.teoang.haltnow.guard
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.CriticalPoint
+import io.github.teoang.haltnow.core.TamperDetector
+import io.github.teoang.haltnow.core.TamperHit
+import io.github.teoang.haltnow.core.TamperVocab
+import io.github.teoang.haltnow.core.WindowSnap
+import io.github.teoang.haltnow.guard.Guard.Companion.safe
+import io.github.teoang.haltnow.update.SelfUpdate
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * "Prevent bypasses mode" (SPEC §4, local-only/ANTI-TAMPERING.md).
+ *
+ * Detecting a critical point opens a *threat*, persisted in device-protected storage. The
+ * threat stays open until the page is verified closed: Settings pages by resetting the
+ * Settings task (atomic, also clears Recents), anything else by Back with a check after each
+ * step. Then Home. The banner only explains; it goes away after the threat is closed.
+ */
+class AntiTamper(private val service: AccessibilityService, private val guard: Guard) {
+
+  private val app = service.application as HaltNowApp
+  private val handler = Handler(Looper.getMainLooper())
+  private val store = service.createDeviceProtectedStorageContext().getSharedPreferences("threat", Context.MODE_PRIVATE)
+
+  private val vocab: TamperVocab by lazy { Vocabulary.load(service) }
+
+  private var threat: TamperHit? = null
+  private var resets = 0
+  private var lastAction = 0L
+  private var scanQueued = false
+
+  val isOpen get() = threat != null
+
+  private val scanRunnable = Runnable { safe { scanQueued = false; scan() } }
+
+  fun start() {
+    threat = store.getString(KEY_POINT, null)?.let { p ->
+      runCatching { TamperHit(CriticalPoint.valueOf(p), store.getString(KEY_PKG, "")!!) }.getOrNull()
+    }
+    // A threat left open (reboot, service restart): close it again from scratch.
+    if (threat != null) {
+      resets = 0
+      scan()
+    }
+  }
+
+  fun stop() = handler.removeCallbacksAndMessages(null)
+
+  private fun active(): Boolean {
+    val s = app.repository.state.value.settings
+    return s.preventBypasses && !s.uninstallUnlocked
+  }
+
+  /** Returns true when the event was about a critical point (the guard can skip it). */
+  fun onEvent(e: AccessibilityEvent): Boolean {
+    val pkg = e.packageName?.toString() ?: return false
+    if (pkg !in TamperDetector.WATCHED && threat == null) return false
+    if (!active()) return false
+    when (e.eventType) {
+      AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED -> scan()
+      else -> queueScan(80)
+    }
+    return threat != null
+  }
+
+  fun tick() {
+    if (threat != null) scan()
+  }
+
+  fun recheck() = safe { scan() }
+
+  private fun queueScan(delay: Long) {
+    if (scanQueued) return
+    scanQueued = true
+    handler.postDelayed(scanRunnable, delay)
+  }
+
+  private fun scan() {
+    if (!active()) {
+      if (threat != null) close()
+      return
+    }
+    val hit = TamperDetector.detect(snapshot(), vocab, exceptions())
+    val open = threat
+    when {
+      hit != null -> {
+        if (open == null) {
+          threat = hit
+          resets = 0
+          persist(hit)
+        }
+        guard.showBanner(Banner.Protected)
+        stepBack()
+        queueScan(350)
+      }
+      open != null -> {
+        // The page is gone from the screen. Back destroyed it, unless the user left it in
+        // Recents meanwhile: resetting the Settings tasks destroys hidden pages too.
+        if (TamperDetector.isSettingsHosted(open) && resets == 0) {
+          resetSettings()
+          queueScan(600)
+          return
+        }
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        close()
+      }
+    }
+  }
+
+  /** Back destroys the critical page itself; checked again after each step, never gives up. */
+  private fun stepBack() {
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastAction < 300) return
+    lastAction = now
+    resets = 0
+    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+  }
+
+  /**
+   * Relaunches the Settings tasks on innocent pages with CLEAR_TASK, destroying whatever was
+   * stacked in them. Settings uses two task affinities: the home page has its own, the pages
+   * opened directly (Accessibility, App info…) share the other one.
+   */
+  private fun resetSettings() {
+    resets++
+    for (action in listOf(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)) {
+      try {
+        service.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+      } catch (_: Exception) {}
+    }
+  }
+
+  private fun close() {
+    threat = null
+    resets = 0
+    store.edit().clear().commit()
+    // The banner stays until the user closes it; now there is nothing behind it.
+  }
+
+  private fun persist(hit: TamperHit) {
+    store.edit().putString(KEY_POINT, hit.point.name).putString(KEY_PKG, hit.pkg).commit()
+  }
+
+  private fun exceptions(): Set<CriticalPoint> = buildSet {
+    val now = System.currentTimeMillis()
+    allowedUntil.forEach { (p, until) -> if (now < until) add(p) }
+    // The exception lasts only while the permission is missing (SPEC §4).
+    if (NotificationGuard.isGranted(service)) remove(CriticalPoint.CP07_SPECIAL_ACCESS)
+    if (SelfUpdate.active(service)) add(CriticalPoint.CP18_PACKAGE_INSTALLER)
+  }
+
+  /** Visible texts of the watched windows on every display. */
+  private fun snapshot(): List<WindowSnap> {
+    val out = ArrayList<WindowSnap>()
+    val all = service.windowsOnAllDisplays
+    for (i in 0 until all.size()) {
+      for (w in all.valueAt(i)) {
+        val root = w.root ?: continue
+        val pkg = root.packageName?.toString() ?: continue
+        if (pkg !in TamperDetector.WATCHED) continue
+        out += WindowSnap(pkg, texts(root))
+      }
+    }
+    return out
+  }
+
+  private fun texts(root: AccessibilityNodeInfo): List<String> {
+    val out = ArrayList<String>()
+    val queue = ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(root)
+    var visited = 0
+    while (queue.isNotEmpty() && visited < MAX_NODES) {
+      val n = queue.removeFirst()
+      visited++
+      n.text?.let { if (it.isNotEmpty()) out += it.toString() }
+      n.contentDescription?.let { if (it.isNotEmpty()) out += it.toString() }
+      for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+    }
+    return out
+  }
+
+  companion object {
+    private const val KEY_POINT = "point"
+    private const val KEY_PKG = "pkg"
+    private const val MAX_NODES = 1500
+
+    private val allowedUntil = ConcurrentHashMap<CriticalPoint, Long>()
+
+    /**
+     * HaltNow itself is sending the user to [point] to grant something it needs: don't
+     * trigger there for [ms]. Every other point stays protected.
+     */
+    fun allow(point: CriticalPoint, ms: Long) {
+      allowedUntil[point] = System.currentTimeMillis() + ms
+    }
+
+    fun revoke(point: CriticalPoint) {
+      allowedUntil.remove(point)
+    }
+  }
+}
+
+/** Detection words in the phone's language, read from the system apps' own resources. */
+private object Vocabulary {
+
+  fun load(context: Context): TamperVocab {
+    val label = context.getString(R.string.app_name)
+    val d = TamperVocab(label = label)
+    val pm = context.packageManager
+    val res = TamperDetector.WATCHED.mapNotNull { pkg -> runCatching { pkg to pm.getResourcesForApplication(pkg) }.getOrNull() }
+
+    fun words(english: Set<String>, vararg names: String): Set<String> = buildSet {
+      addAll(english)
+      for ((pkg, r) in res) for (name in names) {
+        val id = r.getIdentifier(name, "string", pkg)
+        if (id != 0) runCatching { r.getString(id) }.getOrNull()?.takeIf { '%' !in it }?.let(::add)
+      }
+    }
+
+    return d.copy(
+      ownTexts = setOf(
+        context.getString(R.string.guard_service_summary),
+        context.getString(R.string.guard_service_description),
+      ),
+      appInfo = words(d.appInfo, "force_stop", "uninstall_text", "clear_user_data_text", "clear_cache_btn_text", "disable_text"),
+      deviceAdminOff = words(d.deviceAdminOff, "remove_device_admin"),
+      dateTime = words(d.dateTime, "date_time_auto", "zone_auto_title"),
+      resetPreferences = words(d.resetPreferences, "reset_app_preferences"),
+      mockLocation = words(d.mockLocation, "mock_location_app"),
+      developerOptions = words(d.developerOptions, "enable_adb"),
+      users = words(d.users, "multiple_users_main_switch_title", "user_add_user_menu", "guest_new_guest"),
+      removeAccess = words(d.removeAccess, "remove_access"),
+    )
+  }
+}

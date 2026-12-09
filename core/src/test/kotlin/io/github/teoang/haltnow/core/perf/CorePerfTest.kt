@@ -9,9 +9,12 @@ import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.SetApp
 import io.github.teoang.haltnow.core.Settings
 import io.github.teoang.haltnow.core.StateCodec
+import io.github.teoang.haltnow.core.TamperDetector
+import io.github.teoang.haltnow.core.TamperVocab
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageLedger
+import io.github.teoang.haltnow.core.WindowSnap
 import io.github.teoang.haltnow.core.cond
 import org.junit.Test
 
@@ -56,6 +59,18 @@ class CorePerfTest {
 
   @Test fun usageTick() = PerfBudget.measure("core.usage.addTime.heavy", budgetMicros = 500.0) {
     UsageCounter.addTime(heavy, UsageLedger(), "com.example.app1", 1000, c)
+  }
+
+  /** A big Settings page (300 texts) that is not critical: the common case on every event. */
+  @Test fun tamperDetect() {
+    val windows = listOf(
+      WindowSnap(TamperDetector.SETTINGS, (0 until 300).map { "Item $it" } + "HaltNow"),
+      WindowSnap("com.example.app1", (0 until 300).map { "Text $it" }),
+    )
+    val v = TamperVocab(label = "HaltNow")
+    PerfBudget.measure("core.tamper.detect.heavy", budgetMicros = 2_000.0) {
+      TamperDetector.detect(windows, v)
+    }
   }
 
   @Test fun decodeState() {

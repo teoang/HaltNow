@@ -13,16 +13,29 @@ import android.view.accessibility.AccessibilityManager
  */
 class GuardService : AccessibilityService() {
 
+  private var guard: Guard? = null
+
   override fun onServiceConnected() {
     super.onServiceConnected()
     running = this
+    guard = Guard(this).also { it.start() }
   }
 
-  override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+  override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    event?.let { guard?.onEvent(it) }
+  }
 
   override fun onInterrupt() {}
 
+  override fun onUnbind(intent: android.content.Intent?): Boolean {
+    guard?.stop()
+    guard = null
+    return super.onUnbind(intent)
+  }
+
   override fun onDestroy() {
+    guard?.stop()
+    guard = null
     if (running === this) running = null
     super.onDestroy()
   }

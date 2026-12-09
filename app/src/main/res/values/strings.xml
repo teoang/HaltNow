@@ -189,6 +189,11 @@
     <string name="place_block_here_short">Only at %1$s</string>
     <string name="place_block_elsewhere_short">Everywhere but %1$s</string>
     <string name="option_block_new_apps">Block new apps</string>
+    <string name="notification_access_title">Notification access needed</string>
+    <string name="notification_access_text">To hide notifications, turn on Do Not Disturb or pause media, HaltNow needs notification access. Until then these options don\'t work.</string>
+    <string name="notification_access_button">Allow notification access</string>
+    <string name="new_apps_title">Blocked because they\'re new</string>
+    <string name="new_apps_unblock">Unblock</string>
     <string name="option_block_new_apps_desc">Apps installed while this is on are blocked too.</string>
     <string name="option_hide_notifications">Hide notifications</string>
     <string name="option_hide_notifications_desc">Notifications from blocked apps are hidden while the profile blocks.</string>
@@ -318,4 +323,25 @@
     <!-- Accessibility service -->
     <string name="guard_service_summary">Blocks the apps and websites in your profiles</string>
     <string name="guard_service_description">HaltNow uses Accessibility to see which app or website is on screen, so it can block it when a profile says so, and to stop its protection from being switched off. It doesn\'t read your messages or what you type, and nothing leaves your phone.</string>
+
+    <!-- Banner over blocked apps, websites and protected screens -->
+    <string name="banner_blocked_title">%1$s is blocked</string>
+    <string name="banner_until">Until %1$s</string>
+    <string name="banner_ok">OK</string>
+    <string name="banner_open_profile">Open %1$s</string>
+    <string name="banner_protected_title">This screen is protected</string>
+    <string name="banner_protected_text">It could switch HaltNow off. To change HaltNow, use its own settings: anything that weakens your rules waits for your Time Delay.</string>
+    <string name="reason_quick_block">Everything is blocked for now, except what you chose to keep.</string>
+    <string name="reason_listed_app">It\'s on the block list of %1$s.</string>
+    <string name="reason_not_allowed_app">%1$s only allows the apps on its list.</string>
+    <string name="reason_new_app">It was installed while %1$s blocks new apps.</string>
+    <string name="reason_limit_time">You\'ve used your %1$s for today in %2$s.</string>
+    <plurals name="reason_limit_opens">
+        <item quantity="one">You\'ve used your %1$d open for today in %2$s.</item>
+        <item quantity="other">You\'ve used your %1$d opens for today in %2$s.</item>
+    </plurals>
+    <string name="reason_limit_total">You\'ve used your %1$s of screen time for today in %2$s.</string>
+    <string name="reason_listed_site">It\'s on the website block list of %1$s.</string>
+    <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
+    <string name="reason_unsupported_browser">HaltNow can\'t see websites in this browser, so it\'s blocked while %1$s blocks websites.</string>
 </resources>

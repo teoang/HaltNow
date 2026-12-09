@@ -130,6 +130,19 @@ object BlockEngine {
   fun anySiteBlockActive(state: AppState, c: Conditions): Boolean =
     state.profiles.any { isActive(it, state, c) && (it.sites.isNotEmpty() || it.siteMode == BlockMode.ALL_EXCEPT) }
 
+  /**
+   * A browser HaltNow can't read is blocked as a whole while any website rule is active.
+   * [browsers] are the installed packages that open web links.
+   */
+  fun decideBrowser(state: AppState, pkg: String, browsers: Set<String>, c: Conditions): BlockReason? {
+    if (pkg !in browsers || Browsers.isSupported(pkg)) return null
+    val p = state.profiles.firstOrNull {
+      isActive(it, state, c) && (it.sites.isNotEmpty() || it.siteMode == BlockMode.ALL_EXCEPT)
+    } ?: return null
+    val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
+    return BlockReason(BlockReason.Kind.UNSUPPORTED_BROWSER, p.id, p.name, until)
+  }
+
   fun decideSite(state: AppState, host: String, c: Conditions): BlockReason? {
     val h = Sites.normalizeHost(host) ?: return null
     for (p in state.profiles) {

@@ -1,0 +1,116 @@
+package io.github.teoang.haltnow.core
+
+/**
+ * Critical points: system screens from which HaltNow could be switched off or weakened
+ * without waiting for the Time Delay (SPEC §4). Ids match local-only/ANTI-TAMPERING.md.
+ */
+enum class CriticalPoint {
+  CP01_APP_PAGE, // Accessibility → HaltNow and any other page titled after HaltNow
+  CP02_LOCATION_PERMISSION,
+  CP03_APP_PERMISSIONS,
+  CP05_DEVICE_ADMIN,
+  CP06_APP_INFO,
+  CP07_SPECIAL_ACCESS,
+  CP09_PRIVACY_PANEL,
+  CP10_REMOVE_ACCESS,
+  CP11_DATE_TIME,
+  CP12_USERS,
+  CP13_LANGUAGE,
+  CP14_RESET_PREFERENCES,
+  CP15_MOCK_LOCATION,
+  CP18_PACKAGE_INSTALLER,
+}
+
+/** One window as the accessibility service sees it, flattened to its visible texts. */
+data class WindowSnap(val pkg: String, val texts: List<String>)
+
+/**
+ * The words detection looks for, in the phone's language. The app resolves them from the
+ * system packages' own resources, so a language change doesn't blind detection, and adds
+ * the English ones as a fallback.
+ */
+data class TamperVocab(
+  /** HaltNow's name as Settings shows it. */
+  val label: String,
+  /** HaltNow's own texts that contain its name (e.g. the service summary): not a page title. */
+  val ownTexts: Set<String> = emptySet(),
+  val appInfo: Set<String> = setOf("Force stop", "Uninstall", "Clear storage", "Clear cache", "Disable"),
+  val battery: Set<String> = setOf("Unrestricted", "Optimized", "Restricted"),
+  val deviceAdminOff: Set<String> = setOf("Deactivate this device admin app"),
+  val specialAccess: Set<String> = setOf("Permit usage access", "Allow display over other apps", "Allow modifying system settings", "Allow notification access"),
+  val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
+  val appPermissions: Set<String> = setOf("App permissions", "Unused app settings", "Pause app activity if unused", "Manage app if unused"),
+  val removeAccess: Set<String> = setOf("Remove access"),
+  val dateTime: Set<String> = setOf("Set time automatically", "Set time zone automatically", "Use network-provided time"),
+  val users: Set<String> = setOf("Allow multiple users", "Add guest", "Add user"),
+  val language: Set<String> = setOf("System languages", "App languages"),
+  val resetPreferences: Set<String> = setOf("Reset app preferences"),
+  val mockLocation: Set<String> = setOf("Select mock location app"),
+  val developerOptions: Set<String> = setOf("USB debugging"),
+  val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions"),
+)
+
+data class TamperHit(val point: CriticalPoint, val pkg: String)
+
+object TamperDetector {
+
+  const val SETTINGS = "com.android.settings"
+  const val SYSTEM_UI = "com.android.systemui"
+  val PERMISSION_CONTROLLERS = setOf("com.google.android.permissioncontroller", "com.android.permissioncontroller")
+  val PACKAGE_INSTALLERS = setOf("com.google.android.packageinstaller", "com.android.packageinstaller")
+
+  /** Packages whose windows can host a critical point. Events from others are ignored. */
+  val WATCHED: Set<String> = setOf(SETTINGS, SYSTEM_UI) + PERMISSION_CONTROLLERS + PACKAGE_INSTALLERS
+
+  /** Points where the page is a Settings page (closed by resetting the Settings task). */
+  fun isSettingsHosted(hit: TamperHit) = hit.pkg == SETTINGS || hit.pkg in PERMISSION_CONTROLLERS
+
+  /**
+   * The first critical point visible in [windows], or null. [allowed] are points with an
+   * active exception (HaltNow itself sent the user there to grant something).
+   */
+  fun detect(windows: List<WindowSnap>, v: TamperVocab, allowed: Set<CriticalPoint> = emptySet()): TamperHit? {
+    for (w in windows) {
+      val point = detect(w, v) ?: continue
+      if (point !in allowed) return TamperHit(point, w.pkg)
+    }
+    return null
+  }
+
+  private fun detect(w: WindowSnap, v: TamperVocab): CriticalPoint? {
+    if (w.pkg !in WATCHED) return null
+    val texts = w.texts.map { it.trim() }.filter { it.isNotEmpty() }
+    val labelExact = texts.any { it == v.label }
+    // "Use HaltNow", "All HaltNow notifications", "Stop HaltNow?": a page about HaltNow.
+    val labelInside = texts.any { it != v.label && it.contains(v.label) && it !in v.ownTexts }
+    fun has(words: Set<String>) = texts.any { it in words }
+
+    return when (w.pkg) {
+      in PACKAGE_INSTALLERS -> if (labelExact || labelInside) CriticalPoint.CP18_PACKAGE_INSTALLER else null
+      in PERMISSION_CONTROLLERS -> when {
+        (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
+        (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
+        labelExact && has(v.appPermissions) -> CriticalPoint.CP03_APP_PERMISSIONS
+        labelInside -> CriticalPoint.CP03_APP_PERMISSIONS
+        else -> null
+      }
+      SYSTEM_UI -> if (labelExact && has(v.privacyPanel)) CriticalPoint.CP09_PRIVACY_PANEL else null
+      SETTINGS -> when {
+        labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
+        labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
+        labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
+        labelExact && has(v.specialAccess) -> CriticalPoint.CP07_SPECIAL_ACCESS
+        (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
+        (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
+        labelInside -> CriticalPoint.CP01_APP_PAGE
+        has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
+        has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES
+        has(v.users) -> CriticalPoint.CP12_USERS
+        has(v.language) -> CriticalPoint.CP13_LANGUAGE
+        has(v.mockLocation) && !has(v.developerOptions) -> CriticalPoint.CP15_MOCK_LOCATION
+        else -> null
+      }
+      else -> null
+    }
+  }
+}

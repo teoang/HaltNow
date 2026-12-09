@@ -26,6 +26,12 @@ class InstalledApps(private val context: Context) {
       .sortedBy { it.label.lowercase() }
   }
 
+  /** Packages with a launcher icon, HaltNow included (cheap: no labels). */
+  fun launchablePackages(): Set<String> =
+    pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+      .map { it.activityInfo.packageName }
+      .toSet()
+
   fun label(packageName: String): String = try {
     pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
   } catch (_: PackageManager.NameNotFoundException) {
@@ -72,6 +78,16 @@ class InstalledApps(private val context: Context) {
     defaultDialer()?.let(::add)
     defaultSms()?.let(::add)
     if (isInstalled(MAPS)) add(MAPS)
+  }
+
+  /** Installed apps that open any web link: browsers, supported or not. */
+  fun browsers(): Set<String> {
+    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com/"))
+      .addCategory(Intent.CATEGORY_BROWSABLE)
+    return pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+      .map { it.activityInfo.packageName }
+      .filter { it != context.packageName }
+      .toSet()
   }
 
   fun isInstalled(packageName: String) = try {

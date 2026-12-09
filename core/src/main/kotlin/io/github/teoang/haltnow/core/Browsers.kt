@@ -1,0 +1,39 @@
+package io.github.teoang.haltnow.core
+
+/**
+ * Browsers whose address bar HaltNow can read (SPEC §1). While a website rule is active,
+ * every other browser is blocked as a whole.
+ */
+object Browsers {
+
+  /** Package → view ids of its address bar, most specific first. */
+  val supported: Map<String, List<String>> = buildMap {
+    val chromium = listOf("url_bar")
+    for (p in listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary")) put(p, chromium)
+    put("com.brave.browser", chromium)
+    put("com.brave.browser_beta", chromium)
+    put("com.microsoft.emmx", chromium)
+    put("com.vivaldi.browser", chromium)
+    put("com.kiwibrowser.browser", chromium)
+    put("org.mozilla.firefox", listOf("mozac_browser_toolbar_url_view"))
+    put("org.mozilla.firefox_beta", listOf("mozac_browser_toolbar_url_view"))
+    put("org.mozilla.focus", listOf("mozac_browser_toolbar_url_view"))
+    put("com.sec.android.app.sbrowser", listOf("location_bar_edit_text"))
+    put("com.opera.browser", listOf("url_field"))
+    put("com.duckduckgo.mobile.android", listOf("omnibarTextInput"))
+  }
+
+  fun isSupported(pkg: String) = pkg in supported
+
+  /** Fully qualified view ids ("pkg:id/name") to look up in [pkg]'s window. */
+  fun urlBarIds(pkg: String): List<String> = supported[pkg].orEmpty().map { "$pkg:id/$it" }
+
+  /**
+   * The host shown in an address bar, or null while the user is typing (focused bar) or
+   * the text isn't an address (search terms, empty tab).
+   */
+  fun hostFromBar(text: CharSequence?, focused: Boolean): String? {
+    if (focused || text.isNullOrBlank()) return null
+    return Sites.normalizeHost(text.toString())
+  }
+}

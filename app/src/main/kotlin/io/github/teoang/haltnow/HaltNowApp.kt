@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import io.github.teoang.haltnow.data.InstalledApps
+import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
@@ -22,6 +23,7 @@ class HaltNowApp : Application() {
   val repository by lazy { StateRepository(this) }
   val installedApps by lazy { InstalledApps(this) }
   val updater by lazy { Updater(this) }
+  val places by lazy { PlaceTracker(this) }
 
   override fun onCreate() {
     super.onCreate()

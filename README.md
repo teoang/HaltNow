@@ -6,8 +6,7 @@
 
 **Using your phone too much? Every blocker you've tried is easy to get around?<br>HaltNow is built for you.**
 
-No passwords, no emergency codes. Just time.<br>
-Anything that loosens a block has to wait, so the urge passes before it happens.
+No passwords, no emergency codes. Just time.
 
 <br>
 

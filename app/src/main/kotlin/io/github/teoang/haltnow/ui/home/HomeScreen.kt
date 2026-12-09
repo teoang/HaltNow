@@ -1,0 +1,374 @@
+package io.github.teoang.haltnow.ui.home
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.ActivateStrictMode
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.BlockEngine
+import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.update.UpdateState
+import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.components.FieldStatus
+import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.Hal
+import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.components.StatusChip
+import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val now by vm.now.collectAsStateWithLifecycle()
+  val update by vm.updater.state.collectAsStateWithLifecycle()
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+  val conditions = remember(state, now / 1000) { vm.conditions() }
+
+  Scaffold(
+    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+    topBar = {
+      TopAppBar(
+        title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
+        actions = {
+          IconButton(onClick = { navigate(Screen.Waiting) }) {
+            BadgedBox(badge = { if (state.pending.isNotEmpty()) Badge { Text(state.pending.size.toString()) } }) {
+              Icon(Icons.Rounded.HourglassTop, stringResource(R.string.waiting_title))
+            }
+          }
+          IconButton(onClick = { navigate(Screen.Settings) }) {
+            BadgedBox(badge = { if (update is UpdateState.Available) Badge() }) {
+              Icon(Icons.Rounded.Settings, stringResource(R.string.settings_title))
+            }
+          }
+        },
+        scrollBehavior = scroll,
+      )
+    },
+    floatingActionButton = {
+      ExtendedFloatingActionButton(
+        onClick = { navigate(Screen.NewProfile) },
+        icon = { Icon(Icons.Rounded.Add, null) },
+        text = { Text(stringResource(R.string.new_profile)) },
+      )
+    },
+  ) { padding ->
+    LazyColumn(
+      contentPadding = PaddingValues(
+        top = padding.calculateTopPadding() + 8.dp,
+        bottom = padding.calculateBottomPadding() + 96.dp,
+        start = 16.dp,
+        end = 16.dp,
+      ),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      if (update is UpdateState.Available) {
+        item("update") { UpdateCard(onClick = { navigate(Screen.Settings) }) }
+      }
+      if (!state.settings.strictMode) item("setup") { SetupModeCard(vm, state) }
+      if (state.onVacation(now)) item("vacation") { VacationCard(state) }
+      item("quick") { QuickBlockCard(vm, state, now) }
+      if (state.profiles.isEmpty()) {
+        item("empty") { EmptyProfiles() }
+      } else {
+        item("profiles_header") {
+          Text(
+            stringResource(R.string.profiles_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, top = 12.dp),
+          )
+        }
+        items(state.profiles, key = { it.id }) { p ->
+          ProfileCard(
+            vm = vm,
+            profile = p,
+            status = BlockEngine.status(p, state, conditions),
+            paused = state.onVacation(now),
+            pendingCount = state.pendingFor(p.id).size,
+            onClick = { navigate(Screen.Profile(p.id)) },
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ProfileCard(
+  vm: MainViewModel,
+  profile: Profile,
+  status: BlockEngine.Status,
+  paused: Boolean,
+  pendingCount: Int,
+  onClick: () -> Unit,
+) {
+  val context = LocalContext.current
+  val blocking = status == BlockEngine.Status.BLOCKING && !paused
+  val sc = LocalStatusColors.current
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    onClick = onClick,
+    colors = CardDefaults.cardColors(
+      containerColor = if (blocking) sc.blocking else MaterialTheme.colorScheme.surfaceContainer,
+      contentColor = if (blocking) sc.onBlocking else MaterialTheme.colorScheme.onSurface,
+    ),
+    shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(profile.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusChip(status, paused)
+            if (pendingCount > 0) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.HourglassTop, null, Modifier.padding(end = 2.dp), tint = LocalStatusColors.current.onWaiting)
+                Text(
+                  pluralStringResource(R.plurals.waiting_count, pendingCount, pendingCount),
+                  style = MaterialTheme.typography.labelMedium,
+                )
+              }
+            }
+          }
+        }
+        Switch(checked = profile.enabled, onCheckedChange = { vm.submit(SetEnabled(profile.id, it)) })
+      }
+      Spacer(Modifier.height(8.dp))
+      Text(summary(context, profile), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
+      FieldStatus(vm, "p/${profile.id}/enabled", Modifier.padding(end = 8.dp, top = 4.dp))
+    }
+  }
+}
+
+private fun summary(context: android.content.Context, p: Profile): String {
+  val parts = buildList {
+    val apps = when {
+      p.appMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_apps_except, p.apps.size)
+      p.apps.isNotEmpty() -> context.resources.getQuantityString(R.plurals.summary_apps, p.apps.size, p.apps.size)
+      else -> null
+    }
+    apps?.let(::add)
+    val sites = when {
+      p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
+      p.sites.isNotEmpty() -> context.resources.getQuantityString(R.plurals.summary_sites, p.sites.size, p.sites.size)
+      else -> null
+    }
+    sites?.let(::add)
+    if (p.limits.isNotEmpty()) add(context.resources.getQuantityString(R.plurals.summary_limits, p.limits.size, p.limits.size))
+  }
+  val what = parts.joinToString(" · ").ifEmpty { context.getString(R.string.summary_nothing) }
+  val whenText = if (p.alwaysOn) context.getString(R.string.when_always)
+  else context.getString(
+    R.string.summary_schedule,
+    Format.days(context, p.days),
+    Format.minuteOfDay(context, p.startMinute),
+    Format.minuteOfDay(context, p.endMinute),
+  )
+  val place = p.place?.let { " · " + it.label } ?: ""
+  return "$what\n$whenText$place"
+}
+
+@Composable
+private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
+  val context = LocalContext.current
+  val q = state.activeQuickBlock(now)
+  val sc = LocalStatusColors.current
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(
+      containerColor = if (q != null) sc.blocking else MaterialTheme.colorScheme.primaryContainer,
+      contentColor = if (q != null) sc.onBlocking else MaterialTheme.colorScheme.onPrimaryContainer,
+    ),
+    shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    Column(Modifier.padding(20.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Block, null)
+        Text(
+          stringResource(if (q != null) R.string.quick_block_active else R.string.quick_block_title),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.padding(start = 12.dp),
+        )
+      }
+      Spacer(Modifier.height(4.dp))
+      if (q != null) {
+        Text(
+          stringResource(R.string.quick_block_remaining, Format.duration(context, q.endsAt - now), Format.time(context, q.endsAt)),
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilledTonalButton(onClick = { vm.extendQuickBlock(15) }) { Text(stringResource(R.string.quick_block_extend)) }
+          if (state.pendingOn("quick/end") == null) {
+            OutlinedButton(onClick = { vm.stopQuickBlock() }) { Text(stringResource(R.string.quick_block_stop)) }
+          }
+        }
+        FieldStatus(vm, "quick/end", Modifier.padding(top = 8.dp))
+      } else {
+        Text(stringResource(R.string.quick_block_subtitle), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(12.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(15, 30, 60, 180).forEach { m ->
+            Button(onClick = { vm.startQuickBlock(m) }) { Text(Format.duration(context, m * 60_000L)) }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SetupModeCard(vm: MainViewModel, state: AppState) {
+  val context = LocalContext.current
+  var confirm by remember { mutableStateOf(false) }
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(
+      containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+      contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ),
+    shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    Column(Modifier.padding(20.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Construction, null)
+        Text(
+          stringResource(R.string.setup_mode_title),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.padding(start = 12.dp),
+        )
+      }
+      Spacer(Modifier.height(4.dp))
+      Text(stringResource(R.string.setup_mode_body), style = MaterialTheme.typography.bodyMedium)
+      Spacer(Modifier.height(12.dp))
+      Button(onClick = { confirm = true }) { Text(stringResource(R.string.activate_strict)) }
+    }
+  }
+  if (confirm) {
+    AlertDialog(
+      onDismissRequest = { confirm = false },
+      title = { Text(stringResource(R.string.strict_confirm_title)) },
+      text = { Text(stringResource(R.string.strict_confirm_body, Format.delay(context, state.settings.delaySeconds))) },
+      confirmButton = {
+        TextButton(onClick = { vm.submit(ActivateStrictMode); confirm = false }) { Text(stringResource(R.string.activate)) }
+      },
+      dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.not_yet)) } },
+    )
+  }
+}
+
+@Composable
+private fun VacationCard(state: AppState) {
+  val context = LocalContext.current
+  val v = state.settings.vacation ?: return
+  Card(
+    modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.extraLarge) {
+    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Rounded.BeachAccess, null)
+      Column(Modifier.padding(start = 12.dp)) {
+        Text(stringResource(R.string.vacation_active), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.vacation_until, Format.dateTime(context, v.endsAt)), style = MaterialTheme.typography.bodyMedium)
+      }
+    }
+  }
+}
+
+@Composable
+private fun UpdateCard(onClick: () -> Unit) {
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    onClick = onClick,
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Rounded.SystemUpdate, null)
+      Text(
+        stringResource(R.string.update_available_home),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = 12.dp).weight(1f),
+      )
+    }
+  }
+}
+
+@Composable
+private fun EmptyProfiles() {
+  Column(
+    Modifier.fillMaxWidth().padding(top = 32.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Hal(HalMood.NEUTRAL, size = 140.dp)
+    Text(
+      stringResource(R.string.no_profiles_title),
+      style = MaterialTheme.typography.titleLarge,
+      modifier = Modifier.padding(top = 16.dp),
+    )
+    Text(
+      stringResource(R.string.no_profiles_body),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
+      textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+  }
+}

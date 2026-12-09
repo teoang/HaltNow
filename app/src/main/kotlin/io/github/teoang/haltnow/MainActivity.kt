@@ -1,0 +1,103 @@
+package io.github.teoang.haltnow
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.telemetry.Telemetry
+import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.about.AboutScreen
+import io.github.teoang.haltnow.ui.home.HomeScreen
+import io.github.teoang.haltnow.ui.onboarding.AccessibilityRequiredScreen
+import io.github.teoang.haltnow.ui.onboarding.OnboardingScreen
+import io.github.teoang.haltnow.ui.pending.WaitingChangesScreen
+import io.github.teoang.haltnow.ui.profile.ProfileScreen
+import io.github.teoang.haltnow.ui.profile.ProfileWizard
+import io.github.teoang.haltnow.ui.settings.SettingsScreen
+import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+
+class MainActivity : ComponentActivity() {
+
+  private val vm: MainViewModel by viewModels()
+  private var pendingOpen: Screen? = null
+  private var backStack: MutableList<Screen>? = null
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    pendingOpen = screenFor(intent)
+    setContent {
+      val state by vm.state.collectAsStateWithLifecycle()
+      val guardOn by vm.guardOn.collectAsStateWithLifecycle()
+      HaltNowTheme(state.settings.theme) {
+        if (!state.settings.onboardingDone) {
+          OnboardingScreen(vm)
+          return@HaltNowTheme
+        }
+        // Without Accessibility nothing can be blocked: HaltNow doesn't start (SPEC §6).
+        if (!guardOn) {
+          AccessibilityRequiredScreen()
+          return@HaltNowTheme
+        }
+        val stack = remember { mutableStateListOf<Screen>(Screen.Home).also { backStack = it } }
+        pendingOpen?.let { stack.add(it); pendingOpen = null }
+        val top = stack.last()
+        LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
+        BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+        val navigate: (Screen) -> Unit = { stack.add(it) }
+        val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        AnimatedContent(top, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
+          when (screen) {
+            Screen.Home -> HomeScreen(vm, navigate)
+            Screen.Waiting -> WaitingChangesScreen(vm, back)
+            Screen.Settings -> SettingsScreen(vm, navigate, back)
+            Screen.About -> AboutScreen(vm, back)
+            Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
+            is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+          }
+        }
+      }
+    }
+  }
+
+  /** Fixed screen names only: a profile's id or name is never sent. */
+  private fun screenName(s: Screen) = when (s) {
+    Screen.Home -> "Home"
+    Screen.Waiting -> "Waiting"
+    Screen.Settings -> "Settings"
+    Screen.About -> "About"
+    Screen.NewProfile -> "NewProfile"
+    is Screen.Profile -> "Profile"
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    screenFor(intent)?.let { s -> backStack?.add(s) ?: run { pendingOpen = s } }
+  }
+
+  private fun screenFor(intent: Intent?): Screen? = when (intent?.getStringExtra(EXTRA_OPEN)) {
+    OPEN_UPDATE -> Screen.Settings
+    OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { Screen.Profile(it) }
+    else -> null
+  }
+
+  companion object {
+    const val EXTRA_OPEN = "open"
+    const val EXTRA_PROFILE_ID = "profile_id"
+    const val OPEN_UPDATE = "update"
+    const val OPEN_PROFILE = "profile"
+  }
+}

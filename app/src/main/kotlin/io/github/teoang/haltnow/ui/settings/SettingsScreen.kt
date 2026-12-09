@@ -1,0 +1,517 @@
+package io.github.teoang.haltnow.ui.settings
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.BuildConfig
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AdvancedRules
+import io.github.teoang.haltnow.core.Change
+import io.github.teoang.haltnow.core.SetAdvancedMode
+import io.github.teoang.haltnow.core.SetDayStart
+import io.github.teoang.haltnow.core.SetDelay
+import io.github.teoang.haltnow.core.SetAnalytics
+import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetPreventBypasses
+import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetUninstallUnlocked
+import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.core.Vacation
+import io.github.teoang.haltnow.guard.AdminReceiver
+import io.github.teoang.haltnow.update.UpdateState
+import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.components.BackTopBar
+import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.DelayPicker
+import io.github.teoang.haltnow.ui.components.FieldStatus
+import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.SaveSummaryDialog
+import io.github.teoang.haltnow.ui.components.SectionHeader
+import io.github.teoang.haltnow.ui.components.SettingRow
+import io.github.teoang.haltnow.ui.components.saveOrAsk
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> Unit) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val now by vm.now.collectAsStateWithLifecycle()
+  val adminOn by vm.adminOn.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val s = state.settings
+  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+  var delayDialog by remember { mutableStateOf(false) }
+  var vacationDialog by remember { mutableStateOf(false) }
+  var dayStartDialog by remember { mutableStateOf(false) }
+  var uninstallSheet by remember { mutableStateOf(false) }
+  var summary by remember { mutableStateOf<List<Change>?>(null) }
+
+  val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    if (AdminReceiver.isActive(context)) vm.submit(SetPreventBypasses(true))
+  }
+  val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    if (uri != null) scope.launch {
+      val ok = vm.exportBackup(uri)
+      Toast.makeText(context, if (ok) R.string.backup_saved else R.string.backup_failed, Toast.LENGTH_SHORT).show()
+    }
+  }
+  val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) scope.launch {
+      val changes = vm.readBackup(uri)
+      when {
+        changes == null -> Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
+        changes.isEmpty() -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
+        else -> vm.saveOrAsk(changes) { summary = it }
+      }
+    }
+  }
+
+  // Prevent bypasses off (after its delay) or uninstall unlocked: Device Admin goes away too.
+  LaunchedEffect(s.preventBypasses, s.uninstallUnlocked, adminOn) {
+    if (adminOn && (!s.preventBypasses || s.uninstallUnlocked)) AdminReceiver.remove(context)
+  }
+
+  Scaffold(
+    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+    topBar = { BackTopBar(stringResource(R.string.settings_title), onBack, scroll) },
+  ) { padding ->
+    Column(
+      Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
+    ) {
+      UpdatesSection(vm)
+
+      SectionHeader(stringResource(R.string.section_protection))
+      Group {
+        SettingRow(
+          title = stringResource(R.string.setting_delay),
+          subtitle = Format.delay(context, s.delaySeconds),
+          icon = Icons.Rounded.HourglassTop,
+          onClick = { delayDialog = true },
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/delay") }
+        SettingRow(
+          title = stringResource(R.string.setting_strict),
+          subtitle = stringResource(if (s.strictMode) R.string.strict_on else R.string.strict_off),
+          icon = Icons.Rounded.Security,
+        )
+        SettingRow(
+          title = stringResource(R.string.setting_prevent_bypasses),
+          subtitle = stringResource(R.string.prevent_bypasses_desc),
+          icon = Icons.Rounded.Shield,
+          enabled = !s.uninstallUnlocked,
+          trailing = {
+            Switch(
+              checked = s.preventBypasses,
+              enabled = !s.uninstallUnlocked && state.pendingOn("settings/prevent_bypasses") == null,
+              onCheckedChange = { on ->
+                when {
+                  !on -> vm.submit(SetPreventBypasses(false))
+                  adminOn -> vm.submit(SetPreventBypasses(true))
+                  else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
+                }
+              },
+            )
+          },
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/prevent_bypasses") }
+      }
+
+      SectionHeader(stringResource(R.string.setting_vacation))
+      Group {
+        val v = s.vacation?.takeIf { it.endsAt > now }
+        SettingRow(
+          title = stringResource(if (v == null) R.string.vacation_activate else R.string.setting_vacation),
+          subtitle = v?.let {
+            stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
+          } ?: stringResource(R.string.vacation_desc),
+          icon = Icons.Rounded.BeachAccess,
+          onClick = { vacationDialog = true },
+          trailing = if (v != null) ({
+            TextButton(onClick = { vm.submit(SetVacation(null)) }) {
+              Text(stringResource(if (state.onVacation(now)) R.string.vacation_end else R.string.cancel))
+            }
+          }) else null,
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/vacation") }
+      }
+
+      SectionHeader(stringResource(R.string.setting_theme))
+      Group {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+          androidx.compose.material3.Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          SingleChoiceSegmentedButtonRow(Modifier.padding(start = 16.dp).fillMaxWidth()) {
+            ThemeMode.entries.forEachIndexed { i, t ->
+              SegmentedButton(
+                selected = s.theme == t,
+                onClick = { vm.submit(SetTheme(t)) },
+                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+              ) { Text(ChangeText.themeText(context, t)) }
+            }
+          }
+        }
+      }
+
+      SectionHeader(stringResource(R.string.section_advanced))
+      Group {
+        val canTurnOff = AdvancedRules.canTurnOff(s)
+        SettingRow(
+          title = stringResource(R.string.setting_advanced),
+          subtitle = stringResource(if (s.advancedMode && !canTurnOff) R.string.advanced_locked else R.string.advanced_desc),
+          icon = Icons.Rounded.Science,
+          trailing = {
+            Switch(
+              checked = s.advancedMode,
+              enabled = !s.advancedMode || canTurnOff,
+              onCheckedChange = { vm.submit(SetAdvancedMode(it)) },
+            )
+          },
+        )
+        if (s.advancedMode) {
+          SettingRow(
+            title = stringResource(R.string.setting_day_start),
+            subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
+            icon = Icons.Rounded.WbTwilight,
+            onClick = { dayStartDialog = true },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
+          SettingRow(
+            title = stringResource(R.string.setting_less_precise),
+            subtitle = stringResource(R.string.less_precise_desc),
+            icon = Icons.Rounded.LocationOn,
+            trailing = {
+              Switch(checked = s.lessPreciseLocation, onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) })
+            },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
+        }
+      }
+
+      SectionHeader(stringResource(R.string.section_privacy))
+      Group {
+        SettingRow(
+          title = stringResource(R.string.setting_analytics),
+          subtitle = stringResource(R.string.analytics_desc),
+          icon = Icons.Rounded.Insights,
+          trailing = { Switch(checked = s.analytics, onCheckedChange = { vm.submit(SetAnalytics(it)) }) },
+        )
+      }
+
+      SectionHeader(stringResource(R.string.section_backup))
+      Group {
+        SettingRow(
+          title = stringResource(R.string.backup_export),
+          subtitle = stringResource(R.string.backup_export_desc),
+          icon = Icons.Rounded.Download,
+          onClick = { exportLauncher.launch("haltnow-backup.json") },
+        )
+        SettingRow(
+          title = stringResource(R.string.backup_restore),
+          subtitle = stringResource(R.string.backup_restore_desc),
+          icon = Icons.Rounded.Restore,
+          onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        )
+      }
+
+      SectionHeader("")
+      Group {
+        SettingRow(
+          title = stringResource(R.string.about_title),
+          subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
+          icon = Icons.Rounded.Info,
+          onClick = { navigate(Screen.About) },
+        )
+        SettingRow(
+          title = stringResource(R.string.setting_uninstall),
+          subtitle = stringResource(if (s.uninstallUnlocked) R.string.uninstall_unlocked_desc else R.string.uninstall_desc),
+          icon = Icons.Rounded.Delete,
+          onClick = {
+            if (s.uninstallUnlocked) openUninstall(context) else if (state.pendingOn("settings/uninstall") == null) uninstallSheet = true
+          },
+          trailing = if (s.uninstallUnlocked) ({
+            TextButton(onClick = { vm.submit(SetUninstallUnlocked(false)) }) { Text(stringResource(R.string.protect_again)) }
+          }) else null,
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/uninstall", showValue = false) }
+      }
+    }
+  }
+
+  if (delayDialog) {
+    var value by remember { mutableLongStateOf(s.delaySeconds) }
+    AlertDialog(
+      onDismissRequest = { delayDialog = false },
+      title = { Text(stringResource(R.string.setting_delay)) },
+      text = {
+        Column {
+          Text(stringResource(R.string.delay_desc), style = MaterialTheme.typography.bodyMedium)
+          DelayPicker(value, { value = it })
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          delayDialog = false
+          if (value != s.delaySeconds) vm.saveOrAsk(listOf(SetDelay(value))) { summary = it }
+        }) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { delayDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+  if (vacationDialog) {
+    VacationDialog(
+      initial = s.vacation?.takeIf { it.endsAt > now },
+      now = now,
+      onDismiss = { vacationDialog = false },
+      onSave = { v -> vacationDialog = false; vm.saveOrAsk(listOf(SetVacation(v))) { summary = it } },
+    )
+  }
+  if (dayStartDialog) {
+    val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, android.text.format.DateFormat.is24HourFormat(context))
+    AlertDialog(
+      onDismissRequest = { dayStartDialog = false },
+      title = { Text(stringResource(R.string.setting_day_start)) },
+      text = { TimePicker(tp) },
+      confirmButton = {
+        TextButton(onClick = {
+          dayStartDialog = false
+          val m = tp.hour * 60 + tp.minute
+          if (m != s.dayStartMinute) vm.saveOrAsk(listOf(SetDayStart(m))) { summary = it }
+        }) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { dayStartDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+  if (uninstallSheet) {
+    ModalBottomSheet(onDismissRequest = { uninstallSheet = false }) {
+      Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.uninstall_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+          stringResource(
+            if (s.strictMode) R.string.uninstall_sheet_body else R.string.uninstall_sheet_body_setup,
+            Format.delay(context, s.delaySeconds),
+          ),
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        Button(onClick = {
+          uninstallSheet = false
+          val queued = vm.submit(SetUninstallUnlocked(true))
+          if (queued.isEmpty()) {
+            AdminReceiver.remove(context)
+            openUninstall(context)
+          }
+        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.uninstall)) }
+        OutlinedButton(onClick = { uninstallSheet = false }, modifier = Modifier.fillMaxWidth()) {
+          Text(stringResource(R.string.keep_haltnow))
+        }
+      }
+    }
+  }
+  summary?.let { SaveSummaryDialog(vm, it, onConfirm = { summary = null }, onDismiss = { summary = null }) }
+}
+
+private fun openUninstall(context: android.content.Context) {
+  context.startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)))
+}
+
+@Composable
+private fun UpdatesSection(vm: MainViewModel) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val update by vm.updater.state.collectAsStateWithLifecycle()
+  var notifGranted by remember {
+    mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+  }
+  val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifGranted = it }
+
+  SectionHeader(stringResource(R.string.section_updates))
+  Group {
+    if (!vm.updater.enabled) {
+      SettingRow(
+        title = stringResource(R.string.update_title),
+        subtitle = stringResource(R.string.update_dev_build),
+        icon = Icons.Rounded.SystemUpdate,
+      )
+    } else {
+      val u = update
+      SettingRow(
+        title = stringResource(if (u is UpdateState.Available) R.string.update_title else R.string.update_check),
+        subtitle = when (u) {
+          UpdateState.Idle -> stringResource(R.string.version_value, BuildConfig.VERSION_NAME)
+          UpdateState.Checking -> stringResource(R.string.update_checking)
+          UpdateState.UpToDate -> stringResource(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
+          is UpdateState.Available -> stringResource(R.string.update_ready, u.release.tag.removePrefix("v"))
+          is UpdateState.Downloading -> stringResource(R.string.update_downloading)
+          is UpdateState.Installing -> stringResource(R.string.update_installing)
+          is UpdateState.Failed -> stringResource(R.string.update_failed, u.message)
+        },
+        icon = Icons.Rounded.SystemUpdate,
+        onClick = if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing || u is UpdateState.Checking) null
+        else ({ scope.launch { vm.updater.check(force = true) } }),
+        trailing = if (u is UpdateState.Available) ({
+          FilledTonalButton(onClick = {
+            if (!vm.updater.canInstall()) context.startActivity(vm.updater.installPermissionIntent())
+            else scope.launch { vm.updater.downloadAndInstall(u.release) }
+          }) { Text(stringResource(R.string.update_now)) }
+        }) else null,
+      )
+      if (update is UpdateState.Downloading) {
+        LinearProgressIndicator(
+          progress = { (update as UpdateState.Downloading).progress },
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+      }
+      if (!notifGranted) {
+        SettingRow(
+          title = stringResource(R.string.update_notifications),
+          subtitle = stringResource(R.string.update_notifications_desc),
+          icon = Icons.Rounded.Notifications,
+          onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        )
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VacationDialog(initial: Vacation?, now: Long, onDismiss: () -> Unit, onSave: (Vacation) -> Unit) {
+  val context = LocalContext.current
+  var start by remember { mutableLongStateOf(initial?.startsAt ?: now) }
+  var end by remember { mutableLongStateOf(initial?.endsAt ?: (now + 7 * 24 * 3600_000L)) }
+  var picking by remember { mutableStateOf<Boolean?>(null) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.setting_vacation)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.vacation_dialog_body), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+          Text(stringResource(R.string.vacation_start, Format.dateTime(context, start)))
+        }
+        OutlinedButton(onClick = { picking = false }, modifier = Modifier.fillMaxWidth()) {
+          Text(stringResource(R.string.vacation_finish, Format.dateTime(context, end)))
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(enabled = end > start && end > now, onClick = { onSave(Vacation(start, end)) }) { Text(stringResource(R.string.save)) }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+  )
+  picking?.let { isStart ->
+    DateTimePicker(
+      initial = if (isStart) start else end,
+      onDismiss = { picking = null },
+      onPicked = { t -> if (isStart) start = t else end = t; picking = null },
+    )
+  }
+}
+
+/** Date first, then time. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateTimePicker(initial: Long, onDismiss: () -> Unit, onPicked: (Long) -> Unit) {
+  val context = LocalContext.current
+  val zone = ZoneId.systemDefault()
+  val local = Instant.ofEpochMilli(initial).atZone(zone)
+  var date by remember { mutableStateOf<LocalDate?>(null) }
+  if (date == null) {
+    val ds = rememberDatePickerState(local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+      onDismissRequest = onDismiss,
+      confirmButton = {
+        TextButton(onClick = {
+          date = ds.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: local.toLocalDate()
+        }) { Text(stringResource(R.string.next)) }
+      },
+      dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) { DatePicker(ds) }
+  } else {
+    val tp = rememberTimePickerState(local.hour, local.minute, android.text.format.DateFormat.is24HourFormat(context))
+    AlertDialog(
+      onDismissRequest = onDismiss,
+      text = { TimePicker(tp) },
+      confirmButton = {
+        TextButton(onClick = {
+          onPicked(date!!.atTime(LocalTime.of(tp.hour, tp.minute)).atZone(zone).toInstant().toEpochMilli())
+        }) { Text(stringResource(R.string.done)) }
+      },
+      dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+}

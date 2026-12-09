@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name is set per build type in app/build.gradle.kts -->
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="next">Next</string>
+    <string name="skip">Skip</string>
+    <string name="done">Done</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="add">Add</string>
+    <string name="edit">Edit</string>
+    <string name="remove">Remove</string>
+    <string name="delete">Delete</string>
+    <string name="rename">Rename</string>
+    <string name="more">More options</string>
+    <string name="none">None</string>
+    <string name="activate">Activate</string>
+    <string name="not_yet">Not yet</string>
+    <string name="discard">Discard</string>
+    <string name="discard_title">Discard your changes?</string>
+    <string name="keep_editing">Keep editing</string>
+    <string name="version_value">Version %1$s</string>
+
+    <!-- Durations -->
+    <string name="unit_days">%1$d d</string>
+    <string name="unit_hours">%1$d h</string>
+    <string name="unit_minutes">%1$d min</string>
+    <string name="unit_seconds">%1$d s</string>
+
+    <!-- Days (ISO order: Monday first) -->
+    <string-array name="days_short">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <string-array name="days_long">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
+    </string-array>
+    <string name="days_every_day">Every day</string>
+    <string name="days_weekdays">Weekdays</string>
+    <string name="days_weekend">Weekend</string>
+
+    <!-- Time Delay picker -->
+    <string name="delay_add_day">+1 d</string>
+    <string name="delay_add_hour">+1 h</string>
+    <string name="delay_add_10min">+10 m</string>
+    <string name="delay_add_min">+1 m</string>
+    <string name="delay_reset">Reset</string>
+    <string name="delay_desc">Anything that weakens your rules waits this long before it applies. Making rules stricter is always immediate.</string>
+
+    <!-- Waiting changes -->
+    <string name="changing_to">Changing to: %1$s</string>
+    <string name="locked_for">Locked for %1$s</string>
+    <string name="unlocked">Unlocked</string>
+    <string name="relock">Relock</string>
+    <string name="waiting_title">Waiting changes</string>
+    <string name="waiting_intro">Changes that weaken your rules wait %1$s. They apply on their own when the time is up, unless you cancel them.</string>
+    <string name="waiting_empty_title">Nothing is waiting</string>
+    <string name="waiting_empty_body">Changes that weaken your rules will show up here while they wait.</string>
+    <plurals name="waiting_count">
+        <item quantity="one">%1$d waiting</item>
+        <item quantity="other">%1$d waiting</item>
+    </plurals>
+    <string name="summary_title">Some changes will wait</string>
+    <string name="summary_waits">Waits %1$s</string>
+    <string name="summary_now">Applies now</string>
+
+    <!-- Change descriptions -->
+    <string name="change_in_profile">%1$s · %2$s</string>
+    <string name="value_on">On</string>
+    <string name="value_off">Off</string>
+    <string name="value_created">Created</string>
+    <string name="value_deleted">Deleted</string>
+    <string name="value_removed">Removed</string>
+    <string name="value_blocked">Blocked</string>
+    <string name="value_not_blocked">Not blocked</string>
+    <string name="value_included">Included</string>
+    <string name="value_excluded">Not included</string>
+    <string name="value_ends_at">Ends at %1$s</string>
+    <string name="value_uninstall_allowed">Uninstall allowed</string>
+    <string name="value_uninstall_protected">Protected</string>
+
+    <!-- Fields -->
+    <string name="field_name">Name</string>
+    <string name="field_apps">Apps</string>
+    <string name="field_sites">Websites</string>
+    <string name="field_limit">Daily limit</string>
+    <string name="field_when">When</string>
+    <string name="field_days">Days</string>
+    <string name="field_start">Start</string>
+    <string name="field_end">End</string>
+    <string name="field_place">Place</string>
+
+    <!-- Home -->
+    <string name="profiles_title">Profiles</string>
+    <string name="new_profile">New profile</string>
+    <string name="no_profiles_title">No profiles yet</string>
+    <string name="no_profiles_body">A profile says what to block and when. Create your first one: it starts off, so you can adjust it freely.</string>
+    <string name="status_blocking">Blocking</string>
+    <string name="status_on_outside">On, outside schedule</string>
+    <string name="status_off">Off</string>
+    <string name="status_paused">Paused for vacation</string>
+    <plurals name="summary_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <plurals name="summary_sites">
+        <item quantity="one">%1$d website</item>
+        <item quantity="other">%1$d websites</item>
+    </plurals>
+    <plurals name="summary_limits">
+        <item quantity="one">%1$d daily limit</item>
+        <item quantity="other">%1$d daily limits</item>
+    </plurals>
+    <string name="summary_all_apps_except">All apps except %1$d</string>
+    <string name="summary_all_sites_except">All websites except %1$d</string>
+    <string name="summary_nothing">Nothing blocked yet</string>
+    <string name="summary_schedule">%1$s · %2$s–%3$s</string>
+    <string name="setup_mode_title">Setup mode</string>
+    <string name="setup_mode_body">Every change applies right away, so you can set things up. When your rules feel right, activate Strict Mode: from then on, weakening a rule waits for your Time Delay.</string>
+    <string name="activate_strict">Activate Strict Mode</string>
+    <string name="strict_confirm_title">Activate Strict Mode?</string>
+    <string name="strict_confirm_body">From now on, anything that weakens your rules waits %1$s. There\'s no way back to setup mode.</string>
+    <string name="vacation_active">On vacation</string>
+    <string name="vacation_until">Profiles are paused until %1$s</string>
+    <string name="update_available_home">A new version of HaltNow is ready</string>
+
+    <!-- Quick block -->
+    <string name="quick_block_title">Block everything now</string>
+    <string name="quick_block_subtitle">Calls, messages and Maps stay available.</string>
+    <string name="quick_block_active">Everything is blocked</string>
+    <string name="quick_block_remaining">%1$s left · until %2$s</string>
+    <string name="quick_block_extend">+15 min</string>
+    <string name="quick_block_stop">Stop</string>
+
+    <!-- Profile -->
+    <string name="profile_switch">Profile on</string>
+    <string name="delete_profile">Delete profile</string>
+    <string name="delete_profile_title">Delete %1$s?</string>
+    <string name="delete_profile_body">The profile and its rules will be removed.</string>
+    <string name="delete_profile_waits">This profile is on, so deleting it waits %1$s. Until then it keeps working.</string>
+    <plurals name="unsaved_changes">
+        <item quantity="one">%1$d unsaved change</item>
+        <item quantity="other">%1$d unsaved changes</item>
+    </plurals>
+    <string name="name_placeholder">Work, Night, Study…</string>
+    <string name="mode_apps_only">Block these apps</string>
+    <string name="mode_apps_except">Block all except these</string>
+    <string name="mode_sites_only">Block these sites</string>
+    <string name="mode_sites_except">Block all except these</string>
+    <string name="apps_hint_only">The apps you check are blocked while the profile is active.</string>
+    <string name="apps_hint_except">Every app is blocked except the ones you check. Calls, the keyboard and the home screen always work.</string>
+    <string name="search_apps">Search apps</string>
+    <string name="sites_hint_only">These websites and their subdomains are blocked.</string>
+    <string name="sites_hint_except">Every website is blocked except these.</string>
+    <string name="site_invalid">That doesn\'t look like a website</string>
+    <string name="sites_browsers_note">Websites are blocked in the browsers HaltNow supports. While a website rule is active, other browsers are blocked.</string>
+    <string name="limits_hint">Daily limits block an app once you\'ve used it enough. Only use while this profile is active counts.</string>
+    <string name="add_limit">Add a limit</string>
+    <string name="limit_dialog_title">Daily limit</string>
+    <string name="limit_kind_minutes">Time in one app</string>
+    <string name="limit_kind_opens">Opens of one app</string>
+    <string name="limit_kind_total">Total time in all apps</string>
+    <string name="limit_all_apps">All apps</string>
+    <string name="limit_minutes_value">%1$s a day</string>
+    <plurals name="limit_opens_value">
+        <item quantity="one">%1$d open a day</item>
+        <item quantity="other">%1$d opens a day</item>
+    </plurals>
+    <string name="when_always">Always while on</string>
+    <string name="when_scheduled">On a schedule</string>
+    <string name="when_always_long">Always, while the profile is on</string>
+    <string name="when_scheduled_long">On a schedule</string>
+    <string name="when_overnight">Ends the next day.</string>
+    <string name="place_anywhere">Anywhere</string>
+    <string name="place_block_here_short">Only at %1$s</string>
+    <string name="place_block_elsewhere_short">Everywhere but %1$s</string>
+    <string name="option_block_new_apps">Block new apps</string>
+    <string name="option_block_new_apps_desc">Apps installed while this is on are blocked too.</string>
+    <string name="option_hide_notifications">Hide notifications</string>
+    <string name="option_hide_notifications_desc">Notifications from blocked apps are hidden while the profile blocks.</string>
+    <string name="option_dnd">Do Not Disturb</string>
+    <string name="option_dnd_desc">Turns on Do Not Disturb while the profile blocks.</string>
+    <string name="option_pause_playback">Pause playback</string>
+    <string name="option_pause_playback_desc">Pauses audio and video playing in the background from blocked apps.</string>
+
+    <!-- Wizard -->
+    <string name="wizard_name">Name your profile</string>
+    <string name="wizard_name_hint">Pick something that tells you what it\'s for.</string>
+    <string name="wizard_apps">Apps</string>
+    <string name="wizard_sites">Websites</string>
+    <string name="wizard_limits">Daily limits</string>
+    <string name="wizard_when">When</string>
+    <string name="wizard_options">Options</string>
+    <string name="wizard_summary">All set?</string>
+    <string name="wizard_created_off">The profile starts off. Adjust it as much as you like, then switch it on from the home screen.</string>
+    <string name="create_profile">Create profile</string>
+
+    <!-- Onboarding -->
+    <string name="onb_welcome_tagline">Put a pause between you and the apps that steal your time.</string>
+    <string name="onb_get_started">Get started</string>
+    <string name="onb_restricted_title">Allow restricted settings</string>
+    <string name="onb_restricted_body">HaltNow doesn\'t come from the Play Store, so Android asks you to allow it once before it can use Accessibility.</string>
+    <string name="onb_restricted_step1">Open App info for HaltNow.</string>
+    <string name="onb_restricted_step2">Tap ⋮ in the top right corner.</string>
+    <string name="onb_restricted_step3">Tap \"Allow restricted settings\" and confirm.</string>
+    <string name="onb_restricted_open">Open App info</string>
+    <string name="onb_restricted_done">I\'ve done it</string>
+    <string name="onb_accessibility_title">Turn on Accessibility</string>
+    <string name="onb_accessibility_body">Accessibility lets HaltNow see which app or website is on screen and step in when it\'s blocked. Nothing it sees leaves your phone.</string>
+    <string name="onb_accessibility_step1">Open the HaltNow page in Accessibility.</string>
+    <string name="onb_accessibility_step2">Turn on \"Use HaltNow\" and allow it.</string>
+    <string name="onb_accessibility_open">Open Accessibility</string>
+    <string name="onb_accessibility_on">Accessibility is on</string>
+    <string name="onb_delay_title">Pick your Time Delay</string>
+    <string name="onb_delay_body">When you try to weaken a rule, the change waits this long before it applies. Long enough for the urge to pass.</string>
+    <string name="onb_delay_hint">You can change it later. Until you activate Strict Mode, every change is immediate.</string>
+    <string name="onb_bypasses_title">Prevent bypasses</string>
+    <string name="onb_bypasses_body">HaltNow can stop the usual ways around it: turning off Accessibility, force stopping it, or uninstalling it. Turning this off later waits for your Time Delay.</string>
+    <string name="onb_bypasses_switch_hint">Needs Device Admin, so HaltNow can\'t be uninstalled while it\'s on.</string>
+    <string name="onb_finish">Finish</string>
+    <string name="a11y_required_title">HaltNow is off</string>
+    <string name="a11y_required_body">Accessibility for HaltNow was turned off, so nothing can be blocked. Turn it back on to continue.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="section_protection">Protection</string>
+    <string name="section_updates">Updates</string>
+    <string name="section_advanced">Advanced</string>
+    <string name="section_privacy">Privacy</string>
+    <string name="setting_analytics">Help improve HaltNow</string>
+    <string name="analytics_desc">Send crash reports and which features are used. Never the names of apps, websites, places or rules.</string>
+    <string name="section_backup">Backup</string>
+    <string name="setting_delay">Time Delay</string>
+    <string name="setting_strict">Strict Mode</string>
+    <string name="strict_on">On: weakening a rule waits for the Time Delay</string>
+    <string name="strict_off">Setup mode: changes apply right away</string>
+    <string name="setting_prevent_bypasses">Prevent bypasses mode</string>
+    <string name="prevent_bypasses_desc">Blocks turning off Accessibility, force stopping and uninstalling HaltNow</string>
+    <string name="setting_vacation">Vacation Mode</string>
+    <string name="vacation_activate">Activate Vacation Mode</string>
+    <string name="vacation_desc">Pause every profile for a while</string>
+    <string name="vacation_range">%1$s – %2$s</string>
+    <string name="vacation_end">End now</string>
+    <string name="vacation_dialog_body">Profiles stop blocking between these times. Prevent bypasses mode stays on, and Block everything now still works.</string>
+    <string name="vacation_start">From: %1$s</string>
+    <string name="vacation_finish">Until: %1$s</string>
+    <string name="setting_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="setting_advanced">Activate Advanced Mode</string>
+    <string name="advanced_desc">Shows the advanced settings below</string>
+    <string name="advanced_locked">Reset the options below to turn this off</string>
+    <string name="setting_day_start">Start of the day</string>
+    <string name="day_start_desc">Daily limits reset at %1$s</string>
+    <string name="setting_less_precise">Use a less precise location function</string>
+    <string name="less_precise_desc">Uses Android\'s own location instead of Google Play services</string>
+    <string name="backup_export">Back up profiles and rules</string>
+    <string name="backup_export_desc">Save them to a file</string>
+    <string name="backup_restore">Restore a backup</string>
+    <string name="backup_restore_desc">Weakening changes wait for the Time Delay</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_failed">Couldn\'t save the backup</string>
+    <string name="backup_invalid">That file isn\'t a HaltNow backup</string>
+    <string name="backup_same">Nothing to restore: your rules already match</string>
+    <string name="setting_uninstall">Uninstall HaltNow</string>
+    <string name="uninstall_desc">Unlocks uninstalling after your Time Delay</string>
+    <string name="uninstall_unlocked_desc">You can uninstall HaltNow now</string>
+    <string name="protect_again">Protect</string>
+    <string name="uninstall_sheet_title">Uninstall HaltNow?</string>
+    <string name="uninstall_sheet_body">After %1$s, Prevent bypasses mode and Device Admin turn off and you can uninstall HaltNow whenever you want. You can cancel while it waits.</string>
+    <string name="uninstall_sheet_body_setup">Prevent bypasses mode and Device Admin turn off, then Android asks you to confirm.</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="keep_haltnow">Keep HaltNow</string>
+    <string name="admin_explanation">While HaltNow is a device admin, it can\'t be uninstalled. Turn off Prevent bypasses mode or use Settings → Uninstall HaltNow first.</string>
+
+    <!-- Updates -->
+    <string name="channel_updates">Updates</string>
+    <string name="update_notification_title">HaltNow update available</string>
+    <string name="update_notification_text">Version %1$s is ready to install</string>
+    <string name="update_title">Update HaltNow</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Version %1$s is up to date</string>
+    <string name="update_ready">Version %1$s is ready</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_failed">Update failed: %1$s</string>
+    <string name="update_now">Update</string>
+    <string name="update_dev_build">Updates are off in development builds</string>
+    <string name="update_notifications">Get notified about updates</string>
+    <string name="update_notifications_desc">Allow notifications</string>
+
+    <!-- About -->
+    <string name="about_title">About HaltNow</string>
+    <string name="about_source">Source code on GitHub</string>
+    <string name="about_report">Report a problem</string>
+    <string name="about_whats_new">What\'s new</string>
+    <string name="about_license">License</string>
+    <string name="about_privacy">Privacy</string>
+    <string name="about_notes_unavailable">Release notes aren\'t available right now. Check your connection and try again.</string>
+    <string name="privacy_text">Everything stays on your phone. No account, no sign-in, no server of ours.\n\nAccessibility is used only to see which app or website is on screen and block it. HaltNow doesn\'t read your messages or what you type, and nothing it sees leaves your phone.\n\nLocation is used only for place-based blocks, and only asked for when you create one.\n\nHaltNow connects to the internet to check GitHub for updates. If you turn on Help improve HaltNow in Settings, it also sends crash reports and which features are used to Google Firebase. It never sends the names of your apps, websites, places or rules. It\'s off by default, and while it\'s off nothing is collected or sent.</string>
+
+    <!-- Accessibility service -->
+    <string name="guard_service_summary">Blocks the apps and websites in your profiles</string>
+    <string name="guard_service_description">HaltNow uses Accessibility to see which app or website is on screen, so it can block it when a profile says so, and to stop its protection from being switched off. It doesn\'t read your messages or what you type, and nothing leaves your phone.</string>
+</resources>

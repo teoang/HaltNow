@@ -1,0 +1,79 @@
+package io.github.teoang.haltnow.core
+
+/**
+ * The Time Delay rules (SPEC §3). Pure functions: the caller passes the time.
+ *
+ * - Setup mode (Strict Mode off): everything is immediate.
+ * - Changes to a profile whose switch is off are immediate (turning a profile off is not
+ *   covered by this: [SetEnabled] on an enabled profile still loosens).
+ * - Tightening is immediate; loosening waits for the delay in force when it is queued.
+ * - A new change on a field cancels the change waiting on that field.
+ */
+object TimeDelay {
+
+  data class Result(val state: AppState, val queued: PendingChange?)
+
+  fun isImmediate(state: AppState, change: Change, now: Long): Boolean {
+    if (!state.settings.strictMode) return true
+    if (!change.loosens(state, now)) return true
+    val pid = change.profileId
+    if (pid != null && change !is SetEnabled && state.profile(pid)?.enabled != true) return true
+    return state.settings.delaySeconds == 0L
+  }
+
+  fun submit(state: AppState, change: Change, now: Long, newId: () -> String): Result {
+    val base = state.copy(pending = state.pending.filterNot { it.change.field == change.field })
+    if (isImmediate(base, change, now)) return Result(change.apply(base), null)
+    val queued = PendingChange(
+      id = newId(),
+      change = change,
+      createdAt = now,
+      appliesAt = now + base.settings.delaySeconds * SECOND_MS,
+    )
+    return Result(base.copy(pending = base.pending + queued), queued)
+  }
+
+  /** Submits [changes] in order; returns the final state and what got queued. */
+  fun submitAll(
+    state: AppState,
+    changes: List<Change>,
+    now: Long,
+    newId: () -> String,
+  ): Pair<AppState, List<PendingChange>> {
+    var s = state
+    val queued = mutableListOf<PendingChange>()
+    for (c in changes) {
+      val r = submit(s, c, now, newId)
+      s = r.state
+      r.queued?.let(queued::add)
+    }
+    return s to queued
+  }
+
+  /** Splits [changes] into immediate and queued without applying them (save summary). */
+  fun preview(state: AppState, changes: List<Change>, now: Long): Pair<List<Change>, List<PendingChange>> {
+    var counter = 0
+    val (_, queued) = submitAll(state, changes, now) { "preview-${counter++}" }
+    val queuedChanges = queued.map { it.change }.toSet()
+    return changes.filterNot { it in queuedChanges } to queued
+  }
+
+  fun cancel(state: AppState, pendingId: String): AppState =
+    state.copy(pending = state.pending.filterNot { it.id == pendingId })
+
+  /** Applies every waiting change whose time has come, oldest first. */
+  fun applyDue(state: AppState, now: Long): AppState {
+    val due = state.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }
+    if (due.isEmpty()) return state
+    var s = state
+    for (p in due) {
+      if (s.pending.none { it.id == p.id }) continue // removed by an earlier change (e.g. delete)
+      s = p.change.apply(s)
+      s = s.copy(pending = s.pending.filterNot { it.id == p.id })
+    }
+    return s
+  }
+
+  /** Next time something in the queue becomes due, or null. */
+  fun nextDue(state: AppState): Long? = state.pending.minOfOrNull { it.appliesAt }
+}

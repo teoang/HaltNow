@@ -1,0 +1,132 @@
+import java.util.Properties
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.google.services)
+  alias(libs.plugins.firebase.crashlytics)
+}
+
+// Build number: set by CI (one per release), 1 for local builds.
+val buildNumber = providers.environmentVariable("HALTNOW_BUILD_NUMBER").orNull?.toIntOrNull() ?: 1
+
+// Release signing. Locally: local-only/keys/keystore.properties. On CI: environment variables
+// filled from GitHub secrets. Every release must use the same key (see AGENTS.md).
+val keystoreProps = Properties().apply {
+  val f = rootProject.file("local-only/keys/keystore.properties")
+  if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(prop: String, env: String): String? =
+  keystoreProps.getProperty(prop) ?: providers.environmentVariable(env).orNull
+
+android {
+  namespace = "io.github.teoang.haltnow"
+  compileSdk {
+    version = release(37) { minorApiLevel = 2 }
+  }
+  defaultConfig {
+    applicationId = "io.github.teoang.haltnow"
+    minSdk = 37
+    targetSdk = 37
+    versionCode = buildNumber
+    versionName = "0.1.$buildNumber"
+    buildConfigField("String", "GITHUB_REPO", "\"teoang/HaltNow\"")
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  signingConfigs {
+    val storePath = signingValue("storeFile", "HALTNOW_KEYSTORE_PATH")
+    if (storePath != null) {
+      create("release") {
+        storeFile = rootProject.file(storePath)
+        storePassword = signingValue("storePassword", "HALTNOW_KEYSTORE_PASSWORD")
+        keyAlias = signingValue("keyAlias", "HALTNOW_KEY_ALIAS")
+        keyPassword = signingValue("keyPassword", "HALTNOW_KEY_PASSWORD")
+      }
+    }
+  }
+
+  buildTypes {
+    debug {
+      // "HaltNow Dev" installs next to the release build on the same phone.
+      applicationIdSuffix = ".dev"
+      versionNameSuffix = "-dev"
+      resValue("string", "app_name", "HaltNow Dev")
+      // Development builds never send analytics or crash reports.
+      configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> { mappingFileUploadEnabled = false }
+    }
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfig = signingConfigs.findByName("release")
+      resValue("string", "app_name", "HaltNow")
+    }
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  buildFeatures {
+    compose = true
+    buildConfig = true
+    resValues = true
+  }
+  packaging {
+    resources {
+      excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+  }
+}
+
+kotlin {
+  jvmToolchain(17)
+}
+
+/** Puts the repo's LICENSE.md in the APK assets, shown by About → License. */
+abstract class CopyLicense : DefaultTask() {
+  @get:InputFile abstract val license: RegularFileProperty
+  @get:OutputDirectory abstract val outDir: DirectoryProperty
+
+  @TaskAction fun run() {
+    license.get().asFile.copyTo(outDir.file("LICENSE.md").get().asFile, overwrite = true)
+  }
+}
+
+val copyLicense = tasks.register<CopyLicense>("copyLicense") {
+  license.set(rootProject.layout.projectDirectory.file("LICENSE.md"))
+}
+
+// google-services.json only knows the release package: dev builds (".dev") get no Firebase
+// config, so Firebase can't start in them at all.
+tasks.configureEach {
+  if (name == "processDebugGoogleServices") enabled = false
+}
+
+androidComponents {
+  onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(copyLicense, CopyLicense::outDir)
+  }
+}
+
+dependencies {
+  implementation(project(":core"))
+  implementation(platform(libs.androidx.compose.bom))
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.material.icons)
+  implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.kotlinx.serialization.json)
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.analytics)
+  implementation(libs.firebase.crashlytics)
+  debugImplementation(libs.androidx.compose.ui.tooling)
+
+  testImplementation(libs.junit)
+}

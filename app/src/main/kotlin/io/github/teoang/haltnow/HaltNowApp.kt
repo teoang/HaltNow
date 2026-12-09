@@ -1,0 +1,44 @@
+package io.github.teoang.haltnow
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import io.github.teoang.haltnow.data.InstalledApps
+import io.github.teoang.haltnow.data.StateRepository
+import io.github.teoang.haltnow.telemetry.Telemetry
+import io.github.teoang.haltnow.update.Updater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+class HaltNowApp : Application() {
+
+  /** Long-lived scope for app-wide work (update checks, state ticks). */
+  val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+  val repository by lazy { StateRepository(this) }
+  val installedApps by lazy { InstalledApps(this) }
+  val updater by lazy { Updater(this) }
+
+  override fun onCreate() {
+    super.onCreate()
+    instance = this
+    // Firebase stays uninitialized unless the user opted in (SPEC §6).
+    scope.launch {
+      repository.state.map { it.settings.analytics }.distinctUntilChanged().collect { Telemetry.apply(this@HaltNowApp, it) }
+    }
+    val nm = getSystemService(NotificationManager::class.java)
+    nm.createNotificationChannel(
+      NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+  }
+
+  companion object {
+    const val CHANNEL_UPDATES = "updates"
+    lateinit var instance: HaltNowApp
+      private set
+  }
+}

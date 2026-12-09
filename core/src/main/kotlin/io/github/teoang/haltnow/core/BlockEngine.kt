@@ -1,0 +1,146 @@
+package io.github.teoang.haltnow.core
+
+/** Why something is blocked. [until] is null when the block has no planned end. */
+data class BlockReason(
+  val kind: Kind,
+  val profileId: String? = null,
+  val profileName: String? = null,
+  val until: Long? = null,
+  /** The limit that ran out, for limit kinds. */
+  val limit: Limit? = null,
+) {
+  enum class Kind {
+    QUICK_BLOCK,
+    LISTED_APP,
+    NOT_IN_ALLOWED_APPS,
+    NEW_APP,
+    LIMIT_APP_TIME,
+    LIMIT_APP_OPENS,
+    LIMIT_TOTAL_TIME,
+    LISTED_SITE,
+    NOT_IN_ALLOWED_SITES,
+    UNSUPPORTED_BROWSER,
+  }
+}
+
+/**
+ * Decides what is blocked right now (SPEC §1-2). Conflicts between profiles: blocking wins,
+ * a single rule that blocks is enough.
+ */
+object BlockEngine {
+
+  enum class Status { BLOCKING, ON_OUTSIDE_SCHEDULE, OFF }
+
+  /** A profile is active when it is on, in its window, in its place, and not on vacation. */
+  fun isActive(p: Profile, state: AppState, c: Conditions): Boolean {
+    if (!p.enabled || state.onVacation(c.now)) return false
+    if (!Schedule.inWindow(p, c.time)) return false
+    return placeMatches(p, c)
+  }
+
+  /** Unknown location (off, no permission) counts as matching: place blocks switch on. */
+  fun placeMatches(p: Profile, c: Conditions): Boolean {
+    val place = p.place ?: return true
+    return when (c.places[p.id] ?: PlaceStatus.UNKNOWN) {
+      PlaceStatus.UNKNOWN -> true
+      PlaceStatus.INSIDE -> place.mode == PlaceMode.BLOCK_HERE
+      PlaceStatus.OUTSIDE -> place.mode == PlaceMode.BLOCK_EVERYWHERE_BUT_HERE
+    }
+  }
+
+  fun status(p: Profile, state: AppState, c: Conditions): Status = when {
+    !p.enabled -> Status.OFF
+    isActive(p, state, c) -> Status.BLOCKING
+    else -> Status.ON_OUTSIDE_SCHEDULE
+  }
+
+  /**
+   * @param alwaysAllowed packages never blocked: HaltNow, System UI, the launcher, the dialer
+   *   (emergency calls), keyboards.
+   */
+  fun decideApp(
+    state: AppState,
+    packageName: String,
+    c: Conditions,
+    alwaysAllowed: Set<String>,
+  ): BlockReason? {
+    if (packageName in alwaysAllowed) return null
+    state.activeQuickBlock(c.now)?.let { q ->
+      if (packageName !in q.allowed) return BlockReason(BlockReason.Kind.QUICK_BLOCK, until = q.endsAt)
+    }
+    for (p in state.profiles) {
+      if (!isActive(p, state, c)) continue
+      appReason(p, state, packageName, c)?.let { return it }
+    }
+    return null
+  }
+
+  private fun appReason(p: Profile, state: AppState, pkg: String, c: Conditions): BlockReason? {
+    val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
+    fun reason(kind: BlockReason.Kind, limit: Limit? = null, end: Long? = until) =
+      BlockReason(kind, p.id, p.name, end, limit)
+
+    when (p.appMode) {
+      BlockMode.ONLY_THESE -> if (pkg in p.apps) return reason(BlockReason.Kind.LISTED_APP)
+      BlockMode.ALL_EXCEPT -> if (pkg !in p.apps) return reason(BlockReason.Kind.NOT_IN_ALLOWED_APPS)
+    }
+    if (pkg in p.newApps) return reason(BlockReason.Kind.NEW_APP)
+    if (p.limits.isEmpty()) return null
+
+    val day = Schedule.dayKey(c.time, state.settings.dayStartMinute)
+    val usage = c.usage.usage(p.id, day.toString())
+    // Limits last until the start of the next day.
+    val nextDay = Schedule.dayKey(c.time, state.settings.dayStartMinute).plusDays(1)
+      .atStartOfDay(c.zone).plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
+    for (limit in p.limits) {
+      val exhausted = when (limit.kind) {
+        LimitKind.MINUTES_PER_APP ->
+          limit.packageName == pkg && (usage.msByApp[pkg] ?: 0) >= limit.amount * MINUTE_MS
+        LimitKind.OPENS_PER_APP ->
+          limit.packageName == pkg && (usage.opensByApp[pkg] ?: 0) >= limit.amount
+        LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
+      }
+      if (exhausted) {
+        val kind = when (limit.kind) {
+          LimitKind.MINUTES_PER_APP -> BlockReason.Kind.LIMIT_APP_TIME
+          LimitKind.OPENS_PER_APP -> BlockReason.Kind.LIMIT_APP_OPENS
+          LimitKind.MINUTES_ALL_APPS -> BlockReason.Kind.LIMIT_TOTAL_TIME
+        }
+        return reason(kind, limit, minOf(nextDay, until ?: Long.MAX_VALUE))
+      }
+    }
+    return null
+  }
+
+  /** Whether an opening of [pkg] would be refused because its opens limit is used up. */
+  fun opensLeft(state: AppState, pkg: String, c: Conditions): Int? {
+    var left: Int? = null
+    val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
+    for (p in state.profiles) {
+      if (!isActive(p, state, c)) continue
+      for (l in p.limits) if (l.kind == LimitKind.OPENS_PER_APP && l.packageName == pkg) {
+        val n = l.amount - (c.usage.usage(p.id, day).opensByApp[pkg] ?: 0)
+        left = minOf(left ?: n, n)
+      }
+    }
+    return left
+  }
+
+  /** Whether any active profile blocks websites (then unsupported browsers are blocked). */
+  fun anySiteBlockActive(state: AppState, c: Conditions): Boolean =
+    state.profiles.any { isActive(it, state, c) && (it.sites.isNotEmpty() || it.siteMode == BlockMode.ALL_EXCEPT) }
+
+  fun decideSite(state: AppState, host: String, c: Conditions): BlockReason? {
+    val h = Sites.normalizeHost(host) ?: return null
+    for (p in state.profiles) {
+      if (!isActive(p, state, c)) continue
+      val listed = p.sites.any { Sites.matches(h, it) }
+      val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
+      when (p.siteMode) {
+        BlockMode.ONLY_THESE -> if (listed) return BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until)
+        BlockMode.ALL_EXCEPT -> if (!listed) return BlockReason(BlockReason.Kind.NOT_IN_ALLOWED_SITES, p.id, p.name, until)
+      }
+    }
+    return null
+  }
+}

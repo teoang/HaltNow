@@ -1,0 +1,143 @@
+package io.github.teoang.haltnow.ui.components
+
+import android.content.Context
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.ActivateStrictMode
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.Change
+import io.github.teoang.haltnow.core.CreateProfile
+import io.github.teoang.haltnow.core.DeleteProfile
+import io.github.teoang.haltnow.core.FinishOnboarding
+import io.github.teoang.haltnow.core.Limit
+import io.github.teoang.haltnow.core.LimitKind
+import io.github.teoang.haltnow.core.PlaceMode
+import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.RenameProfile
+import io.github.teoang.haltnow.core.SetAdvancedMode
+import io.github.teoang.haltnow.core.SetAlwaysOn
+import io.github.teoang.haltnow.core.SetApp
+import io.github.teoang.haltnow.core.SetAppMode
+import io.github.teoang.haltnow.core.SetDay
+import io.github.teoang.haltnow.core.SetDayStart
+import io.github.teoang.haltnow.core.SetDelay
+import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.SetEnd
+import io.github.teoang.haltnow.core.SetAnalytics
+import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetNewApp
+import io.github.teoang.haltnow.core.SetOption
+import io.github.teoang.haltnow.core.SetPlace
+import io.github.teoang.haltnow.core.SetPreventBypasses
+import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetSite
+import io.github.teoang.haltnow.core.SetSiteMode
+import io.github.teoang.haltnow.core.SetStart
+import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetUninstallUnlocked
+import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.ThemeMode
+
+/** A change as the user reads it: what it touches, and the value it changes to. */
+data class ChangeLine(val item: String, val newValue: String)
+
+object ChangeText {
+
+  fun describe(context: Context, change: Change, state: AppState, appLabel: (String) -> String): ChangeLine {
+    fun s(id: Int, vararg args: Any) = context.getString(id, *args)
+    val profile = change.profileId?.let { state.profile(it)?.name } ?: ""
+    fun inProfile(item: String) = if (profile.isEmpty()) item else s(R.string.change_in_profile, profile, item)
+    fun onOff(on: Boolean) = s(if (on) R.string.value_on else R.string.value_off)
+    return when (change) {
+      is CreateProfile -> ChangeLine(change.profile.name, s(R.string.value_created))
+      is DeleteProfile -> ChangeLine(profile, s(R.string.value_deleted))
+      is RenameProfile -> ChangeLine(inProfile(s(R.string.field_name)), change.name)
+      is SetEnabled -> ChangeLine(profile, onOff(change.enabled))
+      is SetAppMode -> ChangeLine(inProfile(s(R.string.field_apps)), modeText(context, change.mode, apps = true))
+      is SetApp -> ChangeLine(inProfile(appLabel(change.packageName)), listedText(context, state, change.profileId, change.listed, apps = true))
+      is SetSiteMode -> ChangeLine(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
+      is SetSite -> ChangeLine(inProfile(change.domain), listedText(context, state, change.profileId, change.listed, apps = false))
+      is SetLimit -> ChangeLine(
+        inProfile(change.limit?.let { limitTitle(context, it, appLabel) } ?: s(R.string.field_limit)),
+        change.limit?.let { limitValue(context, it) } ?: s(R.string.value_removed),
+      )
+      is SetAlwaysOn -> ChangeLine(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))
+      is SetDay -> ChangeLine(
+        inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
+        s(if (change.included) R.string.value_included else R.string.value_excluded),
+      )
+      is SetStart -> ChangeLine(inProfile(s(R.string.field_start)), Format.minuteOfDay(context, change.minute))
+      is SetEnd -> ChangeLine(inProfile(s(R.string.field_end)), Format.minuteOfDay(context, change.minute))
+      is SetPlace -> ChangeLine(
+        inProfile(s(R.string.field_place)),
+        change.place?.let {
+          s(if (it.mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short, it.label)
+        } ?: s(R.string.place_anywhere),
+      )
+      is SetOption -> ChangeLine(inProfile(optionTitle(context, change.option)), onOff(change.on))
+      is SetNewApp -> ChangeLine(inProfile(appLabel(change.packageName)), s(if (change.blocked) R.string.value_blocked else R.string.value_not_blocked))
+      is SetQuickBlockEnd -> ChangeLine(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
+      is SetDelay -> ChangeLine(s(R.string.setting_delay), Format.delay(context, change.seconds))
+      is ActivateStrictMode -> ChangeLine(s(R.string.setting_strict), onOff(true))
+      is FinishOnboarding -> ChangeLine(s(R.string.app_name), s(R.string.value_on))
+      is SetPreventBypasses -> ChangeLine(s(R.string.setting_prevent_bypasses), onOff(change.on))
+      is SetTheme -> ChangeLine(s(R.string.setting_theme), themeText(context, change.theme))
+      is SetAdvancedMode -> ChangeLine(s(R.string.setting_advanced), onOff(change.on))
+      is SetDayStart -> ChangeLine(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
+      is SetLessPreciseLocation -> ChangeLine(s(R.string.setting_less_precise), onOff(change.on))
+      is SetAnalytics -> ChangeLine(s(R.string.setting_analytics), onOff(change.on))
+      is SetVacation -> ChangeLine(
+        s(R.string.setting_vacation),
+        change.vacation?.let { s(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt)) }
+          ?: s(R.string.value_off),
+      )
+      is SetUninstallUnlocked -> ChangeLine(
+        s(R.string.setting_uninstall),
+        s(if (change.unlocked) R.string.value_uninstall_allowed else R.string.value_uninstall_protected),
+      )
+    }
+  }
+
+  private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean, apps: Boolean): String {
+    val p = state.profile(profileId)
+    val mode = if (apps) p?.appMode else p?.siteMode
+    val blocked = if (mode == BlockMode.ALL_EXCEPT) !listed else listed
+    return context.getString(if (blocked) R.string.value_blocked else R.string.value_not_blocked)
+  }
+
+  fun modeText(context: Context, mode: BlockMode, apps: Boolean): String = context.getString(
+    when (mode) {
+      BlockMode.ONLY_THESE -> if (apps) R.string.mode_apps_only else R.string.mode_sites_only
+      BlockMode.ALL_EXCEPT -> if (apps) R.string.mode_apps_except else R.string.mode_sites_except
+    },
+  )
+
+  fun themeText(context: Context, t: ThemeMode) = context.getString(
+    when (t) {
+      ThemeMode.SYSTEM -> R.string.theme_system
+      ThemeMode.LIGHT -> R.string.theme_light
+      ThemeMode.DARK -> R.string.theme_dark
+    },
+  )
+
+  fun optionTitle(context: Context, o: ProfileOption) = context.getString(
+    when (o) {
+      ProfileOption.BLOCK_NEW_APPS -> R.string.option_block_new_apps
+      ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications
+      ProfileOption.DO_NOT_DISTURB -> R.string.option_dnd
+      ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback
+    },
+  )
+
+  fun limitTitle(context: Context, l: Limit, appLabel: (String) -> String): String = when (l.kind) {
+    LimitKind.MINUTES_ALL_APPS -> context.getString(R.string.limit_all_apps)
+    else -> l.packageName?.let(appLabel) ?: ""
+  }
+
+  fun limitValue(context: Context, l: Limit): String = when (l.kind) {
+    LimitKind.MINUTES_PER_APP, LimitKind.MINUTES_ALL_APPS ->
+      context.getString(R.string.limit_minutes_value, Format.duration(context, l.amount * 60_000L))
+    LimitKind.OPENS_PER_APP -> context.resources.getQuantityString(R.plurals.limit_opens_value, l.amount, l.amount)
+  }
+}

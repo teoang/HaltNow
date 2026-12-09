@@ -1,0 +1,228 @@
+package io.github.teoang.haltnow.update
+
+import android.Manifest
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import io.github.teoang.haltnow.BuildConfig
+import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.MainActivity
+import io.github.teoang.haltnow.R
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** A release on GitHub. [versionCode] comes from the tag `v0.1.<versionCode>`. */
+data class Release(val tag: String, val versionCode: Int, val notes: String, val apkUrl: String, val pageUrl: String)
+
+sealed interface UpdateState {
+  data object Idle : UpdateState
+  data object Checking : UpdateState
+  data object UpToDate : UpdateState
+  data class Available(val release: Release) : UpdateState
+  data class Downloading(val release: Release, val progress: Float) : UpdateState
+  data class Installing(val release: Release) : UpdateState
+  data class Failed(val message: String) : UpdateState
+}
+
+/**
+ * In-app updates from GitHub Releases (SPEC §6, Updates). Checks the latest release, notifies
+ * once per new version, and installs it with PackageInstaller. Debug builds ("HaltNow Dev")
+ * never update themselves: they're installed from Android Studio.
+ */
+class Updater(private val context: Context) {
+
+  private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+  val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+  private val prefs = context.createDeviceProtectedStorageContext()
+    .getSharedPreferences("updater", Context.MODE_PRIVATE)
+
+  private val json = Json { ignoreUnknownKeys = true }
+
+  val enabled: Boolean get() = !BuildConfig.DEBUG
+
+  @Serializable
+  private data class GhAsset(val name: String, @SerialName("browser_download_url") val url: String)
+
+  @Serializable
+  private data class GhRelease(
+    @SerialName("tag_name") val tag: String,
+    val body: String? = null,
+    @SerialName("html_url") val htmlUrl: String,
+    val assets: List<GhAsset> = emptyList(),
+  )
+
+  /** Fetches the latest release. Rate-limited to one network call per [minIntervalMs]. */
+  suspend fun check(force: Boolean = false, minIntervalMs: Long = 10 * 60_000L): UpdateState {
+    if (!enabled) return UpdateState.UpToDate.also { _state.value = it }
+    val last = prefs.getLong(KEY_LAST_CHECK, 0)
+    val now = System.currentTimeMillis()
+    if (!force && now - last < minIntervalMs && _state.value !is UpdateState.Failed) return _state.value
+    _state.value = UpdateState.Checking
+    val result = withContext(Dispatchers.IO) {
+      try {
+        val text = get("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
+        val gh = json.decodeFromString(GhRelease.serializer(), text)
+        val apk = gh.assets.firstOrNull { it.name == APK_NAME }
+        val code = gh.tag.substringAfterLast('.').toIntOrNull()
+        prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
+        if (apk == null || code == null || code <= BuildConfig.VERSION_CODE) UpdateState.UpToDate
+        else UpdateState.Available(Release(gh.tag, code, gh.body.orEmpty(), apk.url, gh.htmlUrl))
+      } catch (e: Exception) {
+        UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+      }
+    }
+    _state.value = result
+    if (result is UpdateState.Available) notifyOnce(result.release)
+    return result
+  }
+
+  /** Release notes of the installed version, for "What's new". */
+  suspend fun installedNotes(): String? = withContext(Dispatchers.IO) {
+    try {
+      val text = get("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/tags/v${BuildConfig.VERSION_NAME}")
+      json.decodeFromString(GhRelease.serializer(), text).body
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+  fun installPermissionIntent(): Intent =
+    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+  /** Downloads and installs [release]. Android asks the user to confirm the update. */
+  suspend fun downloadAndInstall(release: Release) {
+    try {
+      val file = File(context.cacheDir, "update.apk")
+      withContext(Dispatchers.IO) {
+        download(release.apkUrl, file) { p -> _state.value = UpdateState.Downloading(release, p) }
+      }
+      _state.value = UpdateState.Installing(release)
+      withContext(Dispatchers.IO) { install(file) }
+    } catch (e: Exception) {
+      _state.value = UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+    }
+  }
+
+  internal fun onInstallFailed(message: String) {
+    _state.value = UpdateState.Failed(message)
+  }
+
+  private fun install(apk: File) {
+    val installer = context.packageManager.packageInstaller
+    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+      setAppPackageName(context.packageName)
+      setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    }
+    val sessionId = installer.createSession(params)
+    SelfUpdate.begin(context, sessionId)
+    installer.openSession(sessionId).use { session ->
+      session.openWrite("base.apk", 0, apk.length()).use { out ->
+        apk.inputStream().use { it.copyTo(out) }
+        session.fsync(out)
+      }
+      val intent = Intent(context, InstallResultReceiver::class.java)
+      val pi = PendingIntent.getBroadcast(
+        context, sessionId, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+      )
+      session.commit(pi.intentSender)
+    }
+  }
+
+  private fun notifyOnce(release: Release) {
+    if (prefs.getInt(KEY_NOTIFIED, 0) >= release.versionCode) return
+    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    prefs.edit().putInt(KEY_NOTIFIED, release.versionCode).apply()
+    val open = PendingIntent.getActivity(
+      context, 0,
+      Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_UPDATE),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val n = NotificationCompat.Builder(context, HaltNowApp.CHANNEL_UPDATES)
+      .setSmallIcon(R.drawable.ic_stat_haltnow)
+      .setContentTitle(context.getString(R.string.update_notification_title))
+      .setContentText(context.getString(R.string.update_notification_text, release.tag))
+      .setContentIntent(open)
+      .setAutoCancel(true)
+      .build()
+    context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, n)
+  }
+
+  private fun get(url: String): String {
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.setRequestProperty("Accept", "application/vnd.github+json")
+    c.setRequestProperty("User-Agent", "HaltNow-Updater")
+    c.connectTimeout = 15_000
+    c.readTimeout = 15_000
+    try {
+      if (c.responseCode != 200) error("GitHub: HTTP ${c.responseCode}")
+      return c.inputStream.bufferedReader().readText()
+    } finally {
+      c.disconnect()
+    }
+  }
+
+  private fun download(url: String, to: File, progress: (Float) -> Unit) {
+    var location = url
+    repeat(5) {
+      val c = URL(location).openConnection() as HttpURLConnection
+      c.instanceFollowRedirects = false
+      c.setRequestProperty("User-Agent", "HaltNow-Updater")
+      c.connectTimeout = 15_000
+      c.readTimeout = 30_000
+      try {
+        when (c.responseCode) {
+          in 300..399 -> location = c.getHeaderField("Location") ?: error("Redirect without location")
+          200 -> {
+            val total = c.contentLengthLong.takeIf { it > 0 }
+            c.inputStream.use { input ->
+              to.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                  val n = input.read(buf)
+                  if (n < 0) break
+                  out.write(buf, 0, n)
+                  done += n
+                  if (total != null) progress(done.toFloat() / total)
+                }
+              }
+            }
+            return
+          }
+          else -> error("Download: HTTP ${c.responseCode}")
+        }
+      } finally {
+        c.disconnect()
+      }
+    }
+    error("Too many redirects")
+  }
+
+  companion object {
+    /** Must match the asset name the README download button points to. */
+    const val APK_NAME = "HaltNow.apk"
+    const val NOTIFICATION_ID = 100
+    private const val KEY_LAST_CHECK = "last_check"
+    private const val KEY_NOTIFIED = "notified_version"
+  }
+}

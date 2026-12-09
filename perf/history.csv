@@ -1,0 +1,6 @@
+timestamp,version,metric,median_us,p95_us,budget_us
+2026-12-09T18:53:42.312076Z,local,core.decideApp.heavy,1.959,4.459,300.0
+2026-12-09T18:53:42.580974Z,local,core.usage.addTime.heavy,8.458,17.750,500.0
+2026-12-09T18:53:43.076802Z,local,core.timeDelay.submit.heavy,20.500,27.000,500.0
+2026-12-09T18:53:43.358356Z,local,core.stateCodec.decode.heavy,603.584,879.625,20000.0
+2026-12-09T18:53:43.887842Z,local,core.decideSite.heavy,17.209,31.375,300.0

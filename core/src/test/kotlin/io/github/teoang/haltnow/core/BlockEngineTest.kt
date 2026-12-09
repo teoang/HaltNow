@@ -1,0 +1,166 @@
+package io.github.teoang.haltnow.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** SPEC §1-2: what is blocked and when. */
+class BlockEngineTest {
+
+  private val allowed = setOf("io.github.teoang.haltnow", "com.android.systemui", "com.google.android.dialer")
+  private val insta = "com.instagram.android"
+
+  private fun decide(s: AppState, pkg: String, c: Conditions) = BlockEngine.decideApp(s, pkg, c, allowed)
+
+  @Test fun `listed app is blocked inside the schedule only`() {
+    val s = strict(work())
+    assertNotNull(decide(s, insta, cond("2026-12-09T10:00"))) // Wednesday
+    assertNull(decide(s, insta, cond("2026-12-09T18:00"))) // end is exclusive
+    assertNull(decide(s, insta, cond("2026-12-12T10:00"))) // Saturday
+    assertNull(decide(s, "com.whatsapp", cond("2026-12-09T10:00")))
+  }
+
+  @Test fun `until is the end of the window`() {
+    val r = decide(strict(work()), insta, cond("2026-12-09T10:00"))!!
+    assertEquals(at("2026-12-09T18:00"), r.until)
+    assertEquals("work", r.profileId)
+  }
+
+  @Test fun `window crossing midnight belongs to the day it starts`() {
+    // Night: every day 23:00-07:00, all apps except Maps.
+    val s = strict(night().copy(days = setOf(3))) // Wednesday only
+    assertNotNull(decide(s, insta, cond("2026-12-09T23:30"))) // Wed evening
+    assertNotNull(decide(s, insta, cond("2026-12-10T06:59"))) // Thu morning, from Wed
+    assertNull(decide(s, insta, cond("2026-12-10T23:30"))) // Thu evening
+    assertNull(decide(s, insta, cond("2026-12-09T06:00"))) // Wed morning, from Tue
+    assertEquals(at("2026-12-10T07:00"), decide(s, insta, cond("2026-12-09T23:30"))!!.until)
+  }
+
+  @Test fun `allow-list mode blocks everything except the list and the system`() {
+    val s = strict(night())
+    val c = cond("2026-12-09T23:30")
+    assertEquals(BlockReason.Kind.NOT_IN_ALLOWED_APPS, decide(s, insta, c)!!.kind)
+    assertNull(decide(s, "com.google.android.apps.maps", c))
+    assertNull(decide(s, "com.google.android.dialer", c))
+  }
+
+  @Test fun `a profile that is off blocks nothing`() {
+    assertNull(decide(strict(work(enabled = false)), insta, cond("2026-12-09T10:00")))
+  }
+
+  @Test fun `blocking wins between profiles`() {
+    val s = strict(work().copy(apps = emptySet()), night().copy(alwaysOn = true))
+    assertNotNull(decide(s, insta, cond("2026-12-09T10:00")))
+  }
+
+  @Test fun `quick block blocks everything but its allowlist until it ends`() {
+    val s = strict().copy(quickBlock = QuickBlock(at("2026-12-09T11:00"), setOf("com.google.android.apps.maps")))
+    assertEquals(BlockReason.Kind.QUICK_BLOCK, decide(s, insta, cond("2026-12-09T10:00"))!!.kind)
+    assertNull(decide(s, "com.google.android.apps.maps", cond("2026-12-09T10:00")))
+    assertNull(decide(s, insta, cond("2026-12-09T11:00")))
+  }
+
+  @Test fun `vacation pauses profiles but not the quick block`() {
+    val v = Vacation(at("2026-12-09T00:00"), at("2026-12-10T00:00"))
+    val s = strict(work()).let { it.copy(settings = it.settings.copy(vacation = v)) }
+    assertNull(decide(s, insta, cond("2026-12-09T10:00")))
+    val q = s.copy(quickBlock = QuickBlock(at("2026-12-09T11:00")))
+    assertNotNull(decide(q, insta, cond("2026-12-09T10:00")))
+    assertNotNull(decide(s, insta, cond("2026-12-10T10:00")))
+  }
+
+  @Test fun `daylight saving - schedule follows local time`() {
+    // 2026-03-29: clocks jump 02:00 -> 03:00 in Rome. Night still covers the morning.
+    val s = strict(night())
+    assertNotNull(decide(s, insta, cond("2026-03-29T03:30")))
+    assertNull(decide(s, insta, cond("2026-03-29T07:30")))
+    // 2026-10-25: 03:00 -> 02:00.
+    assertNotNull(decide(s, insta, cond("2026-10-25T06:59")))
+  }
+
+  @Test fun `place - block here, everywhere but here, and unknown location blocks`() {
+    val here = work().copy(alwaysOn = true, place = Place("Office", 45.0, 9.0, 150, PlaceMode.BLOCK_HERE))
+    val but = here.copy(place = here.place!!.copy(mode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE))
+    val t = "2026-12-09T10:00"
+    assertNotNull(decide(strict(here), insta, cond(t, places = mapOf("work" to PlaceStatus.INSIDE))))
+    assertNull(decide(strict(here), insta, cond(t, places = mapOf("work" to PlaceStatus.OUTSIDE))))
+    assertNull(decide(strict(but), insta, cond(t, places = mapOf("work" to PlaceStatus.INSIDE))))
+    assertNotNull(decide(strict(but), insta, cond(t, places = mapOf("work" to PlaceStatus.OUTSIDE))))
+    assertNotNull(decide(strict(here), insta, cond(t)))
+    assertNotNull(decide(strict(but), insta, cond(t)))
+  }
+
+  @Test fun `limits block when used up and reset at the start of the day`() {
+    val reddit = "com.reddit.frontpage"
+    val p = work().copy(
+      alwaysOn = true,
+      apps = emptySet(),
+      limits = listOf(
+        Limit("t", LimitKind.MINUTES_PER_APP, reddit, 30),
+        Limit("o", LimitKind.OPENS_PER_APP, insta, 2),
+      ),
+    )
+    val s = strict(p)
+    var ledger = UsageLedger()
+    val c1 = cond("2026-12-09T10:00")
+    ledger = UsageCounter.addTime(s, ledger, reddit, 29 * MINUTE_MS, c1)
+    assertNull(decide(s, reddit, cond("2026-12-09T10:00", ledger)))
+    ledger = UsageCounter.addTime(s, ledger, reddit, MINUTE_MS, c1)
+    val r = decide(s, reddit, cond("2026-12-09T10:00", ledger))!!
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, r.kind)
+    assertEquals(at("2026-12-10T04:00"), r.until)
+
+    ledger = UsageCounter.addOpen(s, ledger, insta, c1)
+    assertEquals(1, BlockEngine.opensLeft(s, insta, cond("2026-12-09T10:00", ledger)))
+    ledger = UsageCounter.addOpen(s, ledger, insta, c1)
+    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decide(s, insta, cond("2026-12-09T10:00", ledger))!!.kind)
+
+    // Before 04:00 next day it's still the same day; after, counters are fresh.
+    assertNotNull(decide(s, reddit, cond("2026-12-10T03:59", ledger)))
+    assertNull(decide(s, reddit, cond("2026-12-10T04:00", ledger)))
+  }
+
+  @Test fun `usage only counts while the profile is active`() {
+    val p = work().copy(apps = emptySet(), limits = listOf(Limit("a", LimitKind.MINUTES_ALL_APPS, null, 60)))
+    val s = strict(p)
+    var ledger = UsageCounter.addTime(s, UsageLedger(), insta, 50 * MINUTE_MS, cond("2026-12-09T08:00"))
+    assertTrue(ledger.byProfile.isEmpty())
+    ledger = UsageCounter.addTime(s, ledger, insta, 60 * MINUTE_MS, cond("2026-12-09T10:00"))
+    assertEquals(BlockReason.Kind.LIMIT_TOTAL_TIME, decide(s, "com.whatsapp", cond("2026-12-09T10:01", ledger))!!.kind)
+  }
+
+  @Test fun `new apps stay blocked while the profile blocks`() {
+    val s = strict(work().copy(newApps = setOf("com.new.game")))
+    assertEquals(BlockReason.Kind.NEW_APP, decide(s, "com.new.game", cond("2026-12-09T10:00"))!!.kind)
+  }
+
+  @Test fun `sites match subdomains, allow-list mode blocks the rest`() {
+    val s = strict(work().copy(sites = setOf("reddit.com")))
+    val c = cond("2026-12-09T10:00")
+    assertNotNull(BlockEngine.decideSite(s, "old.reddit.com", c))
+    assertNotNull(BlockEngine.decideSite(s, "https://www.reddit.com/r/android", c))
+    assertNull(BlockEngine.decideSite(s, "notreddit.com", c))
+    assertTrue(BlockEngine.anySiteBlockActive(s, c))
+    assertFalse(BlockEngine.anySiteBlockActive(s, cond("2026-12-12T10:00")))
+
+    val allow = strict(work().copy(siteMode = BlockMode.ALL_EXCEPT, sites = setOf("wikipedia.org")))
+    assertNull(BlockEngine.decideSite(allow, "it.wikipedia.org", c))
+    assertNotNull(BlockEngine.decideSite(allow, "youtube.com", c))
+  }
+
+  @Test fun `domain normalization`() {
+    assertEquals("reddit.com", Sites.normalizeDomain("https://www.Reddit.com/r/x?y=1"))
+    assertEquals("news.ycombinator.com", Sites.normalizeDomain("news.ycombinator.com"))
+    assertNull(Sites.normalizeDomain("not a site"))
+  }
+
+  @Test fun `profile status labels`() {
+    val c = cond("2026-12-12T10:00")
+    assertEquals(BlockEngine.Status.ON_OUTSIDE_SCHEDULE, BlockEngine.status(work(), strict(work()), c))
+    assertEquals(BlockEngine.Status.OFF, BlockEngine.status(work(false), strict(work(false)), c))
+    assertEquals(BlockEngine.Status.BLOCKING, BlockEngine.status(work(), strict(work()), cond("2026-12-09T10:00")))
+  }
+}

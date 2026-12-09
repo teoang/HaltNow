@@ -1,0 +1,62 @@
+package io.github.teoang.haltnow.ui.components
+
+import android.content.Context
+import android.text.format.DateFormat
+import io.github.teoang.haltnow.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+object Format {
+
+  /** Compact duration: "2 d 3 h", "1 h 5 m", "42 m 10 s", "9 s", "0 s". */
+  fun duration(context: Context, ms: Long): String {
+    val total = (ms.coerceAtLeast(0) + 999) / 1000
+    val d = total / 86_400
+    val h = total % 86_400 / 3600
+    val m = total % 3600 / 60
+    val s = total % 60
+    val parts = buildList {
+      if (d > 0) add(context.getString(R.string.unit_days, d))
+      if (h > 0) add(context.getString(R.string.unit_hours, h))
+      if (m > 0 && d == 0L) add(context.getString(R.string.unit_minutes, m))
+      if (s > 0 && d == 0L && h == 0L) add(context.getString(R.string.unit_seconds, s))
+    }
+    return if (parts.isEmpty()) context.getString(R.string.unit_seconds, 0L) else parts.joinToString(" ")
+  }
+
+  /** Delay value as shown big in the picker: "1 min", "1 h 30 min", "0 s". */
+  fun delay(context: Context, seconds: Long): String = duration(context, seconds * 1000)
+
+  fun time(context: Context, epochMs: Long): String {
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+    return DateTimeFormatter.ofPattern(pattern).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+  }
+
+  fun minuteOfDay(context: Context, minute: Int): String {
+    val h = minute / 60 % 24
+    val m = minute % 60
+    return if (DateFormat.is24HourFormat(context)) "%02d:%02d".format(h, m)
+    else "%d:%02d %s".format(if (h % 12 == 0) 12 else h % 12, m, if (h < 12) "AM" else "PM")
+  }
+
+  /** "15:30" today, otherwise "Thu 10 Dec, 15:30". */
+  fun dateTime(context: Context, epochMs: Long): String {
+    val zone = ZoneId.systemDefault()
+    val t = Instant.ofEpochMilli(epochMs).atZone(zone)
+    val today = Instant.now().atZone(zone).toLocalDate()
+    return if (t.toLocalDate() == today) time(context, epochMs)
+    else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(t)
+  }
+
+  fun days(context: Context, days: Set<Int>): String {
+    val all = context.resources.getStringArray(R.array.days_short)
+    return when (days) {
+      (1..7).toSet() -> context.getString(R.string.days_every_day)
+      (1..5).toSet() -> context.getString(R.string.days_weekdays)
+      setOf(6, 7) -> context.getString(R.string.days_weekend)
+      else -> days.sorted().joinToString(", ") { all[it - 1] }
+    }
+  }
+}

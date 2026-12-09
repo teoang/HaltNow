@@ -1,0 +1,106 @@
+package io.github.teoang.haltnow.ui.pending
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.components.BackTopBar
+import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.Hal
+import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.components.StatusCard
+
+/** Every change waiting for the Time Delay: what, how long is left, Cancel (SPEC §6). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val now by vm.now.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val pending = state.pending.sortedBy { it.appliesAt }
+
+  Scaffold(
+    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+    topBar = { BackTopBar(stringResource(R.string.waiting_title), onBack, scroll) },
+  ) { padding ->
+    if (pending.isEmpty()) {
+      Column(
+        Modifier.fillMaxSize().padding(padding).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+      ) {
+        Hal(HalMood.PROUD, size = 160.dp)
+        Text(stringResource(R.string.waiting_empty_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+        Text(
+          stringResource(R.string.waiting_empty_body),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+      }
+      return@Scaffold
+    }
+    LazyColumn(
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      item {
+        Text(
+          stringResource(R.string.waiting_intro, Format.delay(context, state.settings.delaySeconds)),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+      }
+      items(pending, key = { it.id }) { p ->
+        val line = ChangeText.describe(context, p.change, state, vm::label)
+        Card(
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+          shape = MaterialTheme.shapes.extraLarge,
+        ) {
+          Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(line.item, style = MaterialTheme.typography.titleMedium)
+            Text(
+              stringResource(R.string.changing_to, line.newValue),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+            )
+            StatusCard(
+              locked = true,
+              text = stringResource(R.string.locked_for, Format.duration(context, p.appliesAt - now)),
+              action = stringResource(R.string.cancel),
+              onAction = { vm.cancel(p.id) },
+            )
+          }
+        }
+      }
+    }
+  }
+}

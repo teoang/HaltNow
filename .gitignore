@@ -7,7 +7,15 @@ local.properties
 .kotlin/
 .buildcache/
 
-# Note private di progetto: restano solo in locale
+# Release signing: never commit
+*.jks
+*.keystore
+keystore.properties
+
+# Firebase config: provided on CI from a secret
+app/google-services.json
+
+# Private project notes: local only
 local-only/
 AGENTS.md
 CLAUDE.md

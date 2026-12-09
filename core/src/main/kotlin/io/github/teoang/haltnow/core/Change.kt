@@ -1,0 +1,396 @@
+package io.github.teoang.haltnow.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * A single, granular edit. Each change targets one [field]; a newer change on the same field
+ * replaces the change still waiting on it (SPEC §3.6).
+ */
+@Serializable
+sealed interface Change {
+  /** Granular field key, e.g. `p/<id>/app/<package>`. */
+  val field: String
+
+  /** The profile this change belongs to, if any. */
+  val profileId: String? get() = null
+
+  /** Whether applying this change to [state] would weaken protection. */
+  fun loosens(state: AppState, now: Long): Boolean
+
+  fun apply(state: AppState): AppState
+}
+
+private inline fun AppState.updateProfile(id: String, f: (Profile) -> Profile): AppState =
+  copy(profiles = profiles.map { if (it.id == id) f(it) else it })
+
+private inline fun AppState.updateSettings(f: (Settings) -> Settings): AppState =
+  copy(settings = f(settings))
+
+/** Length of a schedule window in minutes, 1..1440 (start == end means a full day). */
+fun windowLength(startMinute: Int, endMinute: Int): Int {
+  val len = Math.floorMod(endMinute - startMinute, MINUTES_PER_DAY)
+  return if (len == 0) MINUTES_PER_DAY else len
+}
+
+/** Whether going from [old] to [new] blocks fewer apps (or sites) for a list in [mode]. */
+private fun listEntryLoosens(mode: BlockMode, wasListed: Boolean, listed: Boolean): Boolean {
+  if (wasListed == listed) return false
+  return when (mode) {
+    BlockMode.ONLY_THESE -> !listed // unblocking an entry
+    BlockMode.ALL_EXCEPT -> listed // allowing an entry
+  }
+}
+
+// ---- Profiles -------------------------------------------------------------------------------
+
+@Serializable
+@SerialName("create_profile")
+data class CreateProfile(val profile: Profile) : Change {
+  override val field get() = "p/${profile.id}"
+  override val profileId get() = profile.id
+  override fun loosens(state: AppState, now: Long) = false
+
+  /** New profiles always start off (SPEC §6). */
+  override fun apply(state: AppState) =
+    if (state.profile(profile.id) != null) state
+    else state.copy(profiles = state.profiles + profile.copy(enabled = false))
+}
+
+@Serializable
+@SerialName("delete_profile")
+data class DeleteProfile(override val profileId: String) : Change {
+  override val field get() = "p/$profileId/delete"
+  override fun loosens(state: AppState, now: Long) = state.profile(profileId)?.enabled == true
+  override fun apply(state: AppState) = state.copy(
+    profiles = state.profiles.filterNot { it.id == profileId },
+    pending = state.pending.filterNot { it.change.profileId == profileId && it.change !is DeleteProfile },
+  )
+}
+
+@Serializable
+@SerialName("rename")
+data class RenameProfile(override val profileId: String, val name: String) : Change {
+  override val field get() = "p/$profileId/name"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(name = name) }
+}
+
+@Serializable
+@SerialName("enabled")
+data class SetEnabled(override val profileId: String, val enabled: Boolean) : Change {
+  override val field get() = "p/$profileId/enabled"
+  override fun loosens(state: AppState, now: Long) =
+    !enabled && state.profile(profileId)?.enabled == true
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(enabled = enabled) }
+}
+
+@Serializable
+@SerialName("app_mode")
+data class SetAppMode(override val profileId: String, val mode: BlockMode) : Change {
+  override val field get() = "p/$profileId/app_mode"
+
+  /** Switching mode flips the meaning of the whole list, so it always counts as loosening. */
+  override fun loosens(state: AppState, now: Long) =
+    state.profile(profileId)?.let { it.appMode != mode } ?: false
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(appMode = mode) }
+}
+
+@Serializable
+@SerialName("app")
+data class SetApp(override val profileId: String, val packageName: String, val listed: Boolean) : Change {
+  override val field get() = "p/$profileId/app/$packageName"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    return listEntryLoosens(p.appMode, packageName in p.apps, listed)
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) {
+    it.copy(apps = if (listed) it.apps + packageName else it.apps - packageName)
+  }
+}
+
+@Serializable
+@SerialName("site_mode")
+data class SetSiteMode(override val profileId: String, val mode: BlockMode) : Change {
+  override val field get() = "p/$profileId/site_mode"
+  override fun loosens(state: AppState, now: Long) =
+    state.profile(profileId)?.let { it.siteMode != mode } ?: false
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(siteMode = mode) }
+}
+
+@Serializable
+@SerialName("site")
+data class SetSite(override val profileId: String, val domain: String, val listed: Boolean) : Change {
+  override val field get() = "p/$profileId/site/$domain"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    return listEntryLoosens(p.siteMode, domain in p.sites, listed)
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) {
+    it.copy(sites = if (listed) it.sites + domain else it.sites - domain)
+  }
+}
+
+/** Adds, changes ([limit] with an existing id) or removes ([limit] = null) a daily limit. */
+@Serializable
+@SerialName("limit")
+data class SetLimit(override val profileId: String, val limitId: String, val limit: Limit?) : Change {
+  override val field get() = "p/$profileId/limit/$limitId"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val old = p.limits.firstOrNull { it.id == limitId } ?: return false // adding is tightening
+    val new = limit ?: return true // removing loosens
+    return new.kind != old.kind || new.packageName != old.packageName || new.amount > old.amount
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    val others = p.limits.filterNot { it.id == limitId }
+    p.copy(limits = if (limit == null) others else others + limit.copy(id = limitId))
+  }
+}
+
+@Serializable
+@SerialName("always_on")
+data class SetAlwaysOn(override val profileId: String, val alwaysOn: Boolean) : Change {
+  override val field get() = "p/$profileId/always"
+  override fun loosens(state: AppState, now: Long) =
+    !alwaysOn && state.profile(profileId)?.alwaysOn == true
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(alwaysOn = alwaysOn) }
+}
+
+@Serializable
+@SerialName("day")
+data class SetDay(override val profileId: String, val day: Int, val included: Boolean) : Change {
+  override val field get() = "p/$profileId/day/$day"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    return !p.alwaysOn && !included && day in p.days
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) {
+    it.copy(days = if (included) it.days + day else it.days - day)
+  }
+}
+
+@Serializable
+@SerialName("start")
+data class SetStart(override val profileId: String, val minute: Int) : Change {
+  override val field get() = "p/$profileId/start"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    return !p.alwaysOn && windowLength(minute, p.endMinute) < windowLength(p.startMinute, p.endMinute)
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(startMinute = minute) }
+}
+
+@Serializable
+@SerialName("end")
+data class SetEnd(override val profileId: String, val minute: Int) : Change {
+  override val field get() = "p/$profileId/end"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    return !p.alwaysOn && windowLength(p.startMinute, minute) < windowLength(p.startMinute, p.endMinute)
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(endMinute = minute) }
+}
+
+/**
+ * Sets or removes the place. Removing it blocks everywhere (tightens). Any other change counts
+ * as loosening, except shrinking the area where nothing is blocked.
+ */
+@Serializable
+@SerialName("place")
+data class SetPlace(override val profileId: String, val place: Place?) : Change {
+  override val field get() = "p/$profileId/place"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    if (place == null) return false
+    val old = p.place ?: return true // restricting to a place blocks less
+    val sameCenter = old.latitude == place.latitude && old.longitude == place.longitude
+    if (!sameCenter || old.mode != place.mode) return true
+    return when (place.mode) {
+      PlaceMode.BLOCK_HERE -> place.radiusMeters < old.radiusMeters
+      PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> place.radiusMeters > old.radiusMeters
+    }
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(place = place) }
+}
+
+@Serializable
+enum class ProfileOption { BLOCK_NEW_APPS, HIDE_NOTIFICATIONS, DO_NOT_DISTURB, PAUSE_PLAYBACK }
+
+@Serializable
+@SerialName("option")
+data class SetOption(override val profileId: String, val option: ProfileOption, val on: Boolean) : Change {
+  override val field get() = "p/$profileId/option/${option.name}"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val o = state.profile(profileId)?.options ?: return false
+    return !on && get(o)
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    p.copy(options = with(p.options) {
+      when (option) {
+        ProfileOption.BLOCK_NEW_APPS -> copy(blockNewApps = on)
+        ProfileOption.HIDE_NOTIFICATIONS -> copy(hideNotifications = on)
+        ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on)
+        ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
+      }
+    })
+  }
+
+  private fun get(o: ProfileOptions) = when (option) {
+    ProfileOption.BLOCK_NEW_APPS -> o.blockNewApps
+    ProfileOption.HIDE_NOTIFICATIONS -> o.hideNotifications
+    ProfileOption.DO_NOT_DISTURB -> o.doNotDisturb
+    ProfileOption.PAUSE_PLAYBACK -> o.pausePlayback
+  }
+}
+
+/** A newly installed app caught by "Block new apps" ([blocked] = true), or unblocked. */
+@Serializable
+@SerialName("new_app")
+data class SetNewApp(override val profileId: String, val packageName: String, val blocked: Boolean) : Change {
+  override val field get() = "p/$profileId/new_app/$packageName"
+  override fun loosens(state: AppState, now: Long) =
+    !blocked && state.profile(profileId)?.newApps?.contains(packageName) == true
+  override fun apply(state: AppState) = state.updateProfile(profileId) {
+    it.copy(newApps = if (blocked) it.newApps + packageName else it.newApps - packageName)
+  }
+}
+
+// ---- Quick block ----------------------------------------------------------------------------
+
+/**
+ * Starts, extends or shortens "Block everything now". Stopping early is a change to an end
+ * time in the past. [allowed] = null keeps the current allowlist.
+ */
+@Serializable
+@SerialName("quick_end")
+data class SetQuickBlockEnd(val endsAt: Long, val allowed: Set<String>? = null) : Change {
+  override val field get() = "quick/end"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val current = state.activeQuickBlock(now) ?: return false
+    return endsAt < current.endsAt
+  }
+  override fun apply(state: AppState) = state.copy(
+    quickBlock = QuickBlock(endsAt, allowed ?: state.quickBlock?.allowed ?: emptySet()),
+  )
+}
+
+// ---- Settings -------------------------------------------------------------------------------
+
+@Serializable
+@SerialName("delay")
+data class SetDelay(val seconds: Long) : Change {
+  override val field get() = "settings/delay"
+  override fun loosens(state: AppState, now: Long) = seconds < state.settings.delaySeconds
+  override fun apply(state: AppState) = state.updateSettings { it.copy(delaySeconds = seconds.coerceAtLeast(0)) }
+}
+
+/** Setup mode → Strict Mode. One way only. */
+@Serializable
+@SerialName("strict")
+data object ActivateStrictMode : Change {
+  override val field get() = "settings/strict"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(strictMode = true) }
+}
+
+@Serializable
+@SerialName("onboarding_done")
+data object FinishOnboarding : Change {
+  override val field get() = "settings/onboarding"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(onboardingDone = true) }
+}
+
+@Serializable
+@SerialName("prevent_bypasses")
+data class SetPreventBypasses(val on: Boolean) : Change {
+  override val field get() = "settings/prevent_bypasses"
+  override fun loosens(state: AppState, now: Long) = !on && state.settings.preventBypasses
+  override fun apply(state: AppState) = state.updateSettings {
+    it.copy(preventBypasses = on, uninstallUnlocked = if (on) false else it.uninstallUnlocked)
+  }
+}
+
+@Serializable
+@SerialName("theme")
+data class SetTheme(val theme: ThemeMode) : Change {
+  override val field get() = "settings/theme"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(theme = theme) }
+}
+
+/**
+ * Shows or hides the advanced settings. It can't be turned off while an advanced setting
+ * differs from its default (checked by [AdvancedRules.canTurnOff]), so it never hides rules.
+ */
+@Serializable
+@SerialName("advanced")
+data class SetAdvancedMode(val on: Boolean) : Change {
+  override val field get() = "settings/advanced"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) =
+    if (!on && !AdvancedRules.canTurnOff(state.settings)) state
+    else state.updateSettings { it.copy(advancedMode = on) }
+}
+
+/** Moving the start of the day earlier gives more time today, so it loosens. */
+@Serializable
+@SerialName("day_start")
+data class SetDayStart(val minute: Int) : Change {
+  override val field get() = "settings/day_start"
+  override fun loosens(state: AppState, now: Long) = minute < state.settings.dayStartMinute
+  override fun apply(state: AppState) = state.updateSettings { it.copy(dayStartMinute = minute) }
+}
+
+@Serializable
+@SerialName("less_precise_location")
+data class SetLessPreciseLocation(val on: Boolean) : Change {
+  override val field get() = "settings/less_precise_location"
+  override fun loosens(state: AppState, now: Long) = on && !state.settings.lessPreciseLocation
+  override fun apply(state: AppState) = state.updateSettings { it.copy(lessPreciseLocation = on) }
+}
+
+/**
+ * Schedules, changes or cancels ([vacation] = null) Vacation Mode. A new vacation, a later
+ * end or an earlier start loosen. Ending early or shortening is immediate.
+ */
+@Serializable
+@SerialName("vacation")
+data class SetVacation(val vacation: Vacation?) : Change {
+  override val field get() = "settings/vacation"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val new = vacation ?: return false
+    val old = state.settings.vacation?.takeIf { it.endsAt > now } ?: return true
+    return new.endsAt > old.endsAt || new.startsAt < old.startsAt
+  }
+  override fun apply(state: AppState) = state.updateSettings { it.copy(vacation = vacation) }
+}
+
+/** "Uninstall HaltNow": after the delay, Prevent bypasses mode and Device Admin turn off. */
+@Serializable
+@SerialName("unlock_uninstall")
+data class SetUninstallUnlocked(val unlocked: Boolean) : Change {
+  override val field get() = "settings/uninstall"
+  override fun loosens(state: AppState, now: Long) = unlocked && !state.settings.uninstallUnlocked
+  override fun apply(state: AppState) = state.updateSettings {
+    if (unlocked) it.copy(uninstallUnlocked = true, preventBypasses = false)
+    else it.copy(uninstallUnlocked = false)
+  }
+}
+
+/** "Help improve HaltNow" doesn't touch protection: always immediate (SPEC §6). */
+@Serializable
+@SerialName("analytics")
+data class SetAnalytics(val on: Boolean) : Change {
+  override val field get() = "settings/analytics"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(analytics = on) }
+}
+
+object AdvancedRules {
+  private val defaults = Settings()
+
+  fun canTurnOff(s: Settings): Boolean =
+    s.dayStartMinute == defaults.dayStartMinute && s.lessPreciseLocation == defaults.lessPreciseLocation
+}

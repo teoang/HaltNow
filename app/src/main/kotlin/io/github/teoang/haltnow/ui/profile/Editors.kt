@@ -1,0 +1,482 @@
+package io.github.teoang.haltnow.ui.profile
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.Limit
+import io.github.teoang.haltnow.core.LimitKind
+import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.get
+import io.github.teoang.haltnow.core.with
+import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.Sites
+import io.github.teoang.haltnow.data.AppEntry
+import io.github.teoang.haltnow.ui.components.AppIcon
+import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.Format
+import java.util.UUID
+
+/** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
+typealias StatusSlot = @Composable (field: String) -> Unit
+
+val NoStatus: StatusSlot = {}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSelector(mode: BlockMode, apps: Boolean, onChange: (BlockMode) -> Unit) {
+  val context = LocalContext.current
+  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    BlockMode.entries.forEachIndexed { i, m ->
+      SegmentedButton(
+        selected = mode == m,
+        onClick = { onChange(m) },
+        shape = SegmentedButtonDefaults.itemShape(i, BlockMode.entries.size),
+      ) { Text(ChangeText.modeText(context, m, apps), maxLines = 1) }
+    }
+  }
+}
+
+@Composable
+fun NameEditor(profile: Profile, onChange: (Profile) -> Unit, modifier: Modifier = Modifier, autoFocus: Boolean = true) {
+  val focus = remember { FocusRequester() }
+  if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
+  OutlinedTextField(
+    value = profile.name,
+    onValueChange = { onChange(profile.copy(name = it.take(40))) },
+    label = { Text(stringResource(R.string.field_name)) },
+    placeholder = { Text(stringResource(R.string.name_placeholder)) },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    modifier = modifier.fillMaxWidth().focusRequester(focus),
+  )
+}
+
+@Composable
+fun AppsEditor(
+  profile: Profile,
+  apps: List<AppEntry>,
+  onChange: (Profile) -> Unit,
+  contentPadding: PaddingValues,
+  status: StatusSlot = NoStatus,
+  header: @Composable () -> Unit = {},
+) {
+  var query by remember { mutableStateOf("") }
+  // Listed apps first, in the order they were when the page opened, so rows don't jump.
+  val initial = remember { profile.apps }
+  val shown = remember(apps, query) {
+    apps.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }
+      .sortedBy { if (it.packageName in initial) 0 else 1 }
+  }
+  LazyColumn(contentPadding = contentPadding) {
+    item {
+      Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        header()
+        ModeSelector(profile.appMode, apps = true) { onChange(profile.copy(appMode = it)) }
+        status("p/${profile.id}/app_mode")
+        Text(
+          stringResource(if (profile.appMode == BlockMode.ONLY_THESE) R.string.apps_hint_only else R.string.apps_hint_except),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+          value = query,
+          onValueChange = { query = it },
+          leadingIcon = { Icon(Icons.Rounded.Search, null) },
+          placeholder = { Text(stringResource(R.string.search_apps)) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        )
+      }
+    }
+    items(shown, key = { it.packageName }) { app ->
+      val checked = app.packageName in profile.apps
+      Column {
+        Row(
+          Modifier
+            .fillMaxWidth()
+            .selectable(checked, role = Role.Checkbox) {
+              onChange(profile.copy(apps = if (checked) profile.apps - app.packageName else profile.apps + app.packageName))
+            }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          AppIcon(app.packageName)
+          Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+          Checkbox(checked = checked, onCheckedChange = null)
+        }
+        Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/app/${app.packageName}") }
+      }
+    }
+  }
+}
+
+@Composable
+fun SitesEditor(
+  profile: Profile,
+  onChange: (Profile) -> Unit,
+  contentPadding: PaddingValues,
+  status: StatusSlot = NoStatus,
+  header: @Composable () -> Unit = {},
+) {
+  var input by remember { mutableStateOf("") }
+  var error by remember { mutableStateOf(false) }
+  val add = {
+    val d = Sites.normalizeDomain(input)
+    if (d == null) error = true else {
+      onChange(profile.copy(sites = profile.sites + d)); input = ""; error = false
+    }
+  }
+  LazyColumn(contentPadding = contentPadding) {
+    item {
+      Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        header()
+        ModeSelector(profile.siteMode, apps = false) { onChange(profile.copy(siteMode = it)) }
+        status("p/${profile.id}/site_mode")
+        Text(
+          stringResource(if (profile.siteMode == BlockMode.ONLY_THESE) R.string.sites_hint_only else R.string.sites_hint_except),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = input,
+            onValueChange = { input = it.trim(); error = false },
+            placeholder = { Text("example.com") },
+            leadingIcon = { Icon(Icons.Rounded.Language, null) },
+            isError = error,
+            supportingText = if (error) ({ Text(stringResource(R.string.site_invalid)) }) else null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            modifier = Modifier.weight(1f),
+          )
+          FilledTonalButton(onClick = add, enabled = input.isNotBlank()) { Text(stringResource(R.string.add)) }
+        }
+        Text(
+          stringResource(R.string.sites_browsers_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    items(profile.sites.sorted(), key = { it }) { site ->
+      Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+          IconButton(onClick = { onChange(profile.copy(sites = profile.sites - site)) }) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+          }
+        }
+        status("p/${profile.id}/site/$site")
+      }
+    }
+    // Sites removed in this draft but still waiting: keep their status visible.
+  }
+}
+
+@Composable
+fun LimitsEditor(
+  profile: Profile,
+  apps: List<AppEntry>,
+  appLabel: (String) -> String,
+  onChange: (Profile) -> Unit,
+  contentPadding: PaddingValues,
+  status: StatusSlot = NoStatus,
+  header: @Composable () -> Unit = {},
+) {
+  val context = LocalContext.current
+  var editing by remember { mutableStateOf<Limit?>(null) }
+  LazyColumn(contentPadding = contentPadding) {
+    item {
+      Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        header()
+        Text(
+          stringResource(R.string.limits_hint),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = {
+          editing = Limit(UUID.randomUUID().toString(), LimitKind.MINUTES_PER_APP, null, 30)
+        }) {
+          Icon(Icons.Rounded.Add, null)
+          Text(stringResource(R.string.add_limit), Modifier.padding(start = 8.dp))
+        }
+      }
+    }
+    items(profile.limits, key = { it.id }) { l ->
+      Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (l.packageName != null) AppIcon(l.packageName!!) else Icon(Icons.Rounded.Timer, null)
+          Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(ChangeText.limitTitle(context, l, appLabel), style = MaterialTheme.typography.bodyLarge)
+            Text(
+              ChangeText.limitValue(context, l),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          IconButton(onClick = { editing = l }) { Icon(Icons.Rounded.Edit, stringResource(R.string.edit)) }
+          IconButton(onClick = { onChange(profile.copy(limits = profile.limits.filterNot { it.id == l.id })) }) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+          }
+        }
+        status("p/${profile.id}/limit/${l.id}")
+      }
+    }
+  }
+  editing?.let { l ->
+    LimitDialog(
+      initial = l,
+      apps = apps,
+      onDismiss = { editing = null },
+      onSave = { saved ->
+        onChange(profile.copy(limits = profile.limits.filterNot { it.id == saved.id } + saved))
+        editing = null
+      },
+    )
+  }
+}
+
+@Composable
+private fun LimitDialog(initial: Limit, apps: List<AppEntry>, onDismiss: () -> Unit, onSave: (Limit) -> Unit) {
+  var kind by remember { mutableStateOf(initial.kind) }
+  var pkg by remember { mutableStateOf(initial.packageName) }
+  var amount by remember { mutableIntStateOf(initial.amount) }
+  var query by remember { mutableStateOf("") }
+  val needsApp = kind != LimitKind.MINUTES_ALL_APPS
+  val minutes = kind != LimitKind.OPENS_PER_APP
+  val context = LocalContext.current
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.limit_dialog_title)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LimitKind.entries.forEach { k ->
+          Row(
+            Modifier.fillMaxWidth().selectable(kind == k, role = Role.RadioButton) { kind = k },
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            RadioButton(selected = kind == k, onClick = null)
+            Text(
+              stringResource(
+                when (k) {
+                  LimitKind.MINUTES_PER_APP -> R.string.limit_kind_minutes
+                  LimitKind.OPENS_PER_APP -> R.string.limit_kind_opens
+                  LimitKind.MINUTES_ALL_APPS -> R.string.limit_kind_total
+                },
+              ),
+              Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+            )
+          }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          val step = if (minutes) 5 else 1
+          OutlinedButton(onClick = { amount = (amount - step).coerceAtLeast(if (minutes) 5 else 1) }) { Text("−") }
+          Text(
+            if (minutes) Format.duration(context, amount * 60_000L)
+            else context.resources.getQuantityString(R.plurals.limit_opens_value, amount, amount),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+          )
+          OutlinedButton(onClick = { amount = (amount + step).coerceAtMost(if (minutes) 24 * 60 else 999) }) { Text("+") }
+        }
+        if (needsApp) {
+          OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            placeholder = { Text(stringResource(R.string.search_apps)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          LazyColumn(Modifier.heightIn(max = 240.dp)) {
+            items(apps.filter { query.isBlank() || it.label.contains(query, true) }, key = { it.packageName }) { a ->
+              Row(
+                Modifier.fillMaxWidth().selectable(pkg == a.packageName, role = Role.RadioButton) { pkg = a.packageName }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                RadioButton(selected = pkg == a.packageName, onClick = null)
+                AppIcon(a.packageName, 28.dp)
+                Text(a.label, Modifier.padding(start = 12.dp))
+              }
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(
+        enabled = !needsApp || pkg != null,
+        onClick = { onSave(Limit(initial.id, kind, if (needsApp) pkg else null, amount)) },
+      ) { Text(stringResource(R.string.done)) }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+  )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus, modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  val dayNames = context.resources.getStringArray(R.array.days_short)
+  var picking by remember { mutableStateOf<Boolean?>(null) } // true = start, false = end
+  Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    listOf(true to R.string.when_always_long, false to R.string.when_scheduled_long).forEach { (always, label) ->
+      Row(
+        Modifier.fillMaxWidth().selectable(profile.alwaysOn == always, role = Role.RadioButton) {
+          onChange(profile.copy(alwaysOn = always))
+        }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        RadioButton(selected = profile.alwaysOn == always, onClick = null)
+        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+      }
+    }
+    status("p/${profile.id}/always")
+    if (!profile.alwaysOn) {
+      Text(stringResource(R.string.field_days), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (1..7).forEach { d ->
+          FilterChip(
+            selected = d in profile.days,
+            onClick = { onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d)) },
+            label = { Text(dayNames[d - 1]) },
+          )
+        }
+      }
+      (1..7).forEach { d -> status("p/${profile.id}/day/$d") }
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+        TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, profile.startMinute), Modifier.weight(1f)) { picking = true }
+        TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, profile.endMinute), Modifier.weight(1f)) { picking = false }
+      }
+      if (profile.endMinute <= profile.startMinute) {
+        Text(
+          stringResource(R.string.when_overnight),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      status("p/${profile.id}/start")
+      status("p/${profile.id}/end")
+    }
+  }
+  picking?.let { start ->
+    val initial = if (start) profile.startMinute else profile.endMinute
+    val tp = rememberTimePickerState(initial / 60, initial % 60, android.text.format.DateFormat.is24HourFormat(context))
+    AlertDialog(
+      onDismissRequest = { picking = null },
+      title = { Text(stringResource(if (start) R.string.field_start else R.string.field_end)) },
+      text = { TimePicker(tp) },
+      confirmButton = {
+        TextButton(onClick = {
+          val m = tp.hour * 60 + tp.minute
+          onChange(if (start) profile.copy(startMinute = m) else profile.copy(endMinute = m))
+          picking = null
+        }) { Text(stringResource(R.string.done)) }
+      },
+      dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+}
+
+@Composable
+private fun TimeButton(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+  OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(16.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(label, style = MaterialTheme.typography.labelMedium)
+      Text(value, style = MaterialTheme.typography.headlineSmall)
+    }
+  }
+}
+
+@Composable
+fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus, modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  Column(modifier) {
+    ProfileOption.entries.forEach { o ->
+      val on = profile.options.get(o)
+      Row(
+        Modifier.fillMaxWidth().clickable { onChange(profile.copy(options = profile.options.with(o, !on))) }
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(Modifier.weight(1f)) {
+          Text(ChangeText.optionTitle(context, o), style = MaterialTheme.typography.bodyLarge)
+          Text(
+            stringResource(
+              when (o) {
+                ProfileOption.BLOCK_NEW_APPS -> R.string.option_block_new_apps_desc
+                ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications_desc
+                ProfileOption.DO_NOT_DISTURB -> R.string.option_dnd_desc
+                ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback_desc
+              },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) })
+      }
+      Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
+    }
+  }
+}

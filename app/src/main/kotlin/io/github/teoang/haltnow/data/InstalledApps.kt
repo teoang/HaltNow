@@ -1,0 +1,86 @@
+package io.github.teoang.haltnow.data
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
+import android.provider.Telephony
+import android.telecom.TelecomManager
+import android.view.inputmethod.InputMethodManager
+
+data class AppEntry(val packageName: String, val label: String)
+
+/** Launchable apps and the packages that must never be blocked. */
+class InstalledApps(private val context: Context) {
+
+  private val pm: PackageManager get() = context.packageManager
+
+  /** Apps with a launcher icon, HaltNow excluded, sorted by name. */
+  fun launchable(): List<AppEntry> {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return pm.queryIntentActivities(intent, 0)
+      .map { it.activityInfo.packageName }
+      .distinct()
+      .filter { it != context.packageName }
+      .map { AppEntry(it, label(it)) }
+      .sortedBy { it.label.lowercase() }
+  }
+
+  fun label(packageName: String): String = try {
+    pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+  } catch (_: PackageManager.NameNotFoundException) {
+    packageName
+  }
+
+  fun icon(packageName: String): Drawable? = try {
+    pm.getApplicationIcon(packageName)
+  } catch (_: PackageManager.NameNotFoundException) {
+    null
+  }
+
+  fun defaultLauncher(): String? =
+    pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+
+  fun defaultDialer(): String? = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
+
+  fun defaultSms(): String? = Telephony.Sms.getDefaultSmsPackage(context)
+
+  fun keyboards(): Set<String> =
+    context.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.map { it.packageName }?.toSet()
+      ?: emptySet()
+
+  /**
+   * Never blocked: HaltNow, System UI, the launcher, the dialer (emergency calls), keyboards,
+   * and the system's own permission and settings surfaces (anti-tampering handles those).
+   */
+  fun alwaysAllowed(): Set<String> = buildSet {
+    add(context.packageName)
+    add("android")
+    add("com.android.systemui")
+    add("com.android.settings")
+    add("com.google.android.permissioncontroller")
+    add("com.android.permissioncontroller")
+    add("com.android.emergency")
+    add("com.google.android.apps.safetyhub")
+    defaultLauncher()?.let(::add)
+    defaultDialer()?.let(::add)
+    addAll(keyboards())
+  }
+
+  /** Default allowlist for "Block everything now": calls, messages and maps. */
+  fun quickBlockAllowlist(): Set<String> = buildSet {
+    defaultDialer()?.let(::add)
+    defaultSms()?.let(::add)
+    if (isInstalled(MAPS)) add(MAPS)
+  }
+
+  fun isInstalled(packageName: String) = try {
+    pm.getPackageInfo(packageName, 0); true
+  } catch (_: PackageManager.NameNotFoundException) {
+    false
+  }
+
+  companion object {
+    const val MAPS = "com.google.android.apps.maps"
+  }
+}

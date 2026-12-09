@@ -27,7 +27,16 @@ No passwords, no emergency codes. Just time.
 
 Most blockers fail the same way: in a weak moment you open the app and turn it off. HaltNow removes that moment.
 
-You pick a **Time Delay** once (1 minute by default, as long as you like). From then on:
+You pick a **Time Delay** once (1 minute by default, as long as you like).
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/delay-dark.png">
+  <img src=".github/assets/delay-light.png" alt="Time Delay picker: 1 min, with +1 d, +1 h, +10 m, +1 m and Reset buttons" width="362">
+</picture>
+</p>
+
+From then on:
 
 | You want to… | What happens |
 | --- | --- |

@@ -13,7 +13,7 @@ Anything that loosens a block has to wait, so the urge passes before it happens.
 
 <a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download.svg" width="280" height="64" alt="Download APK"></a>
 
-<sub>Android 17 or newer · Free · Early development</sub>
+<sub>Android 17 or newer · Free · Source-available · Early development</sub>
 
 <br><br>
 
@@ -126,5 +126,9 @@ Yes, with no ads and no in-app purchases.
 </details>
 
 <br>
+
+## License
+
+HaltNow is **source-available** under the [PolyForm Strict License 1.0.0](LICENSE.md): you can read the code and use the app for free, but you can't redistribute it or publish modified versions. Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <div align="center"><sub>HaltNow is in early development. Feedback and bug reports are welcome in <a href="https://github.com/teoang/HaltNow/issues">Issues</a>.</sub></div>

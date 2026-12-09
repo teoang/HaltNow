@@ -70,18 +70,18 @@ While you set things up, nothing waits. When your profiles look right, turn on *
 ## Install
 
 1. **Download** `HaltNow.apk` with the button above and open it. If Android asks, allow your browser to install apps.
-2. **Allow restricted settings.** Android hides Accessibility for apps installed outside the Play Store. HaltNow opens App info for you: tap **⋮** in the top right, then **Allow restricted settings**.
+2. **Allow restricted settings.** Android hides Accessibility for apps installed outside the Play Store. HaltNow opens **App info** for you: tap **⋮** in the top right, then **Allow restricted settings**.
 3. **Turn on Accessibility** for HaltNow when it asks.
 4. **Pick your Time Delay** and decide whether to turn on Prevent bypasses mode.
 5. **Create your profiles.** They start off, so adjust them freely, then switch them on.
 6. When everything feels right, **activate Strict Mode**.
 
-Updates are offered inside the app (Settings → Update HaltNow) with a notification when a new version is out.
+Updates are offered inside the app (**Settings → Update HaltNow**) with a notification when a new version is out.
 
 ## Privacy
 
 - **Everything stays on your phone.** No account, no sign-in, no server of ours.
-- **Analytics are opt-in and off by default.** If you turn on *Help improve HaltNow*, crash reports and which features get used are sent through Firebase. **Never** the names of your apps, websites, places or rules.
+- **Analytics are opt-in and off by default.** If you turn on **Settings → Help improve HaltNow**, crash reports and which features get used are sent through Firebase. **Never** the names of your apps, websites, places or rules.
 - **Location** is used only for place-based blocks, and only asked for when you create one. It comes from Google Play services, or from Android's own location if you choose the less precise option in Advanced settings.
 
 ## FAQ
@@ -95,7 +95,7 @@ Accessibility is the only way an Android app can see which app or website is on 
 <details>
 <summary><b>Why do I have to "Allow restricted settings"?</b></summary>
 <br>
-Since Android 13, apps installed from outside the Play Store can't turn on Accessibility until you allow it once in App info. It's a safety check from Android, not something HaltNow adds.
+Since Android 13, apps installed from outside the Play Store can't turn on Accessibility until you allow it once in **App info**. It's a safety check from Android, not something HaltNow adds.
 </details>
 
 <details>
@@ -113,7 +113,7 @@ No, on purpose. Passwords get shared, written down or guessed in a weak moment. 
 <details>
 <summary><b>Can I uninstall it?</b></summary>
 <br>
-Yes. Go to Settings → Uninstall HaltNow. After your Time Delay, admin rights and Prevent bypasses mode turn off and stay off, and you can uninstall it like any other app.
+Yes. Go to **Settings → Uninstall HaltNow**. After your Time Delay, admin rights and Prevent bypasses mode turn off and stay off, and you can uninstall it like any other app.
 </details>
 
 <details>
@@ -133,8 +133,8 @@ Place-based blocks switch on wherever you are. Turning location off never unlock
 <br>
 Mostly, yes. HaltNow needs no Google account and doesn't come from the Play Store. Google is involved in only two places, and you can turn both off:
 
-- **Location**: place-based blocks use Google Play services by default because it's the most precise. In Settings → Advanced, *Use a less precise location function* switches to Android's own location, without Google. Since it can make place blocks less accurate, turning it on waits for your Time Delay.
-- **Analytics**: sent through Google's Firebase only if you turn on *Help improve HaltNow*. It's off by default.
+- **Location**: place-based blocks use Google Play services by default because it's the most precise. Turning on **Settings → Advanced → Use a less precise location function** switches to Android's own location, without Google. Since it can make place blocks less accurate, turning it on waits for your Time Delay.
+- **Analytics**: sent through Google's Firebase only if you turn on **Settings → Help improve HaltNow**. It's off by default.
 
 Phones without Google Play services at all haven't been tested yet.
 </details>

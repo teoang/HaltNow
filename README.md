@@ -133,7 +133,7 @@ Place-based blocks switch on wherever you are. Turning location off never unlock
 <br>
 Mostly, yes. HaltNow needs no Google account and doesn't come from the Play Store. Google is involved in only two places, and you can turn both off:
 
-- **Location**: place-based blocks use Google Play services by default because it's the most precise. In Settings → Advanced, *Use a less precise location function* switches to Android's own location, without Google. Since it can make place blocks less accurate, turning it on waits for your Time Delay; switching back is instant.
+- **Location**: place-based blocks use Google Play services by default because it's the most precise. In Settings → Advanced, *Use a less precise location function* switches to Android's own location, without Google. Since it can make place blocks less accurate, turning it on waits for your Time Delay.
 - **Analytics**: sent through Google's Firebase only if you turn on *Help improve HaltNow*. It's off by default.
 
 Phones without Google Play services at all haven't been tested yet.

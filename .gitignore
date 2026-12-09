@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.kotlin/
+.buildcache/
+
+# Note private di progetto: restano solo in locale
+local-only/

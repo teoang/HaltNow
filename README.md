@@ -48,7 +48,7 @@ Every waiting change shows a countdown and can be cancelled in one tap. If the u
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/status-dark.png">
-  <img src=".github/assets/status-light.png" alt="A waiting change: YouTube changing to not blocked, locked for 0:42 with a Cancel button. When the Time Delay runs out it shows Unlocked with a Relock button." width="384">
+  <img src=".github/assets/status-light.png" alt="A waiting change: YouTube changing to not blocked, locked for 0:42 with a Cancel button. After 42 seconds it shows Unlocked with a Relock button." width="384">
 </picture>
 </p>
 

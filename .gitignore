@@ -9,3 +9,5 @@ local.properties
 
 # Note private di progetto: restano solo in locale
 local-only/
+AGENTS.md
+CLAUDE.md

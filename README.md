@@ -125,7 +125,7 @@ Blocks and countdowns survive restarts and force stops, and protection is back b
 <details>
 <summary><b>What if I turn location off?</b></summary>
 <br>
-Place-based blocks switch on wherever you are. Turning location off never unlocks anything.
+If you turn Location off, place-based blocks switch on automatically.
 </details>
 
 <details>

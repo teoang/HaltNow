@@ -18,6 +18,7 @@ enum class CriticalPoint {
   CP13_LANGUAGE,
   CP14_RESET_PREFERENCES,
   CP15_MOCK_LOCATION,
+  CP16_APP_NOTIFICATIONS, // the App notifications list, where each app has an on/off switch
   CP18_PACKAGE_INSTALLER,
 }
 
@@ -39,6 +40,8 @@ data class TamperVocab(
   val deviceAdminOff: Set<String> = setOf("Deactivate this device admin app"),
   val specialAccess: Set<String> = setOf("Permit usage access", "Allow display over other apps", "Allow modifying system settings", "Allow notification access"),
   val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
+  /** Title of the list where every app has its own notifications switch. */
+  val appNotifications: Set<String> = setOf("App notifications"),
   val appPermissions: Set<String> = setOf("App permissions", "Unused app settings", "Pause app activity if unused", "Manage app if unused"),
   val removeAccess: Set<String> = setOf("Remove access"),
   val dateTime: Set<String> = setOf("Set time automatically", "Set time zone automatically", "Use network-provided time"),
@@ -101,6 +104,8 @@ object TamperDetector {
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
         labelExact && has(v.specialAccess) -> CriticalPoint.CP07_SPECIAL_ACCESS
+        // HaltNow's row in the list carries a switch: only while that row is on screen.
+        labelExact && has(v.appNotifications) -> CriticalPoint.CP16_APP_NOTIFICATIONS
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         labelInside -> CriticalPoint.CP01_APP_PAGE

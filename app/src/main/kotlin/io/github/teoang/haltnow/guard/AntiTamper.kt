@@ -273,6 +273,7 @@ private object Vocabulary {
       developerOptions = words(d.developerOptions, "enable_adb"),
       users = words(d.users, "multiple_users_main_switch_title", "user_add_user_menu", "guest_new_guest"),
       removeAccess = words(d.removeAccess, "remove_access"),
+      appNotifications = words(d.appNotifications, "app_notifications_title", "app_notification_field"),
       privacyPanel = words(
         d.privacyPanel,
         "privacy_dialog_close_app_button",

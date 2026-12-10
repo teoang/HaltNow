@@ -29,6 +29,14 @@ class TamperTest {
     assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "Notifications", "All HaltNow notifications"))
   }
 
+  @Test fun `app notifications list is critical only while HaltNow's switch is on screen`() {
+    assertEquals(
+      CriticalPoint.CP16_APP_NOTIFICATIONS,
+      hit(settings, "App notifications", "Most recent", "WhatsApp", "4 minutes ago", "HaltNow", "3 hours ago", "Telegram"),
+    )
+    assertNull(hit(settings, "App notifications", "Most recent", "WhatsApp", "4 minutes ago", "Telegram"))
+  }
+
   @Test fun `device admin page is critical only when it can deactivate`() {
     assertEquals(CriticalPoint.CP05_DEVICE_ADMIN, hit(settings, "HaltNow", "Deactivate this device admin app"))
     assertNull(hit(settings, "HaltNow", "Activate this device admin app"))

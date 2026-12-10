@@ -53,6 +53,17 @@ class TamperTest {
     assertNull(hit("com.google.android.packageinstaller", "Instagram", "Do you want to uninstall this app?"))
   }
 
+  @Test fun `privacy dialog that can close HaltNow is critical`() {
+    val ui = TamperDetector.SYSTEM_UI
+    assertEquals(
+      CriticalPoint.CP09_PRIVACY_PANEL,
+      hit(ui, "Microphone, camera and location", "Recent app use", "Location", "In use by HaltNow", "Close this app", "Manage access"),
+    )
+    // Collapsed row: nothing to tap yet.
+    assertNull(hit(ui, "Recent app use", "Location", "In use by HaltNow", "See recent access", "Done"))
+    assertNull(hit(ui, "Recent app use", "Location", "In use by Maps", "Close this app", "Manage access"))
+  }
+
   @Test fun `other apps and exceptions never trigger`() {
     assertNull(hit("io.github.teoang.haltnow", "HaltNow", "Uninstall HaltNow", "Force stop"))
     assertNull(hit("com.whatsapp", "HaltNow", "Force stop"))

@@ -276,6 +276,12 @@ private object Vocabulary {
       developerOptions = words(d.developerOptions, "enable_adb"),
       users = words(d.users, "multiple_users_main_switch_title", "user_add_user_menu", "guest_new_guest"),
       removeAccess = words(d.removeAccess, "remove_access"),
+      privacyPanel = words(
+        d.privacyPanel,
+        "privacy_dialog_close_app_button",
+        "privacy_dialog_manage_permissions",
+        "privacy_dialog_manage_service",
+      ),
     )
   }
 }

@@ -47,7 +47,7 @@ data class TamperVocab(
   val resetPreferences: Set<String> = setOf("Reset app preferences"),
   val mockLocation: Set<String> = setOf("Select mock location app"),
   val developerOptions: Set<String> = setOf("USB debugging"),
-  val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions"),
+  val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions", "Manage service"),
 )
 
 data class TamperHit(val point: CriticalPoint, val pkg: String)
@@ -94,7 +94,8 @@ object TamperDetector {
         labelInside -> CriticalPoint.CP03_APP_PERMISSIONS
         else -> null
       }
-      SYSTEM_UI -> if (labelExact && has(v.privacyPanel)) CriticalPoint.CP09_PRIVACY_PANEL else null
+      // The privacy dialog names the app inside a sentence ("In use by HaltNow").
+      SYSTEM_UI -> if ((labelExact || labelInside) && has(v.privacyPanel)) CriticalPoint.CP09_PRIVACY_PANEL else null
       SETTINGS -> when {
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO

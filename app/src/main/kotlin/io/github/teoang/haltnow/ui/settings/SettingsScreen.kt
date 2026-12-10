@@ -196,7 +196,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
       Group {
         val v = s.vacation?.takeIf { it.endsAt > now }
         SettingRow(
-          title = stringResource(if (v == null) R.string.vacation_activate else R.string.setting_vacation),
+          title = stringResource(R.string.setting_vacation),
           subtitle = v?.let {
             stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
           } ?: stringResource(R.string.vacation_desc),

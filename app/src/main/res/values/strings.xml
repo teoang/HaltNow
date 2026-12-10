@@ -266,7 +266,6 @@
     <string name="setting_prevent_bypasses">Prevent bypasses mode</string>
     <string name="prevent_bypasses_desc">Blocks turning off Accessibility, force stopping and uninstalling HaltNow</string>
     <string name="setting_vacation">Vacation Mode</string>
-    <string name="vacation_activate">Activate Vacation Mode</string>
     <string name="vacation_desc">Pause every profile for a while</string>
     <string name="vacation_range">%1$s – %2$s</string>
     <string name="vacation_end">End now</string>
@@ -277,7 +276,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="setting_advanced">Activate Advanced Mode</string>
+    <string name="setting_advanced">Advanced Mode</string>
     <string name="advanced_desc">Shows the advanced settings below</string>
     <string name="advanced_locked">Reset the options below to turn this off</string>
     <string name="setting_day_start">Start of the day</string>
@@ -287,7 +286,7 @@
     <string name="backup_export">Back up profiles and rules</string>
     <string name="backup_export_desc">Save them to a file</string>
     <string name="backup_restore">Restore a backup</string>
-    <string name="backup_restore_desc">Weakening changes wait for the Time Delay</string>
+    <string name="backup_restore_desc">Load a JSON file you exported earlier</string>
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed">Couldn\'t save the backup</string>
     <string name="backup_invalid">That file isn\'t a HaltNow backup</string>

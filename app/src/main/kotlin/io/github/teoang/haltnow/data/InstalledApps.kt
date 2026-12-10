@@ -27,8 +27,15 @@ class InstalledApps(private val context: Context) {
   }
 
   /** Packages with a launcher icon, HaltNow included (cheap: no labels). */
+  /**
+   * Both direct-boot flags: before the first unlock after a reboot, Android otherwise returns only
+   * direct-boot-aware apps, and every other app would later look newly installed.
+   */
   fun launchablePackages(): Set<String> =
-    pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+    pm.queryIntentActivities(
+      Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+      PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE,
+    )
       .map { it.activityInfo.packageName }
       .toSet()
 

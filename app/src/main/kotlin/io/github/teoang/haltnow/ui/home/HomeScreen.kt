@@ -264,17 +264,23 @@ private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
       } else {
         Text(stringResource(R.string.quick_block_subtitle), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
-        // One row at any width or font size: the four buttons share it equally.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf(15, 30, 60, 180).forEach { m ->
-            Button(
-              onClick = { vm.startQuickBlock(m) },
-              contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-              modifier = Modifier.weight(1f),
-            ) { Text(Format.duration(context, m * 60_000L), maxLines = 1, softWrap = false) }
-          }
-        }
+        QuickBlockDurations { vm.startQuickBlock(it) }
       }
+    }
+  }
+}
+
+/** The quick block lengths, in minutes. One row at any width or font size: the buttons share it equally. */
+@Composable
+internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
+  val context = LocalContext.current
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    listOf(15, 30, 60, 180).forEach { m ->
+      Button(
+        onClick = { onStart(m) },
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        modifier = Modifier.weight(1f),
+      ) { Text(Format.duration(context, m * 60_000L), maxLines = 1, softWrap = false) }
     }
   }
 }

@@ -3,7 +3,6 @@ package io.github.teoang.haltnow.ui.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -123,7 +122,6 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       }
       if (!state.settings.strictMode) item("setup") { SetupModeCard(vm, state) }
       if (state.onVacation(now)) item("vacation") { VacationCard(state) }
-      item("quick") { QuickBlockCard(vm, state, now) }
       if (state.profiles.isEmpty()) {
         item("empty") { EmptyProfiles() }
       } else {
@@ -146,6 +144,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
           )
         }
       }
+      item("quick") { QuickBlockCard(vm, state, now) }
     }
   }
 }
@@ -265,9 +264,14 @@ private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
       } else {
         Text(stringResource(R.string.quick_block_subtitle), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One row at any width or font size: the four buttons share it equally.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(15, 30, 60, 180).forEach { m ->
-            Button(onClick = { vm.startQuickBlock(m) }) { Text(Format.duration(context, m * 60_000L)) }
+            Button(
+              onClick = { vm.startQuickBlock(m) },
+              contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+              modifier = Modifier.weight(1f),
+            ) { Text(Format.duration(context, m * 60_000L), maxLines = 1, softWrap = false) }
           }
         }
       }

@@ -99,6 +99,9 @@ class OverlayHost(private val service: AccessibilityService) {
       if (!isShown) {
         isShown = true
         Choreographer.getInstance().postFrameCallback { if (isShown) this.content = next }
+      } else if (this.content != null) {
+        // Already on screen, only the cover changed (a pinned app was let go): swap the banner too.
+        this.content = content
       }
     } catch (_: Exception) {}
   }

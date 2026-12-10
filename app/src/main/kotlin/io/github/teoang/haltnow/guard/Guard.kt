@@ -316,6 +316,8 @@ class Guard(private val service: GuardService) {
   fun showBanner(b: Banner) {
     if (banner == b && overlay.isShown) return
     banner = b
+    handler.removeCallbacks(pinWatch)
+    if (b is Banner.Blocked && b.pinned) handler.postDelayed(pinWatch, PIN_WATCH_MS)
     val theme = repo.state.value.settings.theme
     overlay.show(opaque = b is Banner.Blocked && b.pinned) {
       BannerScreen(
@@ -343,6 +345,22 @@ class Guard(private val service: GuardService) {
   // ---- App pinning ----
 
   private var lastUnpin = 0L
+
+  private val pinWatch = Runnable { safe { checkPinEnded() } }
+
+  /**
+   * The pinned banner has no OK button, since the app is still right behind it. Once the pin
+   * ends (by our gesture or by the user), switch to the normal banner and send the app home.
+   */
+  private fun checkPinEnded() {
+    val b = banner as? Banner.Blocked ?: return
+    if (!b.pinned || !overlay.isShown) return
+    if (isPinned()) {
+      handler.postDelayed(pinWatch, PIN_WATCH_MS)
+      return
+    }
+    block(b.copy(pinned = false), GlobalAction.HOME)
+  }
 
   private fun isPinned() =
     service.getSystemService(ActivityManager::class.java).lockTaskModeState == ActivityManager.LOCK_TASK_MODE_PINNED
@@ -450,6 +468,7 @@ class Guard(private val service: GuardService) {
   companion object {
     /** Long enough for the system to read it as swipe-and-hold. */
     private const val UNPIN_GESTURE_MS = 2500L
+    private const val PIN_WATCH_MS = 500L
     private const val NAV_MODE_GESTURAL = 2
 
     inline fun safe(block: () -> Unit) {

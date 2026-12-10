@@ -202,11 +202,13 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           } ?: stringResource(R.string.vacation_desc),
           icon = Icons.Rounded.BeachAccess,
           onClick = { vacationDialog = true },
-          trailing = if (v != null) ({
-            TextButton(onClick = { vm.submit(SetVacation(null)) }) {
-              Text(stringResource(if (state.onVacation(now)) R.string.vacation_end else R.string.cancel))
-            }
-          }) else null,
+          trailing = {
+            // On opens the period dialog; off ends or cancels the period right away (it tightens).
+            Switch(
+              checked = state.vacationSet(now),
+              onCheckedChange = { on -> if (on) vacationDialog = true else vm.submit(SetVacation(null)) },
+            )
+          },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/vacation") }
       }

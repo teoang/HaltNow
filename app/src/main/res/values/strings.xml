@@ -268,7 +268,6 @@
     <string name="setting_vacation">Vacation Mode</string>
     <string name="vacation_desc">Pause every profile for a while</string>
     <string name="vacation_range">%1$s – %2$s</string>
-    <string name="vacation_end">End now</string>
     <string name="vacation_dialog_body">Profiles stop blocking between these times. Prevent bypasses mode stays on, and Block everything now still works.</string>
     <string name="vacation_start">From: %1$s</string>
     <string name="vacation_finish">Until: %1$s</string>

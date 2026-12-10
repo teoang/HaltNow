@@ -140,6 +140,9 @@ data class AppState(
 
   fun activeQuickBlock(now: Long): QuickBlock? = quickBlock?.takeIf { now < it.endsAt }
 
+  /** Vacation Mode's switch: on while a period is scheduled or running. */
+  fun vacationSet(now: Long): Boolean = settings.vacation?.let { now < it.endsAt } == true
+
   fun onVacation(now: Long): Boolean =
     settings.vacation?.let { now >= it.startsAt && now < it.endsAt } == true
 }

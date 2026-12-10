@@ -73,6 +73,8 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.StatusChip
+import io.github.teoang.haltnow.ui.components.WhatsNewBanner
+import io.github.teoang.haltnow.ui.components.WhatsNewDialog
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,6 +83,8 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val update by vm.updater.state.collectAsStateWithLifecycle()
+  val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
+  var notes by remember { mutableStateOf(false) }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   val conditions = remember(state, now / 1000) { vm.conditions() }
   // Checked again when the user comes back from a Settings page, and every few seconds.
@@ -130,9 +134,12 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       if (update is UpdateState.Available) {
         item("update") { UpdateCard(onClick = { navigate(Screen.Settings) }) }
       }
+      if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
       if (!state.settings.strictMode) item("setup") { SetupModeCard(vm, state) }
       if (state.onVacation(now)) item("vacation") { VacationCard(state) }
+      // Above the Profiles header, so it doesn't read as one more profile (#25).
+      item("quick") { QuickBlockCard(vm, state, now) }
       if (state.profiles.isEmpty()) {
         item("empty") { EmptyProfiles() }
       } else {
@@ -141,7 +148,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
             stringResource(R.string.profiles_title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp),
+            modifier = Modifier.padding(start = 4.dp, top = 20.dp),
           )
         }
         items(state.profiles, key = { it.id }) { p ->
@@ -155,9 +162,9 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
           )
         }
       }
-      item("quick") { QuickBlockCard(vm, state, now) }
     }
   }
+  if (notes) WhatsNewDialog(vm, onDismiss = { notes = false })
 }
 
 @Composable

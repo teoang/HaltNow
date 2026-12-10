@@ -48,6 +48,7 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SettingRow
+import io.github.teoang.haltnow.ui.components.WhatsNewDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -97,12 +98,12 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
   }
 
-  sheet?.let { s ->
-    val notesUnavailable = stringResource(R.string.about_notes_unavailable)
+  if (sheet == Sheet.NOTES) WhatsNewDialog(vm, onDismiss = { sheet = null })
+  sheet?.takeIf { it != Sheet.NOTES }?.let { s ->
     val privacy = stringResource(R.string.privacy_text)
     val text by produceState<String?>(null, s) {
       value = when (s) {
-        Sheet.NOTES -> vm.updater.installedNotes() ?: notesUnavailable
+        Sheet.NOTES -> null
         Sheet.LICENSE -> withContext(Dispatchers.IO) {
           runCatching { context.assets.open("LICENSE.md").use { it.readBytes().decodeToString() } }.getOrDefault("")
         }

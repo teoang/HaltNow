@@ -49,6 +49,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   private val _adminOn = MutableStateFlow(AdminReceiver.isActive(app))
   val adminOn: StateFlow<Boolean> = _adminOn.asStateFlow()
 
+  /** The What's new banner on Home: after an update, until opened or the UI starts again (#32). */
+  private val _whatsNew = MutableStateFlow(updater.takeWhatsNew())
+  val whatsNew: StateFlow<Boolean> = _whatsNew.asStateFlow()
+  fun whatsNewSeen() { _whatsNew.value = false }
+
   init {
     viewModelScope.launch {
       while (isActive) {

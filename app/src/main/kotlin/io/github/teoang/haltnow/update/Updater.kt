@@ -69,6 +69,21 @@ class Updater(private val context: Context) {
   /** Whether a new version posts a notification. The app's notification permission is untouched. */
   val notify: StateFlow<Boolean> = _notify.asStateFlow()
 
+  /**
+   * True once after HaltNow was updated: the first time the UI asks. The version is recorded
+   * right away, so the next start of the UI doesn't ask again. A fresh install is not an update.
+   */
+  fun takeWhatsNew(): Boolean {
+    val current = BuildConfig.VERSION_CODE
+    val seen = prefs.getInt(KEY_SEEN_VERSION, -1)
+    if (seen == current) return false
+    prefs.edit().putInt(KEY_SEEN_VERSION, current).apply()
+    if (seen != -1) return current > seen
+    // Versions before this one didn't record it: tell an update from a fresh install.
+    val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() ?: return false
+    return info.lastUpdateTime > info.firstInstallTime
+  }
+
   fun setBeta(on: Boolean) {
     prefs.edit().putBoolean(KEY_BETA, on).apply()
     _beta.value = on
@@ -261,5 +276,6 @@ class Updater(private val context: Context) {
     private const val KEY_NOTIFIED = "notified_version"
     private const val KEY_BETA = "beta"
     private const val KEY_NOTIFY = "notify"
+    private const val KEY_SEEN_VERSION = "seen_version"
   }
 }

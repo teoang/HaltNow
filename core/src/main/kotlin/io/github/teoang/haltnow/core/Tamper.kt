@@ -20,6 +20,7 @@ enum class CriticalPoint {
   CP15_MOCK_LOCATION,
   CP16_APP_NOTIFICATIONS, // the App notifications list, where each app has an on/off switch
   CP18_PACKAGE_INSTALLER,
+  CP21_LOCATION_CARD, // Security and privacy card offering to take background location away
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -51,9 +52,29 @@ data class TamperVocab(
   val mockLocation: Set<String> = setOf("Select mock location app"),
   val developerOptions: Set<String> = setOf("USB debugging"),
   val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions", "Manage service"),
+  /** Title of the Security and privacy card about an app's background location. */
+  val locationCard: Set<String> = setOf("Review app with background location access"),
+  /** Label of a Security and privacy card's X. */
+  val dismissCard: Set<String> = setOf("Dismiss"),
+  /** Title and confirm button of the dialog the X opens. */
+  val dismissCardTitle: Set<String> = setOf("Dismiss this alert?"),
+  val dismissCardConfirm: Set<String> = setOf("Dismiss"),
 )
 
 data class TamperHit(val point: CriticalPoint, val pkg: String)
+
+/** How a critical point is closed. */
+sealed interface TamperAction {
+  /** Leave the page (Back, then the usual reset and Home). */
+  data object Back : TamperAction
+
+  /**
+   * Close only the piece that threatens HaltNow and leave the page open: tap the control
+   * labelled one of [target] next to HaltNow's name, then [confirm] in the dialog titled
+   * [confirmTitle] that it opens.
+   */
+  data class Dismiss(val target: Set<String>, val confirmTitle: Set<String>, val confirm: Set<String>) : TamperAction
+}
 
 object TamperDetector {
 
@@ -64,6 +85,12 @@ object TamperDetector {
 
   /** Packages whose windows can host a critical point. Events from others are ignored. */
   val WATCHED: Set<String> = setOf(SETTINGS, SYSTEM_UI) + PERMISSION_CONTROLLERS + PACKAGE_INSTALLERS
+
+  /** How to close [hit]: most points close the whole page, a dismissible card only itself (#3). */
+  fun action(hit: TamperHit, v: TamperVocab): TamperAction = when (hit.point) {
+    CriticalPoint.CP21_LOCATION_CARD -> TamperAction.Dismiss(v.dismissCard, v.dismissCardTitle, v.dismissCardConfirm)
+    else -> TamperAction.Back
+  }
 
   /** Points where the page is a Settings page (closed by resetting the Settings task). */
   fun isSettingsHosted(hit: TamperHit) = hit.pkg == SETTINGS || hit.pkg in PERMISSION_CONTROLLERS
@@ -105,6 +132,9 @@ object TamperDetector {
     return when (w.pkg) {
       in PACKAGE_INSTALLERS -> if (labelExact || labelInside) CriticalPoint.CP18_PACKAGE_INSTALLER else null
       in PERMISSION_CONTROLLERS -> when {
+        // Security and privacy stays usable: only HaltNow's card goes (its button would take
+        // background location away).
+        (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
         labelExact && has(v.appPermissions) -> CriticalPoint.CP03_APP_PERMISSIONS
@@ -121,6 +151,7 @@ object TamperDetector {
         // HaltNow's row in the list carries a switch: only while that row is on screen.
         labelExact && has(v.appNotifications) -> CriticalPoint.CP16_APP_NOTIFICATIONS
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
+        (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         labelInside -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME

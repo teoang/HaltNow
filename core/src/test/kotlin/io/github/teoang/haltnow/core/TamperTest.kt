@@ -37,6 +37,28 @@ class TamperTest {
     assertNull(hit(settings, "App notifications", "Most recent", "WhatsApp", "4 minutes ago", "Telegram"))
   }
 
+  @Test fun `background location card is dismissed for HaltNow, ignored for other apps`() {
+    val card = arrayOf(
+      "Security & privacy", "Review app with background location access",
+      "This app can always access your location, even when it’s closed.",
+      "Allow only while using the app", "Dismiss", "App security", "Screen lock",
+    )
+    val found = TamperDetector.detect(listOf(WindowSnap(perms, card.toList() + "HaltNow")), v)!!
+    assertEquals(CriticalPoint.CP21_LOCATION_CARD, found.point)
+    // Not the generic Back: only the card's X, then the confirmation it asks for.
+    assertEquals(
+      TamperAction.Dismiss(setOf("Dismiss"), setOf("Dismiss this alert?"), setOf("Dismiss")),
+      TamperDetector.action(found, v),
+    )
+    assertNull(hit(perms, *card, "Maps"))
+  }
+
+  @Test fun `location permission page still closes with Back`() {
+    val found = TamperDetector.detect(listOf(WindowSnap(perms, listOf("Location permission", "HaltNow", "Allow all the time", "Allow only while using the app", "Don’t allow"))), v)!!
+    assertEquals(CriticalPoint.CP02_LOCATION_PERMISSION, found.point)
+    assertEquals(TamperAction.Back, TamperDetector.action(found, v))
+  }
+
   @Test fun `HaltNow's notification page is critical as soon as it opens`() {
     val page = "com.android.settings.Settings\$AppNotificationSettingsActivity"
     assertEquals(CriticalPoint.CP01_APP_PAGE, TamperDetector.detectOpening(settings, page, listOf("HaltNow"), v))

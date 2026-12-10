@@ -13,6 +13,7 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.CriticalPoint
 import io.github.teoang.haltnow.core.Permissions
+import io.github.teoang.haltnow.core.TamperAction
 import io.github.teoang.haltnow.core.TamperDetector
 import io.github.teoang.haltnow.core.TamperHit
 import io.github.teoang.haltnow.core.TamperVocab
@@ -41,6 +42,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private var resets = 0
   private var lastAction = 0L
   private var scanQueued = false
+  private var dismissTries = 0
+  private var lastDismiss = 0L
 
   /**
    * Points whose permission was missing when last checked. Granting it on the page itself must not
@@ -128,7 +131,9 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     }
     val hit = TamperDetector.detect(windows, vocab, allowed + grace)
     val open = threat
+    if (hit == null || hit.point != CriticalPoint.CP21_LOCATION_CARD) dismissTries = 0
     when {
+      hit != null && open == null && dismiss(hit) -> queueScan(400)
       hit != null -> {
         if (open == null) {
           threat = hit
@@ -151,6 +156,85 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
         close()
       }
     }
+  }
+
+  /**
+   * Closes only the piece of the page that threatens HaltNow (#3): taps its X, then confirms.
+   * False when the point has no such way out, or it didn't work: then the page goes as usual.
+   */
+  private fun dismiss(hit: TamperHit): Boolean {
+    val a = TamperDetector.action(hit, vocab) as? TamperAction.Dismiss ?: return false
+    if (dismissTries >= MAX_DISMISS_TRIES) return false
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastAction < 300) return true
+    val roots = roots(hit.pkg)
+    // The X opens "Dismiss this alert?": confirm it, only right after tapping the X ourselves.
+    if (now - lastDismiss < 3_000) {
+      for (r in roots) {
+        if (find(r) { it.text?.toString()?.trim() in a.confirmTitle } == null) continue
+        val button = find(r) { it.text?.toString()?.trim() in a.confirm }?.let(::clickable) ?: continue
+        lastAction = now
+        dismissTries++
+        return button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+      }
+    }
+    for (r in roots) {
+      val x = cardX(r, a.target) ?: continue
+      lastAction = now
+      lastDismiss = now
+      dismissTries++
+      return x.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+    return false
+  }
+
+  /**
+   * The X of the card naming HaltNow: the smallest container around HaltNow's name holding
+   * exactly one control labelled [target]. Never a control of another card.
+   */
+  private fun cardX(root: AccessibilityNodeInfo, target: Set<String>): AccessibilityNodeInfo? {
+    val name = find(root) { n -> n.text?.toString()?.trim()?.let { it == vocab.label || (vocab.label in it && it !in vocab.ownTexts) } == true }
+      ?: return null
+    var box: AccessibilityNodeInfo? = name.parent
+    while (box != null) {
+      val xs = findAll(box) { it.contentDescription?.toString()?.trim() in target || it.text?.toString()?.trim() in target }
+      if (xs.size == 1) return clickable(xs[0])
+      if (xs.size > 1) return null
+      box = box.parent
+    }
+    return null
+  }
+
+  private fun clickable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    var c: AccessibilityNodeInfo? = n
+    while (c != null && !c.isClickable) c = c.parent
+    return c
+  }
+
+  private fun roots(pkg: String): List<AccessibilityNodeInfo> {
+    val out = ArrayList<AccessibilityNodeInfo>()
+    val all = service.windowsOnAllDisplays
+    for (i in 0 until all.size()) for (w in all.valueAt(i)) {
+      val root = w.root ?: continue
+      if (root.packageName?.toString() == pkg) out += root
+    }
+    return out
+  }
+
+  private fun find(root: AccessibilityNodeInfo, match: (AccessibilityNodeInfo) -> Boolean) = findAll(root, 1, match).firstOrNull()
+
+  private fun findAll(root: AccessibilityNodeInfo, limit: Int = Int.MAX_VALUE, match: (AccessibilityNodeInfo) -> Boolean): List<AccessibilityNodeInfo> {
+    val out = ArrayList<AccessibilityNodeInfo>()
+    val queue = ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(root)
+    var visited = 0
+    while (queue.isNotEmpty() && visited < MAX_NODES && out.size < limit) {
+      val n = queue.removeFirst()
+      visited++
+      if (match(n)) out += n
+      for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+    }
+    return out
   }
 
   /** Back destroys the critical page itself; checked again after each step, never gives up. */
@@ -231,6 +315,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val KEY_POINT = "point"
     private const val KEY_PKG = "pkg"
     private const val MAX_NODES = 1500
+    /** X and confirm, with room for one retry each; then the page is left as usual. */
+    private const val MAX_DISMISS_TRIES = 4
     private val GRANT_PAGES = setOf(CriticalPoint.CP02_LOCATION_PERMISSION, CriticalPoint.CP07_SPECIAL_ACCESS)
 
     private val allowedUntil = ConcurrentHashMap<CriticalPoint, Long>()
@@ -295,6 +381,14 @@ private object Vocabulary {
       users = words(d.users, "multiple_users_main_switch_title", "user_add_user_menu", "guest_new_guest"),
       removeAccess = words(d.removeAccess, "remove_access"),
       appNotifications = words(d.appNotifications, "app_notifications_title", "app_notification_field"),
+      locationCard = words(
+        d.locationCard,
+        "safety_center_background_location_access_reminder_title",
+        "safety_center_background_location_access_notification_title",
+      ),
+      dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
+      dismissCardTitle = words(d.dismissCardTitle, "safety_center_issue_card_dismiss_confirmation_title"),
+      dismissCardConfirm = words(d.dismissCardConfirm, "safety_center_issue_card_confirm_dismiss_button"),
       privacyPanel = words(
         d.privacyPanel,
         "privacy_dialog_close_app_button",

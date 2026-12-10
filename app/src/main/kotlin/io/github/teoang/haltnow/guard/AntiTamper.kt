@@ -43,7 +43,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private var lastAction = 0L
   private var scanQueued = false
   private var dismissTries = 0
-  private var lastDismiss = 0L
 
   /**
    * Points whose permission was missing when last checked. Granting it on the page itself must not
@@ -159,29 +158,17 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   }
 
   /**
-   * Closes only the piece of the page that threatens HaltNow (#3): taps its X, then confirms.
-   * False when the point has no such way out, or it didn't work: then the page goes as usual.
+   * Closes only the piece of the page that threatens HaltNow (#3): taps its X. False when the
+   * point has no such way out, or it didn't work: then the page goes as usual.
    */
   private fun dismiss(hit: TamperHit): Boolean {
     val a = TamperDetector.action(hit, vocab) as? TamperAction.Dismiss ?: return false
     if (dismissTries >= MAX_DISMISS_TRIES) return false
     val now = SystemClock.elapsedRealtime()
     if (now - lastAction < 300) return true
-    val roots = roots(hit.pkg)
-    // The X opens "Dismiss this alert?": confirm it, only right after tapping the X ourselves.
-    if (now - lastDismiss < 3_000) {
-      for (r in roots) {
-        if (find(r) { it.text?.toString()?.trim() in a.confirmTitle } == null) continue
-        val button = find(r) { it.text?.toString()?.trim() in a.confirm }?.let(::clickable) ?: continue
-        lastAction = now
-        dismissTries++
-        return button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-      }
-    }
-    for (r in roots) {
+    for (r in roots(hit.pkg)) {
       val x = cardX(r, a.target) ?: continue
       lastAction = now
-      lastDismiss = now
       dismissTries++
       return x.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
@@ -315,8 +302,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val KEY_POINT = "point"
     private const val KEY_PKG = "pkg"
     private const val MAX_NODES = 1500
-    /** X and confirm, with room for one retry each; then the page is left as usual. */
-    private const val MAX_DISMISS_TRIES = 4
+    /** Taps on the X before leaving the page as usual. */
+    private const val MAX_DISMISS_TRIES = 2
     private val GRANT_PAGES = setOf(CriticalPoint.CP02_LOCATION_PERMISSION, CriticalPoint.CP07_SPECIAL_ACCESS)
 
     private val allowedUntil = ConcurrentHashMap<CriticalPoint, Long>()
@@ -387,8 +374,6 @@ private object Vocabulary {
         "safety_center_background_location_access_notification_title",
       ),
       dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
-      dismissCardTitle = words(d.dismissCardTitle, "safety_center_issue_card_dismiss_confirmation_title"),
-      dismissCardConfirm = words(d.dismissCardConfirm, "safety_center_issue_card_confirm_dismiss_button"),
       privacyPanel = words(
         d.privacyPanel,
         "privacy_dialog_close_app_button",

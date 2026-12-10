@@ -56,9 +56,6 @@ data class TamperVocab(
   val locationCard: Set<String> = setOf("Review app with background location access"),
   /** Label of a Security and privacy card's X. */
   val dismissCard: Set<String> = setOf("Dismiss"),
-  /** Title and confirm button of the dialog the X opens. */
-  val dismissCardTitle: Set<String> = setOf("Dismiss this alert?"),
-  val dismissCardConfirm: Set<String> = setOf("Dismiss"),
 )
 
 data class TamperHit(val point: CriticalPoint, val pkg: String)
@@ -68,12 +65,8 @@ sealed interface TamperAction {
   /** Leave the page (Back, then the usual reset and Home). */
   data object Back : TamperAction
 
-  /**
-   * Close only the piece that threatens HaltNow and leave the page open: tap the control
-   * labelled one of [target] next to HaltNow's name, then [confirm] in the dialog titled
-   * [confirmTitle] that it opens.
-   */
-  data class Dismiss(val target: Set<String>, val confirmTitle: Set<String>, val confirm: Set<String>) : TamperAction
+  /** Close only the piece that threatens HaltNow: tap the control labelled [target] next to its name. */
+  data class Dismiss(val target: Set<String>) : TamperAction
 }
 
 object TamperDetector {
@@ -88,7 +81,7 @@ object TamperDetector {
 
   /** How to close [hit]: most points close the whole page, a dismissible card only itself (#3). */
   fun action(hit: TamperHit, v: TamperVocab): TamperAction = when (hit.point) {
-    CriticalPoint.CP21_LOCATION_CARD -> TamperAction.Dismiss(v.dismissCard, v.dismissCardTitle, v.dismissCardConfirm)
+    CriticalPoint.CP21_LOCATION_CARD -> TamperAction.Dismiss(v.dismissCard)
     else -> TamperAction.Back
   }
 

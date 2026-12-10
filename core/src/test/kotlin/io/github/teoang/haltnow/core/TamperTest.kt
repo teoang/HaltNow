@@ -45,11 +45,8 @@ class TamperTest {
     )
     val found = TamperDetector.detect(listOf(WindowSnap(perms, card.toList() + "HaltNow")), v)!!
     assertEquals(CriticalPoint.CP21_LOCATION_CARD, found.point)
-    // Not the generic Back: only the card's X, then the confirmation it asks for.
-    assertEquals(
-      TamperAction.Dismiss(setOf("Dismiss"), setOf("Dismiss this alert?"), setOf("Dismiss")),
-      TamperDetector.action(found, v),
-    )
+    // Not the generic Back: only the card's X.
+    assertEquals(TamperAction.Dismiss(setOf("Dismiss")), TamperDetector.action(found, v))
     assertNull(hit(perms, *card, "Maps"))
   }
 

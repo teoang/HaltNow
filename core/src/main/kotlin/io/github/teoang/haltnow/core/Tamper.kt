@@ -69,6 +69,20 @@ object TamperDetector {
   fun isSettingsHosted(hit: TamperHit) = hit.pkg == SETTINGS || hit.pkg in PERMISSION_CONTROLLERS
 
   /**
+   * A critical point named by a window-state event alone, before the page can be read: Settings
+   * answers content queries only after its first frames, which left the page usable for most of
+   * a second (#33). [className] and [texts] are the event's own (the activity and its title).
+   */
+  fun detectOpening(pkg: String, className: String?, texts: List<String>, v: TamperVocab): CriticalPoint? {
+    if (pkg != SETTINGS) return null
+    if (className?.substringAfterLast('$') !in APP_PAGES_BY_TITLE) return null
+    return if (texts.any { it.trim() == v.label }) CriticalPoint.CP01_APP_PAGE else null
+  }
+
+  /** Settings activities titled after the app they configure; HaltNow's must never stay open. */
+  private val APP_PAGES_BY_TITLE = setOf("AppNotificationSettingsActivity")
+
+  /**
    * The first critical point visible in [windows], or null. [allowed] are points with an
    * active exception (HaltNow itself sent the user there to grant something).
    */

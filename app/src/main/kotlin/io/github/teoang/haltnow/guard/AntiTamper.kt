@@ -76,11 +76,32 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     // While a grace is pending, any other window means the page may be gone: check it.
     if (pkg !in TamperDetector.WATCHED && threat == null && grace.isEmpty()) return false
     if (!active()) return false
+    if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && opening(e, pkg)) return true
     when (e.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED -> scan()
       else -> queueScan(80)
     }
     return threat != null
+  }
+
+  /**
+   * Reacts to a page the event itself names, without waiting to read it (#33). A page that is
+   * still opening ignores Back for about a second, so this goes Home; the usual checks then
+   * close the page for good.
+   */
+  private fun opening(e: AccessibilityEvent, pkg: String): Boolean {
+    val point = TamperDetector.detectOpening(pkg, e.className?.toString(), e.text.map { it.toString() }, vocab) ?: return false
+    if (point in exceptions() || point in grace) return false
+    if (threat == null) {
+      val hit = TamperHit(point, pkg)
+      threat = hit
+      resets = 0
+      persist(hit)
+    }
+    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+    guard.showBanner(Banner.Protected)
+    queueScan(350)
+    return true
   }
 
   fun tick() {

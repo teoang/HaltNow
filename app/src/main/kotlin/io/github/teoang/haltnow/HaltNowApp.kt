@@ -3,11 +3,18 @@ package io.github.teoang.haltnow
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
+import android.util.Log
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,8 +24,13 @@ import kotlinx.coroutines.launch
 
 class HaltNowApp : Application() {
 
-  /** Long-lived scope for app-wide work (update checks, state ticks). */
-  val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  /**
+   * Long-lived scope for app-wide work (update checks, state ticks). A failure here is logged, not
+   * thrown: it would kill the process, accessibility service included.
+   */
+  val scope = CoroutineScope(
+    SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("HaltNow", "Background work failed", e) },
+  )
 
   val repository by lazy { StateRepository(this) }
   val installedApps by lazy { InstalledApps(this) }
@@ -28,13 +40,28 @@ class HaltNowApp : Application() {
   override fun onCreate() {
     super.onCreate()
     instance = this
-    // Firebase stays uninitialized unless the user opted in (SPEC §6).
-    scope.launch {
-      repository.state.map { it.settings.analytics }.distinctUntilChanged().collect { Telemetry.apply(this@HaltNowApp, it) }
+    // Firebase stays uninitialized unless the user opted in (SPEC §6). It needs credential-encrypted
+    // storage, so it waits for the first unlock after a reboot.
+    UnlockGate({ getSystemService(UserManager::class.java).isUserUnlocked }, ::onUserUnlocked).run {
+      scope.launch {
+        repository.state.map { it.settings.analytics }.distinctUntilChanged().collect { Telemetry.apply(this@HaltNowApp, it) }
+      }
     }
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+  }
+
+  private fun onUserUnlocked(callback: () -> Unit) {
+    registerReceiver(
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          unregisterReceiver(this)
+          callback()
+        }
+      },
+      IntentFilter(Intent.ACTION_USER_UNLOCKED),
     )
   }
 

@@ -68,6 +68,42 @@ class EditsTest {
     assertEquals(night(), out.profile("night"))
   }
 
+  // ---- Auto-saved profile edits (#20) ----
+
+  private fun autoSave(s: AppState, at: Long = now, edit: (Profile) -> Profile): AppState {
+    val shown = TimeDelay.projectedProfile(s, "work")!!
+    return TimeDelay.submitAll(s, ProfileDiff.changes(shown, edit(shown)), at, newId()).first
+  }
+
+  @Test fun `an auto-saved loosening edit waits at once and the editor shows it`() {
+    val s = autoSave(strict(work())) { it.copy(apps = it.apps - "com.instagram.android") }
+    assertEquals(listOf("p/work/app/com.instagram.android"), s.pending.map { it.change.field })
+    assertTrue("com.instagram.android" in s.profile("work")!!.apps)
+    assertFalse("com.instagram.android" in TimeDelay.projectedProfile(s, "work")!!.apps)
+  }
+
+  @Test fun `an auto-saved tightening edit applies at once`() {
+    val s = autoSave(strict(work())) { it.copy(apps = it.apps + "com.reddit.frontpage") }
+    assertTrue(s.pending.isEmpty())
+    assertTrue("com.reddit.frontpage" in s.profile("work")!!.apps)
+  }
+
+  @Test fun `undoing a waiting edit in the editor cancels it`() {
+    var s = autoSave(strict(work())) { it.copy(apps = it.apps - "com.instagram.android") }
+    s = autoSave(s, now + 1) { it.copy(apps = it.apps + "com.instagram.android") }
+    assertTrue(s.pending.isEmpty())
+    assertEquals(work(), s.profile("work"))
+  }
+
+  @Test fun `a second edit keeps the first one waiting`() {
+    var s = autoSave(strict(work())) { it.copy(apps = it.apps - "com.instagram.android") }
+    s = autoSave(s, now + 1) { it.copy(days = it.days - 5) }
+    assertEquals(
+      setOf("p/work/app/com.instagram.android", "p/work/day/5"),
+      s.pending.map { it.change.field }.toSet(),
+    )
+  }
+
   // ---- Backup restore as one change (#1) ----
 
   private val hour = 3_600_000L

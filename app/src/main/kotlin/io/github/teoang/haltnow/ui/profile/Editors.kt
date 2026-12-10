@@ -210,6 +210,7 @@ fun SitesEditor(
   contentPadding: PaddingValues,
   status: StatusSlot = NoStatus,
   header: @Composable () -> Unit = {},
+  waiting: Profile? = null,
 ) {
   var input by remember { mutableStateOf("") }
   var error by remember { mutableStateOf(false) }
@@ -263,7 +264,18 @@ fun SitesEditor(
         status("p/${profile.id}/site/$site")
       }
     }
-    // Sites removed in this draft but still waiting: keep their status visible.
+    // Removed, but still in force while the removal waits: its status and Cancel stay visible.
+    items(waiting?.sites.orEmpty().minus(profile.sites).sorted(), key = { "waiting/$it" }) { site ->
+      Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(
+          site,
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        )
+        status("p/${profile.id}/site/$site")
+      }
+    }
   }
 }
 
@@ -276,9 +288,11 @@ fun LimitsEditor(
   contentPadding: PaddingValues,
   status: StatusSlot = NoStatus,
   header: @Composable () -> Unit = {},
+  waiting: Profile? = null,
 ) {
   val context = LocalContext.current
   var editing by remember { mutableStateOf<Limit?>(null) }
+  val removing = waiting?.limits.orEmpty().filter { w -> profile.limits.none { it.id == w.id } }
   LazyColumn(contentPadding = contentPadding) {
     item {
       Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -311,6 +325,23 @@ fun LimitsEditor(
           IconButton(onClick = { editing = l }) { Icon(Icons.Rounded.Edit, stringResource(R.string.edit)) }
           IconButton(onClick = { onChange(profile.copy(limits = profile.limits.filterNot { it.id == l.id })) }) {
             Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+          }
+        }
+        status("p/${profile.id}/limit/${l.id}")
+      }
+    }
+    // Removed, but still in force while the removal waits.
+    items(removing, key = { "waiting/${it.id}" }) { l ->
+      Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (l.packageName != null) AppIcon(l.packageName!!) else Icon(Icons.Rounded.Timer, null)
+          Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(ChangeText.limitTitle(context, l, appLabel), style = MaterialTheme.typography.bodyLarge)
+            Text(
+              ChangeText.limitValue(context, l),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
         status("p/${profile.id}/limit/${l.id}")

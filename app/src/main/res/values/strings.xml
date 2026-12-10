@@ -19,9 +19,6 @@
     <string name="none">None</string>
     <string name="activate">Activate</string>
     <string name="not_yet">Not yet</string>
-    <string name="discard">Discard</string>
-    <string name="discard_title">Discard your changes?</string>
-    <string name="keep_editing">Keep editing</string>
     <string name="version_value">Version %1$s</string>
 
     <!-- Durations -->
@@ -72,9 +69,6 @@
         <item quantity="one">%1$d waiting</item>
         <item quantity="other">%1$d waiting</item>
     </plurals>
-    <string name="summary_title">Some changes will wait</string>
-    <string name="summary_waits">Waits %1$s</string>
-    <string name="summary_now">Applies now</string>
 
     <!-- Change descriptions -->
     <string name="change_in_profile">%1$s · %2$s</string>
@@ -150,10 +144,6 @@
     <string name="delete_profile_title">Delete %1$s?</string>
     <string name="delete_profile_body">The profile and its rules will be removed.</string>
     <string name="delete_profile_waits">This profile is on, so deleting it waits %1$s. Until then it keeps working.</string>
-    <plurals name="unsaved_changes">
-        <item quantity="one">%1$d unsaved change</item>
-        <item quantity="other">%1$d unsaved changes</item>
-    </plurals>
     <string name="name_placeholder">Work, Night, Study…</string>
     <string name="mode_apps_only">Block these apps</string>
     <string name="mode_apps_except">Block all except these</string>

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,14 +19,12 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,17 +42,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
-import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
+import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.get
@@ -66,10 +62,8 @@ import io.github.teoang.haltnow.ui.components.CountBadge
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
-import io.github.teoang.haltnow.ui.components.SaveSummaryDialog
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.StatusChip
-import io.github.teoang.haltnow.ui.components.saveOrAsk
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 
 private enum class Section(val title: Int, val prefix: String) {
@@ -93,8 +87,10 @@ private fun Section.owns(field: String, id: String): Boolean {
 }
 
 /**
- * Editing a profile. Edits go into a draft; Save turns the draft into granular changes, each
- * going through the Time Delay on its own. The on/off switch applies (or waits) right away.
+ * Editing a profile. Every edit is saved at once as granular changes (#20): what tightens
+ * applies right away, what loosens waits for the Time Delay with its status under the field.
+ * The editor shows the profile as it will be once those waiting changes apply, so undoing one
+ * cancels it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,25 +104,14 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     return
   }
   val context = LocalContext.current
-  var base by remember { mutableStateOf(saved) }
-  var draft by remember { mutableStateOf(saved) }
-  // Waiting changes that apply while the page is open update the draft, unless it was edited.
-  LaunchedEffect(saved) {
-    if (draft == base) draft = saved
-    base = saved
-  }
-  val changes: List<Change> = remember(saved, draft) { ProfileDiff.changes(saved, draft.copy(enabled = saved.enabled)) }
+  val draft = remember(state) { TimeDelay.projectedProfile(state, id) ?: saved }
+  val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled))) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
-  var summary by remember { mutableStateOf<List<Change>?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
-  var confirmDiscard by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf(false) }
   var menu by remember { mutableStateOf(false) }
 
-  val leave = { if (changes.isNotEmpty()) confirmDiscard = true else onBack() }
-  BackHandler { if (section != null) section = null else leave() }
-
-  val save = { vm.saveOrAsk(changes) { summary = it } }
+  BackHandler(enabled = section != null) { section = null }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -135,7 +120,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     topBar = {
       BackTopBar(
         title = section?.let { stringResource(it.title) } ?: draft.name,
-        onBack = { if (section != null) section = null else leave() },
+        onBack = { if (section != null) section = null else onBack() },
         scroll = scroll,
       ) {
         if (section == null) {
@@ -156,36 +141,17 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
         }
       }
     },
-    bottomBar = {
-      if (changes.isNotEmpty()) {
-        Surface(tonalElevation = 3.dp) {
-          Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Text(
-              pluralStringResource(R.plurals.unsaved_changes, changes.size, changes.size),
-              style = MaterialTheme.typography.bodyMedium,
-              modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { draft = saved }) { Text(stringResource(R.string.discard)) }
-            Button(onClick = save) { Text(stringResource(R.string.save)) }
-          }
-        }
-      }
-    },
   ) { padding ->
     val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)
     when (section) {
-      Section.APPS -> AppsEditor(draft, apps, { draft = it }, listPadding, status)
-      Section.SITES -> SitesEditor(draft, { draft = it }, listPadding, status)
-      Section.LIMITS -> LimitsEditor(draft, apps, vm::label, { draft = it }, listPadding, status)
+      Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status)
+      Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
+      Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
       Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-        WhenEditor(draft, { draft = it }, status)
+        WhenEditor(draft, edit, status)
       }
       Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-        OptionsEditor(draft, { draft = it }, status)
+        OptionsEditor(draft, edit, status)
       }
       null -> Column(
         Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
@@ -235,9 +201,6 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     }
   }
 
-  summary?.let {
-    SaveSummaryDialog(vm, it, onConfirm = { summary = null; section = null }, onDismiss = { summary = null })
-  }
   if (confirmDelete) {
     AlertDialog(
       onDismissRequest = { confirmDelete = false },
@@ -262,14 +225,6 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
     )
   }
-  if (confirmDiscard) {
-    AlertDialog(
-      onDismissRequest = { confirmDiscard = false },
-      title = { Text(stringResource(R.string.discard_title)) },
-      confirmButton = { TextButton(onClick = { confirmDiscard = false; onBack() }) { Text(stringResource(R.string.discard)) } },
-      dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.keep_editing)) } },
-    )
-  }
   if (renaming) {
     var name by remember { mutableStateOf(draft.name) }
     AlertDialog(
@@ -277,7 +232,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       title = { Text(stringResource(R.string.rename)) },
       text = { NameEditor(draft.copy(name = name), { name = it.name }) },
       confirmButton = {
-        TextButton(enabled = name.isNotBlank(), onClick = { draft = draft.copy(name = name.trim()); renaming = false }) {
+        TextButton(enabled = name.isNotBlank(), onClick = { edit(draft.copy(name = name.trim())); renaming = false }) {
           Text(stringResource(R.string.done))
         }
       },

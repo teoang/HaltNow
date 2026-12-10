@@ -78,6 +78,19 @@ object TimeDelay {
     return s
   }
 
+  /**
+   * Profile [id] as it will be once its waiting edits apply: what the editor shows, so every
+   * edit is saved as the difference from it (#20). Deletion and the on/off switch are left out.
+   */
+  fun projectedProfile(state: AppState, id: String): Profile? {
+    val saved = state.profile(id) ?: return null
+    val projected = state.pending
+      .filter { it.change.profileId == id && it.change !is DeleteProfile && it.change !is SetEnabled }
+      .sortedBy { it.appliesAt }
+      .fold(state) { s, p -> p.change.apply(s) }
+    return projected.profile(id)?.copy(enabled = saved.enabled) ?: saved
+  }
+
   /** Next time something in the queue becomes due, or null. */
   fun nextDue(state: AppState): Long? = state.pending.minOfOrNull { it.appliesAt }
 }

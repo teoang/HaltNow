@@ -74,7 +74,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AdvancedRules
-import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetDayStart
@@ -99,10 +98,8 @@ import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
-import io.github.teoang.haltnow.ui.components.SaveSummaryDialog
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
-import io.github.teoang.haltnow.ui.components.saveOrAsk
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -125,7 +122,6 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
   var vacationDialog by remember { mutableStateOf(false) }
   var dayStartDialog by remember { mutableStateOf(false) }
   var uninstallSheet by remember { mutableStateOf(false) }
-  var summary by remember { mutableStateOf<List<Change>?>(null) }
   var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
 
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -342,7 +338,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
       confirmButton = {
         TextButton(onClick = {
           delayDialog = false
-          if (value != s.delaySeconds) vm.saveOrAsk(listOf(SetDelay(value))) { summary = it }
+          if (value != s.delaySeconds) vm.submit(SetDelay(value))
         }) { Text(stringResource(R.string.save)) }
       },
       dismissButton = { TextButton(onClick = { delayDialog = false }) { Text(stringResource(R.string.cancel)) } },
@@ -353,7 +349,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
       initial = s.vacation?.takeIf { it.endsAt > now },
       now = now,
       onDismiss = { vacationDialog = false },
-      onSave = { v -> vacationDialog = false; vm.saveOrAsk(listOf(SetVacation(v))) { summary = it } },
+      onSave = { v -> vacationDialog = false; vm.submit(SetVacation(v)) },
     )
   }
   if (dayStartDialog) {
@@ -366,7 +362,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
         TextButton(onClick = {
           dayStartDialog = false
           val m = tp.hour * 60 + tp.minute
-          if (m != s.dayStartMinute) vm.saveOrAsk(listOf(SetDayStart(m))) { summary = it }
+          if (m != s.dayStartMinute) vm.submit(SetDayStart(m))
         }) { Text(stringResource(R.string.save)) }
       },
       dismissButton = { TextButton(onClick = { dayStartDialog = false }) { Text(stringResource(R.string.cancel)) } },
@@ -397,7 +393,6 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
       }
     }
   }
-  summary?.let { SaveSummaryDialog(vm, it, onConfirm = { summary = null }, onDismiss = { summary = null }) }
   restoring?.let { RestoreBackupDialog(vm, it, onDone = { restoring = null }) }
 }
 

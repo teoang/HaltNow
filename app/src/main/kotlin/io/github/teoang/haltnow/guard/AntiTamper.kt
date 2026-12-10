@@ -41,6 +41,12 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private var lastAction = 0L
   private var scanQueued = false
 
+  /**
+   * Points whose permission was missing when last checked. Granting it on the page itself must not
+   * throw the user out mid-flow: the exception holds until that page leaves the screen.
+   */
+  private val grace = HashSet<CriticalPoint>()
+
   val isOpen get() = threat != null
 
   private val scanRunnable = Runnable { safe { scanQueued = false; scan() } }
@@ -66,7 +72,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   /** Returns true when the event was about a critical point (the guard can skip it). */
   fun onEvent(e: AccessibilityEvent): Boolean {
     val pkg = e.packageName?.toString() ?: return false
-    if (pkg !in TamperDetector.WATCHED && threat == null) return false
+    // While a grace is pending, any other window means the page may be gone: check it.
+    if (pkg !in TamperDetector.WATCHED && threat == null && grace.isEmpty()) return false
     if (!active()) return false
     when (e.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED -> scan()
@@ -92,7 +99,12 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       if (threat != null) close()
       return
     }
-    val hit = TamperDetector.detect(snapshot(), vocab, exceptions())
+    val windows = snapshot()
+    val allowed = exceptions()
+    if (grace.isNotEmpty()) {
+      grace.removeAll { p -> TamperDetector.detect(windows, vocab, CriticalPoint.entries.toSet() - p) == null }
+    }
+    val hit = TamperDetector.detect(windows, vocab, allowed + grace)
     val open = threat
     when {
       hit != null -> {
@@ -158,6 +170,13 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     allowedUntil.forEach { (p, until) -> if (now < until) add(p) }
     // The exception lasts only while the permission is missing (SPEC §4).
     if (NotificationGuard.isGranted(service)) remove(CriticalPoint.CP07_SPECIAL_ACCESS)
+    else if (CriticalPoint.CP07_SPECIAL_ACCESS in this) grace += CriticalPoint.CP07_SPECIAL_ACCESS
+    // Without the location permission there is nothing to take away on location pages: they
+    // can only grant it (including the system "Allow HaltNow to…?" dialog).
+    if (!app.places.hasPermission()) {
+      add(CriticalPoint.CP02_LOCATION_PERMISSION)
+      grace += CriticalPoint.CP02_LOCATION_PERMISSION
+    }
     if (SelfUpdate.active(service)) add(CriticalPoint.CP18_PACKAGE_INSTALLER)
   }
 
@@ -204,6 +223,21 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
      */
     fun allow(point: CriticalPoint, ms: Long) {
       allowedUntil[point] = System.currentTimeMillis() + ms
+    }
+
+    /**
+     * HaltNow is about to show a system "Allow HaltNow to…?" dialog. It names HaltNow, but it
+     * can only grant; let it through briefly.
+     */
+    fun allowGrantDialog() {
+      // The dialog's buttons ("Allow", "Don't allow") look like a permission page.
+      allow(CriticalPoint.CP02_LOCATION_PERMISSION, 60_000L)
+      allow(CriticalPoint.CP03_APP_PERMISSIONS, 60_000L)
+    }
+
+    fun grantDialogDone() {
+      revoke(CriticalPoint.CP02_LOCATION_PERMISSION)
+      revoke(CriticalPoint.CP03_APP_PERMISSIONS)
     }
 
     fun revoke(point: CriticalPoint) {

@@ -3,9 +3,13 @@ package io.github.teoang.haltnow.guard
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
 import android.os.Bundle
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -20,51 +24,92 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * One full-screen accessibility overlay with Compose content. It covers the whole screen,
  * status and navigation bars included, and takes every touch, so nothing behind it can be
  * used while it is shown.
+ *
+ * The window and its Compose runtime are created ahead of time ([prepare]) and parked at one
+ * transparent pixel. Showing is two steps: first a resize of the empty window, whose plain dim
+ * background covers the screen and takes every touch on the very next frame; then, one frame
+ * later, the banner itself. The cover never waits for Compose. Parked that small and not
+ * touchable, it never sits over other apps (a full-screen window, even an invisible one, would
+ * mark their touches as obscured).
  */
 class OverlayHost(private val service: AccessibilityService) {
 
   private val wm = service.getSystemService(WindowManager::class.java)
   private var view: ComposeView? = null
   private var owner: Owner? = null
+  private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+  /** The banner to put in once the cover is on screen; the latest request wins. */
+  private var next: (@Composable () -> Unit)? = null
 
-  val isShown get() = view != null
+  var isShown = false
+    private set
 
-  fun show(content: @Composable () -> Unit) {
-    view?.let { it.setContent(content); return }
-    val o = Owner().also { owner = it }
+  // 1 px, not 0: a window brought back from zero size is never drawn again.
+  private val parked = params(1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+  private val covering = params(WindowManager.LayoutParams.MATCH_PARENT, 0)
+
+  /**
+   * Attaches the parked window. Safe to call again: it only acts when there is no window.
+   * [warmUp] is composed once while parked, so the first real banner doesn't pay for loading
+   * classes, fonts and vectors.
+   */
+  fun prepare(warmUp: (@Composable () -> Unit)? = null) {
+    if (view != null) return
+    val o = Owner()
     val v = ComposeView(service).apply {
       setViewTreeLifecycleOwner(o)
       setViewTreeSavedStateRegistryOwner(o)
-      setContent(content)
-    }
-    val lp = WindowManager.LayoutParams(
-      WindowManager.LayoutParams.MATCH_PARENT,
-      WindowManager.LayoutParams.MATCH_PARENT,
-      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-      // Not focusable: Back from the guard must reach the page underneath, not the banner.
-      // Being full screen, it still receives every touch.
-      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-      PixelFormat.TRANSLUCENT,
-    ).apply {
-      gravity = Gravity.TOP or Gravity.START
-      layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-      title = "HaltNow"
+      setContent { content?.invoke() }
     }
     try {
-      wm.addView(v, lp)
+      wm.addView(v, parked)
       view = v
+      owner = o
       o.resume()
+      if (warmUp != null && !isShown) {
+        content = warmUp
+        v.postDelayed({ if (!isShown) content = null }, 500)
+      }
     } catch (_: Exception) {
-      // The service is going away; the next event will try again.
+      // The service is going away; the next show() will try again.
       o.destroy()
-      owner = null
     }
   }
 
+  fun show(content: @Composable () -> Unit) {
+    prepare()
+    val v = view ?: return
+    next = content
+    if (isShown) {
+      if (this.content != null) this.content = content
+      return
+    }
+    this.content = null
+    try {
+      v.setBackgroundColor(SCRIM)
+      wm.updateViewLayout(v, covering)
+      isShown = true
+      Choreographer.getInstance().postFrameCallback { if (isShown) this.content = next }
+    } catch (_: Exception) {}
+  }
+
   fun hide() {
+    content = null
+    next = null
+    if (!isShown) return
+    isShown = false
+    val v = view ?: return
+    try {
+      v.setBackgroundColor(0)
+      wm.updateViewLayout(v, parked)
+    } catch (_: Exception) {}
+  }
+
+  /** Removes the window for good (service stopping). */
+  fun destroy() {
+    content = null
+    next = null
+    isShown = false
     val v = view ?: return
     view = null
     try {
@@ -72,6 +117,31 @@ class OverlayHost(private val service: AccessibilityService) {
     } catch (_: Exception) {}
     owner?.destroy()
     owner = null
+  }
+
+  private fun params(size: Int, extraFlags: Int) = WindowManager.LayoutParams(
+    size,
+    size,
+    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    // Not focusable: Back from the guard must reach the page underneath, not the banner.
+    // Being full screen when shown, it still receives every touch.
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+      WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+      WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+      extraFlags,
+    PixelFormat.TRANSLUCENT,
+  ).apply {
+    gravity = Gravity.TOP or Gravity.START
+    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    // No window animation: the banner must be there on the very next frame.
+    windowAnimations = 0
+    title = "HaltNow"
+  }
+
+  private companion object {
+    /** Black at 55%: dims what is behind without hiding where you are. */
+    const val SCRIM = 0x8C000000.toInt()
   }
 
   private class Owner : LifecycleOwner, SavedStateRegistryOwner {

@@ -33,6 +33,9 @@ android {
     versionName = "0.1.$buildNumber"
     buildConfigField("String", "GITHUB_REPO", "\"teoang/HaltNow\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // The map library ships native code for every CPU. Every Android 17 phone HaltNow targets
+    // (and the arm64 emulator) is 64-bit ARM: shipping only that keeps the APK small.
+    ndk { abiFilters += "arm64-v8a" }
   }
 
   signingConfigs {
@@ -126,6 +129,10 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.analytics)
   implementation(libs.firebase.crashlytics)
+  implementation(libs.maplibre)
+  // Same version MapLibre uses at runtime; needed to set the User-Agent OSM's tile policy asks for.
+  implementation(libs.okhttp)
+  implementation(libs.play.services.location)
   debugImplementation(libs.androidx.compose.ui.tooling)
 
   testImplementation(libs.junit)

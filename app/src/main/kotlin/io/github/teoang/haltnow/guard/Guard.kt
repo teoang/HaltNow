@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.guard
 
+
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -94,6 +95,8 @@ class Guard(private val service: GuardService) {
   }
 
   fun start() = safe {
+    val theme = repo.state.value.settings.theme
+    overlay.prepare { BannerScreen(Banner.Protected, theme, {}, {}) }
     service.registerReceiver(
       receiver,
       IntentFilter().apply {
@@ -125,14 +128,21 @@ class Guard(private val service: GuardService) {
     runCatching { service.unregisterReceiver(receiver) }
     creditTime()
     repo.flushUsage()
-    overlay.hide()
+    overlay.destroy()
     anti.stop()
+    app.places.stop()
   }
 
   fun onEvent(e: AccessibilityEvent) = safe {
     if (anti.onEvent(e)) return@safe
     when (e.eventType) {
-      AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
+      AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+        // The event names the app before the window list catches up with it: check it first,
+        // so the banner covers a blocked app on its very first frame.
+        e.packageName?.toString()?.let { if (isAppEvent(e)) checkApp(it) }
+        evaluate()
+      }
+      AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val fg = foreground ?: return@safe
         if (e.packageName?.toString() == fg && Browsers.isSupported(fg)) checkSiteSoon()
@@ -147,9 +157,30 @@ class Guard(private val service: GuardService) {
   /** Re-reads which app is in front and blocks it if needed. */
   fun evaluate() {
     refreshPackages()
-    val pkg = topApp() ?: return
-    if (pkg != foreground) switchTo(pkg)
-    checkApp(pkg)
+    val visible = visibleApps()
+    // A window that is just being added has no content yet: look again very soon, so the
+    // banner doesn't wait for the app's next event.
+    if (unreadWindows && evaluateRetries < 20) {
+      evaluateRetries++
+      handler.removeCallbacks(retryEvaluate)
+      handler.postDelayed(retryEvaluate, 16)
+    } else if (!unreadWindows) {
+      evaluateRetries = 0
+    }
+    val pkg = topApp(visible)
+    if (pkg != null) {
+      if (pkg != foreground) switchTo(pkg)
+      checkApp(pkg)
+    }
+    // A blocked app stays blocked while any of its windows is on screen, also behind a dialog
+    // of another app (a permission prompt, a share sheet) or in split screen.
+    if (overlay.isShown) return
+    for (w in visible) {
+      if (w.pkg == pkg || w.pkg in alwaysAllowed) continue
+      val reason = BlockEngine.decideApp(repo.state.value, w.pkg, conditions(), alwaysAllowed) ?: continue
+      block(Banner.Blocked(installed.label(w.pkg), reason), GlobalAction.HOME)
+      return
+    }
   }
 
   private fun switchTo(pkg: String) {
@@ -217,11 +248,38 @@ class Guard(private val service: GuardService) {
 
   // ---- Windows ----
 
+  private class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean)
+
+  private var unreadWindows = false
+  private var evaluateRetries = 0
+  private val retryEvaluate = Runnable { safe { evaluate() } }
+
+  /** App windows on screen, topmost first. Sets [unreadWindows] if some have no content yet. */
+  private fun visibleApps(): List<AppWindow> {
+    unreadWindows = false
+    return service.windows.mapNotNull { w ->
+      if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+      val pkg = w.root?.packageName?.toString()
+      if (pkg == null) {
+        unreadWindows = true
+        return@mapNotNull null
+      }
+      AppWindow(pkg, w.isFocused, w.isActive)
+    }
+  }
+
   /** The focused app window on the default display; falls back to the topmost app window. */
-  private fun topApp(): String? {
-    val apps = service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-    val w = apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive } ?: apps.firstOrNull() ?: return null
-    return w.root?.packageName?.toString()
+  private fun topApp(apps: List<AppWindow>): String? =
+    (apps.firstOrNull { it.focused } ?: apps.firstOrNull { it.active } ?: apps.firstOrNull())?.pkg
+
+  /**
+   * Whether a window-state event comes from an app window. Windows already listed say so by
+   * their type; a brand-new window isn't listed yet, and only activities are that fast.
+   * Overlays of other kinds (chat heads, floating widgets) are listed and skipped.
+   */
+  private fun isAppEvent(e: AccessibilityEvent): Boolean {
+    val w = service.windows.firstOrNull { it.id == e.windowId } ?: return true
+    return w.type == AccessibilityWindowInfo.TYPE_APPLICATION
   }
 
   private fun rootOf(pkg: String): AccessibilityNodeInfo? =
@@ -248,10 +306,11 @@ class Guard(private val service: GuardService) {
   fun showBanner(b: Banner) {
     if (banner == b && overlay.isShown) return
     banner = b
+    val theme = repo.state.value.settings.theme
     overlay.show {
       BannerScreen(
         b,
-        repo.state.value.settings.theme,
+        theme,
         onClose = { safe { closeBanner() } },
         onOpenProfile = { id -> safe { closeBanner(); openProfile(id) } },
       )
@@ -289,6 +348,7 @@ class Guard(private val service: GuardService) {
     if (now - lastEffects > 2_000) {
       lastEffects = now
       NotificationGuard.running?.let { safe { it.apply() } }
+      safe { app.places.sync(repo.state.value) }
     }
     if (now - lastFlush > 30_000) {
       lastFlush = now

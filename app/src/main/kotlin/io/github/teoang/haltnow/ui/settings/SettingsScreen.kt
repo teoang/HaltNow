@@ -396,7 +396,10 @@ private fun UpdatesSection(vm: MainViewModel) {
   var notifGranted by remember {
     mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
   }
-  val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifGranted = it }
+  val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    io.github.teoang.haltnow.guard.AntiTamper.grantDialogDone()
+    notifGranted = it
+  }
 
   SectionHeader(stringResource(R.string.section_updates))
   Group {
@@ -440,7 +443,10 @@ private fun UpdatesSection(vm: MainViewModel) {
           title = stringResource(R.string.update_notifications),
           subtitle = stringResource(R.string.update_notifications_desc),
           icon = Icons.Rounded.Notifications,
-          onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+          onClick = {
+            io.github.teoang.haltnow.guard.AntiTamper.allowGrantDialog()
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+          },
         )
       }
     }

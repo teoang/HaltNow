@@ -98,13 +98,15 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
   }
 
   sheet?.let { s ->
+    val notesUnavailable = stringResource(R.string.about_notes_unavailable)
+    val privacy = stringResource(R.string.privacy_text)
     val text by produceState<String?>(null, s) {
       value = when (s) {
-        Sheet.NOTES -> vm.updater.installedNotes() ?: context.getString(R.string.about_notes_unavailable)
+        Sheet.NOTES -> vm.updater.installedNotes() ?: notesUnavailable
         Sheet.LICENSE -> withContext(Dispatchers.IO) {
           runCatching { context.assets.open("LICENSE.md").use { it.readBytes().decodeToString() } }.getOrDefault("")
         }
-        Sheet.PRIVACY -> context.getString(R.string.privacy_text)
+        Sheet.PRIVACY -> privacy
       }
     }
     AlertDialog(

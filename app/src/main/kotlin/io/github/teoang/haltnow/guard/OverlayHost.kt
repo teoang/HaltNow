@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.os.Bundle
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ class OverlayHost(private val service: AccessibilityService) {
   // 1 px, not 0: a window brought back from zero size is never drawn again.
   private val parked = params(1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
   private val covering = params(WindowManager.LayoutParams.MATCH_PARENT, 0)
+  private var opaque = false
 
   /**
    * Attaches the parked window. Safe to call again: it only acts when there is no window.
@@ -76,21 +78,42 @@ class OverlayHost(private val service: AccessibilityService) {
     }
   }
 
-  fun show(content: @Composable () -> Unit) {
+  /**
+   * [opaque] hides what is behind completely, for an app that can't be sent away (a pinned
+   * app). It leaves the navigation bar free: with 3-button navigation, holding Back and
+   * Overview there is the only way to unpin.
+   */
+  fun show(opaque: Boolean = false, content: @Composable () -> Unit) {
     prepare()
     val v = view ?: return
     next = content
-    if (isShown) {
+    if (isShown && opaque == this.opaque) {
       if (this.content != null) this.content = content
       return
     }
-    this.content = null
+    if (!isShown) this.content = null
     try {
-      v.setBackgroundColor(SCRIM)
-      wm.updateViewLayout(v, covering)
-      isShown = true
-      Choreographer.getInstance().postFrameCallback { if (isShown) this.content = next }
+      v.setBackgroundColor(if (opaque) OPAQUE else SCRIM)
+      wm.updateViewLayout(v, if (opaque) aboveNavigationBar() else covering)
+      this.opaque = opaque
+      if (!isShown) {
+        isShown = true
+        Choreographer.getInstance().postFrameCallback { if (isShown) this.content = next }
+      }
     } catch (_: Exception) {}
+  }
+
+  /** The whole screen but the navigation bar, wherever it is. */
+  private fun aboveNavigationBar(): WindowManager.LayoutParams {
+    val metrics = wm.currentWindowMetrics
+    val bounds = metrics.bounds
+    val nav = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+    return params(0, 0).apply {
+      x = nav.left
+      y = 0
+      width = bounds.width() - nav.left - nav.right
+      height = bounds.height() - nav.bottom
+    }
   }
 
   fun hide() {
@@ -98,6 +121,7 @@ class OverlayHost(private val service: AccessibilityService) {
     next = null
     if (!isShown) return
     isShown = false
+    opaque = false
     val v = view ?: return
     try {
       v.setBackgroundColor(0)
@@ -142,6 +166,7 @@ class OverlayHost(private val service: AccessibilityService) {
   private companion object {
     /** Black at 55%: dims what is behind without hiding where you are. */
     const val SCRIM = 0x8C000000.toInt()
+    const val OPAQUE = 0xFF000000.toInt()
   }
 
   private class Owner : LifecycleOwner, SavedStateRegistryOwner {

@@ -38,7 +38,8 @@ import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 
 /** What the overlay shows: a blocked app or website, or a protected system screen. */
 sealed interface Banner {
-  data class Blocked(val what: String, val reason: BlockReason) : Banner
+  /** [pinned]: the app is pinned to the screen, so it stays behind the banner until unpinned. */
+  data class Blocked(val what: String, val reason: BlockReason, val pinned: Boolean = false) : Banner
   data object Protected : Banner
 }
 
@@ -99,6 +100,15 @@ private fun Blocked(b: Banner.Blocked, onClose: () -> Unit, onOpenProfile: (Stri
       style = MaterialTheme.typography.labelLarge,
       color = MaterialTheme.colorScheme.primary,
     )
+  }
+  if (b.pinned) {
+    Text(
+      stringResource(R.string.banner_pinned_hint),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      textAlign = TextAlign.Center,
+    )
+    return
   }
   Spacer(Modifier.height(4.dp))
   Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.banner_ok)) }

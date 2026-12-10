@@ -337,7 +337,8 @@
     <!-- Banner over blocked apps, websites and protected screens -->
     <string name="banner_blocked_title">%1$s is blocked</string>
     <string name="banner_until">Until %1$s</string>
-    <string name="banner_ok">OK</string>
+  <string name="banner_pinned_hint">This app is pinned. To unpin it, swipe up and hold, or touch and hold Back and Overview.</string>
+  <string name="banner_ok">OK</string>
     <string name="banner_open_profile">Open %1$s</string>
     <string name="banner_protected_title">This screen is protected</string>
     <string name="banner_protected_text">It could switch HaltNow off. To change HaltNow, use its own settings: anything that weakens your rules waits for your Time Delay.</string>

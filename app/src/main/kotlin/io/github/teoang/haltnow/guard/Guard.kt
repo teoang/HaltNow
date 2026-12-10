@@ -2,15 +2,19 @@ package io.github.teoang.haltnow.guard
 
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -293,6 +297,12 @@ class Guard(private val service: GuardService) {
   enum class GlobalAction { HOME, BACK }
 
   private fun block(b: Banner, action: GlobalAction) {
+    // A pinned app can't be left with Home or Back: cover it for good and unpin it.
+    if (isPinned()) {
+      showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b)
+      unpin()
+      return
+    }
     showBanner(b)
     val now = SystemClock.elapsedRealtime()
     if (now - lastGlobalAction < 400) return
@@ -307,7 +317,7 @@ class Guard(private val service: GuardService) {
     if (banner == b && overlay.isShown) return
     banner = b
     val theme = repo.state.value.settings.theme
-    overlay.show {
+    overlay.show(opaque = b is Banner.Blocked && b.pinned) {
       BannerScreen(
         b,
         theme,
@@ -320,6 +330,8 @@ class Guard(private val service: GuardService) {
   fun closeBanner() {
     // A protected screen's banner stays until the screen is verified closed.
     if (banner == Banner.Protected && anti.isOpen) return
+    // A pinned blocked app is still right behind the banner.
+    if ((banner as? Banner.Blocked)?.pinned == true && isPinned()) return
     banner = null
     overlay.hide()
     // If something blocked is still in front (Home didn't work), block it again.
@@ -327,6 +339,42 @@ class Guard(private val service: GuardService) {
   }
 
   val bannerShown get() = overlay.isShown
+
+  // ---- App pinning ----
+
+  private var lastUnpin = 0L
+
+  private fun isPinned() =
+    service.getSystemService(ActivityManager::class.java).lockTaskModeState == ActivityManager.LOCK_TASK_MODE_PINNED
+
+  /**
+   * With gesture navigation, a pinned app is unpinned by swiping up from the bottom edge and
+   * holding: do that gesture. With buttons it takes holding Back and Overview together, which
+   * can't be injected; the banner leaves the navigation bar free and says how.
+   */
+  private fun unpin() {
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastUnpin < 4000 || !gestureNavigation()) return
+    lastUnpin = now
+    val bounds = service.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+    val x = bounds.width() / 2f
+    val path = Path().apply {
+      moveTo(x, bounds.height() - 2f)
+      lineTo(x, bounds.height() - bounds.height() / 5f)
+    }
+    service.dispatchGesture(
+      GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, UNPIN_GESTURE_MS)).build(),
+      null,
+      null,
+    )
+  }
+
+  private fun gestureNavigation(): Boolean {
+    val res = service.resources
+    @Suppress("DiscouragedApi")
+    val id = res.getIdentifier("config_navBarInteractionMode", "integer", "android")
+    return id != 0 && res.getInteger(id) == NAV_MODE_GESTURAL
+  }
 
   private fun openProfile(id: String) {
     service.startActivity(
@@ -400,6 +448,10 @@ class Guard(private val service: GuardService) {
   }
 
   companion object {
+    /** Long enough for the system to read it as swipe-and-hold. */
+    private const val UNPIN_GESTURE_MS = 2500L
+    private const val NAV_MODE_GESTURAL = 2
+
     inline fun safe(block: () -> Unit) {
       try {
         block()

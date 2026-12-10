@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -43,6 +44,10 @@ sealed interface UpdateState {
  * In-app updates from GitHub Releases (SPEC §6, Updates). Checks the latest release, notifies
  * once per new version, and installs it with PackageInstaller. Debug builds ("HaltNow Dev")
  * never update themselves: they're installed from Android Studio.
+ *
+ * Two channels: stable follows GitHub's latest release, which never is a pre-release; beta
+ * takes the newest release of any kind. Every build of both channels shares one version
+ * sequence, so leaving beta just waits for a stable version above the installed one.
  */
 class Updater(private val context: Context) {
 
@@ -56,6 +61,25 @@ class Updater(private val context: Context) {
 
   val enabled: Boolean get() = !BuildConfig.DEBUG
 
+  private val _beta = MutableStateFlow(prefs.getBoolean(KEY_BETA, false))
+  /** Whether to get beta versions too. */
+  val beta: StateFlow<Boolean> = _beta.asStateFlow()
+
+  private val _notify = MutableStateFlow(prefs.getBoolean(KEY_NOTIFY, true))
+  /** Whether a new version posts a notification. The app's notification permission is untouched. */
+  val notify: StateFlow<Boolean> = _notify.asStateFlow()
+
+  fun setBeta(on: Boolean) {
+    prefs.edit().putBoolean(KEY_BETA, on).apply()
+    _beta.value = on
+  }
+
+  fun setNotify(on: Boolean) {
+    prefs.edit().putBoolean(KEY_NOTIFY, on).apply()
+    _notify.value = on
+    if (!on) context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+  }
+
   @Serializable
   private data class GhAsset(val name: String, @SerialName("browser_download_url") val url: String)
 
@@ -64,6 +88,7 @@ class Updater(private val context: Context) {
     @SerialName("tag_name") val tag: String,
     val body: String? = null,
     @SerialName("html_url") val htmlUrl: String,
+    val draft: Boolean = false,
     val assets: List<GhAsset> = emptyList(),
   )
 
@@ -76,13 +101,16 @@ class Updater(private val context: Context) {
     _state.value = UpdateState.Checking
     val result = withContext(Dispatchers.IO) {
       try {
-        val text = get("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
-        val gh = json.decodeFromString(GhRelease.serializer(), text)
-        val apk = gh.assets.firstOrNull { it.name == APK_NAME }
-        val code = gh.tag.substringAfterLast('.').toIntOrNull()
+        val api = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases"
+        val candidates = if (_beta.value) {
+          json.decodeFromString(ListSerializer(GhRelease.serializer()), get("$api?per_page=20"))
+        } else {
+          listOf(json.decodeFromString(GhRelease.serializer(), get("$api/latest")))
+        }
         prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
-        if (apk == null || code == null || code <= BuildConfig.VERSION_CODE) UpdateState.UpToDate
-        else UpdateState.Available(Release(gh.tag, code, gh.body.orEmpty(), apk.url, gh.htmlUrl))
+        val newest = candidates.mapNotNull(::toRelease).maxByOrNull { it.versionCode }
+        if (newest == null || newest.versionCode <= BuildConfig.VERSION_CODE) UpdateState.UpToDate
+        else UpdateState.Available(newest)
       } catch (e: Exception) {
         UpdateState.Failed(e.message ?: e.javaClass.simpleName)
       }
@@ -90,6 +118,13 @@ class Updater(private val context: Context) {
     _state.value = result
     if (result is UpdateState.Available) notifyOnce(result.release)
     return result
+  }
+
+  private fun toRelease(gh: GhRelease): Release? {
+    if (gh.draft) return null
+    val apk = gh.assets.firstOrNull { it.name == APK_NAME } ?: return null
+    val code = gh.tag.substringAfterLast('.').toIntOrNull() ?: return null
+    return Release(gh.tag, code, gh.body.orEmpty(), apk.url, gh.htmlUrl)
   }
 
   /** Release notes of the installed version, for "What's new". */
@@ -149,7 +184,7 @@ class Updater(private val context: Context) {
   }
 
   private fun notifyOnce(release: Release) {
-    if (prefs.getInt(KEY_NOTIFIED, 0) >= release.versionCode) return
+    if (!_notify.value || prefs.getInt(KEY_NOTIFIED, 0) >= release.versionCode) return
     if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     prefs.edit().putInt(KEY_NOTIFIED, release.versionCode).apply()
     val open = PendingIntent.getActivity(
@@ -224,5 +259,7 @@ class Updater(private val context: Context) {
     const val NOTIFICATION_ID = 100
     private const val KEY_LAST_CHECK = "last_check"
     private const val KEY_NOTIFIED = "notified_version"
+    private const val KEY_BETA = "beta"
+    private const val KEY_NOTIFY = "notify"
   }
 }

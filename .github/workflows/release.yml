@@ -1,7 +1,9 @@
 name: Release
 
-# Every push to main builds a signed APK and publishes it as the latest GitHub release.
-# The in-app updater and the README button both download the asset named HaltNow.apk.
+# Every push to main builds a signed APK and publishes it as a beta (a GitHub pre-release).
+# promote.yml turns a tested beta into the stable release, without rebuilding it.
+# The in-app updater and the README button both download the asset named HaltNow.apk;
+# the README button follows the stable release only.
 on:
   push:
     branches: [main]
@@ -65,7 +67,8 @@ jobs:
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
           git log --no-merges --pretty='- %s' $RANGE > notes.md
           gh release create "$TAG" HaltNow.apk \
-            --title "HaltNow 0.1.${HALTNOW_BUILD_NUMBER}" \
+            --title "HaltNow 0.1.${HALTNOW_BUILD_NUMBER} beta" \
             --notes-file notes.md \
             --target "$GITHUB_SHA" \
-            --latest
+            --prerelease \
+            --latest=false

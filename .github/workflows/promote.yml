@@ -1,0 +1,50 @@
+name: Promote to stable
+
+# Turns a beta (pre-release) into the stable release: the same APK, already tested.
+# Run it from the Actions tab, or: gh workflow run promote.yml -f version=0.1.7
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to promote, e.g. 0.1.7 (empty: the newest beta)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Promote
+        run: |
+          if [ -n "$VERSION" ]; then
+            TAG="v${VERSION#v}"
+          else
+            TAG=$(gh release list --limit 50 --json tagName,isPrerelease \
+              -q '[.[] | select(.isPrerelease)][0].tagName')
+          fi
+          [ -n "$TAG" ] || { echo "No beta to promote"; exit 1; }
+          [ "$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)" = "true" ] \
+            || { echo "$TAG is not a beta"; exit 1; }
+          # Notes for stable users: everything since the previous stable release.
+          PREV=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
+          if [ -n "$PREV" ]; then RANGE="$PREV..$TAG"; else RANGE="$TAG"; fi
+          git log --no-merges --pretty='- %s' $RANGE > notes.md
+          gh release edit "$TAG" \
+            --title "HaltNow ${TAG#v}" \
+            --notes-file notes.md \
+            --prerelease=false \
+            --latest
+          echo "Promoted $TAG"

@@ -319,6 +319,10 @@
     <string name="update_dev_build">Updates are off in development builds</string>
     <string name="update_notifications">Get notified about updates</string>
     <string name="update_notifications_desc">Allow notifications</string>
+    <string name="update_notifications_info">A notification when a new version is out</string>
+    <string name="update_beta">Beta versions</string>
+    <string name="update_beta_off">Try new versions before everyone else. They may have problems.</string>
+    <string name="update_beta_on">On: you get new versions early. Turning it off keeps the version you have until a newer stable one is out.</string>
 
     <!-- About -->
     <string name="about_title">About HaltNow</string>

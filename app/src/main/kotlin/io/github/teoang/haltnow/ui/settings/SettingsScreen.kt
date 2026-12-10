@@ -393,6 +393,8 @@ private fun UpdatesSection(vm: MainViewModel) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val update by vm.updater.state.collectAsStateWithLifecycle()
+  val beta by vm.updater.beta.collectAsStateWithLifecycle()
+  val notify by vm.updater.notify.collectAsStateWithLifecycle()
   var notifGranted by remember {
     mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
   }
@@ -438,17 +440,40 @@ private fun UpdatesSection(vm: MainViewModel) {
           modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
       }
-      if (!notifGranted) {
-        SettingRow(
-          title = stringResource(R.string.update_notifications),
-          subtitle = stringResource(R.string.update_notifications_desc),
-          icon = Icons.Rounded.Notifications,
-          onClick = {
-            io.github.teoang.haltnow.guard.AntiTamper.allowGrantDialog()
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-          },
-        )
-      }
+      // Only HaltNow's own choice: turning it off never touches the notification permission.
+      SettingRow(
+        title = stringResource(R.string.update_notifications),
+        subtitle = stringResource(
+          if (notify && !notifGranted) R.string.update_notifications_desc else R.string.update_notifications_info,
+        ),
+        icon = Icons.Rounded.Notifications,
+        trailing = {
+          Switch(
+            checked = notify && notifGranted,
+            onCheckedChange = { on ->
+              vm.updater.setNotify(on)
+              if (on && !notifGranted) {
+                io.github.teoang.haltnow.guard.AntiTamper.allowGrantDialog()
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+              }
+            },
+          )
+        },
+      )
+      SettingRow(
+        title = stringResource(R.string.update_beta),
+        subtitle = stringResource(if (beta) R.string.update_beta_on else R.string.update_beta_off),
+        icon = Icons.Rounded.Science,
+        trailing = {
+          Switch(
+            checked = beta,
+            onCheckedChange = { on ->
+              vm.updater.setBeta(on)
+              scope.launch { vm.updater.check(force = true) }
+            },
+          )
+        },
+      )
     }
   }
 }

@@ -50,6 +50,13 @@ class TamperTest {
     assertNull(hit(perms, *card, "Maps"))
   }
 
+  @Test fun `notification access confirmation is the special access point, not a permission page`() {
+    assertEquals(
+      CriticalPoint.CP07_SPECIAL_ACCESS,
+      hit(settings, "Allow notification access for HaltNow?", "The HaltNow app will be able to read all notifications", "Allow", "Don’t allow"),
+    )
+  }
+
   @Test fun `location permission page still closes with Back`() {
     val found = TamperDetector.detect(listOf(WindowSnap(perms, listOf("Location permission", "HaltNow", "Allow all the time", "Allow only while using the app", "Don’t allow"))), v)!!
     assertEquals(CriticalPoint.CP02_LOCATION_PERMISSION, found.point)

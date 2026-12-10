@@ -40,6 +40,8 @@ data class TamperVocab(
   val battery: Set<String> = setOf("Unrestricted", "Optimized", "Restricted"),
   val deviceAdminOff: Set<String> = setOf("Deactivate this device admin app"),
   val specialAccess: Set<String> = setOf("Permit usage access", "Allow display over other apps", "Allow modifying system settings", "Allow notification access"),
+  /** The confirmation the notification access switch opens; it names the app inside the title. */
+  val specialAccessDialog: Set<String> = setOf("Allow notification access for $label?"),
   val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
   /** Title of the list where every app has its own notifications switch. */
   val appNotifications: Set<String> = setOf("App notifications"),
@@ -141,6 +143,8 @@ object TamperDetector {
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
         labelExact && has(v.specialAccess) -> CriticalPoint.CP07_SPECIAL_ACCESS
+        // Its "Don't allow" button made it look like a permission page (#10).
+        has(v.specialAccessDialog) -> CriticalPoint.CP07_SPECIAL_ACCESS
         // HaltNow's row in the list carries a switch: only while that row is on screen.
         labelExact && has(v.appNotifications) -> CriticalPoint.CP16_APP_NOTIFICATIONS
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS

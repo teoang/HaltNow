@@ -354,7 +354,17 @@ private object Vocabulary {
       }
     }
 
+    /** A system title with the app's name in it ("… for %1$s?"). */
+    fun named(english: Set<String>, vararg names: String): Set<String> = buildSet {
+      addAll(english)
+      for ((pkg, r) in res) for (name in names) {
+        val id = r.getIdentifier(name, "string", pkg)
+        if (id != 0) runCatching { r.getString(id, label) }.getOrNull()?.let(::add)
+      }
+    }
+
     return d.copy(
+      specialAccessDialog = named(d.specialAccessDialog, "notification_listener_security_warning_title"),
       ownTexts = setOf(
         context.getString(R.string.guard_service_summary),
         context.getString(R.string.guard_service_description),

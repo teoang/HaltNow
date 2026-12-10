@@ -10,6 +10,7 @@ import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.PendingChange
+import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.data.AppEntry
@@ -99,11 +100,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }.isSuccess.also { Telemetry.event("backup_exported", "ok" to if (it) 1L else 0L) }
   }
 
-  /** Reads a backup and returns the changes that restore it, or null if the file isn't valid. */
-  suspend fun readBackup(uri: Uri): List<Change>? = withContext(Dispatchers.IO) {
+  /** Reads a backup as a single [RestoreBackup] change, or null if the file isn't valid. */
+  suspend fun readBackup(uri: Uri): RestoreBackup? = withContext(Dispatchers.IO) {
     runCatching {
       val text = haltNow.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-      Backup.restoreChanges(state.value, StateCodec.decodeBackup(text))
+      RestoreBackup(StateCodec.decodeBackup(text))
     }.getOrNull()
   }
 }

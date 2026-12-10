@@ -75,6 +75,7 @@ import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AdvancedRules
 import io.github.teoang.haltnow.core.Change
+import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -97,6 +98,7 @@ import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
 import io.github.teoang.haltnow.ui.components.SaveSummaryDialog
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
@@ -124,6 +126,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
   var dayStartDialog by remember { mutableStateOf(false) }
   var uninstallSheet by remember { mutableStateOf(false) }
   var summary by remember { mutableStateOf<List<Change>?>(null) }
+  var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
 
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     if (AdminReceiver.isActive(context)) vm.submit(SetPreventBypasses(true))
@@ -136,11 +139,11 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
   }
   val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) scope.launch {
-      val changes = vm.readBackup(uri)
+      val restore = vm.readBackup(uri)
       when {
-        changes == null -> Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
-        changes.isEmpty() -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
-        else -> vm.saveOrAsk(changes) { summary = it }
+        restore == null -> Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
+        restore.isNoOp(vm.state.value) -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
+        else -> restoring = restore
       }
     }
   }
@@ -395,6 +398,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
     }
   }
   summary?.let { SaveSummaryDialog(vm, it, onConfirm = { summary = null }, onDismiss = { summary = null }) }
+  restoring?.let { RestoreBackupDialog(vm, it, onDone = { restoring = null }) }
 }
 
 private fun openUninstall(context: android.content.Context) {

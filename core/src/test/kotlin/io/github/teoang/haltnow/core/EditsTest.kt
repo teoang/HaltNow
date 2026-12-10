@@ -68,6 +68,80 @@ class EditsTest {
     assertEquals(night(), out.profile("night"))
   }
 
+  // ---- Backup restore as one change (#1) ----
+
+  private val hour = 3_600_000L
+
+  @Test fun `in strict mode a restore queues exactly one entry, even when it only tightens`() {
+    val s = strict(work())
+    val b = Backup.of(strict(work(), night())) // only adds a profile: tightening
+    val (state, queued) = TimeDelay.submit(s, RestoreBackup(b), now, newId())
+    val out = state
+    assertTrue(queued != null)
+    assertEquals(listOf<Change>(RestoreBackup(b)), out.pending.map { it.change })
+    assertEquals(s.profiles, out.profiles)
+  }
+
+  @Test fun `in setup mode a restore applies right away`() {
+    val s = strict(work()).let { it.copy(settings = it.settings.copy(strictMode = false)) }
+    val b = Backup.of(strict(night()))
+    val (out, queued) = TimeDelay.submit(s, RestoreBackup(b), now, newId())
+    assertTrue(queued == null)
+    assertEquals(listOf(night()), out.profiles)
+  }
+
+  @Test fun `a restore waits for the delay in force, not the backup's`() {
+    val s = strict(work(), delaySeconds = 3600)
+    val b = Backup.of(strict(work(), delaySeconds = 60))
+      .copy(profiles = listOf(night()))
+    val (_, queued) = TimeDelay.submit(s, RestoreBackup(b), now, newId())
+    assertEquals(now + hour, queued!!.appliesAt)
+  }
+
+  @Test fun `earlier changes apply first, then the backup wins and the queue is cleared`() {
+    var s = strict(work(), night())
+    // Queued before the restore: due first.
+    s = TimeDelay.submit(s, SetEnabled("night", false), now, newId()).state
+    val b = Backup.of(strict(work(), night(), delaySeconds = 7200))
+    s = TimeDelay.submit(s, RestoreBackup(b), now + 60_000, newId()).state
+    // Queued after the restore: would apply later, but the restore drops it.
+    s = TimeDelay.submit(s, SetApp("work", "com.instagram.android", false), now + 120_000, newId()).state
+    assertEquals(3, s.pending.size)
+
+    val afterFirst = TimeDelay.applyDue(s, now + hour + 1)
+    assertEquals(false, afterFirst.profile("night")!!.enabled)
+    assertEquals(2, afterFirst.pending.size)
+
+    val out = TimeDelay.applyDue(s, now + 2 * hour)
+    assertEquals(listOf(work(), night()), out.profiles)
+    assertEquals(7200L, out.settings.delaySeconds)
+    assertTrue(out.pending.isEmpty())
+  }
+
+  @Test fun `changes made while the restore waits are overwritten`() {
+    var s = strict(work())
+    val b = Backup.of(strict(work()))
+    s = TimeDelay.submit(s, RestoreBackup(b), now, newId()).state
+    // Immediate, tightening: blocks one more app right away.
+    s = TimeDelay.submit(s, SetApp("work", "com.reddit.frontpage", true), now + 1, newId()).state
+    assertTrue("com.reddit.frontpage" in s.profile("work")!!.apps)
+    val out = TimeDelay.applyDue(s, now + hour)
+    assertEquals(listOf(work()), out.profiles)
+  }
+
+  @Test fun `a second restore replaces the first one`() {
+    var s = strict(work())
+    s = TimeDelay.submit(s, RestoreBackup(Backup.of(strict(night()))), now, newId()).state
+    val second = RestoreBackup(Backup.of(strict(work(), night())))
+    s = TimeDelay.submit(s, second, now + 1, newId()).state
+    assertEquals(listOf<Change>(second), s.pending.map { it.change })
+  }
+
+  @Test fun `a queued restore survives the state codec`() {
+    val s = TimeDelay.submit(strict(work()), RestoreBackup(Backup.of(strict(work(), night()))), now, newId()).state
+    assertEquals(s, StateCodec.decode(StateCodec.encode(s)))
+  }
+
   @Test fun `analytics opt-in and opt-out are immediate even in strict mode`() {
     val on = TimeDelay.submit(strict(work()), SetAnalytics(true), now, newId())
     assertTrue(on.queued == null && on.state.settings.analytics)

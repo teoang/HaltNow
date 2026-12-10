@@ -296,6 +296,14 @@
     <string name="backup_failed">Couldn\'t save the backup</string>
     <string name="backup_invalid">That file isn\'t a HaltNow backup</string>
     <string name="backup_same">Nothing to restore: your rules already match</string>
+    <string name="restore_title">Restore this backup?</string>
+    <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
+    <string name="restore_now">Your profiles and settings will be replaced now.</string>
+    <string name="restore_contents">What changes</string>
+    <string name="restore_confirm">Restore</string>
+    <string name="change_restore">Backup restore</string>
+    <string name="change_restore_value">the backup\'s profiles and settings</string>
+    <string name="replaced_by_restore">Will be replaced by the backup restore</string>
     <string name="setting_uninstall">Uninstall HaltNow</string>
     <string name="uninstall_desc">Unlocks uninstalling after your Time Delay</string>
     <string name="uninstall_unlocked_desc">You can uninstall HaltNow now</string>

@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -97,4 +98,25 @@ data class Backup(
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
     }
   }
+}
+
+/**
+ * Restores a backup as one change. It always waits for the delay in force (immediate only in
+ * setup mode), whatever the backup contains. When it applies the backup wins: profiles and
+ * settings become the backup's, overwriting anything changed meanwhile, and every change still
+ * waiting is dropped. A new restore replaces the one waiting (same [field]).
+ */
+@Serializable
+@SerialName("restore_backup")
+data class RestoreBackup(val backup: Backup) : Change {
+  override val field get() = "backup/restore"
+  override fun loosens(state: AppState, now: Long) = true
+
+  override fun apply(state: AppState): AppState =
+    Backup.restoreChanges(state, backup)
+      .fold(state) { s, c -> c.apply(s) }
+      .copy(profiles = backup.profiles, pending = emptyList())
+
+  /** Whether restoring would change nothing. */
+  fun isNoOp(state: AppState): Boolean = Backup.restoreChanges(state, backup).isEmpty()
 }

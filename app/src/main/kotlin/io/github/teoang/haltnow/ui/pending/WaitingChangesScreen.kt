@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
@@ -43,6 +44,8 @@ fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {
   val context = LocalContext.current
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   val pending = state.pending.sortedBy { it.appliesAt }
+  // A waiting restore drops everything still in the queue when it applies.
+  val restoreAt = pending.firstOrNull { it.change is RestoreBackup }?.appliesAt
 
   Scaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -92,6 +95,14 @@ fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
             )
+            if (restoreAt != null && p.change !is RestoreBackup && p.appliesAt >= restoreAt) {
+              Text(
+                stringResource(R.string.replaced_by_restore),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(bottom = 10.dp),
+              )
+            }
             StatusCard(
               text = stringResource(R.string.locked_for, Format.duration(context, p.appliesAt - now)),
               action = stringResource(R.string.cancel),

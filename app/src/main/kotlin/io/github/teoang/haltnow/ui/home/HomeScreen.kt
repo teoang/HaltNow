@@ -54,7 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.ActivateStrictMode
+import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
@@ -319,7 +319,7 @@ private fun SetupModeCard(vm: MainViewModel, state: AppState) {
       title = { Text(stringResource(R.string.strict_confirm_title)) },
       text = { Text(stringResource(R.string.strict_confirm_body, Format.delay(context, state.settings.delaySeconds))) },
       confirmButton = {
-        TextButton(onClick = { vm.submit(ActivateStrictMode); confirm = false }) { Text(stringResource(R.string.activate)) }
+        TextButton(onClick = { vm.submit(SetStrictMode(true)); confirm = false }) { Text(stringResource(R.string.activate)) }
       },
       dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.not_yet)) } },
     )

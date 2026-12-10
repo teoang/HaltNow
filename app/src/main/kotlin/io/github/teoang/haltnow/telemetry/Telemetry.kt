@@ -6,7 +6,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.github.teoang.haltnow.BuildConfig
-import io.github.teoang.haltnow.core.ActivateStrictMode
+import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
@@ -79,7 +79,7 @@ object Telemetry {
       is CreateProfile -> event("profile_created")
       is DeleteProfile -> event("profile_deleted")
       is SetDelay -> event("delay_changed", "seconds" to c.seconds)
-      is ActivateStrictMode -> event("strict_mode_activated")
+      is SetStrictMode -> event("strict_mode_changed", "on" to if (c.on) 1L else 0L)
       is FinishOnboarding -> event("onboarding_finished")
       is SetPreventBypasses -> event("prevent_bypasses_changed", "on" to if (c.on) 1L else 0L)
       is SetQuickBlockEnd -> event("quick_block_changed")

@@ -76,6 +76,7 @@ import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
+import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetPreventBypasses
@@ -169,7 +170,9 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           title = stringResource(R.string.setting_strict),
           subtitle = stringResource(if (s.strictMode) R.string.strict_on else R.string.strict_off),
           icon = Icons.Rounded.Security,
+          trailing = { Switch(checked = s.strictMode, onCheckedChange = { vm.submit(SetStrictMode(it)) }) },
         )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/strict") }
         SettingRow(
           title = stringResource(R.string.setting_prevent_bypasses),
           subtitle = stringResource(R.string.prevent_bypasses_desc),

@@ -3,7 +3,8 @@ package io.github.teoang.haltnow.core
 /**
  * The Time Delay rules (SPEC §3). Pure functions: the caller passes the time.
  *
- * - Setup mode (Strict Mode off): everything is immediate.
+ * - Setup mode (Strict Mode off): everything is immediate, except changes that are
+ *   [Change.delayedInSetupMode] (switching off Prevent bypasses).
  * - Changes to a profile whose switch is off are immediate (turning a profile off is not
  *   covered by this: [SetEnabled] on an enabled profile still loosens).
  * - Tightening is immediate; loosening waits for the delay in force when it is queued.
@@ -17,7 +18,7 @@ object TimeDelay {
   data class Result(val state: AppState, val queued: PendingChange?)
 
   fun isImmediate(state: AppState, change: Change, now: Long): Boolean {
-    if (!state.settings.strictMode) return true
+    if (!state.settings.strictMode && !change.delayedInSetupMode) return true
     if (!change.loosens(state, now)) return true
     val pid = change.profileId
     if (pid != null && change !is SetEnabled && state.profile(pid)?.enabled != true) return true

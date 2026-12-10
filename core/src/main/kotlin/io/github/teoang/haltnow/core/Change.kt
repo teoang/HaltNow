@@ -19,6 +19,12 @@ sealed interface Change {
   fun loosens(state: AppState, now: Long): Boolean
 
   fun apply(state: AppState): AppState
+
+  /**
+   * Waits for the Time Delay even in setup mode (Strict Mode off). Strict Mode only governs the
+   * rules: switching off what keeps HaltNow from being switched off must always wait.
+   */
+  val delayedInSetupMode: Boolean get() = false
 }
 
 private inline fun AppState.updateProfile(id: String, f: (Profile) -> Profile): AppState =
@@ -286,13 +292,13 @@ data class SetDelay(val seconds: Long) : Change {
   override fun apply(state: AppState) = state.updateSettings { it.copy(delaySeconds = capped) }
 }
 
-/** Setup mode → Strict Mode. One way only. */
+/** Strict Mode: while on, weakening a rule waits for the Time Delay. Turning it off waits too. */
 @Serializable
 @SerialName("strict")
-data object ActivateStrictMode : Change {
+data class SetStrictMode(val on: Boolean) : Change {
   override val field get() = "settings/strict"
-  override fun loosens(state: AppState, now: Long) = false
-  override fun apply(state: AppState) = state.updateSettings { it.copy(strictMode = true) }
+  override fun loosens(state: AppState, now: Long) = !on && state.settings.strictMode
+  override fun apply(state: AppState) = state.updateSettings { it.copy(strictMode = on) }
 }
 
 @Serializable
@@ -308,6 +314,7 @@ data object FinishOnboarding : Change {
 data class SetPreventBypasses(val on: Boolean) : Change {
   override val field get() = "settings/prevent_bypasses"
   override fun loosens(state: AppState, now: Long) = !on && state.settings.preventBypasses
+  override val delayedInSetupMode get() = true
   override fun apply(state: AppState) = state.updateSettings {
     it.copy(preventBypasses = on, uninstallUnlocked = if (on) false else it.uninstallUnlocked)
   }

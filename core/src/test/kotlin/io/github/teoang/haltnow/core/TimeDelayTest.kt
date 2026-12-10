@@ -19,6 +19,34 @@ class TimeDelayTest {
     assertFalse(r.state.profile("work")!!.enabled)
   }
 
+  @Test fun `Strict Mode - on is immediate, off waits, then rules change right away`() {
+    val setup = strict(work()).copy(settings = strict().settings.copy(strictMode = false))
+    val on = TimeDelay.submit(setup, SetStrictMode(true), now, newId())
+    assertNull(on.queued)
+    assertTrue(on.state.settings.strictMode)
+
+    val off = TimeDelay.submit(on.state, SetStrictMode(false), now, newId())
+    assertEquals(now + 3600_000, off.queued!!.appliesAt)
+    assertTrue(off.state.settings.strictMode)
+
+    val applied = off.queued!!.change.apply(off.state)
+    assertNull(TimeDelay.submit(applied, SetEnabled("work", false), now, newId()).queued)
+  }
+
+  @Test fun `Prevent bypasses - off waits with and without Strict Mode, on is immediate`() {
+    for (strictMode in listOf(true, false)) {
+      val s = strict().copy(settings = strict().settings.copy(strictMode = strictMode, preventBypasses = true))
+      assertNotNull(TimeDelay.submit(s, SetPreventBypasses(false), now, newId()).queued)
+      val off = s.copy(settings = s.settings.copy(preventBypasses = false))
+      assertNull(TimeDelay.submit(off, SetPreventBypasses(true), now, newId()).queued)
+    }
+  }
+
+  @Test fun `a waiting Strict Mode off survives encode and decode`() {
+    val r = TimeDelay.submit(strict(), SetStrictMode(false), now, newId())
+    assertEquals(r.state, StateCodec.decode(StateCodec.encode(r.state)))
+  }
+
   @Test fun `tightening is immediate`() {
     val r = TimeDelay.submit(strict(work()), SetApp("work", "com.reddit.frontpage", true), now, newId())
     assertNull(r.queued)

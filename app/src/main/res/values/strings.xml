@@ -133,7 +133,7 @@
     <string name="setup_mode_body">Every change applies right away, so you can set things up. When your rules feel right, activate Strict Mode: from then on, weakening a rule waits for your Time Delay.</string>
     <string name="activate_strict">Activate Strict Mode</string>
     <string name="strict_confirm_title">Activate Strict Mode?</string>
-    <string name="strict_confirm_body">From now on, anything that weakens your rules waits %1$s. There\'s no way back to setup mode.</string>
+    <string name="strict_confirm_body">From now on, anything that weakens your rules waits %1$s. Turning it off later waits %1$s too.</string>
     <string name="vacation_active">On vacation</string>
     <string name="vacation_until">Profiles are paused until %1$s</string>
     <string name="update_available_home">A new version of HaltNow is ready</string>

@@ -80,7 +80,7 @@ class InstalledApps(private val context: Context) {
     addAll(keyboards())
   }
 
-  /** Default allowlist for "Block everything now": calls, messages and maps. */
+  /** Default allowlist for Dumbphone mode: calls, messages and maps. */
   fun quickBlockAllowlist(): Set<String> = buildSet {
     defaultDialer()?.let(::add)
     defaultSms()?.let(::add)

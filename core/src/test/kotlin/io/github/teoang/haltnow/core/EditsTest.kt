@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Editor diffs, Relock and backup restore. */
+/** Editor diffs and backup restore. */
 class EditsTest {
 
   private val now = at("2026-12-09T10:00")
@@ -44,21 +44,6 @@ class EditsTest {
     val changes = ProfileDiff.changes(null, work(enabled = false))
     val (out, _) = TimeDelay.submitAll(strict(), changes, now, newId())
     assertFalse(out.profile("work")!!.enabled)
-  }
-
-  @Test fun `relock undoes an applied loosening immediately`() {
-    val before = strict(work())
-    val change = SetApp("work", "com.instagram.android", false)
-    val applied = change.apply(before)
-    val relock = Relock.of(change, before)!!
-    assertFalse(relock.loosens(applied, now))
-    assertEquals(before.profile("work"), relock.apply(applied).profile("work"))
-  }
-
-  @Test fun `relock of a delay change restores the old delay`() {
-    val before = strict(delaySeconds = 3600)
-    val relock = Relock.of(SetDelay(60), before)
-    assertEquals(SetDelay(3600), relock)
   }
 
   @Test fun `backup round trip and restore of an identical backup does nothing`() {

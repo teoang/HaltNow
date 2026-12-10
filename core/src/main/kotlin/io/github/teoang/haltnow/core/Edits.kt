@@ -62,38 +62,6 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
   ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
 }
 
-/** "Relock" (SPEC §6): the change that undoes an applied loosening, computed from the state before it. */
-object Relock {
-
-  fun of(change: Change, before: AppState): Change? {
-    val p = change.profileId?.let { before.profile(it) }
-    return when (change) {
-      is SetEnabled -> SetEnabled(change.profileId, true)
-      is SetAppMode -> p?.let { SetAppMode(it.id, it.appMode) }
-      is SetApp -> SetApp(change.profileId, change.packageName, !change.listed)
-      is SetSiteMode -> p?.let { SetSiteMode(it.id, it.siteMode) }
-      is SetSite -> SetSite(change.profileId, change.domain, !change.listed)
-      is SetLimit -> p?.let { SetLimit(it.id, change.limitId, it.limits.firstOrNull { l -> l.id == change.limitId }) }
-      is SetAlwaysOn -> SetAlwaysOn(change.profileId, true)
-      is SetDay -> SetDay(change.profileId, change.day, true)
-      is SetStart -> p?.let { SetStart(it.id, it.startMinute) }
-      is SetEnd -> p?.let { SetEnd(it.id, it.endMinute) }
-      is SetPlace -> p?.let { SetPlace(it.id, it.place) }
-      is SetOption -> SetOption(change.profileId, change.option, true)
-      is SetNewApp -> SetNewApp(change.profileId, change.packageName, true)
-      is DeleteProfile -> p?.let { CreateProfile(it) }
-      is SetQuickBlockEnd -> before.quickBlock?.let { SetQuickBlockEnd(it.endsAt) }
-      is SetDelay -> SetDelay(before.settings.delaySeconds)
-      is SetPreventBypasses -> SetPreventBypasses(true)
-      is SetDayStart -> SetDayStart(before.settings.dayStartMinute)
-      is SetLessPreciseLocation -> SetLessPreciseLocation(false)
-      is SetVacation -> SetVacation(before.settings.vacation)
-      is SetUninstallUnlocked -> SetUninstallUnlocked(false)
-      else -> null
-    }
-  }
-}
-
 /** A backup: profiles and the settings that are rules (not onboarding or Strict Mode). */
 @Serializable
 data class Backup(

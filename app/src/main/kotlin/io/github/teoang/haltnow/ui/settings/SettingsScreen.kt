@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
@@ -42,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -155,8 +157,6 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
     Column(
       Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
     ) {
-      UpdatesSection(vm)
-
       SectionHeader(stringResource(R.string.section_protection))
       Group {
         SettingRow(
@@ -168,7 +168,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/delay") }
         SettingRow(
           title = stringResource(R.string.setting_strict),
-          subtitle = stringResource(if (s.strictMode) R.string.strict_on else R.string.strict_off),
+          subtitle = stringResource(R.string.strict_desc),
           icon = Icons.Rounded.Security,
           trailing = { Switch(checked = s.strictMode, onCheckedChange = { vm.submit(SetStrictMode(it)) }) },
         )
@@ -293,6 +293,8 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
         )
       }
 
+      UpdatesSection(vm)
+
       SectionHeader("")
       Group {
         SettingRow(
@@ -300,6 +302,12 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
           icon = Icons.Rounded.Info,
           onClick = { navigate(Screen.About) },
+        )
+        SettingRow(
+          title = stringResource(R.string.setting_onboarding),
+          subtitle = stringResource(R.string.onboarding_desc),
+          icon = Icons.Rounded.School,
+          onClick = { navigate(Screen.Onboarding) },
         )
         SettingRow(
           title = stringResource(R.string.setting_uninstall),
@@ -512,22 +520,41 @@ private fun VacationDialog(initial: Vacation?, now: Long, onDismiss: () -> Unit,
   picking?.let { isStart ->
     DateTimePicker(
       initial = if (isStart) start else end,
+      // The start can't be in the past, and the end stays after the start (#18).
+      notBefore = if (isStart) now else maxOf(start, now) + 60_000L,
       onDismiss = { picking = null },
       onPicked = { t -> if (isStart) start = t else end = t; picking = null },
     )
   }
 }
 
-/** Date first, then time. */
+/** Which dates and times a picker offers: nothing before [notBefore], to the minute (#18). */
+internal object NotBefore {
+  fun date(utcDateMillis: Long, notBefore: Long, zone: ZoneId): Boolean {
+    val day = Instant.ofEpochMilli(utcDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return !day.isBefore(Instant.ofEpochMilli(notBefore).atZone(zone).toLocalDate())
+  }
+
+  fun time(date: LocalDate, hour: Int, minute: Int, notBefore: Long, zone: ZoneId): Boolean =
+    date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli() >= notBefore - notBefore % 60_000L
+}
+
+/** Date first, then time. Nothing before [notBefore] can be picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateTimePicker(initial: Long, onDismiss: () -> Unit, onPicked: (Long) -> Unit) {
+private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit, onPicked: (Long) -> Unit) {
   val context = LocalContext.current
   val zone = ZoneId.systemDefault()
-  val local = Instant.ofEpochMilli(initial).atZone(zone)
+  val local = Instant.ofEpochMilli(maxOf(initial, notBefore)).atZone(zone)
   var date by remember { mutableStateOf<LocalDate?>(null) }
   if (date == null) {
-    val ds = rememberDatePickerState(local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val ds = rememberDatePickerState(
+      initialSelectedDateMillis = local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+      selectableDates = object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = NotBefore.date(utcTimeMillis, notBefore, zone)
+        override fun isSelectableYear(year: Int) = year >= local.year
+      },
+    )
     DatePickerDialog(
       onDismissRequest = onDismiss,
       confirmButton = {
@@ -543,7 +570,7 @@ private fun DateTimePicker(initial: Long, onDismiss: () -> Unit, onPicked: (Long
       onDismissRequest = onDismiss,
       text = { TimePicker(tp) },
       confirmButton = {
-        TextButton(onClick = {
+        TextButton(enabled = NotBefore.time(date!!, tp.hour, tp.minute, notBefore, zone), onClick = {
           onPicked(date!!.atTime(LocalTime.of(tp.hour, tp.minute)).atZone(zone).toInstant().toEpochMilli())
         }) { Text(stringResource(R.string.done)) }
       },

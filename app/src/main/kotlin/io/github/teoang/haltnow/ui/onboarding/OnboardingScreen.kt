@@ -65,15 +65,20 @@ import io.github.teoang.haltnow.ui.components.HalMood
 
 private enum class Step { WELCOME, RESTRICTED, ACCESSIBILITY, DELAY, BYPASSES }
 
-/** First launch (SPEC §6): welcome, the two Accessibility steps, `D`, Prevent bypasses. */
+/**
+ * First launch (SPEC §6): welcome, the two Accessibility steps, `D`, Prevent bypasses.
+ * From Settings ([onDone] set) it starts from the current settings and goes back when done (#31);
+ * what the user changes goes through the Time Delay like any other change.
+ */
 @Composable
-fun OnboardingScreen(vm: MainViewModel) {
+fun OnboardingScreen(vm: MainViewModel, onDone: (() -> Unit)? = null) {
   val context = LocalContext.current
   val guardOn by vm.guardOn.collectAsStateWithLifecycle()
   val adminOn by vm.adminOn.collectAsStateWithLifecycle()
+  val current = vm.state.value.settings
   var stepIndex by rememberSaveable { mutableIntStateOf(0) }
-  var delay by rememberSaveable { mutableLongStateOf(60L) }
-  var preventBypasses by rememberSaveable { mutableStateOf(false) }
+  var delay by rememberSaveable { mutableLongStateOf(if (onDone != null) current.delaySeconds else 60L) }
+  var preventBypasses by rememberSaveable { mutableStateOf(onDone != null && current.preventBypasses) }
 
   val steps = Step.entries.filter { s ->
     when (s) {
@@ -84,7 +89,9 @@ fun OnboardingScreen(vm: MainViewModel) {
   }
   val step = steps.getOrElse(stepIndex.coerceAtMost(steps.lastIndex)) { Step.WELCOME }
   val next = { stepIndex = (steps.indexOf(step) + 1).coerceAtMost(steps.lastIndex) }
-  BackHandler(enabled = steps.indexOf(step) > 0) { stepIndex = steps.indexOf(step) - 1 }
+  BackHandler(enabled = steps.indexOf(step) > 0 || onDone != null) {
+    if (steps.indexOf(step) > 0) stepIndex = steps.indexOf(step) - 1 else onDone?.invoke()
+  }
 
   // Turning Accessibility on moves forward by itself when the user comes back.
   LaunchedEffect(guardOn, step) {
@@ -163,7 +170,12 @@ fun OnboardingScreen(vm: MainViewModel) {
             body = stringResource(R.string.onb_bypasses_body),
             primary = stringResource(R.string.onb_finish),
             onPrimary = {
-              vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses && adminOn), FinishOnboarding)
+              if (onDone == null) {
+                vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses && adminOn), FinishOnboarding)
+              } else {
+                vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses && adminOn))
+                onDone()
+              }
             },
           ) {
             Surface(

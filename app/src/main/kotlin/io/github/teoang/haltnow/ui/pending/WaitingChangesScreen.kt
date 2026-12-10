@@ -93,7 +93,6 @@ fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {
               modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
             )
             StatusCard(
-              locked = true,
               text = stringResource(R.string.locked_for, Format.duration(context, p.appliesAt - now)),
               action = stringResource(R.string.cancel),
               onAction = { vm.cancel(p.id) },

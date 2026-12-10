@@ -64,8 +64,6 @@
     <!-- Waiting changes -->
     <string name="changing_to">Changing to: %1$s</string>
     <string name="locked_for">Locked for %1$s</string>
-    <string name="unlocked">Unlocked</string>
-    <string name="relock">Relock</string>
     <string name="waiting_title">Waiting changes</string>
     <string name="waiting_intro">Changes that weaken your rules wait %1$s. They apply on their own when the time is up, unless you cancel them.</string>
     <string name="waiting_empty_title">Nothing is waiting</string>
@@ -139,8 +137,8 @@
     <string name="update_available_home">A new version of HaltNow is ready</string>
 
     <!-- Quick block -->
-    <string name="quick_block_title">Block everything now</string>
-    <string name="quick_block_subtitle">Calls, messages and Maps stay available.</string>
+    <string name="quick_block_title">Dumbphone mode</string>
+    <string name="quick_block_subtitle">Calls, messages, HaltNow and Maps stay available.</string>
     <string name="quick_block_active">Everything is blocked</string>
     <string name="quick_block_remaining">%1$s left · until %2$s</string>
     <string name="quick_block_extend">+15 min</string>
@@ -268,14 +266,15 @@
     <string name="missing_location">Location isn\'t set to Allow all the time</string>
     <string name="missing_notifications">Notifications are off</string>
     <string name="setting_strict">Strict Mode</string>
-    <string name="strict_on">On: weakening a rule waits for the Time Delay</string>
-    <string name="strict_off">Setup mode: changes apply right away</string>
+    <string name="strict_desc">When on, changes that make your rules less restrictive wait for your Time Delay.</string>
     <string name="setting_prevent_bypasses">Prevent bypasses mode</string>
-    <string name="prevent_bypasses_desc">Blocks turning off Accessibility, force stopping and uninstalling HaltNow</string>
+    <string name="prevent_bypasses_desc">If on, prevents you from trying to bypass HaltNow\'s protections.</string>
+    <string name="setting_onboarding">Show onboarding again</string>
+    <string name="onboarding_desc">Go through the welcome steps once more</string>
     <string name="setting_vacation">Vacation Mode</string>
     <string name="vacation_desc">Pause every profile for a while</string>
     <string name="vacation_range">%1$s – %2$s</string>
-    <string name="vacation_dialog_body">Profiles stop blocking between these times. Prevent bypasses mode stays on, and Block everything now still works.</string>
+    <string name="vacation_dialog_body">Profiles stop blocking between these times. Prevent bypasses mode stays on, and Dumbphone mode still works.</string>
     <string name="vacation_start">From: %1$s</string>
     <string name="vacation_finish">Until: %1$s</string>
     <string name="setting_theme">Theme</string>

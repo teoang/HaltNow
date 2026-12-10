@@ -86,7 +86,7 @@ data class Profile(
   val newApps: Set<String> = emptySet(),
 )
 
-/** "Block everything now": everything except [allowed] is blocked until [endsAt]. */
+/** Dumbphone mode: everything except [allowed] is blocked until [endsAt]. */
 @Serializable
 data class QuickBlock(
   val endsAt: Long,

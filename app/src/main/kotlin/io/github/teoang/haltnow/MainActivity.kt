@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
             Screen.Waiting -> WaitingChangesScreen(vm, back)
             Screen.Settings -> SettingsScreen(vm, navigate, back)
             Screen.About -> AboutScreen(vm, back)
+            Screen.Onboarding -> OnboardingScreen(vm, onDone = back)
             Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
             is Screen.Profile -> ProfileScreen(vm, screen.id, back)
           }
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     Screen.Settings -> "Settings"
     Screen.About -> "About"
     Screen.NewProfile -> "NewProfile"
+    Screen.Onboarding -> "Onboarding"
     is Screen.Profile -> "Profile"
   }
 

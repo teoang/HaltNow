@@ -16,20 +16,16 @@ import io.github.teoang.haltnow.core.ThemeMode
 data class StatusColors(
   val waiting: Color,
   val onWaiting: Color,
-  val unlocked: Color,
-  val onUnlocked: Color,
   val blocking: Color,
   val onBlocking: Color,
 )
 
 private val LightStatus = StatusColors(
   waiting = Color(0xFFFFDCC2), onWaiting = Color(0xFF6E3900),
-  unlocked = Color(0xFFC4EFC4), onUnlocked = Color(0xFF0D5223),
   blocking = Color(0xFFE9DDFF), onBlocking = Color(0xFF4F378A),
 )
 private val DarkStatus = StatusColors(
   waiting = Color(0xFF6E3900), onWaiting = Color(0xFFFFDCC2),
-  unlocked = Color(0xFF0D5223), onUnlocked = Color(0xFFC4EFC4),
   blocking = Color(0xFF4F378A), onBlocking = Color(0xFFE9DDFF),
 )
 

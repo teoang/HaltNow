@@ -265,7 +265,7 @@ data class SetNewApp(override val profileId: String, val packageName: String, va
 // ---- Quick block ----------------------------------------------------------------------------
 
 /**
- * Starts, extends or shortens "Block everything now". Stopping early is a change to an end
+ * Starts, extends or shortens Dumbphone mode. Stopping early is a change to an end
  * time in the past. [allowed] = null keeps the current allowlist.
  */
 @Serializable

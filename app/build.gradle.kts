@@ -25,6 +25,10 @@ android {
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
   }
+  testOptions {
+    // Robolectric needs the real resources to render composables.
+    unitTests.isIncludeAndroidResources = true
+  }
   defaultConfig {
     applicationId = "io.github.teoang.haltnow"
     minSdk = 37
@@ -68,8 +72,8 @@ android {
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
   }
   buildFeatures {
     compose = true
@@ -84,7 +88,7 @@ android {
 }
 
 kotlin {
-  jvmToolchain(17)
+  jvmToolchain(21)
 }
 
 /** Puts the repo's LICENSE.md in the APK assets, shown by About → License. */
@@ -134,6 +138,12 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  // Hosts composables in Compose UI tests.
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
 
   testImplementation(libs.junit)
+  // Compose UI tests run on the JVM with Robolectric: no device needed.
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.robolectric)
 }

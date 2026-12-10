@@ -1,5 +1,10 @@
 package io.github.teoang.haltnow.ui.home
 
+import io.github.teoang.haltnow.guard.PermissionCheck
+import io.github.teoang.haltnow.core.Permissions
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,6 +83,11 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
   val update by vm.updater.state.collectAsStateWithLifecycle()
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   val conditions = remember(state, now / 1000) { vm.conditions() }
+  // Checked again when the user comes back from a Settings page, and every few seconds.
+  val context = LocalContext.current
+  var permissionsChecked by remember { mutableIntStateOf(0) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissionsChecked++ }
+  val missing = remember(state, now / 5000, permissionsChecked) { Permissions.missing(PermissionCheck.granted(context), state) }
 
   Scaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -120,6 +130,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       if (update is UpdateState.Available) {
         item("update") { UpdateCard(onClick = { navigate(Screen.Settings) }) }
       }
+      if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
       if (!state.settings.strictMode) item("setup") { SetupModeCard(vm, state) }
       if (state.onVacation(now)) item("vacation") { VacationCard(state) }
       if (state.profiles.isEmpty()) {

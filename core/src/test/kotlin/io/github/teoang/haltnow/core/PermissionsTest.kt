@@ -1,0 +1,69 @@
+package io.github.teoang.haltnow.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PermissionsTest {
+
+  private val ok = Granted(
+    accessibility = true,
+    deviceAdmin = true,
+    notificationAccess = true,
+    location = LocationAccess.ALWAYS,
+    notifications = true,
+  )
+  private val place = Place("Office", 45.0, 9.0, 150)
+  private val listener = ProfileOptions(hideNotifications = true)
+
+  private fun state(placeProfile: Boolean = true, preventBypasses: Boolean = true, options: ProfileOptions = listener) =
+    strict(work().copy(place = if (placeProfile) place else null, options = options))
+      .let { it.copy(settings = it.settings.copy(preventBypasses = preventBypasses)) }
+
+  @Test fun `nothing missing when everything is in place`() {
+    assertEquals(emptyList<Permission>(), Permissions.missing(ok, state()))
+  }
+
+  @Test fun `location while in use is missing only with a place-based profile`() {
+    val whileInUse = ok.copy(location = LocationAccess.WHILE_IN_USE)
+    assertEquals(listOf(Permission.LOCATION), Permissions.missing(whileInUse, state()))
+    assertEquals(emptyList<Permission>(), Permissions.missing(whileInUse, state(placeProfile = false)))
+  }
+
+  @Test fun `device admin is missing only with Prevent bypasses on`() {
+    val noAdmin = ok.copy(deviceAdmin = false)
+    assertEquals(listOf(Permission.DEVICE_ADMIN), Permissions.missing(noAdmin, state()))
+    assertEquals(emptyList<Permission>(), Permissions.missing(noAdmin, state(preventBypasses = false)))
+  }
+
+  @Test fun `each other permission is missing on its own`() {
+    assertEquals(listOf(Permission.ACCESSIBILITY), Permissions.missing(ok.copy(accessibility = false), state()))
+    assertEquals(listOf(Permission.NOTIFICATION_ACCESS), Permissions.missing(ok.copy(notificationAccess = false), state()))
+    assertEquals(listOf(Permission.NOTIFICATIONS), Permissions.missing(ok.copy(notifications = false), state()))
+  }
+
+  @Test fun `notification access is needed only by profiles that use it`() {
+    val none = ok.copy(notificationAccess = false)
+    assertEquals(emptyList<Permission>(), Permissions.missing(none, state(options = ProfileOptions())))
+  }
+
+  @Test fun `location page is free until Allow all the time`() {
+    for (l in listOf(LocationAccess.DENIED, LocationAccess.WHILE_IN_USE)) {
+      assertTrue(CriticalPoint.CP02_LOCATION_PERMISSION in Permissions.exceptions(true, l, emptySet()))
+    }
+    assertFalse(CriticalPoint.CP02_LOCATION_PERMISSION in Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet()))
+  }
+
+  @Test fun `notification access page is free only when HaltNow sent the user there, while missing`() {
+    val sent = setOf(CriticalPoint.CP07_SPECIAL_ACCESS)
+    assertTrue(CriticalPoint.CP07_SPECIAL_ACCESS in Permissions.exceptions(false, LocationAccess.ALWAYS, sent))
+    assertFalse(CriticalPoint.CP07_SPECIAL_ACCESS in Permissions.exceptions(true, LocationAccess.ALWAYS, sent))
+    assertFalse(CriticalPoint.CP07_SPECIAL_ACCESS in Permissions.exceptions(false, LocationAccess.ALWAYS, emptySet()))
+  }
+
+  @Test fun `a missing permission never frees App info or other unrelated points`() {
+    val free = Permissions.exceptions(false, LocationAccess.DENIED, emptySet())
+    assertEquals(setOf(CriticalPoint.CP02_LOCATION_PERMISSION), free)
+  }
+}

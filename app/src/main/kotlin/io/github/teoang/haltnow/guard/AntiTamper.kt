@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.CriticalPoint
+import io.github.teoang.haltnow.core.Permissions
 import io.github.teoang.haltnow.core.TamperDetector
 import io.github.teoang.haltnow.core.TamperHit
 import io.github.teoang.haltnow.core.TamperVocab
@@ -165,19 +166,14 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     store.edit().putString(KEY_POINT, hit.point.name).putString(KEY_PKG, hit.pkg).commit()
   }
 
-  private fun exceptions(): Set<CriticalPoint> = buildSet {
+  private fun exceptions(): Set<CriticalPoint> {
     val now = System.currentTimeMillis()
-    allowedUntil.forEach { (p, until) -> if (now < until) add(p) }
-    // The exception lasts only while the permission is missing (SPEC §4).
-    if (NotificationGuard.isGranted(service)) remove(CriticalPoint.CP07_SPECIAL_ACCESS)
-    else if (CriticalPoint.CP07_SPECIAL_ACCESS in this) grace += CriticalPoint.CP07_SPECIAL_ACCESS
-    // Without the location permission there is nothing to take away on location pages: they
-    // can only grant it (including the system "Allow HaltNow to…?" dialog).
-    if (!app.places.hasPermission()) {
-      add(CriticalPoint.CP02_LOCATION_PERMISSION)
-      grace += CriticalPoint.CP02_LOCATION_PERMISSION
-    }
-    if (SelfUpdate.active(service)) add(CriticalPoint.CP18_PACKAGE_INSTALLER)
+    val allowed = allowedUntil.filterValues { now < it }.keys
+    // A missing permission frees only the page that grants it back, while it's missing (#10).
+    val free = Permissions.exceptions(NotificationGuard.isGranted(service), PermissionCheck.location(service), allowed)
+    // Granting it on the page itself must not throw the user out mid-flow.
+    grace += free.intersect(GRANT_PAGES)
+    return if (SelfUpdate.active(service)) free + CriticalPoint.CP18_PACKAGE_INSTALLER else free
   }
 
   /** Visible texts of the watched windows on every display. */
@@ -214,6 +210,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val KEY_POINT = "point"
     private const val KEY_PKG = "pkg"
     private const val MAX_NODES = 1500
+    private val GRANT_PAGES = setOf(CriticalPoint.CP02_LOCATION_PERMISSION, CriticalPoint.CP07_SPECIAL_ACCESS)
 
     private val allowedUntil = ConcurrentHashMap<CriticalPoint, Long>()
 

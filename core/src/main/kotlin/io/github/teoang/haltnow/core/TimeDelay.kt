@@ -11,6 +11,9 @@ package io.github.teoang.haltnow.core
  */
 object TimeDelay {
 
+  /** The longest Time Delay a user can set. */
+  const val MAX_SECONDS = 7 * 86_400L
+
   data class Result(val state: AppState, val queued: PendingChange?)
 
   fun isImmediate(state: AppState, change: Change, now: Long): Boolean {

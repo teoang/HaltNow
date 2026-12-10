@@ -61,6 +61,12 @@ class TimeDelayTest {
     assertEquals(now + 3600_000, down.queued!!.appliesAt)
   }
 
+  @Test fun `D can't go above 7 days`() {
+    val r = TimeDelay.submit(strict(), SetDelay(30 * 86_400L), now, newId())
+    assertNull(r.queued)
+    assertEquals(7 * 86_400L, r.state.settings.delaySeconds)
+  }
+
   @Test fun `D of zero makes loosening immediate`() {
     val r = TimeDelay.submit(strict(work(), delaySeconds = 0), SetEnabled("work", false), now, newId())
     assertNull(r.queued)

@@ -281,8 +281,9 @@ data class SetQuickBlockEnd(val endsAt: Long, val allowed: Set<String>? = null) 
 @SerialName("delay")
 data class SetDelay(val seconds: Long) : Change {
   override val field get() = "settings/delay"
-  override fun loosens(state: AppState, now: Long) = seconds < state.settings.delaySeconds
-  override fun apply(state: AppState) = state.updateSettings { it.copy(delaySeconds = seconds.coerceAtLeast(0)) }
+  private val capped get() = seconds.coerceIn(0, TimeDelay.MAX_SECONDS)
+  override fun loosens(state: AppState, now: Long) = capped < state.settings.delaySeconds
+  override fun apply(state: AppState) = state.updateSettings { it.copy(delaySeconds = capped) }
 }
 
 /** Setup mode → Strict Mode. One way only. */

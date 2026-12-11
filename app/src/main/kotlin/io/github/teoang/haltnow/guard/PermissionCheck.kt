@@ -21,7 +21,15 @@ object PermissionCheck {
       location = location(context),
       notifications = notifications(context),
       battery = battery(context),
+      usageAccess = usageAccess(context),
     )
+  }
+
+  /** Usage access, for daily limits (#59). */
+  fun usageAccess(context: Context): Boolean {
+    val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+    val mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+    return mode == android.app.AppOpsManager.MODE_ALLOWED
   }
 
   /** Excluded from battery optimization. */

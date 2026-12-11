@@ -361,6 +361,17 @@ fun LimitsEditor(
       onSave = { saved ->
         onChange(profile.copy(limits = profile.limits.filterNot { it.id == saved.id } + saved))
         editing = null
+        // Limits count from Android's usage statistics: ask for access with the first one (#59).
+        if (!io.github.teoang.haltnow.guard.PermissionCheck.usageAccess(context)) {
+          runCatching {
+            context.startActivity(
+              android.content.Intent(
+                android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"),
+              ),
+            )
+          }
+        }
       },
     )
   }

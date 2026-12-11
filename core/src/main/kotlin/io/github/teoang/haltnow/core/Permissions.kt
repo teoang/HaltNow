@@ -9,6 +9,8 @@ enum class Permission {
   NOTIFICATIONS,
   /** Excluded from battery optimization, so other phones don't stop HaltNow in the background. */
   BATTERY,
+  /** Usage access: daily limits count from Android's usage statistics (#59). */
+  USAGE_ACCESS,
 }
 
 enum class LocationAccess { DENIED, WHILE_IN_USE, ALWAYS }
@@ -21,6 +23,7 @@ data class Granted(
   val location: LocationAccess,
   val notifications: Boolean,
   val battery: Boolean = true,
+  val usageAccess: Boolean = true,
 )
 
 object Permissions {
@@ -40,6 +43,7 @@ object Permissions {
     if (needsLocation && granted.location != LocationAccess.ALWAYS) add(Permission.LOCATION)
     if (!granted.notifications) add(Permission.NOTIFICATIONS)
     if (!granted.battery) add(Permission.BATTERY)
+    if (state.profiles.any { it.limits.isNotEmpty() } && !granted.usageAccess) add(Permission.USAGE_ACCESS)
   }
 
   /**
@@ -54,8 +58,11 @@ object Permissions {
     allowed: Set<CriticalPoint>,
     notifications: Boolean = true,
     battery: Boolean = true,
+    usageAccess: Boolean = true,
   ): Set<CriticalPoint> = buildSet {
     addAll(allowed)
+    // While Usage access is missing, its page can only grant it.
+    if (!usageAccess) add(CriticalPoint.CP25_USAGE_ACCESS)
     // The "always run in the background" dialog names HaltNow, but while the exclusion is
     // missing it can only grant it.
     if (!battery) add(CriticalPoint.CP24_BATTERY_DIALOG)

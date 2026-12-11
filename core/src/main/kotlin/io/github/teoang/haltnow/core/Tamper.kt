@@ -24,6 +24,7 @@ enum class CriticalPoint {
   CP22_NOTIFICATION_SHEET, // Long-press on a HaltNow notification, in the shade or on the lock screen (#44)
   CP23_NOTIFICATION_SETTINGS, // HaltNow's notification settings page in Settings (#44)
   CP24_BATTERY_DIALOG, // "Let app always run in background?" for HaltNow
+  CP25_USAGE_ACCESS, // HaltNow's Usage access page: daily limits count from it (#59)
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -42,7 +43,9 @@ data class TamperVocab(
   val appInfo: Set<String> = setOf("Force stop", "Uninstall", "Clear storage", "Clear cache", "Disable"),
   val battery: Set<String> = setOf("Unrestricted", "Optimized", "Restricted"),
   val deviceAdminOff: Set<String> = setOf("Deactivate this device admin app"),
-  val specialAccess: Set<String> = setOf("Permit usage access", "Allow display over other apps", "Allow modifying system settings", "Allow notification access"),
+  /** The switch of an app's Usage access page. */
+  val usageAccess: Set<String> = setOf("Permit usage access"),
+  val specialAccess: Set<String> = setOf("Allow display over other apps", "Allow modifying system settings", "Allow notification access"),
   /** The confirmation the notification access switch opens; it names the app inside the title. */
   val specialAccessDialog: Set<String> = setOf("Allow notification access for $label?"),
   val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
@@ -158,6 +161,7 @@ object TamperDetector {
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
+        labelExact && has(v.usageAccess) -> CriticalPoint.CP25_USAGE_ACCESS
         labelExact && has(v.specialAccess) -> CriticalPoint.CP07_SPECIAL_ACCESS
         // Its "Don't allow" button made it look like a permission page (#10).
         has(v.specialAccessDialog) -> CriticalPoint.CP07_SPECIAL_ACCESS

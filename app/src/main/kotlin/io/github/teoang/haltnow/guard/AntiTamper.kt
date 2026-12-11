@@ -268,6 +268,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       allowed,
       PermissionCheck.notifications(service),
       PermissionCheck.battery(service),
+      PermissionCheck.usageAccess(service),
     )
     // Granting it on the page itself must not throw the user out mid-flow.
     grace += free.intersect(GRANT_PAGES)
@@ -392,6 +393,7 @@ private object Vocabulary {
       dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
       notificationSheet = words(d.notificationSheet, "inline_turn_off_notifications", "inline_stop_button"),
       batteryDialog = words(d.batteryDialog, "high_power_prompt_title"),
+      usageAccess = words(d.usageAccess, "permit_usage_access"),
       privacyPanel = words(
         d.privacyPanel,
         "privacy_dialog_close_app_button",

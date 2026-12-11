@@ -29,6 +29,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.UsageCounter
+import io.github.teoang.haltnow.core.UsageFromEvents
 import java.time.ZoneId
 
 /**
@@ -56,6 +57,8 @@ class Guard(private val service: GuardService) {
 
   /** The app in front, and since when (elapsed realtime) its time hasn't been counted. */
   private var foreground: String? = null
+  private val usageSource = UsageSource(service)
+  private var usageAccess = false
   private var countedUntil = 0L
 
   private var banner: Banner? = null
@@ -198,7 +201,8 @@ class Guard(private val service: GuardService) {
     val state = repo.state.value
     val c = conditions()
     // An open that is refused doesn't count; the one that uses the last open does.
-    if (BlockEngine.decideApp(state, pkg, c, alwaysAllowed) == null) {
+    // With Usage access, opens come from Android's usage events instead (#59).
+    if (!usageAccess && BlockEngine.decideApp(state, pkg, c, alwaysAllowed) == null) {
       repo.updateUsage(persist = false) { UsageCounter.addOpen(state, it, pkg, c) }
     }
   }
@@ -475,12 +479,29 @@ class Guard(private val service: GuardService) {
     val now = SystemClock.elapsedRealtime()
     val ms = now - countedUntil
     countedUntil = now
+    usageAccess = PermissionCheck.usageAccess(service)
+    if (usageAccess) return countFromEvents()
     val pkg = foreground ?: return
     if (ms <= 0 || ms > 5_000 || pkg in alwaysAllowed) return
     if (!power.isInteractive || keyguard.isKeyguardLocked || overlay.isShown) return
     val state = repo.state.value
     val c = conditions()
     repo.updateUsage(persist = false) { UsageCounter.addTime(state, it, pkg, ms, c) }
+  }
+
+  /**
+   * Today's limits from Android's usage events, counting only the use inside the spans each
+   * profile was active (#59). Keeps counting what happened while HaltNow was stopped.
+   */
+  private fun countFromEvents() {
+    val state = repo.state.value
+    if (state.profiles.none { it.limits.isNotEmpty() }) return
+    val c = conditions()
+    val log = UsageFromEvents.record(repo.usage.value.active, state, c)
+    val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
+    val sessions = UsageFromEvents.sessions(usageSource.events(dayStart, c.now), dayStart, c.now)
+    val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c)
+    repo.updateUsage(persist = false) { it.copy(byProfile = byProfile, active = log) }
   }
 
   private fun refreshPackages() {

@@ -69,6 +69,11 @@ fun MissingPermissionsCard(missing: List<Permission>, onFixed: () -> Unit) {
         context,
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
       )
+      // HaltNow's own Usage access page: free while access is missing (#59).
+      Permission.USAGE_ACCESS -> open(
+        context,
+        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")),
+      )
       Permission.NOTIFICATIONS -> if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
         open(context, notificationSettings(context))
       } else {
@@ -117,6 +122,7 @@ private fun label(p: Permission) = when (p) {
   Permission.LOCATION -> R.string.missing_location
   Permission.NOTIFICATIONS -> R.string.missing_notifications
   Permission.BATTERY -> R.string.missing_battery
+  Permission.USAGE_ACCESS -> R.string.missing_usage_access
 }
 
 private fun notificationSettings(context: Context) =

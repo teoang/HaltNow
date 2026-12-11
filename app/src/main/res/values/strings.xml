@@ -261,7 +261,7 @@
     <string name="setting_strict">Strict Mode</string>
     <string name="strict_desc">When on, changes that make your rules less restrictive wait for your Time Delay.</string>
     <string name="setting_prevent_bypasses">Prevent bypasses mode</string>
-    <string name="prevent_bypasses_desc">If on, prevents you from trying to bypass HaltNow\'s protections.</string>
+    <string name="prevent_bypasses_desc">When on, prevents you from trying to bypass HaltNow\'s protections.</string>
     <string name="setting_onboarding">Show onboarding again</string>
     <string name="onboarding_desc">Go through the welcome steps once more</string>
     <string name="setting_vacation">Vacation Mode</string>

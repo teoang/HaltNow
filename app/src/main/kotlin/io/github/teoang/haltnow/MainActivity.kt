@@ -7,13 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.ScreenStack
 import io.github.teoang.haltnow.ui.about.AboutScreen
 import io.github.teoang.haltnow.ui.home.HomeScreen
 import io.github.teoang.haltnow.ui.onboarding.AccessibilityRequiredScreen
@@ -68,21 +63,10 @@ class MainActivity : ComponentActivity() {
         pendingOpen?.let { open(stack, it); pendingOpen = null }
         val top = stack.last()
         LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
-        // Each screen in the stack keeps its saved state (scroll position, open section) while
-        // another screen is on top of it, and drops it once it leaves the stack (#48).
-        val saved = rememberSaveableStateHolder()
-        val inStack = stack.map(Screen::encode).toSet()
-        val known = remember { mutableSetOf<String>() }
-        LaunchedEffect(inStack) {
-          (known - inStack).forEach(saved::removeState)
-          known.clear()
-          known.addAll(inStack)
-        }
         val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         BackHandler(enabled = stack.size > 1, onBack = back)
         val navigate: (Screen) -> Unit = { stack.add(it) }
-        AnimatedContent(top, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
-          saved.SaveableStateProvider(Screen.encode(screen)) {
+        ScreenStack(stack) { screen ->
           when (screen) {
             Screen.Home -> HomeScreen(vm, navigate)
             Screen.Waiting -> WaitingChangesScreen(vm, back)
@@ -91,7 +75,6 @@ class MainActivity : ComponentActivity() {
             Screen.Onboarding -> OnboardingScreen(vm, onDone = back)
             Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
             is Screen.Profile -> ProfileScreen(vm, screen.id, back)
-          }
           }
         }
       }

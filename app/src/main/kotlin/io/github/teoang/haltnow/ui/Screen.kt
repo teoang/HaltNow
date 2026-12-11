@@ -25,7 +25,8 @@ sealed interface Screen {
 
     private const val PROFILE = "profile:"
 
-    private fun encode(s: Screen): String = when (s) {
+    /** A stable name for [s]: saved back stack entries and per-screen saved state (#48). */
+    fun encode(s: Screen): String = when (s) {
       Home -> "home"
       Waiting -> "waiting"
       Settings -> "settings"

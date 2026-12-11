@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -63,10 +64,19 @@ class MainActivity : ComponentActivity() {
         pendingOpen?.let { stack.add(it); pendingOpen = null }
         val top = stack.last()
         LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
-        BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+        // Each screen in the stack keeps its saved state (scroll position, open section) while
+        // another screen is on top of it, and drops it once it leaves the stack (#48).
+        val saved = rememberSaveableStateHolder()
+        val back: () -> Unit = {
+          if (stack.size > 1) {
+            val gone = stack.removeAt(stack.lastIndex)
+            if (gone !in stack) saved.removeState(Screen.encode(gone))
+          }
+        }
+        BackHandler(enabled = stack.size > 1, onBack = back)
         val navigate: (Screen) -> Unit = { stack.add(it) }
-        val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         AnimatedContent(top, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
+          saved.SaveableStateProvider(Screen.encode(screen)) {
           when (screen) {
             Screen.Home -> HomeScreen(vm, navigate)
             Screen.Waiting -> WaitingChangesScreen(vm, back)
@@ -75,6 +85,7 @@ class MainActivity : ComponentActivity() {
             Screen.Onboarding -> OnboardingScreen(vm, onDone = back)
             Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
             is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+          }
           }
         }
       }

@@ -144,7 +144,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   ) { padding ->
     val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)
     when (section) {
-      Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status)
+      Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved)
       Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
       Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
       Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {

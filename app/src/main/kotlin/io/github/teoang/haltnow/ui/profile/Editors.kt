@@ -120,8 +120,11 @@ fun AppsEditor(
   contentPadding: PaddingValues,
   status: StatusSlot = NoStatus,
   header: @Composable () -> Unit = {},
+  waiting: Profile? = null,
 ) {
   var query by remember { mutableStateOf("") }
+  // Unblocked, but still blocked while the change waits: the row stays with its status.
+  val newApps = profile.newApps + waiting?.newApps.orEmpty()
   // Listed apps first, in the order they were when the page opened, so rows don't jump.
   val initial = remember { profile.apps }
   val shown = remember(apps, query) {
@@ -149,7 +152,7 @@ fun AppsEditor(
         )
       }
     }
-    if (profile.newApps.isNotEmpty()) {
+    if (newApps.isNotEmpty()) {
       item {
         Text(
           stringResource(R.string.new_apps_title),
@@ -158,7 +161,7 @@ fun AppsEditor(
           modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         )
       }
-      items(profile.newApps.sorted(), key = { "new/$it" }) { pkg ->
+      items(newApps.sorted(), key = { "new/$it" }) { pkg ->
         Column {
           Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -171,8 +174,10 @@ fun AppsEditor(
               style = MaterialTheme.typography.bodyLarge,
               modifier = Modifier.weight(1f),
             )
-            androidx.compose.material3.TextButton(onClick = { onChange(profile.copy(newApps = profile.newApps - pkg)) }) {
-              Text(stringResource(R.string.new_apps_unblock))
+            if (pkg in profile.newApps) {
+              androidx.compose.material3.TextButton(onClick = { onChange(profile.copy(newApps = profile.newApps - pkg)) }) {
+                Text(stringResource(R.string.new_apps_unblock))
+              }
             }
           }
           Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/new_app/$pkg") }

@@ -58,6 +58,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".guard.ExtendDumbphoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".guard.EdgeReceiver"
             android:directBootAware="true"
             android:exported="false" />

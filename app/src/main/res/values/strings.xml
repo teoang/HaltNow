@@ -61,6 +61,9 @@
     <!-- Waiting changes -->
     <string name="changing_to">Changing to: %1$s</string>
     <string name="locked_for">Locked for %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="value_position">Position %1$d</string>
     <string name="waiting_title">Waiting changes</string>
     <string name="waiting_intro">Changes that weaken your rules wait %1$s. They apply on their own when the time is up, unless you cancel them.</string>
     <string name="waiting_empty_title">Nothing is waiting</string>

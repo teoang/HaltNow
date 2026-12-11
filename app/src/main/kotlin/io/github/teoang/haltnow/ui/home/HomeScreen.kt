@@ -68,6 +68,15 @@ import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.MoveProfile
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import io.github.teoang.haltnow.update.Release
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
@@ -97,6 +106,22 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
   var permissionsChecked by remember { mutableIntStateOf(0) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissionsChecked++ }
   val missing = remember(state, now / 5000, permissionsChecked) { Permissions.missing(PermissionCheck.granted(context), state) }
+  // Drag to reorder (#61): the order changes locally while dragging and is saved on drop.
+  val listState = rememberLazyListState()
+  val haptic = LocalHapticFeedback.current
+  var order by remember(state.profiles) { mutableStateOf(state.profiles) }
+  val reorder = rememberReorderableLazyListState(listState) { from, to ->
+    val f = order.indexOfFirst { it.id == from.key }
+    val t = order.indexOfFirst { it.id == to.key }
+    if (f >= 0 && t >= 0) {
+      order = order.toMutableList().apply { add(t, removeAt(f)) }
+      haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+    }
+  }
+  fun saveOrder(id: String) {
+    val i = order.indexOfFirst { it.id == id }
+    if (i >= 0 && i != state.profiles.indexOfFirst { it.id == id }) vm.submit(MoveProfile(id, i))
+  }
 
   Scaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -127,6 +152,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
     },
   ) { padding ->
     LazyColumn(
+      state = listState,
       contentPadding = PaddingValues(
         top = padding.calculateTopPadding() + 8.dp,
         bottom = padding.calculateBottomPadding() + 96.dp,
@@ -167,15 +193,33 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
             modifier = Modifier.padding(start = 4.dp, top = 20.dp),
           )
         }
-        items(state.profiles, key = { it.id }) { p ->
-          ProfileCard(
-            vm = vm,
-            profile = p,
-            status = BlockEngine.status(p, state, conditions),
-            paused = state.onVacation(now),
-            pendingCount = state.pendingFor(p.id).size,
-            onClick = { navigate(Screen.Profile(p.id)) },
-          )
+        items(order, key = { it.id }) { p ->
+          ReorderableItem(reorder, key = p.id) { dragging ->
+            val i = order.indexOf(p)
+            val moveUp = stringResource(R.string.move_up)
+            val moveDown = stringResource(R.string.move_down)
+            ProfileCard(
+              vm = vm,
+              profile = p,
+              status = BlockEngine.status(p, state, conditions),
+              paused = state.onVacation(now),
+              pendingCount = state.pendingFor(p.id).size,
+              dragging = dragging,
+              onClick = { navigate(Screen.Profile(p.id)) },
+              modifier = Modifier
+                .longPressDraggableHandle(
+                  onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                  onDragStopped = { saveOrder(p.id) },
+                )
+                // Dragging isn't available to screen readers: offer moves as actions.
+                .semantics {
+                  customActions = buildList {
+                    if (i > 0) add(CustomAccessibilityAction(moveUp) { vm.submit(MoveProfile(p.id, i - 1)); true })
+                    if (i < order.lastIndex) add(CustomAccessibilityAction(moveDown) { vm.submit(MoveProfile(p.id, i + 1)); true })
+                  }
+                },
+            )
+          }
         }
       }
     }
@@ -190,7 +234,9 @@ private fun ProfileCard(
   status: BlockEngine.Status,
   paused: Boolean,
   pendingCount: Int,
+  dragging: Boolean,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val blocking = status == BlockEngine.Status.BLOCKING && !paused
@@ -199,8 +245,9 @@ private fun ProfileCard(
   // Three looks beyond the switch (#28): blocking now, on (tonal), off (outlined and muted).
   // During Vacation Mode an enabled profile keeps its look, faded: it stays on, just paused.
   Card(
-    modifier = Modifier.fillMaxWidth().alpha(if (paused && profile.enabled) 0.5f else 1f),
+    modifier = modifier.fillMaxWidth().alpha(if (paused && profile.enabled) 0.5f else 1f),
     onClick = onClick,
+    elevation = CardDefaults.cardElevation(defaultElevation = if (dragging) 8.dp else 0.dp),
     colors = CardDefaults.cardColors(
       containerColor = when {
         blocking -> sc.blocking

@@ -82,6 +82,20 @@ data class RenameProfile(override val profileId: String, val name: String) : Cha
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(name = name) }
 }
 
+/** Moves a profile to [index] in the list (#61). Order never weakens protection: immediate. */
+@Serializable
+@SerialName("move_profile")
+data class MoveProfile(override val profileId: String, val index: Int) : Change {
+  override val field get() = "p/$profileId/order"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState): AppState {
+    val p = state.profile(profileId) ?: return state
+    val rest = state.profiles.filterNot { it.id == profileId }
+    val at = index.coerceIn(0, rest.size)
+    return state.copy(profiles = rest.subList(0, at) + p + rest.subList(at, rest.size))
+  }
+}
+
 @Serializable
 @SerialName("enabled")
 data class SetEnabled(override val profileId: String, val enabled: Boolean) : Change {

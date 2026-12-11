@@ -3,6 +3,7 @@ package io.github.teoang.haltnow.ui.components
 import android.content.Context
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.SetStrictMode
+import io.github.teoang.haltnow.core.MoveProfile
 import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.UpdateHandled
@@ -58,6 +59,7 @@ object ChangeText {
       is DeleteProfile -> ChangeLine(profile, s(R.string.value_deleted))
       is RenameProfile -> ChangeLine(inProfile(s(R.string.field_name)), change.name)
       is SetEnabled -> ChangeLine(profile, onOff(change.enabled))
+      is MoveProfile -> ChangeLine(profile, s(R.string.value_position, change.index + 1))
       is SetAppMode -> ChangeLine(inProfile(s(R.string.field_apps)), modeText(context, change.mode, apps = true))
       is SetApp -> ChangeLine(inProfile(appLabel(change.packageName)), listedText(context, state, change.profileId, change.listed, apps = true))
       is SetSiteMode -> ChangeLine(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))

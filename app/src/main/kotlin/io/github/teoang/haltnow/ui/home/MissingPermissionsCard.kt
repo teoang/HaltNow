@@ -41,6 +41,12 @@ fun MissingPermissionsCard(missing: List<Permission>, onFixed: () -> Unit) {
     AntiTamper.grantDialogDone()
     onFixed()
   }
+  val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    AntiTamper.grantDialogDone()
+    // Denied for good: Android doesn't show the dialog any more, only the settings page can.
+    if (!granted) open(context, notificationSettings(context))
+    onFixed()
+  }
   val admin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onFixed() }
   MissingPermissionsList(missing) { p ->
     when (p) {
@@ -56,9 +62,18 @@ fun MissingPermissionsCard(missing: List<Permission>, onFixed: () -> Unit) {
       } else {
         grant.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
       }
-      Permission.NOTIFICATIONS -> {
+      // The dialog grants the permission; a channel turned off, or a permission denied for good,
+      // needs HaltNow's notification settings page, free while notifications are off (#44).
+      // Android's own dialog: it can only grant. The App battery page stays protected.
+      Permission.BATTERY -> open(
+        context,
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
+      )
+      Permission.NOTIFICATIONS -> if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        open(context, notificationSettings(context))
+      } else {
         AntiTamper.allowGrantDialog()
-        grant.launch(Manifest.permission.POST_NOTIFICATIONS)
+        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     }
   }
@@ -101,7 +116,11 @@ private fun label(p: Permission) = when (p) {
   Permission.NOTIFICATION_ACCESS -> R.string.missing_notification_access
   Permission.LOCATION -> R.string.missing_location
   Permission.NOTIFICATIONS -> R.string.missing_notifications
+  Permission.BATTERY -> R.string.missing_battery
 }
+
+private fun notificationSettings(context: Context) =
+  Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
 private fun open(context: Context, intent: Intent) {
   runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

@@ -26,7 +26,7 @@ class TamperTest {
   @Test fun `pages about HaltNow are critical`() {
     assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "HaltNow", "Use HaltNow", "HaltNow shortcut"))
     assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "Stop HaltNow?", "Cancel", "Stop"))
-    assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "Notifications", "All HaltNow notifications"))
+    assertEquals(CriticalPoint.CP23_NOTIFICATION_SETTINGS, hit(settings, "Notifications", "All HaltNow notifications"))
   }
 
   @Test fun `app notifications list is critical only while HaltNow's switch is on screen`() {
@@ -65,7 +65,7 @@ class TamperTest {
 
   @Test fun `HaltNow's notification page is critical as soon as it opens`() {
     val page = "com.android.settings.Settings\$AppNotificationSettingsActivity"
-    assertEquals(CriticalPoint.CP01_APP_PAGE, TamperDetector.detectOpening(settings, page, listOf("HaltNow"), v))
+    assertEquals(CriticalPoint.CP23_NOTIFICATION_SETTINGS, TamperDetector.detectOpening(settings, page, listOf("HaltNow"), v))
     assertNull(TamperDetector.detectOpening(settings, page, listOf("WhatsApp"), v))
     assertNull(TamperDetector.detectOpening(settings, "com.android.settings.Settings\$AccessibilitySettingsActivity", listOf("HaltNow"), v))
     assertNull(TamperDetector.detectOpening("com.whatsapp", page, listOf("HaltNow"), v))
@@ -104,6 +104,22 @@ class TamperTest {
     // Collapsed row: nothing to tap yet.
     assertNull(hit(ui, "Recent app use", "Location", "In use by HaltNow", "See recent access", "Done"))
     assertNull(hit(ui, "Recent app use", "Location", "In use by Maps", "Close this app", "Manage access"))
+  }
+
+  @Test fun `notification sheet of a HaltNow notification is critical`() {
+    val ui = TamperDetector.SYSTEM_UI
+    // Live Update notification, as seen on Android 17.
+    assertEquals(
+      CriticalPoint.CP22_NOTIFICATION_SHEET,
+      hit(ui, "Dumbphone mode", "HaltNow", "Live updates", "Turn off", "Dismiss", "Done"),
+    )
+    assertEquals(
+      CriticalPoint.CP22_NOTIFICATION_SHEET,
+      hit(ui, "Updates", "HaltNow", "Automatic", "Default", "Silent", "Turn off notifications", "Done"),
+    )
+    // The shade itself, or another app's sheet.
+    assertNull(hit(ui, "HaltNow", "Version 0.1.20 is ready to install", "Silent", "Clear all"))
+    assertNull(hit(ui, "Messages", "Automatic", "Silent", "Turn off notifications", "Done"))
   }
 
   @Test fun `other apps and exceptions never trigger`() {

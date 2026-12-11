@@ -66,4 +66,19 @@ class PermissionsTest {
     val free = Permissions.exceptions(false, LocationAccess.DENIED, emptySet())
     assertEquals(setOf(CriticalPoint.CP02_LOCATION_PERMISSION), free)
   }
+
+  @Test fun `battery optimization is always required, and its dialog is free only while missing`() {
+    assertEquals(listOf(Permission.BATTERY), Permissions.missing(ok.copy(battery = false), state()))
+    assertFalse(CriticalPoint.CP24_BATTERY_DIALOG in Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet()))
+    assertTrue(CriticalPoint.CP24_BATTERY_DIALOG in Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), battery = false))
+    val dialog = listOf(WindowSnap(TamperDetector.SETTINGS, listOf("Let app always run in background?", "Allowing HaltNow to always run in the background may reduce battery life.", "Deny", "Allow")))
+    assertEquals(CriticalPoint.CP24_BATTERY_DIALOG, TamperDetector.detect(dialog, TamperVocab(label = "HaltNow"))?.point)
+  }
+
+  @Test fun `notification settings are free only while HaltNow's notifications are off`() {
+    val on = Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), notifications = true)
+    val off = Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), notifications = false)
+    assertFalse(CriticalPoint.CP23_NOTIFICATION_SETTINGS in on)
+    assertEquals(setOf(CriticalPoint.CP23_NOTIFICATION_SETTINGS), off)
+  }
 }

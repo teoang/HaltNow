@@ -1,6 +1,8 @@
 package io.github.teoang.haltnow.guard
 
 import android.Manifest
+import android.app.NotificationManager
+import android.os.PowerManager
 import android.content.Context
 import android.content.pm.PackageManager
 import io.github.teoang.haltnow.HaltNowApp
@@ -11,17 +13,33 @@ import io.github.teoang.haltnow.core.LocationAccess
 object PermissionCheck {
 
   fun granted(context: Context): Granted {
-    val app = context.applicationContext as HaltNowApp
-    fun has(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     return Granted(
       // Turned on and actually running: "malfunctioning" counts as missing too.
       accessibility = GuardService.isEnabled(context) && GuardService.running != null,
       deviceAdmin = AdminReceiver.isActive(context),
       notificationAccess = NotificationGuard.isGranted(context),
       location = location(context),
-      // Only update notifications use them: with those off, nothing is missing.
-      notifications = has(Manifest.permission.POST_NOTIFICATIONS) || !app.updater.notify.value,
+      notifications = notifications(context),
+      battery = battery(context),
     )
+  }
+
+  /** Excluded from battery optimization. */
+  fun battery(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+  /**
+   * HaltNow's notifications are on, Dumbphone mode's channel included (the Live Update), and the
+   * Updates channel too unless update notifications are off in HaltNow (#44).
+   */
+  fun notifications(context: Context): Boolean {
+    val app = context.applicationContext as HaltNowApp
+    val nm = context.getSystemService(NotificationManager::class.java)
+    fun channelOn(id: String) = nm.getNotificationChannel(id)?.importance != NotificationManager.IMPORTANCE_NONE
+    return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+      nm.areNotificationsEnabled() &&
+      channelOn(HaltNowApp.CHANNEL_DUMBPHONE) &&
+      (channelOn(HaltNowApp.CHANNEL_UPDATES) || !app.updater.notify.value)
   }
 
   /** Safe before the first unlock: the anti-tampering exceptions need only this. */

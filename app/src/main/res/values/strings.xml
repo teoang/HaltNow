@@ -266,6 +266,7 @@
     <string name="missing_notification_access">Notification access is off</string>
     <string name="missing_location">Location isn\'t set to Allow all the time</string>
     <string name="missing_notifications">Notifications are off</string>
+    <string name="missing_battery">Battery optimization can stop HaltNow</string>
     <string name="setting_strict">Strict Mode</string>
     <string name="strict_desc">When on, changes that make your rules less restrictive wait for your Time Delay.</string>
     <string name="setting_prevent_bypasses">Prevent bypasses mode</string>

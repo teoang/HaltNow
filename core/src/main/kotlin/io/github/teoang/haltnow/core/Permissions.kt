@@ -7,6 +7,8 @@ enum class Permission {
   NOTIFICATION_ACCESS,
   LOCATION,
   NOTIFICATIONS,
+  /** Excluded from battery optimization, so other phones don't stop HaltNow in the background. */
+  BATTERY,
 }
 
 enum class LocationAccess { DENIED, WHILE_IN_USE, ALWAYS }
@@ -18,6 +20,7 @@ data class Granted(
   val notificationAccess: Boolean,
   val location: LocationAccess,
   val notifications: Boolean,
+  val battery: Boolean = true,
 )
 
 object Permissions {
@@ -36,6 +39,7 @@ object Permissions {
     val needsLocation = state.profiles.any { it.place != null }
     if (needsLocation && granted.location != LocationAccess.ALWAYS) add(Permission.LOCATION)
     if (!granted.notifications) add(Permission.NOTIFICATIONS)
+    if (!granted.battery) add(Permission.BATTERY)
   }
 
   /**
@@ -44,8 +48,19 @@ object Permissions {
    * that grants it back, and only while it is missing; every other point stays protected.
    * Accessibility needs nothing: while it's off, HaltNow can't block anything.
    */
-  fun exceptions(notificationAccess: Boolean, location: LocationAccess, allowed: Set<CriticalPoint>): Set<CriticalPoint> = buildSet {
+  fun exceptions(
+    notificationAccess: Boolean,
+    location: LocationAccess,
+    allowed: Set<CriticalPoint>,
+    notifications: Boolean = true,
+    battery: Boolean = true,
+  ): Set<CriticalPoint> = buildSet {
     addAll(allowed)
+    // The "always run in the background" dialog names HaltNow, but while the exclusion is
+    // missing it can only grant it.
+    if (!battery) add(CriticalPoint.CP24_BATTERY_DIALOG)
+    // With HaltNow's notifications off, their settings page can only turn them back on (#44).
+    if (!notifications) add(CriticalPoint.CP23_NOTIFICATION_SETTINGS)
     // Special access pages are free only when HaltNow sent the user there, while access is missing.
     if (notificationAccess) remove(CriticalPoint.CP07_SPECIAL_ACCESS)
     // Until it's "Allow all the time", the location page can only grant it.

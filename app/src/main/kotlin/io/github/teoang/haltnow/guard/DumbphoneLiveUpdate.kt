@@ -49,7 +49,8 @@ object DumbphoneLiveUpdate {
       prefs.edit().putLong("dumbphone_start", start).apply()
     }
     val minutesLeft = (end - now + 59_999) / 60_000
-    if (end == shownEnd && minutesLeft == shownMinutes) return
+    // Also posted again when it's gone: an app update removes it after HaltNow has already restarted.
+    if (end == shownEnd && minutesLeft == shownMinutes && nm.activeNotifications.any { it.id == ID }) return
     shownEnd = end
     shownMinutes = minutesLeft
 

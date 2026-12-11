@@ -262,7 +262,13 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     val now = System.currentTimeMillis()
     val allowed = allowedUntil.filterValues { now < it }.keys
     // A missing permission frees only the page that grants it back, while it's missing (#10).
-    val free = Permissions.exceptions(NotificationGuard.isGranted(service), PermissionCheck.location(service), allowed)
+    val free = Permissions.exceptions(
+      NotificationGuard.isGranted(service),
+      PermissionCheck.location(service),
+      allowed,
+      PermissionCheck.notifications(service),
+      PermissionCheck.battery(service),
+    )
     // Granting it on the page itself must not throw the user out mid-flow.
     grace += free.intersect(GRANT_PAGES)
     return if (SelfUpdate.active(service)) free + CriticalPoint.CP18_PACKAGE_INSTALLER else free
@@ -384,6 +390,8 @@ private object Vocabulary {
         "safety_center_background_location_access_notification_title",
       ),
       dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
+      notificationSheet = words(d.notificationSheet, "inline_turn_off_notifications", "inline_stop_button"),
+      batteryDialog = words(d.batteryDialog, "high_power_prompt_title"),
       privacyPanel = words(
         d.privacyPanel,
         "privacy_dialog_close_app_button",

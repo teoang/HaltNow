@@ -21,6 +21,9 @@ enum class CriticalPoint {
   CP16_APP_NOTIFICATIONS, // the App notifications list, where each app has an on/off switch
   CP18_PACKAGE_INSTALLER,
   CP21_LOCATION_CARD, // Security and privacy card offering to take background location away
+  CP22_NOTIFICATION_SHEET, // Long-press on a HaltNow notification, in the shade or on the lock screen (#44)
+  CP23_NOTIFICATION_SETTINGS, // HaltNow's notification settings page in Settings (#44)
+  CP24_BATTERY_DIALOG, // "Let app always run in background?" for HaltNow
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -56,6 +59,15 @@ data class TamperVocab(
   val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions", "Manage service"),
   /** Title of the Security and privacy card about an app's background location. */
   val locationCard: Set<String> = setOf("Review app with background location access"),
+  /**
+   * Buttons of the sheet a long-pressed notification opens: they turn off the app's
+   * notifications or its Live Updates. The shade itself never shows them.
+   */
+  val notificationSheet: Set<String> = setOf("Turn off notifications", "Turn off", "Live updates"),
+  /** Title of the dialog that excludes an app from battery optimization. */
+  val batteryDialog: Set<String> = setOf("Let app always run in background?"),
+  /** The main switch of HaltNow's notification settings page. */
+  val notificationPage: Set<String> = setOf("All $label notifications"),
   /** Label of a Security and privacy card's X. */
   val dismissCard: Set<String> = setOf("Dismiss"),
 )
@@ -98,7 +110,7 @@ object TamperDetector {
   fun detectOpening(pkg: String, className: String?, texts: List<String>, v: TamperVocab): CriticalPoint? {
     if (pkg != SETTINGS) return null
     if (className?.substringAfterLast('$') !in APP_PAGES_BY_TITLE) return null
-    return if (texts.any { it.trim() == v.label }) CriticalPoint.CP01_APP_PAGE else null
+    return if (texts.any { it.trim() == v.label }) CriticalPoint.CP23_NOTIFICATION_SETTINGS else null
   }
 
   /** Settings activities titled after the app they configure; HaltNow's must never stay open. */
@@ -137,7 +149,11 @@ object TamperDetector {
         else -> null
       }
       // The privacy dialog names the app inside a sentence ("In use by HaltNow").
-      SYSTEM_UI -> if ((labelExact || labelInside) && has(v.privacyPanel)) CriticalPoint.CP09_PRIVACY_PANEL else null
+      SYSTEM_UI -> when {
+        (labelExact || labelInside) && has(v.privacyPanel) -> CriticalPoint.CP09_PRIVACY_PANEL
+        labelExact && has(v.notificationSheet) -> CriticalPoint.CP22_NOTIFICATION_SHEET
+        else -> null
+      }
       SETTINGS -> when {
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
@@ -150,6 +166,8 @@ object TamperDetector {
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
         (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
+        has(v.notificationPage) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
+        (labelExact || labelInside) && has(v.batteryDialog) -> CriticalPoint.CP24_BATTERY_DIALOG
         labelInside -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES

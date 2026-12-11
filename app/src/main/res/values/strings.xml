@@ -137,6 +137,9 @@
     <string name="quick_block_remaining">%1$s left · until %2$s</string>
     <string name="quick_block_extend">+15 min</string>
     <string name="quick_block_stop">Stop</string>
+    <string name="place_search">Search for a place or address</string>
+    <string name="place_search_none">No places found</string>
+    <string name="dumbphone_live_until">Everything is blocked until %1$s</string>
 
     <!-- Profile -->
     <string name="profile_switch">Profile on</string>

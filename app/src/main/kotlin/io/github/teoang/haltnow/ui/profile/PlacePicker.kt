@@ -194,6 +194,7 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
   var label by remember { mutableStateOf(initial?.label ?: "") }
   var radiusPx by remember { mutableFloatStateOf(0f) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
+  val geocoder = remember { androidPlaceGeocoder(context) }
 
   fun updateRadius() {
     val m = map ?: return
@@ -224,6 +225,17 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
           Text(stringResource(R.string.place_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
           if (initial != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.place_remove)) }
         }
+        PlaceSearchField(
+          geocoder = geocoder,
+          currentName = label,
+          onPick = { lat, lng, name ->
+            val target = LatLng(lat, lng)
+            center = target
+            label = name
+            map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, PICK_ZOOM))
+          },
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
           MapLibreView(
             onReady = { m ->
@@ -285,7 +297,7 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
           )
           OutlinedTextField(
             value = label,
-            onValueChange = { label = it.take(40) },
+            onValueChange = { label = it.take(PLACE_NAME_MAX) },
             label = { Text(stringResource(R.string.place_name)) },
             leadingIcon = { Icon(Icons.Rounded.LocationOn, null) },
             singleLine = true,

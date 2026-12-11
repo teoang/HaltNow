@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Language
@@ -22,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -141,20 +143,29 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
         }
       }
     },
+    // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
+    floatingActionButton = {
+      ExtendedFloatingActionButton(
+        onClick = { if (section != null) section = null else onBack() },
+        icon = { Icon(Icons.Rounded.Check, null) },
+        text = { Text(stringResource(R.string.done)) },
+      )
+    },
   ) { padding ->
-    val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)
+    // Room for the Done button below the last row.
+    val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp)
     when (section) {
       Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved)
       Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
       Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
-      Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+      Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
         WhenEditor(draft, edit, status)
       }
-      Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+      Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
         OptionsEditor(draft, edit, status)
       }
       null -> Column(
-        Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+        Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         val conditions = remember(state, now / 1000) { vm.conditions() }

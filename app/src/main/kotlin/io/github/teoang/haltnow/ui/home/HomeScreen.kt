@@ -5,7 +5,9 @@ import io.github.teoang.haltnow.core.Permissions
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -182,13 +184,25 @@ private fun ProfileCard(
   val context = LocalContext.current
   val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val sc = LocalStatusColors.current
+  val colors = MaterialTheme.colorScheme
+  // Three looks beyond the switch (#28): blocking now, on (tonal), off (outlined and muted).
+  // During Vacation Mode an enabled profile keeps its look, faded: it stays on, just paused.
   Card(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().alpha(if (paused && profile.enabled) 0.5f else 1f),
     onClick = onClick,
     colors = CardDefaults.cardColors(
-      containerColor = if (blocking) sc.blocking else MaterialTheme.colorScheme.surfaceContainer,
-      contentColor = if (blocking) sc.onBlocking else MaterialTheme.colorScheme.onSurface,
+      containerColor = when {
+        blocking -> sc.blocking
+        profile.enabled -> colors.secondaryContainer
+        else -> colors.surface
+      },
+      contentColor = when {
+        blocking -> sc.onBlocking
+        profile.enabled -> colors.onSecondaryContainer
+        else -> colors.onSurfaceVariant
+      },
     ),
+    border = if (profile.enabled) null else BorderStroke(1.dp, colors.outlineVariant),
     shape = MaterialTheme.shapes.extraLarge,
   ) {
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {

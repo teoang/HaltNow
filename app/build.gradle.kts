@@ -134,9 +134,17 @@ dependencies {
   implementation(libs.firebase.analytics)
   implementation(libs.firebase.crashlytics)
   implementation(libs.maplibre)
-  // Same version MapLibre uses at runtime; needed to set the User-Agent OSM's tile policy asks for.
+  // Needed to set the User-Agent OSM's tile policy asks for. MapLibre declares OkHttp 4;
+  // OkHttp 5 is binary compatible and replaces it for MapLibre too.
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
+  // Drag to reorder profiles (#61).
+  implementation(libs.reorderable)
+  // Performance (#42, #43): installs the Baseline Profile, and trace sections for Perfetto.
+  implementation(libs.androidx.profileinstaller)
+  implementation(libs.androidx.tracing.ktx)
+  // Leak detection in debug builds only (#43).
+  debugImplementation(libs.leakcanary)
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Hosts composables in Compose UI tests.
   debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -146,4 +154,11 @@ dependencies {
   testImplementation(platform(libs.androidx.compose.bom))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.robolectric)
+
+  // Instrumented tests on the emulator (app/src/androidTest).
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.uiautomator)
+  androidTestImplementation(platform(libs.androidx.compose.bom))
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }

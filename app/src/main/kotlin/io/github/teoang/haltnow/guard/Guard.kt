@@ -29,6 +29,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.UsageCounter
+import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.UsageFromEvents
 import java.time.ZoneId
 
@@ -305,7 +306,8 @@ class Guard(private val service: GuardService) {
    * Overlays of other kinds (chat heads, floating widgets) are listed and skipped.
    */
   private fun isAppEvent(e: AccessibilityEvent): Boolean {
-    val w = service.windows.firstOrNull { it.id == e.windowId } ?: return true
+    // Locked, an app in the background can still send events: only a window on screen counts.
+    val w = service.windows.firstOrNull { it.id == e.windowId } ?: return !keyguard.isKeyguardLocked
     return w.type == AccessibilityWindowInfo.TYPE_APPLICATION
   }
 
@@ -351,7 +353,8 @@ class Guard(private val service: GuardService) {
     val now = SystemClock.elapsedRealtime()
     if (now - lastGlobalAction < 400) return
     lastGlobalAction = now
-    when (action) {
+    val leave = if (action == GlobalAction.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) GlobalAction.BACK else action
+    when (leave) {
       GlobalAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
       GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
       GlobalAction.NONE -> {}
@@ -460,7 +463,9 @@ class Guard(private val service: GuardService) {
     repo.tick()
     anti.tick()
     creditTime()
-    foreground?.let(::checkApp)
+    // Locked, the last app seen in front isn't in use: only one shown on top counts (#57).
+    val locked = keyguard.isKeyguardLocked
+    LockScreen.appToCheck(locked, foreground, if (locked) topApp(visibleApps()) else null)?.let(::checkApp)
     val now = SystemClock.elapsedRealtime()
     if (now - lastEffects > 2_000) {
       lastEffects = now

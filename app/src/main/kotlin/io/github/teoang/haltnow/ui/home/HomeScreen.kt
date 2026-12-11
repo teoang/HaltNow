@@ -36,6 +36,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -65,6 +66,7 @@ import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.update.Release
 import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
@@ -131,8 +133,9 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
       modifier = Modifier.fillMaxSize(),
     ) {
-      if (update is UpdateState.Available) {
-        item("update") { UpdateCard(onClick = { navigate(Screen.Settings) }) }
+      val u = update
+      if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
+        item("update") { UpdateCard(u, onClick = { navigate(Screen.Settings) }, onUpdate = vm::installUpdate) }
       }
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
@@ -360,8 +363,9 @@ private fun VacationCard(state: AppState) {
   }
 }
 
+/** A new version is out: Update starts it right here; the rest of the card opens Settings. */
 @Composable
-private fun UpdateCard(onClick: () -> Unit) {
+private fun UpdateCard(update: UpdateState, onClick: () -> Unit, onUpdate: (Release) -> Unit) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     onClick = onClick,
@@ -370,10 +374,25 @@ private fun UpdateCard(onClick: () -> Unit) {
   ) {
     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Rounded.SystemUpdate, null)
-      Text(
-        stringResource(R.string.update_available_home),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 12.dp).weight(1f),
+      Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        Text(stringResource(R.string.update_available_home), style = MaterialTheme.typography.titleMedium)
+        when (update) {
+          is UpdateState.Downloading -> Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodyMedium)
+          is UpdateState.Installing -> Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyMedium)
+          else -> {}
+        }
+      }
+      if (update is UpdateState.Available) {
+        Button(onClick = { onUpdate(update.release) }, modifier = Modifier.padding(start = 12.dp)) {
+          Text(stringResource(R.string.update_now))
+        }
+      }
+    }
+    if (update is UpdateState.Downloading) {
+      // The snapshot [update], never the live state: see the progress bar in Settings.
+      LinearProgressIndicator(
+        progress = { update.progress },
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
       )
     }
   }

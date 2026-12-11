@@ -17,6 +17,7 @@ import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.telemetry.Telemetry
+import io.github.teoang.haltnow.update.Release
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,6 +54,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   private val _whatsNew = MutableStateFlow(updater.takeWhatsNew())
   val whatsNew: StateFlow<Boolean> = _whatsNew.asStateFlow()
   fun whatsNewSeen() { _whatsNew.value = false }
+
+  /**
+   * Starts the update from Home or Settings. Runs in the ViewModel, so leaving the screen
+   * doesn't cancel the download. Without the install permission, opens Android's page for it.
+   */
+  fun installUpdate(release: Release) {
+    if (!updater.canInstall()) getApplication<Application>().startActivity(updater.installPermissionIntent())
+    else viewModelScope.launch { updater.downloadAndInstall(release) }
+  }
 
   init {
     viewModelScope.launch {

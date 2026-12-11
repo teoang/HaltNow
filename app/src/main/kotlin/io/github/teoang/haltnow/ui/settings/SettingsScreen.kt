@@ -440,10 +440,7 @@ private fun UpdatesSection(vm: MainViewModel) {
         onClick = if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing || u is UpdateState.Checking) null
         else ({ scope.launch { vm.updater.check(force = true) } }),
         trailing = if (u is UpdateState.Available) ({
-          FilledTonalButton(onClick = {
-            if (!vm.updater.canInstall()) context.startActivity(vm.updater.installPermissionIntent())
-            else scope.launch { vm.updater.downloadAndInstall(u.release) }
-          }) { Text(stringResource(R.string.update_now)) }
+          FilledTonalButton(onClick = { vm.installUpdate(u.release) }) { Text(stringResource(R.string.update_now)) }
         }) else null,
       )
       if (u is UpdateState.Downloading) {

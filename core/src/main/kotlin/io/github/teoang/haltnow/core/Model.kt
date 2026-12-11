@@ -113,6 +113,10 @@ data class Settings(
   val uninstallUnlocked: Boolean = false,
   /** "Help improve HaltNow": crash reports and feature usage. Opt-in, off by default. */
   val analytics: Boolean = false,
+  /** Advanced: tapping Update waits for the Time Delay, then the update installs by itself (#5). */
+  val updatesWaitForDelay: Boolean = false,
+  /** An update the user asked for whose delay is over: the app installs the latest version. */
+  val updateApproved: Boolean = false,
 )
 
 /** A loosening change waiting for the Time Delay. [appliesAt] is fixed when it is queued. */

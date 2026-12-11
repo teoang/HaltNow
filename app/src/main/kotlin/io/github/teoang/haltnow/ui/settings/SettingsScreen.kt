@@ -81,6 +81,8 @@ import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetUpdatesWait
+import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetUninstallUnlocked
@@ -262,6 +264,15 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
             },
           )
           Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
+          SettingRow(
+            title = stringResource(R.string.setting_updates_wait),
+            subtitle = stringResource(R.string.updates_wait_desc),
+            icon = Icons.Rounded.SystemUpdate,
+            trailing = {
+              Switch(checked = s.updatesWaitForDelay, onCheckedChange = { vm.submit(SetUpdatesWait(it)) })
+            },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
         }
       }
 
@@ -406,6 +417,8 @@ private fun UpdatesSection(vm: MainViewModel) {
   val update by vm.updater.state.collectAsStateWithLifecycle()
   val beta by vm.updater.beta.collectAsStateWithLifecycle()
   val notify by vm.updater.notify.collectAsStateWithLifecycle()
+  val appState by vm.state.collectAsStateWithLifecycle()
+  val waiting = appState.pendingOn(UPDATE_FIELD) != null
   var notifGranted by remember {
     mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
   }
@@ -430,7 +443,9 @@ private fun UpdatesSection(vm: MainViewModel) {
           UpdateState.Idle -> stringResource(R.string.version_value, BuildConfig.VERSION_NAME)
           UpdateState.Checking -> stringResource(R.string.update_checking)
           UpdateState.UpToDate -> stringResource(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
-          is UpdateState.Available -> stringResource(R.string.update_ready, u.release.tag.removePrefix("v"))
+          is UpdateState.Available ->
+            if (waiting) stringResource(R.string.update_waiting)
+            else stringResource(R.string.update_ready, u.release.tag.removePrefix("v"))
           is UpdateState.Downloading -> stringResource(R.string.update_downloading)
           is UpdateState.Installing -> stringResource(R.string.update_installing)
           is UpdateState.Failed -> stringResource(R.string.update_failed, u.message)
@@ -438,10 +453,11 @@ private fun UpdatesSection(vm: MainViewModel) {
         icon = Icons.Rounded.SystemUpdate,
         onClick = if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing || u is UpdateState.Checking) null
         else ({ scope.launch { vm.updater.check(force = true) } }),
-        trailing = if (u is UpdateState.Available) ({
+        trailing = if (u is UpdateState.Available && !waiting) ({
           FilledTonalButton(onClick = { vm.installUpdate(u.release) }) { Text(stringResource(R.string.update_now)) }
         }) else null,
       )
+      Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, UPDATE_FIELD, showValue = false) }
       if (u is UpdateState.Downloading) {
         // Reads the snapshot [u], not the live state: the bar can be drawn once more after the
         // state moved on to Installing, and casting the live value then crashed the app.

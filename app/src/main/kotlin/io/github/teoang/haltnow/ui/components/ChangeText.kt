@@ -3,6 +3,9 @@ package io.github.teoang.haltnow.ui.components
 import android.content.Context
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.SetStrictMode
+import io.github.teoang.haltnow.core.ApproveUpdate
+import io.github.teoang.haltnow.core.SetUpdatesWait
+import io.github.teoang.haltnow.core.UpdateHandled
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Change
@@ -94,6 +97,9 @@ object ChangeText {
         change.vacation?.let { s(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt)) }
           ?: s(R.string.value_off),
       )
+      is SetUpdatesWait -> ChangeLine(s(R.string.setting_updates_wait), onOff(change.on))
+      is ApproveUpdate -> ChangeLine(s(R.string.update_title), s(R.string.value_update_installs))
+      is UpdateHandled -> ChangeLine(s(R.string.update_title), s(R.string.value_off))
       is SetUninstallUnlocked -> ChangeLine(
         s(R.string.setting_uninstall),
         s(if (change.unlocked) R.string.value_uninstall_allowed else R.string.value_uninstall_protected),

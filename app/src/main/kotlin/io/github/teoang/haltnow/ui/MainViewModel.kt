@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
@@ -70,7 +71,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
    */
   fun installUpdate(release: Release) {
     if (!updater.canInstall()) getApplication<Application>().startActivity(updater.installPermissionIntent())
-    else viewModelScope.launch { updater.downloadAndInstall(release) }
+    else if (state.value.settings.updatesWaitForDelay) {
+      // Waits for the Time Delay; ApprovedUpdate installs the latest version when it ends (#5).
+      if (state.value.pendingOn(io.github.teoang.haltnow.update.UPDATE_FIELD) == null) submit(ApproveUpdate)
+    } else viewModelScope.launch { updater.downloadAndInstall(release) }
   }
 
   init {

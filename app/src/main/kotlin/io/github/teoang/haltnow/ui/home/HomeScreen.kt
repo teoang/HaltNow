@@ -69,6 +69,7 @@ import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.update.Release
+import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
@@ -137,7 +138,17 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
     ) {
       val u = update
       if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
-        item("update") { UpdateCard(u, onClick = { navigate(Screen.Settings) }, onUpdate = vm::installUpdate) }
+        item("update") {
+          Column {
+            UpdateCard(
+              u,
+              waiting = state.pendingOn(UPDATE_FIELD) != null,
+              onClick = { navigate(Screen.Settings) },
+              onUpdate = vm::installUpdate,
+            )
+            FieldStatus(vm, UPDATE_FIELD, showValue = false)
+          }
+        }
       }
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
@@ -381,7 +392,7 @@ private fun VacationCard(state: AppState) {
 
 /** A new version is out: Update starts it right here; the rest of the card opens Settings. */
 @Composable
-private fun UpdateCard(update: UpdateState, onClick: () -> Unit, onUpdate: (Release) -> Unit) {
+private fun UpdateCard(update: UpdateState, waiting: Boolean, onClick: () -> Unit, onUpdate: (Release) -> Unit) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     onClick = onClick,
@@ -395,10 +406,10 @@ private fun UpdateCard(update: UpdateState, onClick: () -> Unit, onUpdate: (Rele
         when (update) {
           is UpdateState.Downloading -> Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodyMedium)
           is UpdateState.Installing -> Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyMedium)
-          else -> {}
+          else -> if (waiting) Text(stringResource(R.string.update_waiting), style = MaterialTheme.typography.bodyMedium)
         }
       }
-      if (update is UpdateState.Available) {
+      if (update is UpdateState.Available && !waiting) {
         Button(onClick = { onUpdate(update.release) }, modifier = Modifier.padding(start = 12.dp)) {
           Text(stringResource(R.string.update_now))
         }

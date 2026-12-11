@@ -396,9 +396,40 @@ data class SetAnalytics(val on: Boolean) : Change {
   override fun apply(state: AppState) = state.updateSettings { it.copy(analytics = on) }
 }
 
+/** "Updates wait for the Time Delay" (#5). Turning it on tightens; turning it off waits. */
+@Serializable
+@SerialName("updates_wait")
+data class SetUpdatesWait(val on: Boolean) : Change {
+  override val field get() = "settings/updates_wait"
+  override fun loosens(state: AppState, now: Long) = !on && state.settings.updatesWaitForDelay
+  override fun apply(state: AppState) = state.updateSettings { it.copy(updatesWaitForDelay = on) }
+}
+
+/**
+ * The user tapped Update while updates wait for the Time Delay (#5). Once it applies, the app
+ * installs the latest version available at that moment, without asking again.
+ */
+@Serializable
+@SerialName("approve_update")
+data object ApproveUpdate : Change {
+  override val field get() = "settings/update"
+  override fun loosens(state: AppState, now: Long) = state.settings.updatesWaitForDelay
+  override fun apply(state: AppState) = state.updateSettings { it.copy(updateApproved = true) }
+}
+
+/** The approved update was handed to the installer, or there was nothing newer to install. */
+@Serializable
+@SerialName("update_handled")
+data object UpdateHandled : Change {
+  override val field get() = "settings/update_handled"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(updateApproved = false) }
+}
+
 object AdvancedRules {
   private val defaults = Settings()
 
   fun canTurnOff(s: Settings): Boolean =
-    s.dayStartMinute == defaults.dayStartMinute && s.lessPreciseLocation == defaults.lessPreciseLocation
+    s.dayStartMinute == defaults.dayStartMinute && s.lessPreciseLocation == defaults.lessPreciseLocation &&
+      s.updatesWaitForDelay == defaults.updatesWaitForDelay
 }

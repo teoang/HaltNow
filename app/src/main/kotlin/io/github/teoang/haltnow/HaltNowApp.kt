@@ -52,6 +52,7 @@ class HaltNowApp : Application() {
     scope.launch {
       repository.state.collect { EdgeAlarm.schedule(this@HaltNowApp, it, repository.now()) }
     }
+    io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),

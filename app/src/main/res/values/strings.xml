@@ -329,6 +329,10 @@
     <string name="update_installing">Installing…</string>
     <string name="update_failed">Update failed: %1$s</string>
     <string name="update_now">Update</string>
+    <string name="update_waiting">Installs by itself when the Time Delay ends</string>
+    <string name="value_update_installs">installs</string>
+    <string name="setting_updates_wait">Updates wait for the Time Delay</string>
+    <string name="updates_wait_desc">Tapping Update starts the Time Delay. When it ends, the latest version installs by itself.</string>
     <string name="update_dev_build">Updates are off in development builds</string>
     <string name="update_notifications">Get notified about updates</string>
     <string name="update_notifications_desc">Allow notifications</string>

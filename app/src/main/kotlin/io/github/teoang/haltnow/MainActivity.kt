@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,18 +65,20 @@ class MainActivity : ComponentActivity() {
           AccessibilityRequiredScreen()
           return@HaltNowTheme
         }
-        pendingOpen?.let { stack.add(it); pendingOpen = null }
+        pendingOpen?.let { open(stack, it); pendingOpen = null }
         val top = stack.last()
         LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
         // Each screen in the stack keeps its saved state (scroll position, open section) while
         // another screen is on top of it, and drops it once it leaves the stack (#48).
         val saved = rememberSaveableStateHolder()
-        val back: () -> Unit = {
-          if (stack.size > 1) {
-            val gone = stack.removeAt(stack.lastIndex)
-            if (gone !in stack) saved.removeState(Screen.encode(gone))
-          }
+        val inStack = stack.map(Screen::encode).toSet()
+        val known = remember { mutableSetOf<String>() }
+        LaunchedEffect(inStack) {
+          (known - inStack).forEach(saved::removeState)
+          known.clear()
+          known.addAll(inStack)
         }
+        val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         BackHandler(enabled = stack.size > 1, onBack = back)
         val navigate: (Screen) -> Unit = { stack.add(it) }
         AnimatedContent(top, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { screen ->
@@ -108,8 +111,13 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    screenFor(intent)?.let { s -> backStack?.add(s) ?: run { pendingOpen = s } }
+    screenFor(intent)?.let { s -> backStack?.let { open(it, s) } ?: run { pendingOpen = s } }
     startDumbphone(intent)
+  }
+
+  /** Opens [s] on top of the stack; Home goes back to the root instead. */
+  private fun open(stack: MutableList<Screen>, s: Screen) {
+    if (s == Screen.Home) while (stack.size > 1) stack.removeAt(stack.lastIndex) else stack.add(s)
   }
 
   /**
@@ -128,7 +136,8 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun screenFor(intent: Intent?): Screen? = when (intent?.getStringExtra(EXTRA_OPEN)) {
-    OPEN_UPDATE -> Screen.Settings
+    // Home shows the update card with its Update button.
+    OPEN_UPDATE -> Screen.Home
     OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { Screen.Profile(it) }
     else -> null
   }

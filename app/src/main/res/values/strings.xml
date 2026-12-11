@@ -273,6 +273,9 @@
     <string name="missing_location">Location isn\'t set to Allow all the time</string>
     <string name="missing_notifications">Notifications are off</string>
     <string name="missing_battery">Battery optimization can stop HaltNow</string>
+    <string name="dnd_rule_trigger">While this HaltNow profile is blocking</string>
+    <string name="dnd_rule_on">The profile is blocking</string>
+    <string name="dnd_rule_off">The profile isn\'t blocking</string>
     <string name="missing_usage_access">Usage access is off: daily limits can\'t count</string>
     <string name="setting_strict">Strict Mode</string>
     <string name="strict_desc">When on, changes that make your rules less restrictive wait for your Time Delay.</string>

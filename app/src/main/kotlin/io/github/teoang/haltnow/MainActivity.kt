@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.guard.ZenRules
 import io.github.teoang.haltnow.ui.ScreenStack
 import io.github.teoang.haltnow.ui.about.AboutScreen
 import io.github.teoang.haltnow.ui.home.HomeScreen
@@ -98,6 +99,13 @@ class MainActivity : ComponentActivity() {
     startDumbphone(intent)
   }
 
+  /** Tapping a profile's Do Not Disturb rule in Android's settings opens that profile (#52). */
+  private fun ruleProfile(intent: Intent?): String? {
+    val ruleId = intent?.getStringExtra(android.app.NotificationManager.EXTRA_AUTOMATIC_RULE_ID) ?: return null
+    val rule = runCatching { getSystemService(android.app.NotificationManager::class.java).getAutomaticZenRule(ruleId) }.getOrNull() ?: return null
+    return ZenRules.profileOf(rule)?.takeIf { vm.state.value.profile(it) != null }
+  }
+
   /** Opens [s] on top of the stack; Home goes back to the root instead. */
   private fun open(stack: MutableList<Screen>, s: Screen) {
     if (s == Screen.Home) while (stack.size > 1) stack.removeAt(stack.lastIndex) else stack.add(s)
@@ -118,7 +126,7 @@ class MainActivity : ComponentActivity() {
     vm.startQuickBlock(minutes)
   }
 
-  private fun screenFor(intent: Intent?): Screen? = when (intent?.getStringExtra(EXTRA_OPEN)) {
+  private fun screenFor(intent: Intent?): Screen? = ruleProfile(intent)?.let { Screen.Profile(it) } ?: when (intent?.getStringExtra(EXTRA_OPEN)) {
     // Home shows the update card with its Update button.
     OPEN_UPDATE -> Screen.Home
     OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { Screen.Profile(it) }

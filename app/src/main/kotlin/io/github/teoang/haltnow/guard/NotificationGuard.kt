@@ -89,7 +89,14 @@ class NotificationGuard : NotificationListenerService() {
     val dnd = activeWith(c) { it.options.doNotDisturb }.isNotEmpty()
     val prefs = getSharedPreferences("effects", Context.MODE_PRIVATE)
     val ours = prefs.getBoolean("dnd_set", false)
-    if (dnd && currentInterruptionFilter == INTERRUPTION_FILTER_ALL) {
+    if (ZenRules.available(this)) {
+      // One rule per profile (#52). Undo once what the older way turned on.
+      if (ours) {
+        if (currentInterruptionFilter == INTERRUPTION_FILTER_PRIORITY) requestInterruptionFilter(INTERRUPTION_FILTER_ALL)
+        prefs.edit().putBoolean("dnd_set", false).apply()
+      }
+      ZenRules.sync(this, app.repository.state.value, c)
+    } else if (dnd && currentInterruptionFilter == INTERRUPTION_FILTER_ALL) {
       requestInterruptionFilter(INTERRUPTION_FILTER_PRIORITY)
       prefs.edit().putBoolean("dnd_set", true).apply()
     } else if (!dnd && ours) {

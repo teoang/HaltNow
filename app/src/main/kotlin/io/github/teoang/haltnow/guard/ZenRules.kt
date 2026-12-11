@@ -52,11 +52,12 @@ object ZenRules {
         if (existing.value.name != w.name) nm.updateAutomaticZenRule(existing.key, existing.value.apply { name = w.name })
         existing.key
       }
-      if (sent[id] == w.active) continue
-      val state = if (w.active) Condition.STATE_TRUE else Condition.STATE_FALSE
-      val summary = context.getString(if (w.active) R.string.dnd_rule_on else R.string.dnd_rule_off)
-      nm.setAutomaticZenRuleState(id, Condition(conditionId(w.profileId), summary, state))
-      sent[id] = w.active
+      val dndOn = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+      for (on in DndRules.toSend(w, sent[id], dndOn)) {
+        val summary = context.getString(if (on) R.string.dnd_rule_on else R.string.dnd_rule_off)
+        nm.setAutomaticZenRuleState(id, Condition(conditionId(w.profileId), summary, if (on) Condition.STATE_TRUE else Condition.STATE_FALSE))
+        sent[id] = on
+      }
     }
   }
 

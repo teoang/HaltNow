@@ -13,6 +13,17 @@ object DndRules {
     state.profiles.filter { it.options.doNotDisturb }
       .map { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c)) }
 
+  /**
+   * The states to send Android for a rule, given the one sent last and whether Do Not Disturb
+   * is on. Turning Do Not Disturb off by hand pauses the rule until it goes off and on again:
+   * while the profile blocks, off then on puts it back (#52).
+   */
+  fun toSend(w: Wanted, lastSent: Boolean?, dndOn: Boolean): List<Boolean> = when {
+    w.active && !dndOn -> listOf(false, true)
+    lastSent == w.active -> emptyList()
+    else -> listOf(w.active)
+  }
+
   /** HaltNow's rules (by rule id, with the profile each is for) that no profile wants any more. */
   fun stale(existing: Map<String, String?>, wanted: List<Wanted>): List<String> {
     val ids = wanted.map { it.profileId }.toSet()

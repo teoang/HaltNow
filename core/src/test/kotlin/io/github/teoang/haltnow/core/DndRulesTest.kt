@@ -18,6 +18,19 @@ class DndRulesTest {
     assertEquals(false, DndRules.wanted(state, cond("2026-12-09T20:00")).first { it.profileId == "work" }.active)
   }
 
+  @Test fun `Do Not Disturb turned off by hand while the profile blocks is turned back on`() {
+    val on = DndRules.Wanted("work", "Work", true)
+    assertEquals(listOf(false, true), DndRules.toSend(on, lastSent = true, dndOn = false))
+    assertEquals(emptyList<Boolean>(), DndRules.toSend(on, lastSent = true, dndOn = true))
+  }
+
+  @Test fun `state changes are sent once`() {
+    val off = DndRules.Wanted("work", "Work", false)
+    assertEquals(listOf(false), DndRules.toSend(off, lastSent = true, dndOn = true))
+    assertEquals(emptyList<Boolean>(), DndRules.toSend(off, lastSent = false, dndOn = false))
+    assertEquals(listOf(false, true), DndRules.toSend(off.copy(active = true), lastSent = false, dndOn = false))
+  }
+
   @Test fun `rules of deleted profiles, or with the option off, are removed`() {
     val wanted = DndRules.wanted(state, cond("2026-12-09T10:00"))
     val existing = mapOf("r1" to "work", "r2" to "night", "r3" to "deleted", "r4" to null)

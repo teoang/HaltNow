@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,16 +96,17 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         ) {
           TextButton(onClick = back) { Text(stringResource(if (index == 0) R.string.cancel else R.string.back)) }
           androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-          if (step.skippable) {
-            val empty = when (step) {
-              WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
-              WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
-              WizardStep.LIMITS -> profile.limits.isEmpty()
-              else -> false
-            }
-            if (empty) TextButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
+          // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
+          // Next once something is.
+          val empty = step.skippable && when (step) {
+            WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
+            WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
+            WizardStep.LIMITS -> profile.limits.isEmpty()
+            else -> false
           }
-          if (step == WizardStep.SUMMARY) {
+          if (empty) {
+            OutlinedButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
+          } else if (step == WizardStep.SUMMARY) {
             Button(onClick = {
               vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim())))
               onDone(profile.id)

@@ -20,6 +20,7 @@ data class BlockReason(
     LISTED_SITE,
     NOT_IN_ALLOWED_SITES,
     UNSUPPORTED_BROWSER,
+    SHORTS,
   }
 }
 
@@ -141,6 +142,12 @@ object BlockEngine {
     } ?: return null
     val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
     return BlockReason(BlockReason.Kind.UNSUPPORTED_BROWSER, p.id, p.name, until)
+  }
+
+  /** YouTube Shorts, while an active profile blocks them (#27). */
+  fun decideShorts(state: AppState, c: Conditions): BlockReason? {
+    val p = state.profiles.firstOrNull { isActive(it, state, c) && it.options.blockShorts } ?: return null
+    return BlockReason(BlockReason.Kind.SHORTS, p.id, p.name, Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli())
   }
 
   fun decideSite(state: AppState, host: String, c: Conditions): BlockReason? {

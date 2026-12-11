@@ -221,7 +221,7 @@ data class SetPlace(override val profileId: String, val place: Place?) : Change 
 }
 
 @Serializable
-enum class ProfileOption { BLOCK_NEW_APPS, HIDE_NOTIFICATIONS, DO_NOT_DISTURB, PAUSE_PLAYBACK }
+enum class ProfileOption { BLOCK_NEW_APPS, HIDE_NOTIFICATIONS, DO_NOT_DISTURB, PAUSE_PLAYBACK, BLOCK_SHORTS }
 
 @Serializable
 @SerialName("option")
@@ -238,6 +238,7 @@ data class SetOption(override val profileId: String, val option: ProfileOption, 
         ProfileOption.HIDE_NOTIFICATIONS -> copy(hideNotifications = on)
         ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on)
         ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
+        ProfileOption.BLOCK_SHORTS -> copy(blockShorts = on)
       }
     })
   }
@@ -247,6 +248,7 @@ data class SetOption(override val profileId: String, val option: ProfileOption, 
     ProfileOption.HIDE_NOTIFICATIONS -> o.hideNotifications
     ProfileOption.DO_NOT_DISTURB -> o.doNotDisturb
     ProfileOption.PAUSE_PLAYBACK -> o.pausePlayback
+    ProfileOption.BLOCK_SHORTS -> o.blockShorts
   }
 }
 

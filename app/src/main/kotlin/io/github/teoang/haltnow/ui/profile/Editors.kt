@@ -540,6 +540,7 @@ fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusS
                 ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications_desc
                 ProfileOption.DO_NOT_DISTURB -> R.string.option_dnd_desc
                 ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback_desc
+                ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
               },
             ),
             style = MaterialTheme.typography.bodyMedium,

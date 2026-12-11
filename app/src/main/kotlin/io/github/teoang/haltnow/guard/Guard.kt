@@ -24,6 +24,8 @@ import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Browsers
+import io.github.teoang.haltnow.core.Shorts
+import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.UsageCounter
@@ -150,7 +152,7 @@ class Guard(private val service: GuardService) {
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val fg = foreground ?: return@safe
-        if (e.packageName?.toString() == fg && Browsers.isSupported(fg)) checkSiteSoon()
+        if (e.packageName?.toString() == fg && (Browsers.isSupported(fg) || fg == Shorts.YOUTUBE)) checkSiteSoon()
       }
     }
   }
@@ -211,7 +213,7 @@ class Guard(private val service: GuardService) {
       block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME)
       return
     }
-    if (Browsers.isSupported(pkg)) checkSite(pkg)
+    if (Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE) checkSite(pkg)
   }
 
   private fun checkSiteSoon() {
@@ -228,8 +230,11 @@ class Guard(private val service: GuardService) {
   private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); foreground?.let(::checkSite) } }
 
   private fun checkSite(pkg: String) {
-    val host = readHost(pkg) ?: return
-    val reason = BlockEngine.decideSite(repo.state.value, host, conditions())
+    if (pkg == Shorts.YOUTUBE) return checkShortsApp(pkg)
+    val bar = readBar(pkg) ?: return
+    val host = Browsers.hostFromBar(bar.text, bar.isFocused) ?: return
+    val shorts = if (!bar.isFocused && Shorts.isShortsUrl(bar.text)) BlockEngine.decideShorts(repo.state.value, conditions()) else null
+    val reason = shorts ?: BlockEngine.decideSite(repo.state.value, host, conditions())
     if (reason == null) {
       siteBacks = 0
       return
@@ -242,13 +247,27 @@ class Guard(private val service: GuardService) {
     handler.postDelayed(siteCheck, 700)
   }
 
-  private fun readHost(pkg: String): String? {
+  private fun readBar(pkg: String): AccessibilityNodeInfo? {
     val root = rootOf(pkg) ?: return null
     for (id in Browsers.urlBarIds(pkg)) {
-      val node = root.findAccessibilityNodeInfosByViewId(id).firstOrNull() ?: continue
-      return Browsers.hostFromBar(node.text, node.isFocused)
+      root.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let { return it }
     }
     return null
+  }
+
+  /** The Shorts player in the YouTube app: Back leaves it, the rest of YouTube stays usable (#27). */
+  private fun checkShortsApp(pkg: String) {
+    val reason = BlockEngine.decideShorts(repo.state.value, conditions()) ?: return
+    val root = rootOf(pkg) ?: return
+    val playing = Shorts.playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } }
+    if (!playing) {
+      siteBacks = 0
+      return
+    }
+    siteBacks++
+    val action = if (siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
+    block(Banner.Blocked(service.getString(R.string.shorts_label), reason), action)
+    handler.postDelayed(siteCheck, 700)
   }
 
   // ---- Windows ----

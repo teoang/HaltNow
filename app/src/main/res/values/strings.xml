@@ -209,6 +209,9 @@
     <string name="option_dnd">Do Not Disturb</string>
     <string name="option_dnd_desc">Turns on Do Not Disturb while the profile blocks.</string>
     <string name="option_pause_playback">Pause playback</string>
+    <string name="option_block_shorts">Block YouTube Shorts</string>
+    <string name="option_block_shorts_desc">Shorts are blocked in the YouTube app and on youtube.com. The rest of YouTube stays usable.</string>
+    <string name="shorts_label">YouTube Shorts</string>
     <string name="option_pause_playback_desc">Pauses audio and video playing in the background from blocked apps.</string>
 
     <!-- Wizard -->
@@ -381,5 +384,6 @@
     <string name="reason_limit_total">You\'ve used your %1$s of screen time for today in %2$s.</string>
     <string name="reason_listed_site">It\'s on the website block list of %1$s.</string>
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
+    <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
     <string name="reason_unsupported_browser">HaltNow can\'t see websites in this browser, so it\'s blocked while %1$s blocks websites.</string>
 </resources>

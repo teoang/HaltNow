@@ -57,6 +57,8 @@ data class ProfileOptions(
   val hideNotifications: Boolean = false,
   val doNotDisturb: Boolean = false,
   val pausePlayback: Boolean = false,
+  /** Blocks YouTube Shorts, in the app and on youtube.com (#27). */
+  val blockShorts: Boolean = false,
 )
 
 /**

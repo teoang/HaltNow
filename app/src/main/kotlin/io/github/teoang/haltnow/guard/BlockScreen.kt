@@ -151,5 +151,6 @@ fun reasonText(context: Context, r: BlockReason): String {
     Kind.LISTED_SITE -> context.getString(R.string.reason_listed_site, p)
     Kind.NOT_IN_ALLOWED_SITES -> context.getString(R.string.reason_not_allowed_site, p)
     Kind.UNSUPPORTED_BROWSER -> context.getString(R.string.reason_unsupported_browser, p)
+    Kind.SHORTS -> context.getString(R.string.reason_shorts, p)
   }
 }

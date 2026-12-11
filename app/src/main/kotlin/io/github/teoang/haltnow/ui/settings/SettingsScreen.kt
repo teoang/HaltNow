@@ -446,9 +446,11 @@ private fun UpdatesSection(vm: MainViewModel) {
           }) { Text(stringResource(R.string.update_now)) }
         }) else null,
       )
-      if (update is UpdateState.Downloading) {
+      if (u is UpdateState.Downloading) {
+        // Reads the snapshot [u], not the live state: the bar can be drawn once more after the
+        // state moved on to Installing, and casting the live value then crashed the app.
         LinearProgressIndicator(
-          progress = { (update as UpdateState.Downloading).progress },
+          progress = { u.progress },
           modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
       }

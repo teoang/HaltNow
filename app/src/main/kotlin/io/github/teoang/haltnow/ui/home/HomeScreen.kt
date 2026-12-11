@@ -226,7 +226,9 @@ private fun ProfileCard(
       }
       Spacer(Modifier.height(8.dp))
       Text(summary(context, profile), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
+      // Changes to the profile as a whole; edits inside it stay in the profile screen (#45).
       FieldStatus(vm, "p/${profile.id}/enabled", Modifier.padding(end = 8.dp, top = 4.dp))
+      FieldStatus(vm, "p/${profile.id}/delete", Modifier.padding(end = 8.dp, top = 4.dp))
     }
   }
 }

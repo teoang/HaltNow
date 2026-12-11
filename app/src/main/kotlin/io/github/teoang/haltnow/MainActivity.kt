@@ -14,7 +14,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -38,10 +39,17 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    pendingOpen = screenFor(intent)
+    // A recreated activity gets the same intent again: its screen is already in the saved stack.
+    if (savedInstanceState == null) pendingOpen = screenFor(intent)
     setContent {
       val state by vm.state.collectAsStateWithLifecycle()
       val guardOn by vm.guardOn.collectAsStateWithLifecycle()
+      // Above the screens that can briefly replace everything (Accessibility off), so leaving
+      // them doesn't drop the stack.
+      val stack = rememberSaveable(saver = Screen.BackStackSaver) { mutableStateListOf<Screen>(Screen.Home) }
+      backStack = stack
+      val view = LocalView.current
+      LaunchedEffect(Unit) { vm.haptics.collect { view.performHapticFeedback(it) } }
       HaltNowTheme(state.settings.theme) {
         if (!state.settings.onboardingDone) {
           OnboardingScreen(vm)
@@ -52,7 +60,6 @@ class MainActivity : ComponentActivity() {
           AccessibilityRequiredScreen()
           return@HaltNowTheme
         }
-        val stack = remember { mutableStateListOf<Screen>(Screen.Home).also { backStack = it } }
         pendingOpen?.let { stack.add(it); pendingOpen = null }
         val top = stack.last()
         LaunchedEffect(top) { Telemetry.screen(screenName(top)) }

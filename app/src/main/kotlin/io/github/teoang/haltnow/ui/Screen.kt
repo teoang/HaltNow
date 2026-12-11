@@ -1,5 +1,9 @@
 package io.github.teoang.haltnow.ui
 
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+
 sealed interface Screen {
   data object Home : Screen
   data object Waiting : Screen
@@ -8,4 +12,40 @@ sealed interface Screen {
   data object NewProfile : Screen
   data object Onboarding : Screen
   data class Profile(val id: String) : Screen
+
+  companion object {
+    /**
+     * Keeps the back stack when Android recreates the activity (a theme change, for example
+     * from a Do Not Disturb mode that turns on the dark theme) or restarts the process (#34).
+     */
+    val BackStackSaver = listSaver<SnapshotStateList<Screen>, String>(
+      save = { stack -> stack.map(::encode) },
+      restore = { saved -> saved.mapNotNull(::decode).ifEmpty { listOf(Home) }.toMutableStateList() },
+    )
+
+    private const val PROFILE = "profile:"
+
+    private fun encode(s: Screen): String = when (s) {
+      Home -> "home"
+      Waiting -> "waiting"
+      Settings -> "settings"
+      About -> "about"
+      NewProfile -> "new_profile"
+      Onboarding -> "onboarding"
+      is Profile -> PROFILE + s.id
+    }
+
+    private fun decode(s: String): Screen? = when {
+      s.startsWith(PROFILE) -> Profile(s.removePrefix(PROFILE))
+      else -> when (s) {
+        "home" -> Home
+        "waiting" -> Waiting
+        "settings" -> Settings
+        "about" -> About
+        "new_profile" -> NewProfile
+        "onboarding" -> Onboarding
+        else -> null
+      }
+    }
+  }
 }

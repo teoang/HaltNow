@@ -51,6 +51,10 @@ class HaltNowApp : Application() {
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),
     )
+    // Silent: it only shows the time left of a session the user just started.
+    nm.createNotificationChannel(
+      NotificationChannel(CHANNEL_DUMBPHONE, getString(R.string.quick_block_title), NotificationManager.IMPORTANCE_LOW),
+    )
   }
 
   private fun onUserUnlocked(callback: () -> Unit) {
@@ -67,6 +71,7 @@ class HaltNowApp : Application() {
 
   companion object {
     const val CHANNEL_UPDATES = "updates"
+    const val CHANNEL_DUMBPHONE = "dumbphone"
     lateinit var instance: HaltNowApp
       private set
   }

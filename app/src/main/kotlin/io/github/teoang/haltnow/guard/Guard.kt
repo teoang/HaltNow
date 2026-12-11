@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -315,6 +316,7 @@ class Guard(private val service: GuardService) {
 
   fun showBanner(b: Banner) {
     if (banner == b && overlay.isShown) return
+    val fresh = !overlay.isShown
     banner = b
     handler.removeCallbacks(pinWatch)
     if (b is Banner.Blocked && b.pinned) handler.postDelayed(pinWatch, PIN_WATCH_MS)
@@ -326,6 +328,10 @@ class Guard(private val service: GuardService) {
         onClose = { safe { closeBanner() } },
         onOpenProfile = { id -> safe { closeBanner(); openProfile(id) } },
       )
+    }
+    // Felt once per banner (#37): a firm click for a block, a double "no" for a bypass attempt.
+    if (fresh) {
+      overlay.haptic(if (b == Banner.Protected) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
     }
   }
 
@@ -414,6 +420,7 @@ class Guard(private val service: GuardService) {
     if (now - lastEffects > 2_000) {
       lastEffects = now
       NotificationGuard.running?.let { safe { it.apply() } }
+      safe { DumbphoneLiveUpdate.sync(service, repo.state.value, repo.now()) }
       safe { app.places.sync(repo.state.value) }
     }
     if (now - lastFlush > 30_000) {

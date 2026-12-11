@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.ui
 
 import android.app.Application
 import android.net.Uri
+import android.view.HapticFeedbackConstants
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.teoang.haltnow.HaltNowApp
@@ -11,17 +12,23 @@ import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.RestoreBackup
+import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.AdminReceiver
+import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Release
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -86,22 +93,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   fun submit(vararg changes: Change): List<PendingChange> = submit(changes.toList())
   fun submit(changes: List<Change>): List<PendingChange> =
-    repo.submit(changes).also { Telemetry.changes(changes, it.size) }
+    repo.submit(changes).also { queued ->
+      Telemetry.changes(changes, queued.size)
+      feel(changes, queued)
+    }
+
+  private val _haptics = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+  /** Vibrations for the UI to play (#37), following the phone's touch vibration setting. */
+  val haptics: SharedFlow<Int> = _haptics.asSharedFlow()
+
+  /**
+   * A confirmation for the changes that matter (Strict Mode on, a profile on), and a lighter
+   * tick when something waits for the Time Delay instead. Nothing for ordinary edits.
+   */
+  private fun feel(changes: List<Change>, queued: List<PendingChange>) {
+    val important = changes.any { (it is SetStrictMode && it.on) || (it is SetEnabled && it.enabled) }
+    when {
+      queued.isNotEmpty() -> _haptics.tryEmit(HapticFeedbackConstants.CLOCK_TICK)
+      important -> _haptics.tryEmit(HapticFeedbackConstants.CONFIRM)
+    }
+  }
   fun preview(changes: List<Change>) = repo.preview(changes)
   fun cancel(pendingId: String) = repo.cancel(pendingId)
 
   fun startQuickBlock(minutes: Int) {
     submit(SetQuickBlockEnd(repo.now() + minutes * 60_000L, installed.quickBlockAllowlist()))
+    _haptics.tryEmit(HapticFeedbackConstants.CONFIRM)
+    syncLiveUpdate()
   }
 
   fun extendQuickBlock(minutes: Int) {
     val q = state.value.activeQuickBlock(repo.now()) ?: return
     submit(SetQuickBlockEnd(q.endsAt + minutes * 60_000L))
+    syncLiveUpdate()
   }
 
   fun stopQuickBlock() {
     submit(SetQuickBlockEnd(repo.now()))
+    syncLiveUpdate()
   }
+
+  /** Right away, not at the guard's next check: the countdown appears as the session starts. */
+  private fun syncLiveUpdate() = DumbphoneLiveUpdate.sync(getApplication(), state.value, repo.now())
 
   fun label(pkg: String) = installed.label(pkg)
 

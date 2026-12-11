@@ -106,6 +106,11 @@ class OverlayHost(private val service: AccessibilityService) {
     } catch (_: Exception) {}
   }
 
+  /** A vibration from the cover, following the phone's touch vibration setting (#37). */
+  fun haptic(feedback: Int) {
+    view?.performHapticFeedback(feedback)
+  }
+
   /** The whole screen but the navigation bar, wherever it is. */
   private fun aboveNavigationBar(): WindowManager.LayoutParams {
     val metrics = wm.currentWindowMetrics

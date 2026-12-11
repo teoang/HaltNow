@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Dumbphone mode's countdown as a Live Update (#40). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Schedules, waiting changes and timers apply at their exact time, screen off too (#41).
+         Granted at install; HaltNow isn't distributed on Google Play. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Place-based blocks only; asked for when the user adds a place to a profile. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -52,6 +55,11 @@
 
         <receiver
             android:name=".update.InstallResultReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".guard.EdgeReceiver"
+            android:directBootAware="true"
             android:exported="false" />
 
         <service

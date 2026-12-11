@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
+import io.github.teoang.haltnow.guard.EdgeAlarm
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -46,6 +47,10 @@ class HaltNowApp : Application() {
       scope.launch {
         repository.state.map { it.settings.analytics }.distinctUntilChanged().collect { Telemetry.apply(this@HaltNowApp, it) }
       }
+    }
+    // Every state change can move the next time edge (#41).
+    scope.launch {
+      repository.state.collect { EdgeAlarm.schedule(this@HaltNowApp, it, repository.now()) }
     }
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(

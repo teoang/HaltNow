@@ -1,0 +1,61 @@
+package io.github.teoang.haltnow.guard
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.TimeEdges
+import java.time.ZoneId
+
+/**
+ * Wakes HaltNow exactly at the next time edge (#41), screen off and Doze included, so waiting
+ * changes apply and Do Not Disturb, paused playback and hidden notifications follow the schedule
+ * to the second instead of at the next screen on.
+ */
+object EdgeAlarm {
+
+  /** Sets the alarm for the next edge after [now], or cancels it when nothing changes with time. */
+  fun schedule(context: Context, state: AppState, now: Long) {
+    val am = context.getSystemService(AlarmManager::class.java)
+    val intent = PendingIntent.getBroadcast(
+      context,
+      0,
+      Intent(context, EdgeReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val at = TimeEdges.next(state, now, ZoneId.systemDefault())
+    if (at == null) {
+      am.cancel(intent)
+      return
+    }
+    // USE_EXACT_ALARM is granted at install; the check only guards against odd builds.
+    if (am.canScheduleExactAlarms()) {
+      am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+    } else {
+      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+    }
+  }
+}
+
+class EdgeReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val app = context.applicationContext as HaltNowApp
+    try {
+      val repo = app.repository
+      repo.tick()
+      val state = repo.state.value
+      NotificationGuard.running?.apply()
+      DumbphoneLiveUpdate.sync(app, state, repo.now())
+      app.places.sync(state)
+    } catch (e: Exception) {
+      Log.e("HaltNow", "Time edge failed", e)
+    } finally {
+      // A schedule edge doesn't change the state, so nothing else would set the next alarm.
+      runCatching { EdgeAlarm.schedule(app, app.repository.state.value, app.repository.now()) }
+    }
+  }
+}

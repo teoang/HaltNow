@@ -58,6 +58,10 @@ class HaltNowApp : Application() {
       NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),
     )
     // Silent: it only shows the time left of a session the user just started.
+    // Minimal: collapsed at the bottom of the shade, no status bar icon.
+    nm.createNotificationChannel(
+      NotificationChannel(CHANNEL_PROTECTION, getString(R.string.channel_protection), NotificationManager.IMPORTANCE_MIN),
+    )
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_DUMBPHONE, getString(R.string.quick_block_title), NotificationManager.IMPORTANCE_LOW),
     )
@@ -78,6 +82,7 @@ class HaltNowApp : Application() {
   companion object {
     const val CHANNEL_UPDATES = "updates"
     const val CHANNEL_DUMBPHONE = "dumbphone"
+    const val CHANNEL_PROTECTION = "protection"
     lateinit var instance: HaltNowApp
       private set
   }

@@ -319,6 +319,9 @@
 
     <!-- Updates -->
     <string name="channel_updates">Updates</string>
+    <string name="channel_protection">Protection</string>
+    <string name="protection_notification_title">HaltNow is on</string>
+    <string name="protection_notification_text">Your rules keep running in the background</string>
     <string name="update_notification_title">HaltNow update available</string>
     <string name="update_notification_text">Version %1$s is ready to install</string>
     <string name="update_title">Update HaltNow</string>

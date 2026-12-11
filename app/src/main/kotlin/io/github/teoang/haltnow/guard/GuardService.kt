@@ -19,6 +19,7 @@ class GuardService : AccessibilityService() {
     super.onServiceConnected()
     running = this
     guard = Guard(this).also { it.start() }
+    ProtectionService.start(this)
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -30,6 +31,7 @@ class GuardService : AccessibilityService() {
   override fun onUnbind(intent: android.content.Intent?): Boolean {
     guard?.stop()
     guard = null
+    ProtectionService.stop(this)
     return super.onUnbind(intent)
   }
 

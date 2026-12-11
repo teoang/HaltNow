@@ -14,7 +14,9 @@ import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetStrictMode
+import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.AdminReceiver
@@ -103,11 +105,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   val haptics: SharedFlow<Int> = _haptics.asSharedFlow()
 
   /**
-   * A confirmation for the changes that matter (Strict Mode on, a profile on), and a lighter
+   * A confirmation for the changes that matter (Strict Mode, Prevent bypasses mode, Vacation Mode
+   * or a profile turned on), and a lighter
    * tick when something waits for the Time Delay instead. Nothing for ordinary edits.
    */
   private fun feel(changes: List<Change>, queued: List<PendingChange>) {
-    val important = changes.any { (it is SetStrictMode && it.on) || (it is SetEnabled && it.enabled) }
+    val important = changes.any {
+      (it is SetStrictMode && it.on) || (it is SetPreventBypasses && it.on) ||
+        (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled)
+    }
     when {
       queued.isNotEmpty() -> _haptics.tryEmit(HapticFeedbackConstants.CLOCK_TICK)
       important -> _haptics.tryEmit(HapticFeedbackConstants.CONFIRM)

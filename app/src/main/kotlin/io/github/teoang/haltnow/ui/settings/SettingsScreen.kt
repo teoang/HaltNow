@@ -203,7 +203,6 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
             stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
           } ?: stringResource(R.string.vacation_desc),
           icon = Icons.Rounded.BeachAccess,
-          onClick = { vacationDialog = true },
           trailing = {
             // On opens the period dialog; off ends or cancels the period right away (it tightens).
             Switch(

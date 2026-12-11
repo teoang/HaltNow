@@ -25,6 +25,19 @@ object Browsers {
 
   fun isSupported(pkg: String) = pkg in supported
 
+  private val firefox = setOf("org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.focus")
+
+  /**
+   * Typed into the address bar in place of a blocked website (#58), so the browser leaves the
+   * blocked page and stays usable: the browser's own new tab page. It has no domain, so no
+   * website rule ever blocks it.
+   */
+  fun neutralPage(pkg: String): String = when {
+    supported[pkg] == listOf("url_bar") -> "chrome://newtab"
+    pkg in firefox -> "about:home"
+    else -> "about:blank"
+  }
+
   /** Fully qualified view ids ("pkg:id/name") to look up in [pkg]'s window. */
   fun urlBarIds(pkg: String): List<String> = supported[pkg].orEmpty().map { "$pkg:id/$it" }
 

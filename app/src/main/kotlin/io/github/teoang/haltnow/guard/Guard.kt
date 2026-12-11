@@ -239,11 +239,10 @@ class Guard(private val service: GuardService) {
       siteBacks = 0
       return
     }
-    // Back leaves the page (or closes a tab opened from a link). If the site is still there
-    // after a few tries, go Home.
-    siteBacks++
-    val action = if (siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
-    block(Banner.Blocked(host.removePrefix("www."), reason), action)
+    // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
+    // left the tab in place, and reopening the browser blocked it again (#58).
+    block(Banner.Blocked(host.removePrefix("www."), reason), GlobalAction.NONE)
+    if (!replaceWithNeutralPage(pkg, bar)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     handler.postDelayed(siteCheck, 700)
   }
 
@@ -314,7 +313,28 @@ class Guard(private val service: GuardService) {
 
   // ---- Blocking ----
 
-  enum class GlobalAction { HOME, BACK }
+  enum class GlobalAction { HOME, BACK, NONE }
+
+  private var lastNeutralPage = 0L
+
+  /**
+   * Types the browser's neutral page into its address bar and confirms it. At most once every
+   * 2 s, while the browser is still loading the last one.
+   */
+  private fun replaceWithNeutralPage(pkg: String, bar: AccessibilityNodeInfo): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastNeutralPage < 2_000) return true
+    lastNeutralPage = now
+    bar.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+    bar.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    val args = android.os.Bundle().apply {
+      putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, Browsers.neutralPage(pkg))
+    }
+    // The focused bar can be a new node: look it up again.
+    val edit = readBar(pkg)?.takeIf { it.isFocused } ?: bar
+    if (!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+    return edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+  }
 
   private fun block(b: Banner, action: GlobalAction) {
     // A pinned app can't be left with Home or Back: cover it for good and unpin it.
@@ -327,9 +347,11 @@ class Guard(private val service: GuardService) {
     val now = SystemClock.elapsedRealtime()
     if (now - lastGlobalAction < 400) return
     lastGlobalAction = now
-    service.performGlobalAction(
-      if (action == GlobalAction.HOME) AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK,
-    )
+    when (action) {
+      GlobalAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+      GlobalAction.NONE -> {}
+    }
     creditTime()
   }
 

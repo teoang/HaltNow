@@ -53,4 +53,16 @@ class BrowsersTest {
     assertEquals(listOf("com.android.chrome:id/url_bar"), Browsers.urlBarIds("com.android.chrome"))
     assertEquals(emptyList<String>(), Browsers.urlBarIds("com.whatsapp"))
   }
+
+  @Test fun `the neutral page opened after a blocked site is never blocked (#58)`() {
+    // Even "Block all websites except these" can't block it: otherwise the new tab would be
+    // blocked again and the browser would loop.
+    assertEquals("chrome://newtab", Browsers.neutralPage("com.android.chrome"))
+    assertEquals("chrome://newtab", Browsers.neutralPage("com.brave.browser"))
+    assertEquals("about:home", Browsers.neutralPage("org.mozilla.firefox"))
+    assertEquals("about:blank", Browsers.neutralPage("com.sec.android.app.sbrowser"))
+    for (pkg in Browsers.supported.keys) {
+      assertEquals(pkg, null, Browsers.hostFromBar(Browsers.neutralPage(pkg), focused = false))
+    }
+  }
 }

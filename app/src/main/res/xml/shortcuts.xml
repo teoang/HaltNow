@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon to start Dumbphone mode with one of its durations (#51). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="dumbphone_15"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_dumbphone_15"
+        android:shortcutLongLabel="@string/shortcut_dumbphone_15_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.teoang.haltnow"
+            android:targetClass="io.github.teoang.haltnow.MainActivity">
+            <extra android:name="dumbphone_minutes" android:value="15" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="dumbphone_30"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_dumbphone_30"
+        android:shortcutLongLabel="@string/shortcut_dumbphone_30_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.teoang.haltnow"
+            android:targetClass="io.github.teoang.haltnow.MainActivity">
+            <extra android:name="dumbphone_minutes" android:value="30" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="dumbphone_60"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_dumbphone_60"
+        android:shortcutLongLabel="@string/shortcut_dumbphone_60_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.teoang.haltnow"
+            android:targetClass="io.github.teoang.haltnow.MainActivity">
+            <extra android:name="dumbphone_minutes" android:value="60" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="dumbphone_180"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_dumbphone_180"
+        android:shortcutLongLabel="@string/shortcut_dumbphone_180_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.teoang.haltnow"
+            android:targetClass="io.github.teoang.haltnow.MainActivity">
+            <extra android:name="dumbphone_minutes" android:value="180" />
+        </intent>
+    </shortcut>
+</shortcuts>

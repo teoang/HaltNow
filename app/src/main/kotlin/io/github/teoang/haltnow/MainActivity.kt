@@ -41,7 +41,10 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     // A recreated activity gets the same intent again: its screen is already in the saved stack.
-    if (savedInstanceState == null) pendingOpen = screenFor(intent)
+    if (savedInstanceState == null) {
+      pendingOpen = screenFor(intent)
+      startDumbphone(intent)
+    }
     setContent {
       val state by vm.state.collectAsStateWithLifecycle()
       val guardOn by vm.guardOn.collectAsStateWithLifecycle()
@@ -106,6 +109,22 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     screenFor(intent)?.let { s -> backStack?.add(s) ?: run { pendingOpen = s } }
+    startDumbphone(intent)
+  }
+
+  /**
+   * An app shortcut starts Dumbphone mode (#51). Only when none is running: starting again
+   * could set an earlier end, which would only loosen the block.
+   */
+  private fun startDumbphone(intent: Intent?) {
+    if (intent?.hasExtra(EXTRA_DUMBPHONE_MINUTES) != true) return
+    // The shortcut XML may deliver the value as a string or as an int.
+    val minutes = intent.getStringExtra(EXTRA_DUMBPHONE_MINUTES)?.toIntOrNull()
+      ?: intent.getIntExtra(EXTRA_DUMBPHONE_MINUTES, 0)
+    if (minutes <= 0) return
+    val state = vm.state.value
+    if (!state.settings.onboardingDone || state.activeQuickBlock(System.currentTimeMillis()) != null) return
+    vm.startQuickBlock(minutes)
   }
 
   private fun screenFor(intent: Intent?): Screen? = when (intent?.getStringExtra(EXTRA_OPEN)) {
@@ -116,6 +135,7 @@ class MainActivity : ComponentActivity() {
 
   companion object {
     const val EXTRA_OPEN = "open"
+    const val EXTRA_DUMBPHONE_MINUTES = "dumbphone_minutes"
     const val EXTRA_PROFILE_ID = "profile_id"
     const val OPEN_UPDATE = "update"
     const val OPEN_PROFILE = "profile"

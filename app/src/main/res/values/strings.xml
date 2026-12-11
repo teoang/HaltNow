@@ -132,6 +132,14 @@
 
     <!-- Quick block -->
     <string name="quick_block_title">Dumbphone mode</string>
+    <string name="shortcut_dumbphone_15">15 min</string>
+    <string name="shortcut_dumbphone_15_long">Dumbphone mode for 15 min</string>
+    <string name="shortcut_dumbphone_30">30 min</string>
+    <string name="shortcut_dumbphone_30_long">Dumbphone mode for 30 min</string>
+    <string name="shortcut_dumbphone_60">1 h</string>
+    <string name="shortcut_dumbphone_60_long">Dumbphone mode for 1 h</string>
+    <string name="shortcut_dumbphone_180">3 h</string>
+    <string name="shortcut_dumbphone_180_long">Dumbphone mode for 3 h</string>
     <string name="quick_block_subtitle">Calls, messages, HaltNow and Maps stay available.</string>
     <string name="quick_block_active">Everything is blocked</string>
     <string name="quick_block_remaining">%1$s left · until %2$s</string>

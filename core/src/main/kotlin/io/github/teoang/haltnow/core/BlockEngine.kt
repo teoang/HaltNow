@@ -23,6 +23,7 @@ data class BlockReason(
     NOT_IN_ALLOWED_SITES,
     UNSUPPORTED_BROWSER,
     SHORTS,
+    REELS,
   }
 }
 
@@ -147,9 +148,16 @@ object BlockEngine {
   }
 
   /** YouTube Shorts, while an active profile blocks them (#27). */
-  fun decideShorts(state: AppState, c: Conditions): BlockReason? {
-    val p = state.profiles.firstOrNull { isActive(it, state, c) && it.options.blockShorts } ?: return null
-    return BlockReason(BlockReason.Kind.SHORTS, p.id, p.name, Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli())
+  fun decideShorts(state: AppState, c: Conditions): BlockReason? =
+    decideOption(state, c, ProfileOption.BLOCK_SHORTS, BlockReason.Kind.SHORTS)
+
+  /** Instagram Reels, while an active profile blocks them. */
+  fun decideReels(state: AppState, c: Conditions): BlockReason? =
+    decideOption(state, c, ProfileOption.BLOCK_REELS, BlockReason.Kind.REELS)
+
+  private fun decideOption(state: AppState, c: Conditions, o: ProfileOption, kind: BlockReason.Kind): BlockReason? {
+    val p = state.profiles.firstOrNull { isActive(it, state, c) && it.options.get(o) } ?: return null
+    return BlockReason(kind, p.id, p.name, Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli())
   }
 
   /** [address] is what the address bar shows: a host, or a full link (#62). */

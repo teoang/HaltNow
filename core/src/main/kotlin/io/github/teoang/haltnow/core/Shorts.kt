@@ -17,3 +17,23 @@ object Shorts {
     return Sites.matches(host, "youtube.com") && (path == "/shorts" || path.startsWith("/shorts/") || path.startsWith("/shorts?"))
   }
 }
+
+/** Where Instagram Reels are shown. */
+object Reels {
+  const val INSTAGRAM = "com.instagram.android"
+
+  /**
+   * View ids of the full-screen Reels viewer in the Instagram app ("pkg:id/name"). Instagram
+   * calls Reels "clips" internally. Not documented: an Instagram update can rename them.
+   */
+  val viewerIds: List<String> =
+    listOf("clips_viewer_view_pager", "clips_viewer_fragment_container").map { "$INSTAGRAM:id/$it" }
+
+  /** Whether an address bar shows a Reels page: instagram.com/reel/… or /reels/… on any Instagram host. */
+  fun isReelsUrl(bar: CharSequence?): Boolean {
+    val a = Sites.parse(bar?.toString() ?: return false) ?: return false
+    if (!Sites.matches(a.host, "instagram.com")) return false
+    val first = a.path.removePrefix("/").substringBefore('/')
+    return first == "reel" || first == "reels"
+  }
+}

@@ -25,6 +25,8 @@ import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Shorts
+import io.github.teoang.haltnow.core.Reels
+import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.NewApps
@@ -160,7 +162,7 @@ class Guard(private val service: GuardService) {
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val fg = foreground ?: return@safe
-        if (e.packageName?.toString() == fg && (Browsers.isSupported(fg) || fg == Shorts.YOUTUBE)) checkSiteSoon()
+        if (e.packageName?.toString() == fg && watchesContent(fg)) checkSiteSoon()
       }
     }
   }
@@ -222,8 +224,11 @@ class Guard(private val service: GuardService) {
       block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME)
       return
     }
-    if (Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE) checkSite(pkg)
+    if (watchesContent(pkg)) checkSite(pkg)
   }
+
+  /** Apps whose content is read: browsers for the address, YouTube and Instagram for their players. */
+  private fun watchesContent(pkg: String) = Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE || pkg == Reels.INSTAGRAM
 
   private fun checkSiteSoon() {
     val now = SystemClock.elapsedRealtime()
@@ -239,18 +244,30 @@ class Guard(private val service: GuardService) {
   private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); foreground?.let(::checkSite) } }
 
   private fun checkSite(pkg: String) {
-    if (pkg == Shorts.YOUTUBE) return checkShortsApp(pkg)
+    if (pkg == Shorts.YOUTUBE) return checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts)
+    if (pkg == Reels.INSTAGRAM) return checkPlayerApp(pkg, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels)
     val bar = readBar(pkg) ?: return
     val host = Browsers.hostFromBar(bar.text, bar.isFocused) ?: return
-    val shorts = if (!bar.isFocused && Shorts.isShortsUrl(bar.text)) BlockEngine.decideShorts(repo.state.value, conditions()) else null
-    val reason = shorts ?: BlockEngine.decideSite(repo.state.value, bar.text.toString(), conditions())
+    val state = repo.state.value
+    val c = conditions()
+    val reason = when {
+      bar.isFocused -> null
+      Shorts.isShortsUrl(bar.text) -> BlockEngine.decideShorts(state, c)
+      Reels.isReelsUrl(bar.text) -> BlockEngine.decideReels(state, c)
+      else -> null
+    } ?: BlockEngine.decideSite(state, bar.text.toString(), c)
     if (reason == null) {
       siteBacks = 0
       return
     }
+    val what = when (reason.kind) {
+      BlockReason.Kind.SHORTS -> service.getString(R.string.shorts_label)
+      BlockReason.Kind.REELS -> service.getString(R.string.reels_label)
+      else -> reason.link ?: host.removePrefix("www.")
+    }
     // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
     // left the tab in place, and reopening the browser blocked it again (#58).
-    block(Banner.Blocked(reason.link ?: host.removePrefix("www."), reason), GlobalAction.NONE)
+    block(Banner.Blocked(what, reason), GlobalAction.NONE)
     if (!replaceWithNeutralPage(pkg, bar)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     handler.postDelayed(siteCheck, 700)
   }
@@ -263,18 +280,21 @@ class Guard(private val service: GuardService) {
     return null
   }
 
-  /** The Shorts player in the YouTube app: Back leaves it, the rest of YouTube stays usable (#27). */
-  private fun checkShortsApp(pkg: String) {
-    val reason = BlockEngine.decideShorts(repo.state.value, conditions()) ?: return
+  /**
+   * A short-video player inside an app (YouTube Shorts #27, Instagram Reels): Back leaves it,
+   * the rest of the app stays usable.
+   */
+  private fun checkPlayerApp(pkg: String, playerIds: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?) {
+    val reason = decide(repo.state.value, conditions()) ?: return
     val root = rootOf(pkg) ?: return
-    val playing = Shorts.playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } }
+    val playing = playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } }
     if (!playing) {
       siteBacks = 0
       return
     }
     siteBacks++
     val action = if (siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
-    block(Banner.Blocked(service.getString(R.string.shorts_label), reason), action)
+    block(Banner.Blocked(service.getString(label), reason), action)
     handler.postDelayed(siteCheck, 700)
   }
 

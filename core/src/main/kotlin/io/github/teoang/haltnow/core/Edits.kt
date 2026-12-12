@@ -55,6 +55,7 @@ fun ProfileOptions.get(o: ProfileOption): Boolean = when (o) {
   ProfileOption.DO_NOT_DISTURB -> doNotDisturb
   ProfileOption.PAUSE_PLAYBACK -> pausePlayback
   ProfileOption.BLOCK_SHORTS -> blockShorts
+  ProfileOption.BLOCK_REELS -> blockReels
 }
 
 fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o) {
@@ -63,6 +64,7 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
   ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on)
   ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
   ProfileOption.BLOCK_SHORTS -> copy(blockShorts = on)
+  ProfileOption.BLOCK_REELS -> copy(blockReels = on)
 }
 
 /** A backup: profiles and the settings that are rules (not onboarding or Strict Mode). */

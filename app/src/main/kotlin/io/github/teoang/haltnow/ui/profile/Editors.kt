@@ -534,7 +534,18 @@ private fun TimeButton(label: String, value: String, modifier: Modifier, onClick
 fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   Column(modifier) {
-    ProfileOption.entries.forEach { o ->
+    ProfileOption.entries.groupBy { it.group }.forEach { (group, options) ->
+    io.github.teoang.haltnow.ui.components.SectionHeader(
+      stringResource(
+        when (group) {
+          ProfileOption.Group.GENERAL -> R.string.option_group_general
+          ProfileOption.Group.YOUTUBE -> R.string.option_group_youtube
+          ProfileOption.Group.INSTAGRAM -> R.string.option_group_instagram
+        },
+      ),
+      Modifier.padding(top = if (group == ProfileOption.Group.GENERAL) 0.dp else 8.dp),
+    )
+    options.forEach { o ->
       val on = profile.options.get(o)
       Row(
         Modifier.fillMaxWidth().clickable { onChange(profile.copy(options = profile.options.with(o, !on))) }
@@ -551,6 +562,7 @@ fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusS
                 ProfileOption.DO_NOT_DISTURB -> R.string.option_dnd_desc
                 ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback_desc
                 ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
+                ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
               },
             ),
             style = MaterialTheme.typography.bodyMedium,
@@ -560,6 +572,7 @@ fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusS
         Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) })
       }
       Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
+    }
     }
     val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }
     val granted by produceState(NotificationGuard.isGranted(context)) {

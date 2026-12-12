@@ -218,6 +218,12 @@
     <string name="option_block_shorts">Block YouTube Shorts</string>
     <string name="option_block_shorts_desc">Shorts are blocked in the YouTube app and on youtube.com. The rest of YouTube stays usable.</string>
     <string name="shorts_label">YouTube Shorts</string>
+    <string name="option_block_reels">Block Instagram Reels</string>
+    <string name="option_block_reels_desc">Reels are blocked in the Instagram app and on instagram.com. The rest of Instagram stays usable.</string>
+    <string name="reels_label">Instagram Reels</string>
+    <string name="option_group_general">General</string>
+    <string name="option_group_youtube">YouTube</string>
+    <string name="option_group_instagram">Instagram</string>
     <string name="option_pause_playback_desc">Pauses audio and video playing in the background from blocked apps.</string>
 
     <!-- Wizard -->
@@ -395,5 +401,6 @@
     <string name="reason_listed_site">It\'s on the website block list of %1$s.</string>
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
     <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
+    <string name="reason_reels">%1$s blocks Instagram Reels.</string>
     <string name="reason_unsupported_browser">HaltNow can\'t see websites in this browser, so it\'s blocked while %1$s blocks websites.</string>
 </resources>

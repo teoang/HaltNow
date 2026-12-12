@@ -62,6 +62,8 @@ data class ProfileOptions(
   val pausePlayback: Boolean = false,
   /** Blocks YouTube Shorts, in the app and on youtube.com (#27). */
   val blockShorts: Boolean = false,
+  /** Blocks Instagram Reels, in the app and on instagram.com. */
+  val blockReels: Boolean = false,
 )
 
 /**

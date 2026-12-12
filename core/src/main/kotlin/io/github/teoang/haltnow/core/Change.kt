@@ -241,8 +241,19 @@ data class SetPlaces(
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(places = places, placeMode = mode) }
 }
 
+/** The options a profile can turn on, each in a [group] shown under its own heading. */
 @Serializable
-enum class ProfileOption { BLOCK_NEW_APPS, HIDE_NOTIFICATIONS, DO_NOT_DISTURB, PAUSE_PLAYBACK, BLOCK_SHORTS }
+enum class ProfileOption(val group: Group) {
+  BLOCK_NEW_APPS(Group.GENERAL),
+  HIDE_NOTIFICATIONS(Group.GENERAL),
+  DO_NOT_DISTURB(Group.GENERAL),
+  PAUSE_PLAYBACK(Group.GENERAL),
+  BLOCK_SHORTS(Group.YOUTUBE),
+  BLOCK_REELS(Group.INSTAGRAM),
+  ;
+
+  enum class Group { GENERAL, YOUTUBE, INSTAGRAM }
+}
 
 @Serializable
 @SerialName("option")
@@ -250,26 +261,10 @@ data class SetOption(override val profileId: String, val option: ProfileOption, 
   override val field get() = "p/$profileId/option/${option.name}"
   override fun loosens(state: AppState, now: Long): Boolean {
     val o = state.profile(profileId)?.options ?: return false
-    return !on && get(o)
+    return !on && o.get(option)
   }
   override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
-    p.copy(options = with(p.options) {
-      when (option) {
-        ProfileOption.BLOCK_NEW_APPS -> copy(blockNewApps = on)
-        ProfileOption.HIDE_NOTIFICATIONS -> copy(hideNotifications = on)
-        ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on)
-        ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
-        ProfileOption.BLOCK_SHORTS -> copy(blockShorts = on)
-      }
-    })
-  }
-
-  private fun get(o: ProfileOptions) = when (option) {
-    ProfileOption.BLOCK_NEW_APPS -> o.blockNewApps
-    ProfileOption.HIDE_NOTIFICATIONS -> o.hideNotifications
-    ProfileOption.DO_NOT_DISTURB -> o.doNotDisturb
-    ProfileOption.PAUSE_PLAYBACK -> o.pausePlayback
-    ProfileOption.BLOCK_SHORTS -> o.blockShorts
+    p.copy(options = p.options.with(option, on))
   }
 }
 

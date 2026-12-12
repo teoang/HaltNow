@@ -250,7 +250,7 @@ class Guard(private val service: GuardService) {
     }
     // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
     // left the tab in place, and reopening the browser blocked it again (#58).
-    block(Banner.Blocked(host.removePrefix("www."), reason), GlobalAction.NONE)
+    block(Banner.Blocked(reason.link ?: host.removePrefix("www."), reason), GlobalAction.NONE)
     if (!replaceWithNeutralPage(pkg, bar)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     handler.postDelayed(siteCheck, 700)
   }

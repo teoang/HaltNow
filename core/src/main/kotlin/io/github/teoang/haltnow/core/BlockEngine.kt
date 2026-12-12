@@ -8,6 +8,8 @@ data class BlockReason(
   val until: Long? = null,
   /** The limit that ran out, for limit kinds. */
   val limit: Limit? = null,
+  /** For a site blocked by a link entry, that entry ("reddit.com/r/popular"), to name it (#62). */
+  val link: String? = null,
 ) {
   enum class Kind {
     QUICK_BLOCK,
@@ -155,10 +157,16 @@ object BlockEngine {
     val a = Sites.parse(address) ?: return null
     for (p in state.profiles) {
       if (!isActive(p, state, c)) continue
-      val listed = p.sites.any { Sites.covers(it, a) }
+      val covering = p.sites.filter { Sites.covers(it, a) }
+      // The broadest: a whole site wins over a link.
+      val entry = covering.firstOrNull { '/' !in it } ?: covering.minByOrNull { it.length }
+      val listed = entry != null
       val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
       when (p.siteMode) {
-        BlockMode.ONLY_THESE -> if (listed) return BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until)
+        BlockMode.ONLY_THESE -> if (listed) {
+          val link = entry?.takeIf { '/' in it }
+          return BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until, link = link)
+        }
         BlockMode.ALL_EXCEPT -> if (!listed) return BlockReason(BlockReason.Kind.NOT_IN_ALLOWED_SITES, p.id, p.name, until)
       }
     }

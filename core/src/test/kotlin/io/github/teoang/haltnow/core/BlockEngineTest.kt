@@ -172,6 +172,15 @@ class BlockEngineTest {
     assertNull(BlockEngine.decideSite(s, "reddit.com/?q=r/popular", c))
   }
 
+  @Test fun `a site blocked by a link is named by that link`() {
+    val c = cond("2026-12-09T10:00")
+    val s = strict(work().copy(sites = setOf("reddit.com/r/popular")))
+    assertEquals("reddit.com/r/popular", BlockEngine.decideSite(s, "www.reddit.com/r/popular/top", c)!!.link)
+    val both = strict(work().copy(sites = setOf("reddit.com", "reddit.com/r/popular")))
+    assertNull(BlockEngine.decideSite(both, "reddit.com/r/popular", c)!!.link) // the whole site is blocked
+    assertNull(BlockEngine.decideSite(strict(work().copy(sites = setOf("reddit.com"))), "reddit.com/r/x", c)!!.link)
+  }
+
   @Test fun `a link entry in allow-list mode allows only that part`() {
     val s = strict(work().copy(siteMode = BlockMode.ALL_EXCEPT, sites = setOf("youtube.com/feed/subscriptions")))
     val c = cond("2026-12-09T10:00")

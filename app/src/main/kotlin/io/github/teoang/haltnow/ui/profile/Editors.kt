@@ -531,7 +531,13 @@ private fun TimeButton(label: String, value: String, modifier: Modifier, onClick
 }
 
 @Composable
-fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus, modifier: Modifier = Modifier) {
+fun OptionsEditor(
+  profile: Profile,
+  onChange: (Profile) -> Unit,
+  status: StatusSlot = NoStatus,
+  modifier: Modifier = Modifier,
+  onOpenDnd: ((io.github.teoang.haltnow.core.DndPage) -> Unit)? = null,
+) {
   val context = LocalContext.current
   Column(modifier) {
     ProfileOption.entries.groupBy { it.group }.forEach { (group, options) ->
@@ -572,6 +578,7 @@ fun OptionsEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusS
         Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) })
       }
       Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
+      if (o == ProfileOption.DO_NOT_DISTURB && on && onOpenDnd != null) DndEntries(profile, onOpenDnd)
     }
     }
     val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }

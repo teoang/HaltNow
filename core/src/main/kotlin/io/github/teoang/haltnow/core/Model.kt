@@ -64,6 +64,8 @@ data class ProfileOptions(
   val blockShorts: Boolean = false,
   /** Blocks Instagram Reels, in the app and on instagram.com. */
   val blockReels: Boolean = false,
+  /** The Do Not Disturb mode's settings that differ from Android's defaults (#64). */
+  val dndSettings: Map<DndKey, Int> = emptyMap(),
 )
 
 /**

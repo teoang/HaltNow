@@ -25,6 +25,7 @@ enum class CriticalPoint {
   CP23_NOTIFICATION_SETTINGS, // HaltNow's notification settings page in Settings (#44)
   CP24_BATTERY_DIALOG, // "Let app always run in background?" for HaltNow
   CP25_USAGE_ACCESS, // HaltNow's Usage access page: daily limits count from it (#59)
+  CP26_DND_MODE, // A HaltNow profile's Do Not Disturb mode page: its settings are the profile's (#64)
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -71,6 +72,10 @@ data class TamperVocab(
   val batteryDialog: Set<String> = setOf("Let app always run in background?"),
   /** The main switch of HaltNow's notification settings page. */
   val notificationPage: Set<String> = setOf("All $label notifications"),
+  /** Headers that only a mode's own page shows, not the list of modes. */
+  val modePage: Set<String> = setOf("Notification filters", "When to turn on automatically"),
+  /** The trigger HaltNow gives its modes, shown on their page. */
+  val modeTrigger: Set<String> = emptySet(),
   /** Label of a Security and privacy card's X. */
   val dismissCard: Set<String> = setOf("Dismiss"),
 )
@@ -172,6 +177,7 @@ object TamperDetector {
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         has(v.notificationPage) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
         (labelExact || labelInside) && has(v.batteryDialog) -> CriticalPoint.CP24_BATTERY_DIALOG
+        has(v.modePage) && has(v.modeTrigger) -> CriticalPoint.CP26_DND_MODE
         labelInside -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES

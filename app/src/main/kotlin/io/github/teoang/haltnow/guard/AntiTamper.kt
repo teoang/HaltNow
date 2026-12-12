@@ -393,6 +393,8 @@ private object Vocabulary {
       dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
       notificationSheet = words(d.notificationSheet, "inline_turn_off_notifications", "inline_stop_button"),
       batteryDialog = words(d.batteryDialog, "high_power_prompt_title"),
+      modePage = words(d.modePage, "mode_interruption_filter_title", "zen_mode_automatic_trigger_title"),
+      modeTrigger = setOf(context.getString(R.string.dnd_rule_trigger)),
       usageAccess = words(d.usageAccess, "permit_usage_access"),
       privacyPanel = words(
         d.privacyPanel,

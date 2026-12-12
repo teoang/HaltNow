@@ -52,6 +52,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.DeleteProfile
+import io.github.teoang.haltnow.core.DndPage
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.TimeDelay
@@ -87,7 +88,7 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.LIMITS -> rest.startsWith("limit/")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "start" || rest == "end"
     Section.PLACE -> rest == "place"
-    Section.OPTIONS -> rest.startsWith("option/")
+    Section.OPTIONS -> rest.startsWith("option/") || rest.startsWith("dnd/")
   }
 }
 
@@ -112,11 +113,22 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   val draft = remember(state) { TimeDelay.projectedProfile(state, id) ?: saved }
   val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled))) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
+  var dndPage by rememberSaveable { mutableStateOf<DndPage?>(null) }
+  // Do Not Disturb pages only exist while the option is on.
+  if (dndPage != null && !draft.options.doNotDisturb) dndPage = null
+  val goBack: () -> Unit = {
+    val page = dndPage
+    when {
+      page != null -> dndPage = page.parent()
+      section != null -> section = null
+      else -> onBack()
+    }
+  }
   var confirmDelete by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf(false) }
   var menu by remember { mutableStateOf(false) }
 
-  BackHandler(enabled = section != null) { section = null }
+  BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -124,8 +136,8 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = {
       BackTopBar(
-        title = section?.let { stringResource(it.title) } ?: draft.name,
-        onBack = { if (section != null) section = null else onBack() },
+        title = dndPage?.let { stringResource(dndPageTitle(it)) } ?: section?.let { stringResource(it.title) } ?: draft.name,
+        onBack = goBack,
         scroll = scroll,
       ) {
         if (section == null) {
@@ -149,7 +161,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
     floatingActionButton = {
       ExtendedFloatingActionButton(
-        onClick = { if (section != null) section = null else onBack() },
+        onClick = { dndPage = null; if (section != null) section = null else onBack() },
         icon = { Icon(Icons.Rounded.Check, null) },
         text = { Text(stringResource(R.string.done)) },
       )
@@ -167,8 +179,13 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
         PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
       }
-      Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-        OptionsEditor(draft, edit, status)
+      // Each page starts at its top.
+      Section.OPTIONS -> androidx.compose.runtime.key(dndPage) {
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          val page = dndPage
+          if (page != null) DndEditor(draft, page, edit, { dndPage = it }, status)
+          else OptionsEditor(draft, edit, status, onOpenDnd = { dndPage = it })
+        }
       }
       null -> Column(
         Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp),

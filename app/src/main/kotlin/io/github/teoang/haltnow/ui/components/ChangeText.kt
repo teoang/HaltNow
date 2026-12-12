@@ -33,6 +33,10 @@ import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetNewApp
 import io.github.teoang.haltnow.core.SetOption
+import io.github.teoang.haltnow.core.SetDnd
+import io.github.teoang.haltnow.core.DndKey
+import io.github.teoang.haltnow.core.Senders
+import io.github.teoang.haltnow.core.Conversations
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
@@ -78,6 +82,10 @@ object ChangeText {
       is SetEnd -> ChangeLine(inProfile(s(R.string.field_end)), Format.minuteOfDay(context, change.minute))
       is SetPlaces -> ChangeLine(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
       is SetOption -> ChangeLine(inProfile(optionTitle(context, change.option)), onOff(change.on))
+      is SetDnd -> ChangeLine(
+        inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))),
+        dndValue(context, change.key, change.value),
+      )
       is SetNewApp -> ChangeLine(inProfile(appLabel(change.packageName)), s(if (change.blocked) R.string.value_blocked else R.string.value_not_blocked))
       is SetQuickBlockEnd -> ChangeLine(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
       is SetDelay -> ChangeLine(s(R.string.setting_delay), Format.delay(context, change.seconds))
@@ -143,6 +151,54 @@ object ChangeText {
       ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback
       ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts
       ProfileOption.BLOCK_REELS -> R.string.option_block_reels
+    },
+  )
+
+  fun dndTitle(context: Context, k: DndKey) = context.getString(
+    when (k) {
+      DndKey.GRAYSCALE -> R.string.dnd_grayscale
+      DndKey.KEEP_SCREEN_DARK -> R.string.dnd_dark_screen
+      DndKey.DIM_WALLPAPER -> R.string.dnd_dim_wallpaper
+      DndKey.DARK_THEME -> R.string.dnd_dark_theme
+      DndKey.HIDE_PEEK -> R.string.dnd_hide_peek
+      DndKey.HIDE_STATUS_BAR -> R.string.dnd_hide_status_bar
+      DndKey.HIDE_BADGES -> R.string.dnd_hide_badges
+      DndKey.HIDE_NOTIFICATION_LIST -> R.string.dnd_hide_list
+      DndKey.HIDE_AMBIENT -> R.string.dnd_hide_ambient
+      DndKey.HIDE_FULL_SCREEN -> R.string.dnd_hide_full_screen
+      DndKey.CONVERSATIONS -> R.string.dnd_section_conversations
+      DndKey.CALLS -> R.string.dnd_section_calls
+      DndKey.REPEAT_CALLERS -> R.string.dnd_repeat_callers
+      DndKey.MESSAGES -> R.string.dnd_section_messages
+      DndKey.PRIORITY_APPS -> R.string.dnd_priority_apps
+      DndKey.ALARMS -> R.string.dnd_alarms
+      DndKey.MEDIA -> R.string.dnd_media
+      DndKey.TOUCH_SOUNDS -> R.string.dnd_touch
+      DndKey.REMINDERS -> R.string.dnd_reminders
+      DndKey.EVENTS -> R.string.dnd_events
+    },
+  )
+
+  fun dndValue(context: Context, k: DndKey, value: Int): String = when (k) {
+    DndKey.CALLS, DndKey.MESSAGES -> sendersText(context, value)
+    DndKey.CONVERSATIONS -> conversationsText(context, value)
+    else -> context.getString(if (value == 1) R.string.value_on else R.string.value_off)
+  }
+
+  fun sendersText(context: Context, v: Int) = context.getString(
+    when (v) {
+      Senders.ANYONE -> R.string.dnd_senders_anyone
+      Senders.CONTACTS -> R.string.dnd_senders_contacts
+      Senders.STARRED -> R.string.dnd_senders_starred
+      else -> R.string.dnd_senders_nobody
+    },
+  )
+
+  fun conversationsText(context: Context, v: Int) = context.getString(
+    when (v) {
+      Conversations.ALL -> R.string.dnd_conversations_all
+      Conversations.PRIORITY -> R.string.dnd_conversations_priority
+      else -> R.string.dnd_conversations_none
     },
   )
 

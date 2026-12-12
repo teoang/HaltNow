@@ -7,11 +7,25 @@ package io.github.teoang.haltnow.core
 object DndRules {
 
   /** The rule a profile with the Do Not Disturb option should have, and whether it's on now. */
-  data class Wanted(val profileId: String, val name: String, val active: Boolean)
+  data class Wanted(
+    val profileId: String,
+    val name: String,
+    val active: Boolean,
+    /** Every setting of the mode, defaults included (#64). */
+    val settings: Map<DndKey, Int> = DndKey.entries.associateWith { it.default },
+  )
 
   fun wanted(state: AppState, c: Conditions): List<Wanted> =
     state.profiles.filter { it.options.doNotDisturb }
-      .map { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c)) }
+      .map { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd()) }
+
+  /**
+   * Whether the rule Android has must be replaced by a new one (#64). Updating it isn't enough:
+   * Android keeps what the user changed by hand in Settings over the app's values, and a rule
+   * re-added under the same condition id gets those changes back. A new rule doesn't.
+   * [current] is what Android's rule has now, read back setting by setting.
+   */
+  fun needsNewRule(current: Map<DndKey, Int>, w: Wanted): Boolean = current != w.settings
 
   /**
    * The states to send Android for a rule, given the one sent last and whether Do Not Disturb

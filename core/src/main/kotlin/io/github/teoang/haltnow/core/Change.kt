@@ -268,6 +268,21 @@ data class SetOption(override val profileId: String, val option: ProfileOption, 
   }
 }
 
+/** One setting of a profile's Do Not Disturb mode (#64). Loosens when it lets more through. */
+@Serializable
+@SerialName("dnd")
+data class SetDnd(override val profileId: String, val key: DndKey, val value: Int) : Change {
+  override val field get() = "p/$profileId/dnd/${key.name}"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val o = state.profile(profileId)?.options ?: return false
+    return key.strictness(value) < key.strictness(o.dnd(key))
+  }
+  // Ignored once Do Not Disturb is off: its settings went with it.
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    if (p.options.doNotDisturb) p.copy(options = p.options.withDnd(key, value)) else p
+  }
+}
+
 /** A newly installed app caught by "Block new apps" ([blocked] = true), or unblocked. */
 @Serializable
 @SerialName("new_app")

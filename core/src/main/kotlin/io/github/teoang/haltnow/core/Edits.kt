@@ -42,6 +42,13 @@ object ProfileDiff {
         val now = new.options.get(o)
         if (was != now) add(SetOption(id, o, now))
       }
+      // After the option: Do Not Disturb turned on first, its settings then judged on their own.
+      if (new.options.doNotDisturb) {
+        for (k in DndKey.entries) {
+          val now = new.options.dnd(k)
+          if (old.options.dnd(k) != now) add(SetDnd(id, k, now))
+        }
+      }
       (new.newApps - old.newApps).sorted().forEach { add(SetNewApp(id, it, true)) }
       (old.newApps - new.newApps).sorted().forEach { add(SetNewApp(id, it, false)) }
       if (old.enabled != new.enabled) add(SetEnabled(id, new.enabled))
@@ -61,7 +68,8 @@ fun ProfileOptions.get(o: ProfileOption): Boolean = when (o) {
 fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o) {
   ProfileOption.BLOCK_NEW_APPS -> copy(blockNewApps = on)
   ProfileOption.HIDE_NOTIFICATIONS -> copy(hideNotifications = on)
-  ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on)
+  // Its settings go with it: turned back on, it starts from Android's defaults (#64).
+  ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on, dndSettings = if (on) dndSettings else emptyMap())
   ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
   ProfileOption.BLOCK_SHORTS -> copy(blockShorts = on)
   ProfileOption.BLOCK_REELS -> copy(blockReels = on)

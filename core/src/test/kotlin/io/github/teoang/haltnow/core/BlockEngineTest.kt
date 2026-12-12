@@ -82,8 +82,8 @@ class BlockEngineTest {
   }
 
   @Test fun `place - block here, everywhere but here, and unknown location blocks`() {
-    val here = work().copy(alwaysOn = true, place = Place("Office", 45.0, 9.0, 150, PlaceMode.BLOCK_HERE))
-    val but = here.copy(place = here.place!!.copy(mode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE))
+    val here = work().copy(alwaysOn = true, places = listOf(Place("Office", 45.0, 9.0, 150)))
+    val but = here.copy(placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE)
     val t = "2026-12-09T10:00"
     assertNotNull(decide(strict(here), insta, cond(t, places = mapOf("work" to PlaceStatus.INSIDE))))
     assertNull(decide(strict(here), insta, cond(t, places = mapOf("work" to PlaceStatus.OUTSIDE))))

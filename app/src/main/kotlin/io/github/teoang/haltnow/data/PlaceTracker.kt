@@ -53,7 +53,7 @@ class PlaceTracker(private val context: Context) {
   /** Starts, switches or stops updates to match the rules. Call it when the state changes. */
   fun sync(state: AppState) {
     val wanted = when {
-      !hasPermission() || state.profiles.none { it.enabled && it.place != null } -> null
+      !hasPermission() || state.profiles.none { it.enabled && it.places.isNotEmpty() } -> null
       state.settings.lessPreciseLocation -> Source.SYSTEM
       else -> Source.GOOGLE
     }

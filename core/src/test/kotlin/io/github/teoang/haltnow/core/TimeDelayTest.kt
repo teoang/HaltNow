@@ -168,13 +168,37 @@ class TimeDelayTest {
   }
 
   @Test fun `place - adding one waits, removing is immediate, radius depends on mode`() {
-    val here = Place("Office", 45.0, 9.0, 150, PlaceMode.BLOCK_HERE)
-    assertNotNull(TimeDelay.submit(strict(work()), SetPlace("work", here), now, newId()).queued)
-    val s = strict(work().copy(place = here))
-    assertNull(TimeDelay.submit(s, SetPlace("work", null), now, newId()).queued)
-    assertNull(TimeDelay.submit(s, SetPlace("work", here.copy(radiusMeters = 300)), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetPlace("work", here.copy(radiusMeters = 50)), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetPlace("work", here.copy(latitude = 45.1)), now, newId()).queued)
+    val here = Place("Office", 45.0, 9.0, 150)
+    assertNotNull(TimeDelay.submit(strict(work()), SetPlaces("work", listOf(here)), now, newId()).queued)
+    val s = strict(work().copy(places = listOf(here)))
+    assertNull(TimeDelay.submit(s, SetPlaces("work", emptyList()), now, newId()).queued)
+    assertNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(radiusMeters = 300))), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(radiusMeters = 50))), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(latitude = 45.1))), now, newId()).queued)
+    assertNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(label = "Work"))), now, newId()).queued)
+  }
+
+  @Test fun `places - with block here, adding a place is immediate and removing one waits`() {
+    val office = Place("Office", 45.0, 9.0, 150)
+    val gym = Place("Gym", 45.2, 9.2, 100)
+    val s = strict(work().copy(places = listOf(office)))
+    assertNull(TimeDelay.submit(s, SetPlaces("work", listOf(office, gym)), now, newId()).queued)
+    val both = strict(work().copy(places = listOf(office, gym)))
+    assertNotNull(TimeDelay.submit(both, SetPlaces("work", listOf(office)), now, newId()).queued)
+    assertNull(TimeDelay.submit(both, SetPlaces("work", listOf(gym, office)), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(both, SetPlaces("work", listOf(office, gym), PlaceMode.BLOCK_EVERYWHERE_BUT_HERE), now, newId()).queued)
+  }
+
+  @Test fun `places - with everywhere but here, adding a place waits and removing one is immediate`() {
+    val home = Place("Home", 45.0, 9.0, 150)
+    val parents = Place("Parents", 45.2, 9.2, 100)
+    val but = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE
+    val s = strict(work().copy(places = listOf(home), placeMode = but))
+    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(home, parents), but), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(home.copy(radiusMeters = 300)), but), now, newId()).queued)
+    val both = strict(work().copy(places = listOf(home, parents), placeMode = but))
+    assertNull(TimeDelay.submit(both, SetPlaces("work", listOf(parents), but), now, newId()).queued)
+    assertNull(TimeDelay.submit(both, SetPlaces("work", emptyList(), but), now, newId()).queued)
   }
 
   @Test fun `options - turning one off waits`() {

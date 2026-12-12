@@ -82,6 +82,7 @@ import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
@@ -315,7 +316,7 @@ private fun summary(context: android.content.Context, p: Profile): String {
     Format.minuteOfDay(context, p.startMinute),
     Format.minuteOfDay(context, p.endMinute),
   )
-  val place = p.place?.let { " · " + it.label } ?: ""
+  val place = if (p.places.isEmpty()) "" else " · " + ChangeText.placesText(context, p.places, p.placeMode)
   return "$what\n$whenText$place"
 }
 

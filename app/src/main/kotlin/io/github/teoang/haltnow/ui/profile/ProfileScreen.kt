@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
@@ -73,6 +74,7 @@ private enum class Section(val title: Int, val prefix: String) {
   SITES(R.string.field_sites, "site"),
   LIMITS(R.string.wizard_limits, "limit"),
   WHEN(R.string.field_when, "when"),
+  PLACE(R.string.field_place, "place"),
   OPTIONS(R.string.wizard_options, "option"),
 }
 
@@ -83,7 +85,8 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.APPS -> rest.startsWith("app") || rest.startsWith("new_app/")
     Section.SITES -> rest.startsWith("site")
     Section.LIMITS -> rest.startsWith("limit/")
-    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "start" || rest == "end" || rest == "place"
+    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "start" || rest == "end"
+    Section.PLACE -> rest == "place"
     Section.OPTIONS -> rest.startsWith("option/")
   }
 }
@@ -161,6 +164,9 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
         WhenEditor(draft, edit, status)
       }
+      Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
+      }
       Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
         OptionsEditor(draft, edit, status)
       }
@@ -201,6 +207,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
                 Section.SITES -> Icons.Rounded.Language
                 Section.LIMITS -> Icons.Rounded.Timer
                 Section.WHEN -> Icons.Rounded.Schedule
+                Section.PLACE -> Icons.Rounded.Place
                 Section.OPTIONS -> Icons.Rounded.Tune
               },
               onClick = { section = s },
@@ -272,6 +279,7 @@ private fun sectionSummary(context: android.content.Context, s: Section, p: Prof
     Format.minuteOfDay(context, p.startMinute),
     Format.minuteOfDay(context, p.endMinute),
   )
+  Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
   Section.OPTIONS -> ProfileOption.entries.filter { p.options.get(it) }.joinToString(", ") { ChangeText.optionTitle(context, it) }
     .ifEmpty { context.getString(R.string.none) }
 }

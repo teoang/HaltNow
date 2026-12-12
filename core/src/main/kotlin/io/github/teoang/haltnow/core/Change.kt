@@ -213,25 +213,32 @@ data class SetEnd(override val profileId: String, val minute: Int) : Change {
 }
 
 /**
- * Sets or removes the place. Removing it blocks everywhere (tightens). Any other change counts
- * as loosening, except shrinking the area where nothing is blocked.
+ * Sets a profile's places and how they restrict it (#24). No places blocks everywhere
+ * (tightens). Otherwise it loosens when the area where the profile blocks gets smaller:
+ * with [PlaceMode.BLOCK_HERE] a place removed or shrunk, with
+ * [PlaceMode.BLOCK_EVERYWHERE_BUT_HERE] a place added or grown. Changing the mode loosens.
+ * Only centers and radii count, not names.
  */
 @Serializable
-@SerialName("place")
-data class SetPlace(override val profileId: String, val place: Place?) : Change {
+@SerialName("places")
+data class SetPlaces(
+  override val profileId: String,
+  val places: List<Place>,
+  val mode: PlaceMode = PlaceMode.BLOCK_HERE,
+) : Change {
   override val field get() = "p/$profileId/place"
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
-    if (place == null) return false
-    val old = p.place ?: return true // restricting to a place blocks less
-    val sameCenter = old.latitude == place.latitude && old.longitude == place.longitude
-    if (!sameCenter || old.mode != place.mode) return true
-    return when (place.mode) {
-      PlaceMode.BLOCK_HERE -> place.radiusMeters < old.radiusMeters
-      PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> place.radiusMeters > old.radiusMeters
+    if (places.isEmpty()) return false
+    if (p.places.isEmpty()) return true // restricting to places blocks less
+    if (p.placeMode != mode) return true
+    fun covered(place: Place, by: List<Place>) = by.any { it.sameCenter(place) && it.radiusMeters >= place.radiusMeters }
+    return when (mode) {
+      PlaceMode.BLOCK_HERE -> p.places.any { !covered(it, places) }
+      PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> places.any { !covered(it, p.places) }
     }
   }
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(place = place) }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(places = places, placeMode = mode) }
 }
 
 @Serializable

@@ -34,7 +34,17 @@ object Geo {
     return if (d <= place.radiusMeters) PlaceStatus.INSIDE else PlaceStatus.OUTSIDE
   }
 
-  /** Place status for every profile that has a place. */
+  /** Inside any of [places], outside all of them, or unknown. */
+  fun status(places: List<Place>, fix: Fix?, now: Long): PlaceStatus {
+    val each = places.map { status(it, fix, now) }
+    return when {
+      PlaceStatus.UNKNOWN in each -> PlaceStatus.UNKNOWN
+      PlaceStatus.INSIDE in each -> PlaceStatus.INSIDE
+      else -> PlaceStatus.OUTSIDE
+    }
+  }
+
+  /** Place status for every profile that has places. */
   fun statuses(state: AppState, fix: Fix?, now: Long): Map<String, PlaceStatus> =
-    state.profiles.mapNotNull { p -> p.place?.let { p.id to status(it, fix, now) } }.toMap()
+    state.profiles.filter { it.places.isNotEmpty() }.associate { p -> p.id to status(p.places, fix, now) }
 }

@@ -500,7 +500,6 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
       status("p/${profile.id}/start")
       status("p/${profile.id}/end")
     }
-    PlaceSection(profile.place, { onChange(profile.copy(place = it)) }, status, profile.id)
   }
   picking?.let { start ->
     val initial = if (start) profile.startMinute else profile.endMinute

@@ -25,9 +25,25 @@ class GeoTest {
     assertEquals(PlaceStatus.UNKNOWN, Geo.status(duomo, near, now = Geo.MAX_FIX_AGE_MS + 1))
   }
 
+  @Test fun `several places - inside any is inside, outside all is outside`() {
+    // A second place around the far point.
+    val east = Place("East", far.latitude, far.longitude, radiusMeters = 50)
+    val west = Place("West", 45.46420, 9.18000, radiusMeters = 50)
+    assertEquals(PlaceStatus.INSIDE, Geo.status(listOf(duomo, east), far, now = 1000))
+    assertEquals(PlaceStatus.INSIDE, Geo.status(listOf(duomo, east), near, now = 1000))
+    assertEquals(PlaceStatus.OUTSIDE, Geo.status(listOf(duomo, west), far, now = 1000))
+    assertEquals(PlaceStatus.UNKNOWN, Geo.status(listOf(duomo, east), null, now = 1000))
+
+    val p = work().copy(alwaysOn = true, places = listOf(duomo, east))
+    val c = Conditions(1000, ROME, places = Geo.statuses(strict(p), far, 1000))
+    assertNotNull(BlockEngine.decideApp(strict(p), "com.instagram.android", c, emptySet()))
+    val but = p.copy(placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE)
+    assertNull(BlockEngine.decideApp(strict(but), "com.instagram.android", c, emptySet()))
+  }
+
   @Test fun `block here and block everywhere but here`() {
-    val here = work().copy(alwaysOn = true, place = duomo)
-    val elsewhere = here.copy(place = duomo.copy(mode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE))
+    val here = work().copy(alwaysOn = true, places = listOf(duomo))
+    val elsewhere = here.copy(placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE)
     val insta = "com.instagram.android"
     fun decide(p: Profile, fix: Fix?): BlockReason? {
       val s = strict(p)

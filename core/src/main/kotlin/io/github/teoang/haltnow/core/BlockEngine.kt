@@ -41,11 +41,11 @@ object BlockEngine {
 
   /** Unknown location (off, no permission) counts as matching: place blocks switch on. */
   fun placeMatches(p: Profile, c: Conditions): Boolean {
-    val place = p.place ?: return true
+    if (p.places.isEmpty()) return true
     return when (c.places[p.id] ?: PlaceStatus.UNKNOWN) {
       PlaceStatus.UNKNOWN -> true
-      PlaceStatus.INSIDE -> place.mode == PlaceMode.BLOCK_HERE
-      PlaceStatus.OUTSIDE -> place.mode == PlaceMode.BLOCK_EVERYWHERE_BUT_HERE
+      PlaceStatus.INSIDE -> p.placeMode == PlaceMode.BLOCK_HERE
+      PlaceStatus.OUTSIDE -> p.placeMode == PlaceMode.BLOCK_EVERYWHERE_BUT_HERE
     }
   }
 

@@ -39,7 +39,7 @@ object Permissions {
     val o = state.profiles.map { it.options }
     val needsListener = o.any { it.hideNotifications || it.doNotDisturb || it.pausePlayback }
     if (needsListener && !granted.notificationAccess) add(Permission.NOTIFICATION_ACCESS)
-    val needsLocation = state.profiles.any { it.place != null }
+    val needsLocation = state.profiles.any { it.places.isNotEmpty() }
     if (needsLocation && granted.location != LocationAccess.ALWAYS) add(Permission.LOCATION)
     if (!granted.notifications) add(Permission.NOTIFICATIONS)
     if (!granted.battery) add(Permission.BATTERY)

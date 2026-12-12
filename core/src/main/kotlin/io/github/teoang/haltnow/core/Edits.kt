@@ -36,7 +36,7 @@ object ProfileDiff {
       (old.days - new.days).sorted().forEach { add(SetDay(id, it, false)) }
       if (old.startMinute != new.startMinute) add(SetStart(id, new.startMinute))
       if (old.endMinute != new.endMinute) add(SetEnd(id, new.endMinute))
-      if (old.place != new.place) add(SetPlace(id, new.place))
+      if (old.places != new.places || old.placeMode != new.placeMode) add(SetPlaces(id, new.places, new.placeMode))
       for (o in ProfileOption.entries) {
         val was = old.options.get(o)
         val now = new.options.get(o)

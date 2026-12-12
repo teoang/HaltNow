@@ -68,6 +68,7 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
 @Composable
 fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> Unit) {
   val apps by vm.apps.collectAsStateWithLifecycle()
+  val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
   var profile by remember { mutableStateOf(Profile(id = id, name = "")) }
   var index by rememberSaveable { mutableIntStateOf(0) }
@@ -151,6 +152,12 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         WizardStep.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
           WhenEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
+          Text(
+            stringResource(R.string.field_place),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+          )
+          PlacesEditor(profile, state.savedPlaces(), { profile = it })
         }
         WizardStep.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
@@ -195,6 +202,7 @@ private fun Summary(vm: MainViewModel, p: Profile) {
           Format.minuteOfDay(context, p.endMinute),
         ),
     )
+    add(context.getString(R.string.field_place) to ChangeText.placesText(context, p.places, p.placeMode))
     add(
       context.getString(R.string.wizard_options) to
         (ProfileOption.entries.filter { p.options.get(it) }.joinToString(", ") { ChangeText.optionTitle(context, it) }

@@ -33,7 +33,8 @@ import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetNewApp
 import io.github.teoang.haltnow.core.SetOption
-import io.github.teoang.haltnow.core.SetPlace
+import io.github.teoang.haltnow.core.Place
+import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetSite
@@ -75,12 +76,7 @@ object ChangeText {
       )
       is SetStart -> ChangeLine(inProfile(s(R.string.field_start)), Format.minuteOfDay(context, change.minute))
       is SetEnd -> ChangeLine(inProfile(s(R.string.field_end)), Format.minuteOfDay(context, change.minute))
-      is SetPlace -> ChangeLine(
-        inProfile(s(R.string.field_place)),
-        change.place?.let {
-          s(if (it.mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short, it.label)
-        } ?: s(R.string.place_anywhere),
-      )
+      is SetPlaces -> ChangeLine(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
       is SetOption -> ChangeLine(inProfile(optionTitle(context, change.option)), onOff(change.on))
       is SetNewApp -> ChangeLine(inProfile(appLabel(change.packageName)), s(if (change.blocked) R.string.value_blocked else R.string.value_not_blocked))
       is SetQuickBlockEnd -> ChangeLine(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
@@ -122,6 +118,14 @@ object ChangeText {
       BlockMode.ALL_EXCEPT -> if (apps) R.string.mode_apps_except else R.string.mode_sites_except
     },
   )
+
+  /** "Only at Home, Work", "Everywhere but Home" or "Anywhere". */
+  fun placesText(context: Context, places: List<Place>, mode: PlaceMode): String =
+    if (places.isEmpty()) context.getString(R.string.place_anywhere)
+    else context.getString(
+      if (mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short,
+      places.joinToString(", ") { it.label },
+    )
 
   fun themeText(context: Context, t: ThemeMode) = context.getString(
     when (t) {

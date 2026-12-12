@@ -32,23 +32,26 @@ data class Limit(
   val amount: Int,
 )
 
+/** How a profile's places restrict it. */
 @Serializable
 enum class PlaceMode {
-  /** Block while inside the circle. */
+  /** Block while inside any of the places. */
   BLOCK_HERE,
 
-  /** Block while outside the circle. */
+  /** Block while outside all of the places. */
   BLOCK_EVERYWHERE_BUT_HERE,
 }
 
+/** A circle on the map. */
 @Serializable
 data class Place(
   val label: String,
   val latitude: Double,
   val longitude: Double,
   val radiusMeters: Int,
-  val mode: PlaceMode = PlaceMode.BLOCK_HERE,
-)
+) {
+  fun sameCenter(other: Place) = latitude == other.latitude && longitude == other.longitude
+}
 
 /** Options that apply while the profile blocks (SPEC §6, Profiles). */
 @Serializable
@@ -63,7 +66,7 @@ data class ProfileOptions(
 
 /**
  * A profile: what to block (apps, websites, limits) and when (always while on, or [days]
- * between [startMinute] and [endMinute], optionally only in a [place]).
+ * between [startMinute] and [endMinute], optionally only in or out of its [places]).
  *
  * Days use ISO numbering (1 = Monday … 7 = Sunday). When [endMinute] <= [startMinute] the
  * window crosses midnight and belongs to the day it starts on; equal values mean 24 h.
@@ -82,7 +85,9 @@ data class Profile(
   val days: Set<Int> = (1..5).toSet(),
   val startMinute: Int = 9 * 60,
   val endMinute: Int = 18 * 60,
-  val place: Place? = null,
+  /** No places: the profile isn't tied to a place. */
+  val places: List<Place> = emptyList(),
+  val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
   val options: ProfileOptions = ProfileOptions(),
   /** Apps installed while [ProfileOptions.blockNewApps] was on; blocked until unblocked. */
   val newApps: Set<String> = emptySet(),
@@ -143,6 +148,9 @@ data class AppState(
     pending.filter { it.change.profileId == profileId }
 
   fun pendingOn(field: String): PendingChange? = pending.firstOrNull { it.change.field == field }
+
+  /** Places already saved in any profile, to reuse in another one (#24). */
+  fun savedPlaces(): List<Place> = profiles.flatMap { it.places }.distinct()
 
   fun activeQuickBlock(now: Long): QuickBlock? = quickBlock?.takeIf { now < it.endsAt }
 

@@ -18,7 +18,7 @@ class PermissionsTest {
   private val listener = ProfileOptions(hideNotifications = true)
 
   private fun state(placeProfile: Boolean = true, preventBypasses: Boolean = true, options: ProfileOptions = listener) =
-    strict(work().copy(place = if (placeProfile) place else null, options = options))
+    strict(work().copy(places = if (placeProfile) listOf(place) else emptyList(), options = options))
       .let { it.copy(settings = it.settings.copy(preventBypasses = preventBypasses)) }
 
   @Test fun `nothing missing when everything is in place`() {

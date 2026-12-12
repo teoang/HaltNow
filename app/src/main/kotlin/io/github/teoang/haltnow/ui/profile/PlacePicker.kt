@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -34,7 +39,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
+import io.github.teoang.haltnow.core.Profile
 import kotlin.math.cos
 import kotlin.math.hypot
 import okhttp3.OkHttpClient
@@ -75,62 +80,136 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
 
-/** The "Place" part of a profile's schedule: a row that opens the map picker. */
+/** What the map picker is open for: a new place, or the place at [index]. */
+private data class Picking(val index: Int?)
+
+/**
+ * A profile's places (#24): where it blocks, or everywhere except where. Places can be added
+ * from the ones saved in any profile ([saved]) or picked on the map, and removed one by one.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaceSection(place: Place?, onChange: (Place?) -> Unit, status: StatusSlot, profileId: String) {
+fun PlacesEditor(
+  profile: Profile,
+  saved: List<Place>,
+  onChange: (Profile) -> Unit,
+  status: StatusSlot = NoStatus,
+  modifier: Modifier = Modifier,
+) {
   val context = LocalContext.current
-  var picking by remember { mutableStateOf(false) }
+  val places = profile.places
+  var picking by remember { mutableStateOf<Picking?>(null) }
   var denied by remember { mutableStateOf(false) }
+  var menu by remember { mutableStateOf(false) }
+  // Runs once location is allowed (or asked for), like opening the map.
+  var after by remember { mutableStateOf<(() -> Unit)?>(null) }
   val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-    picking = true
+    after?.invoke(); after = null
   }
   val foreground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
     if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
       denied = false
-      askBackground(context, background::launch) { picking = true }
+      askBackground(context, background::launch) { after?.invoke(); after = null }
     } else {
       denied = true
+      after = null
     }
   }
-  val open = {
+  fun withLocation(action: () -> Unit) {
+    after = action
     if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION)) {
-      askBackground(context, background::launch) { picking = true }
+      askBackground(context, background::launch) { after?.invoke(); after = null }
     } else {
       foreground.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
   }
+  fun set(new: List<Place>) = onChange(profile.copy(places = new))
+  val reusable = saved.filter { it !in places }
 
-  Text(stringResource(R.string.field_place), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-  OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
-    Icon(Icons.Rounded.Place, null)
-    Text(
-      place?.let {
-        stringResource(if (it.mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short, it.label)
-      } ?: stringResource(R.string.place_anywhere),
-      modifier = Modifier.padding(start = 8.dp).weight(1f),
-    )
+  Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+      listOf(PlaceMode.BLOCK_HERE to R.string.place_mode_here, PlaceMode.BLOCK_EVERYWHERE_BUT_HERE to R.string.place_mode_elsewhere)
+        .forEachIndexed { i, (m, text) ->
+          SegmentedButton(
+            selected = profile.placeMode == m,
+            onClick = { onChange(profile.copy(placeMode = m)) },
+            shape = SegmentedButtonDefaults.itemShape(i, 2),
+          ) { Text(stringResource(text)) }
+        }
+    }
+    if (places.isEmpty()) {
+      Text(
+        stringResource(R.string.place_none),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    places.forEachIndexed { i, place ->
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { withLocation { picking = Picking(i) } }.padding(vertical = 4.dp),
+      ) {
+        Icon(Icons.Rounded.Place, null)
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+          Text(place.label, style = MaterialTheme.typography.bodyLarge)
+          Text(
+            stringResource(R.string.place_radius, place.radiusMeters),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        IconButton(onClick = { set(places - place) }) {
+          Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
+        }
+      }
+    }
+    Box {
+      OutlinedButton(
+        onClick = { if (reusable.isEmpty()) withLocation { picking = Picking(null) } else menu = true },
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(Icons.Rounded.Add, null)
+        Text(stringResource(R.string.place_add), modifier = Modifier.padding(start = 8.dp))
+      }
+      DropdownMenu(menu, onDismissRequest = { menu = false }) {
+        reusable.forEach { p ->
+          DropdownMenuItem(
+            text = { Text(p.label) },
+            leadingIcon = { Icon(Icons.Rounded.Place, null) },
+            onClick = { menu = false; withLocation { set(places + p) } },
+          )
+        }
+        DropdownMenuItem(
+          text = { Text(stringResource(R.string.place_new)) },
+          leadingIcon = { Icon(Icons.Rounded.Map, null) },
+          onClick = { menu = false; withLocation { picking = Picking(null) } },
+        )
+      }
+    }
+    if (denied) {
+      Text(
+        stringResource(R.string.place_permission_denied),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+      )
+    } else if (places.isNotEmpty() && !granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+      Text(
+        stringResource(R.string.place_background_missing),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+      )
+    }
+    status("p/${profile.id}/place")
   }
-  if (denied) {
-    Text(
-      stringResource(R.string.place_permission_denied),
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.error,
-    )
-  } else if (place != null && !granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
-    Text(
-      stringResource(R.string.place_background_missing),
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.error,
-    )
-  }
-  status("p/$profileId/place")
 
-  if (picking) {
+  picking?.let { pick ->
     PlacePicker(
-      initial = place,
-      onDismiss = { picking = false },
-      onSave = { onChange(it); picking = false },
-      onRemove = { onChange(null); picking = false },
+      initial = pick.index?.let { places.getOrNull(it) },
+      onDismiss = { picking = null },
+      onSave = { p ->
+        set(if (pick.index == null) places + p else places.mapIndexed { i, old -> if (i == pick.index) p else old })
+        picking = null
+      },
     )
   }
 }
@@ -183,14 +262,13 @@ private fun initMap(context: Context) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) -> Unit, onRemove: () -> Unit) {
+private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) -> Unit) {
   val context = LocalContext.current
   // Before any MapView exists; it does nothing after the first time.
   initMap(context)
   val defaultName = stringResource(R.string.place_default_name)
   var center by remember { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
   var radius by remember { mutableIntStateOf(initial?.radiusMeters ?: 150) }
-  var mode by remember { mutableStateOf(initial?.mode ?: PlaceMode.BLOCK_HERE) }
   var label by remember { mutableStateOf(initial?.label ?: "") }
   var radiusPx by remember { mutableFloatStateOf(0f) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -223,7 +301,6 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
           IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
           Text(stringResource(R.string.place_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-          if (initial != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.place_remove)) }
         }
         PlaceSearchField(
           geocoder = geocoder,
@@ -279,16 +356,6 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
           )
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(PlaceMode.BLOCK_HERE to R.string.place_mode_here, PlaceMode.BLOCK_EVERYWHERE_BUT_HERE to R.string.place_mode_elsewhere)
-              .forEachIndexed { i, (m, text) ->
-                SegmentedButton(
-                  selected = mode == m,
-                  onClick = { mode = m },
-                  shape = SegmentedButtonDefaults.itemShape(i, 2),
-                ) { Text(stringResource(text)) }
-              }
-          }
           Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.labelLarge)
           Slider(
             value = radius.toFloat(),
@@ -306,7 +373,7 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
           Button(
             onClick = {
               val c = center ?: return@Button
-              onSave(Place(label.trim().ifEmpty { defaultName }, c.latitude, c.longitude, radius, mode))
+              onSave(Place(label.trim().ifEmpty { defaultName }, c.latitude, c.longitude, radius))
             },
             enabled = center != null,
             modifier = Modifier.fillMaxWidth(),

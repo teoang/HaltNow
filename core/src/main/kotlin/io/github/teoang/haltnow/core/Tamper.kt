@@ -141,7 +141,10 @@ object TamperDetector {
     val texts = w.texts.map { it.trim() }.filter { it.isNotEmpty() }
     val labelExact = texts.any { it == v.label }
     // "Use HaltNow", "All HaltNow notifications", "Stop HaltNow?": a page about HaltNow.
-    val labelInside = texts.any { it != v.label && it.contains(v.label) && it !in v.ownTexts }
+    // Its modes' trigger names HaltNow too, also in the Modes list ("ON • While this HaltNow
+    // profile is blocking"): only a mode's own page is closed, as CP26 (#64).
+    fun isTrigger(t: String) = v.modeTrigger.any { it in t }
+    val labelInside = texts.any { it != v.label && it.contains(v.label) && it !in v.ownTexts && !isTrigger(it) }
     fun has(words: Set<String>) = texts.any { it in words }
 
     return when (w.pkg) {
@@ -177,7 +180,7 @@ object TamperDetector {
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         has(v.notificationPage) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
         (labelExact || labelInside) && has(v.batteryDialog) -> CriticalPoint.CP24_BATTERY_DIALOG
-        has(v.modePage) && has(v.modeTrigger) -> CriticalPoint.CP26_DND_MODE
+        has(v.modePage) && texts.any(::isTrigger) -> CriticalPoint.CP26_DND_MODE
         labelInside -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES

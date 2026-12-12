@@ -39,8 +39,19 @@ class DndTest {
   @Test fun `other modes and the list of modes stay usable`() {
     val bedtime = modePage.copy(texts = modePage.texts.map { if (it == trigger) "From 11:00 PM – 7:00 AM" else it })
     assertNull(TamperDetector.detect(listOf(bedtime), vocab))
-    val list = WindowSnap(TamperDetector.SETTINGS, listOf("Modes", "Do Not Disturb", "Off", "Focus", trigger, "Bedtime", "Off"))
-    assertNull(TamperDetector.detect(listOf(list), vocab))
+    // Recorded on the emulator, with a HaltNow mode on.
+    val list = WindowSnap(
+      TamperDetector.SETTINGS,
+      listOf(
+        "Modes", "Navigate up",
+        "Minimize distractions and take control of your attention with modes for sleep, work, driving, and everything in between",
+        "Do Not Disturb", "Bedtime", "Not set", "Driving", "Not set", "Focus", "ON • $trigger",
+        "Transit", "Set volume, Bluetooth, and more", "Create your own mode",
+      ),
+    )
+    // Under the release name, whose trigger names the app: the list was closed as CP01.
+    for (label in listOf("HaltNow Dev", "HaltNow")) assertNull(label, TamperDetector.detect(listOf(list), vocab.copy(label = label)))
+    assertNull(TamperDetector.detect(listOf(bedtime), vocab.copy(label = "HaltNow")))
   }
 
   @Test fun `defaults are Android's for a new mode`() {

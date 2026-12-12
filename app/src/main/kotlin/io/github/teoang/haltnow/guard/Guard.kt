@@ -91,6 +91,8 @@ class Guard(private val service: GuardService) {
             countedUntil = SystemClock.elapsedRealtime()
             handler.removeCallbacks(ticker)
             handler.post(ticker)
+            // Geofence reports can be late: where the phone is, now that it's in use (#56).
+            if (intent.action == Intent.ACTION_USER_PRESENT) app.places.refresh()
             evaluate()
           }
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
@@ -151,6 +153,8 @@ class Guard(private val service: GuardService) {
         // The event names the app before the window list catches up with it: check it first,
         // so the banner covers a blocked app on its very first frame.
         e.packageName?.toString()?.let { if (isAppEvent(e)) checkApp(it) }
+        // An app opened: where the phone is now, as geofence reports can be late (#56).
+        app.places.refresh()
         evaluate()
       }
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()

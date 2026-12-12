@@ -77,6 +77,10 @@
             android:name=".guard.EdgeReceiver"
             android:directBootAware="true"
             android:exported="false" />
+        <!-- Geofence entries and exits for place-based profiles (#56). -->
+        <receiver
+            android:name=".data.GeofenceReceiver"
+            android:exported="false" />
 
         <service
             android:name=".guard.GuardService"

@@ -243,7 +243,7 @@ class Guard(private val service: GuardService) {
     val bar = readBar(pkg) ?: return
     val host = Browsers.hostFromBar(bar.text, bar.isFocused) ?: return
     val shorts = if (!bar.isFocused && Shorts.isShortsUrl(bar.text)) BlockEngine.decideShorts(repo.state.value, conditions()) else null
-    val reason = shorts ?: BlockEngine.decideSite(repo.state.value, host, conditions())
+    val reason = shorts ?: BlockEngine.decideSite(repo.state.value, bar.text.toString(), conditions())
     if (reason == null) {
       siteBacks = 0
       return

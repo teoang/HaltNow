@@ -166,7 +166,7 @@
     <string name="apps_hint_only">The apps you check are blocked while the profile is active.</string>
     <string name="apps_hint_except">Every app is blocked except the ones you check. Calls, the keyboard and the home screen always work.</string>
     <string name="search_apps">Search apps</string>
-    <string name="sites_hint_only">These websites and their subdomains are blocked.</string>
+    <string name="sites_hint_only">These websites and their subdomains are blocked. Add a link, like reddit.com/r/popular, to block only that part of a site.</string>
     <string name="sites_hint_except">Every website is blocked except these.</string>
     <string name="site_invalid">That doesn\'t look like a website</string>
     <string name="sites_browsers_note">Websites are blocked in the browsers HaltNow supports. While a website rule is active, other browsers are blocked.</string>

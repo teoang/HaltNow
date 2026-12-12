@@ -141,6 +141,19 @@ class TimeDelayTest {
     assertNull(remove.queued)
   }
 
+  @Test fun `narrowing a site to a link waits, broadening it is immediate`() {
+    val s = strict(work().copy(sites = setOf("reddit.com")))
+    // Narrowing: the link is added at once, removing the whole site waits.
+    val add = TimeDelay.submit(s, SetSite("work", "reddit.com/r/popular", true), now, newId())
+    assertNull(add.queued)
+    val remove = TimeDelay.submit(add.state, SetSite("work", "reddit.com", false), now, newId())
+    assertNotNull(remove.queued)
+    assertEquals(setOf("reddit.com", "reddit.com/r/popular"), remove.state.profile("work")!!.sites)
+    // Broadening back to the whole site is immediate.
+    val narrow = strict(work().copy(sites = setOf("reddit.com/r/popular")))
+    assertNull(TimeDelay.submit(narrow, SetSite("work", "reddit.com", true), now, newId()).queued)
+  }
+
   @Test fun `switching list mode always waits`() {
     assertNotNull(TimeDelay.submit(strict(work()), SetAppMode("work", BlockMode.ALL_EXCEPT), now, newId()).queued)
   }

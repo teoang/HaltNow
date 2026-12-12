@@ -220,7 +220,7 @@ fun SitesEditor(
   var input by remember { mutableStateOf("") }
   var error by remember { mutableStateOf(false) }
   val add = {
-    val d = Sites.normalizeDomain(input)
+    val d = Sites.normalizeEntry(input)
     if (d == null) error = true else {
       onChange(profile.copy(sites = profile.sites + d)); input = ""; error = false
     }

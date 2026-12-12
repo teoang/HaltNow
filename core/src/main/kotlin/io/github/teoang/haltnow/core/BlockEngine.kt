@@ -150,11 +150,12 @@ object BlockEngine {
     return BlockReason(BlockReason.Kind.SHORTS, p.id, p.name, Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli())
   }
 
-  fun decideSite(state: AppState, host: String, c: Conditions): BlockReason? {
-    val h = Sites.normalizeHost(host) ?: return null
+  /** [address] is what the address bar shows: a host, or a full link (#62). */
+  fun decideSite(state: AppState, address: String, c: Conditions): BlockReason? {
+    val a = Sites.parse(address) ?: return null
     for (p in state.profiles) {
       if (!isActive(p, state, c)) continue
-      val listed = p.sites.any { Sites.matches(h, it) }
+      val listed = p.sites.any { Sites.covers(it, a) }
       val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
       when (p.siteMode) {
         BlockMode.ONLY_THESE -> if (listed) return BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until)

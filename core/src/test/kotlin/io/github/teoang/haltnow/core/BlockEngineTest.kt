@@ -151,10 +151,33 @@ class BlockEngineTest {
     assertNotNull(BlockEngine.decideSite(allow, "youtube.com", c))
   }
 
-  @Test fun `domain normalization`() {
-    assertEquals("reddit.com", Sites.normalizeDomain("https://www.Reddit.com/r/x?y=1"))
-    assertEquals("news.ycombinator.com", Sites.normalizeDomain("news.ycombinator.com"))
-    assertNull(Sites.normalizeDomain("not a site"))
+  @Test fun `entry normalization keeps the link path`() {
+    assertEquals("reddit.com/r/x", Sites.normalizeEntry("https://www.Reddit.com/r/x/?y=1#top"))
+    assertEquals("reddit.com", Sites.normalizeEntry("https://www.reddit.com/"))
+    assertEquals("news.ycombinator.com", Sites.normalizeEntry("news.ycombinator.com"))
+    assertNull(Sites.normalizeEntry("not a site"))
+    assertNull(Sites.normalizeEntry("www.com"))
+  }
+
+  @Test fun `a link entry blocks that part of the site and the pages under it`() {
+    val s = strict(work().copy(sites = setOf("reddit.com/r/popular")))
+    val c = cond("2026-12-09T10:00")
+    assertNotNull(BlockEngine.decideSite(s, "reddit.com/r/popular", c))
+    assertNotNull(BlockEngine.decideSite(s, "https://www.reddit.com/r/popular/comments/1", c))
+    assertNotNull(BlockEngine.decideSite(s, "m.reddit.com/r/popular?sort=new#x", c))
+    assertNotNull(BlockEngine.decideSite(s, "https://reddit.com/R/Popular/", c))
+    assertNull(BlockEngine.decideSite(s, "reddit.com/r/popularity", c)) // whole segments only
+    assertNull(BlockEngine.decideSite(s, "reddit.com/r/android", c))
+    assertNull(BlockEngine.decideSite(s, "reddit.com", c))
+    assertNull(BlockEngine.decideSite(s, "reddit.com/?q=r/popular", c))
+  }
+
+  @Test fun `a link entry in allow-list mode allows only that part`() {
+    val s = strict(work().copy(siteMode = BlockMode.ALL_EXCEPT, sites = setOf("youtube.com/feed/subscriptions")))
+    val c = cond("2026-12-09T10:00")
+    assertNull(BlockEngine.decideSite(s, "m.youtube.com/feed/subscriptions", c))
+    assertNotNull(BlockEngine.decideSite(s, "m.youtube.com/shorts/abc", c))
+    assertNotNull(BlockEngine.decideSite(s, "youtube.com", c))
   }
 
   @Test fun `profile status labels`() {

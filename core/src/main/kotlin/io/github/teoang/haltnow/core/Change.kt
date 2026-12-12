@@ -245,9 +245,9 @@ data class SetPlaces(
 @Serializable
 enum class ProfileOption(val group: Group) {
   BLOCK_NEW_APPS(Group.GENERAL),
+  PAUSE_PLAYBACK(Group.GENERAL),
   HIDE_NOTIFICATIONS(Group.GENERAL),
   DO_NOT_DISTURB(Group.GENERAL),
-  PAUSE_PLAYBACK(Group.GENERAL),
   BLOCK_SHORTS(Group.YOUTUBE),
   BLOCK_REELS(Group.INSTAGRAM),
   ;

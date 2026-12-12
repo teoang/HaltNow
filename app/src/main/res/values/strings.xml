@@ -210,7 +210,7 @@
     <string name="new_apps_title">Blocked because they\'re new</string>
     <string name="new_apps_unblock">Unblock</string>
     <string name="option_block_new_apps_desc">Apps installed while this is on are blocked too.</string>
-    <string name="option_hide_notifications">Hide notifications</string>
+    <string name="option_hide_notifications">Hide notifications from blocked apps</string>
     <string name="option_hide_notifications_desc">Notifications from blocked apps are hidden while the profile blocks.</string>
     <string name="option_dnd">Do Not Disturb</string>
     <string name="option_dnd_desc">Turns on Do Not Disturb while the profile blocks. HaltNow sets up the mode: changes made to it in Settings are reset.</string>

@@ -28,3 +28,22 @@ fun ScreenStack(stack: List<Screen>, content: @Composable (Screen) -> Unit) {
     saved.SaveableStateProvider(Screen.encode(screen)) { content(screen) }
   }
 }
+
+/**
+ * Like [ScreenStack], for subpages inside a screen (profile sections, Do Not Disturb display
+ * settings, #67). Ancestors in [stack] keep their scroll position while a subpage is open, and
+ * closed subpages drop their state so reopening them starts at the top.
+ */
+@Composable
+fun SubpageStack(stack: List<String>, content: @Composable (String) -> Unit) {
+  val saved = rememberSaveableStateHolder()
+  val inStack = stack.toSet()
+  val known = remember { mutableSetOf<String>() }
+  LaunchedEffect(inStack) {
+    (known - inStack).forEach(saved::removeState)
+    known.clear()
+    known.addAll(inStack)
+  }
+  val top = stack.last()
+  saved.SaveableStateProvider(top) { content(top) }
+}

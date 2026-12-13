@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -126,22 +127,42 @@ fun AppIcon(packageName: String, size: Dp = 40.dp) {
   }
 }
 
-/** Colored label for a profile's status (SPEC §6: "Blocking", "On, outside schedule", "Off"). */
+/** What a profile's status row shows (#80): at most one indicator, nothing for a profile that is off. */
+enum class StatusLabel { BLOCKING, OUTSIDE_SCHEDULE, PAUSED }
+
+/**
+ * The switch says whether a profile is on, so an off profile has no label. [paused]: blocking
+ * is suspended for every profile (Vacation Mode, Emergency Mode), which replaces the rest.
+ */
+fun statusLabel(status: BlockEngine.Status, paused: Boolean): StatusLabel? = when {
+  status == BlockEngine.Status.OFF -> null
+  paused -> StatusLabel.PAUSED
+  status == BlockEngine.Status.BLOCKING -> StatusLabel.BLOCKING
+  else -> StatusLabel.OUTSIDE_SCHEDULE
+}
+
+/** A profile's status (#80): a green "Blocking" chip, a red "Outside schedule" one, or a grey "Paused". */
 @Composable
 fun StatusChip(status: BlockEngine.Status, paused: Boolean = false) {
+  val label = statusLabel(status, paused) ?: return
   val sc = LocalStatusColors.current
-  val (bg, fg, text) = when {
-    paused -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, R.string.status_paused)
-    status == BlockEngine.Status.BLOCKING -> Triple(sc.blocking, sc.onBlocking, R.string.status_blocking)
-    status == BlockEngine.Status.ON_OUTSIDE_SCHEDULE ->
-      Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, R.string.status_on_outside)
-    else -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, R.string.status_off)
+  val (bg, fg, text) = when (label) {
+    StatusLabel.PAUSED -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, R.string.status_paused)
+    StatusLabel.BLOCKING -> Triple(sc.active, sc.onActive, R.string.status_blocking)
+    StatusLabel.OUTSIDE_SCHEDULE -> Triple(sc.outside, sc.onOutside, R.string.status_on_outside)
   }
   Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(8.dp)) {
     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      if (status == BlockEngine.Status.BLOCKING && !paused) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(fg))
-        Box(Modifier.size(6.dp))
+      when (label) {
+        StatusLabel.PAUSED -> {
+          Icon(Icons.Rounded.Pause, null, Modifier.size(14.dp))
+          Box(Modifier.size(4.dp))
+        }
+        StatusLabel.BLOCKING -> {
+          Box(Modifier.size(8.dp).clip(CircleShape).background(fg))
+          Box(Modifier.size(6.dp))
+        }
+        StatusLabel.OUTSIDE_SCHEDULE -> {}
       }
       Text(stringResource(text), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
     }

@@ -67,6 +67,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
+import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.hypot
 import okhttp3.OkHttpClient
@@ -124,7 +125,7 @@ fun PlacesEditor(
     }
   }
   fun set(new: List<Place>) = onChange(profile.copy(places = new))
-  val reusable = saved.filter { it !in places }
+  val reusable = saved.filter { s -> places.none { it.identity() == s.identity() } }
 
   Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -158,7 +159,7 @@ fun PlacesEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        IconButton(onClick = { set(places - place) }) {
+        IconButton(onClick = { set(places.filterNot { it.identity() == place.identity() }) }) {
           Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
         }
       }
@@ -203,8 +204,10 @@ fun PlacesEditor(
   }
 
   picking?.let { pick ->
+    val existing = (places + saved).distinctBy { it.identity() }
     PlacePicker(
       initial = pick.index?.let { places.getOrNull(it) },
+      existing = existing,
       onDismiss = { picking = null },
       onSave = { p ->
         set(if (pick.index == null) places + p else places.mapIndexed { i, old -> if (i == pick.index) p else old })
@@ -262,7 +265,7 @@ private fun initMap(context: Context) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) -> Unit) {
+private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () -> Unit, onSave: (Place) -> Unit) {
   val context = LocalContext.current
   // Before any MapView exists; it does nothing after the first time.
   initMap(context)
@@ -273,6 +276,8 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
   var radiusPx by remember { mutableFloatStateOf(0f) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   val geocoder = remember { androidPlaceGeocoder(context) }
+  val resolvedName = label.trim().ifEmpty { defaultName }
+  val duplicateName = existing.any { it.identity() != initial?.identity() && it.matchesName(resolvedName) }
 
   fun updateRadius() {
     val m = map ?: return
@@ -367,15 +372,17 @@ private fun PlacePicker(initial: Place?, onDismiss: () -> Unit, onSave: (Place) 
             onValueChange = { label = it.take(PLACE_NAME_MAX) },
             label = { Text(stringResource(R.string.place_name)) },
             leadingIcon = { Icon(Icons.Rounded.LocationOn, null) },
+            isError = duplicateName,
+            supportingText = if (duplicateName) ({ Text(stringResource(R.string.place_name_duplicate)) }) else null,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
           Button(
             onClick = {
               val c = center ?: return@Button
-              onSave(Place(label.trim().ifEmpty { defaultName }, c.latitude, c.longitude, radius))
+              onSave(Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString()))
             },
-            enabled = center != null,
+            enabled = center != null && !duplicateName,
             modifier = Modifier.fillMaxWidth(),
           ) { Text(stringResource(R.string.done)) }
         }

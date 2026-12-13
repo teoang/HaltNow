@@ -21,6 +21,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
+import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Browsers
@@ -111,7 +112,7 @@ class Guard(private val service: GuardService) {
 
   fun start() = safe {
     val theme = repo.state.value.settings.theme
-    overlay.prepare { BannerScreen(Banner.Protected, theme, {}, {}) }
+    overlay.prepare { BannerScreen(Banner.Protected, theme, {}, {}, autoConfirmSeconds = 0) }
     service.registerReceiver(
       receiver,
       IntentFilter().apply {
@@ -392,13 +393,29 @@ class Guard(private val service: GuardService) {
     banner = b
     handler.removeCallbacks(pinWatch)
     if (b is Banner.Blocked && b.pinned) handler.postDelayed(pinWatch, PIN_WATCH_MS)
-    val theme = repo.state.value.settings.theme
+    val state = repo.state.value
+    val now = repo.now()
+    val theme = state.settings.theme
+    val emergency = if (b is Banner.Blocked && state.settings.emergencyModeEnabled) {
+      EmergencyBannerAction(
+        durationSeconds = state.settings.emergencyDurationSeconds,
+        cooldownLeftMs = state.emergencyCooldownLeft(now),
+        onActivate = {
+          safe {
+            repo.submit(listOf(ActivateEmergencyMode(repo.now())))
+            NotificationGuard.running?.apply()
+            closeBanner()
+          }
+        },
+      )
+    } else null
     overlay.show(opaque = b is Banner.Blocked && b.pinned) {
       BannerScreen(
         b,
         theme,
         onClose = { safe { closeBanner() } },
         onOpenProfile = { id -> safe { closeBanner(); openProfile(id) } },
+        emergency = emergency,
       )
     }
     // Felt once per banner (#37): a firm click for a block, a double "no" for a bypass attempt.

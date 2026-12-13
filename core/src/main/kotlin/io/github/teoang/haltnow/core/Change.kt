@@ -241,6 +241,34 @@ data class SetPlaces(
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(places = places, placeMode = mode) }
 }
 
+/**
+ * Renames a shared place across every profile (and pending place edit) that references it (#79).
+ * Renaming never weakens protection, so it is always immediate. Duplicate names across distinct
+ * places are rejected.
+ */
+@Serializable
+@SerialName("rename_place")
+data class RenamePlace(val placeIdentity: String, val label: String) : Change {
+  override val field get() = "place/$placeIdentity/name"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState): AppState {
+    val trimmed = label.trim()
+    if (trimmed.isEmpty() || state.isPlaceNameTaken(trimmed, excludeIdentity = placeIdentity)) return state
+    fun List<Place>.renamed() = map { if (it.identity() == placeIdentity) it.copy(label = trimmed) else it }
+    return state.copy(
+      profiles = state.profiles.map { p ->
+        if (p.places.any { it.identity() == placeIdentity }) p.copy(places = p.places.renamed()) else p
+      },
+      pending = state.pending.map { pc ->
+        val ch = pc.change
+        if (ch is SetPlaces && ch.places.any { it.identity() == placeIdentity }) {
+          pc.copy(change = ch.copy(places = ch.places.renamed()))
+        } else pc
+      },
+    )
+  }
+}
+
 /** The options a profile can turn on, each in a [group] shown under its own heading. */
 @Serializable
 enum class ProfileOption(val group: Group) {
@@ -459,10 +487,90 @@ data object UpdateHandled : Change {
   override fun apply(state: AppState) = state.updateSettings { it.copy(updateApproved = false) }
 }
 
+/**
+ * Advanced: disables the 5-second pre-start countdown for Dumbphone mode (#75).
+ * Never subject to the Time Delay in either direction.
+ */
+@Serializable
+@SerialName("skip_dumbphone_countdown")
+data class SetSkipDumbphoneCountdown(val skip: Boolean) : Change {
+  override val field get() = "settings/skip_dumbphone_countdown"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(skipDumbphoneCountdown = skip) }
+}
+
+/** Advanced: enables or disables Emergency Mode (#77). Enabling waits for the Time Delay. */
+@Serializable
+@SerialName("emergency_enabled")
+data class SetEmergencyModeEnabled(val enabled: Boolean) : Change {
+  override val field get() = "settings/emergency_enabled"
+  override fun loosens(state: AppState, now: Long) = enabled && !state.settings.emergencyModeEnabled
+  override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyModeEnabled = enabled) }
+}
+
+/** Advanced: Emergency Mode duration in seconds (1..60, default 30, #77). Longer loosens. */
+@Serializable
+@SerialName("emergency_duration")
+data class SetEmergencyDuration(val seconds: Int) : Change {
+  override val field get() = "settings/emergency_duration"
+  private val capped get() = seconds.coerceIn(EMERGENCY_MIN_SECONDS, EMERGENCY_MAX_SECONDS)
+  override fun loosens(state: AppState, now: Long) = capped > state.settings.emergencyDurationSeconds
+  override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyDurationSeconds = capped) }
+}
+
+/** Advanced: Emergency Mode cooldown in whole hours (1..24, default 12, #77). Shorter loosens. */
+@Serializable
+@SerialName("emergency_cooldown")
+data class SetEmergencyCooldown(val hours: Int) : Change {
+  override val field get() = "settings/emergency_cooldown"
+  private val capped get() = hours.coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS)
+  override fun loosens(state: AppState, now: Long) = capped < state.settings.emergencyCooldownHours
+  override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyCooldownHours = capped) }
+}
+
+/** Activates Emergency Mode at [startedAt], starting both the suspension and its cooldown (#77). */
+@Serializable
+@SerialName("emergency_activate")
+data class ActivateEmergencyMode(val startedAt: Long) : Change {
+  override val field get() = "emergency/activate"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState): AppState {
+    if (!state.canActivateEmergency(startedAt)) return state
+    val s = state.settings
+    return state.copy(
+      emergency = EmergencySession(
+        startedAt = startedAt,
+        endsAt = startedAt + s.emergencyDurationSeconds * SECOND_MS,
+        cooldownEndsAt = startedAt + s.emergencyCooldownHours * HOUR_MS,
+      ),
+    )
+  }
+}
+
+/**
+ * Resets HaltNow to its initial state (#70). Always waits for the configured Time Delay
+ * before clearing app data via Android's official API.
+ */
+@Serializable
+@SerialName("reset_app")
+data object ResetApp : Change {
+  override val field get() = "settings/reset"
+  override fun loosens(state: AppState, now: Long) = true
+  override val delayedInSetupMode get() = true
+  override fun apply(state: AppState) = state.updateSettings {
+    it.copy(resetApproved = true, preventBypasses = false)
+  }
+}
+
 object AdvancedRules {
   private val defaults = Settings()
 
   fun canTurnOff(s: Settings): Boolean =
-    s.dayStartMinute == defaults.dayStartMinute && s.lessPreciseLocation == defaults.lessPreciseLocation &&
-      s.updatesWaitForDelay == defaults.updatesWaitForDelay
+    s.dayStartMinute == defaults.dayStartMinute &&
+      s.lessPreciseLocation == defaults.lessPreciseLocation &&
+      s.updatesWaitForDelay == defaults.updatesWaitForDelay &&
+      s.skipDumbphoneCountdown == defaults.skipDumbphoneCountdown &&
+      s.emergencyModeEnabled == defaults.emergencyModeEnabled &&
+      s.emergencyDurationSeconds == defaults.emergencyDurationSeconds &&
+      s.emergencyCooldownHours == defaults.emergencyCooldownHours
 }

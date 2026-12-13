@@ -52,14 +52,14 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.DeleteProfile
-import io.github.teoang.haltnow.core.DndPage
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
-import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
@@ -92,6 +92,9 @@ private fun Section.owns(field: String, id: String): Boolean {
   }
 }
 
+private const val PAGE_ROOT = "root"
+private const val PAGE_DND_DISPLAY = "dnd_display"
+
 /**
  * Editing a profile. Every edit is saved at once as granular changes (#20): what tightens
  * applies right away, what loosens waits for the Time Delay with its status under the field.
@@ -104,6 +107,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val apps by vm.apps.collectAsStateWithLifecycle()
+  val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val saved = state.profile(id)
   if (saved == null) {
     LaunchedEffect(Unit) { onBack() }
@@ -111,15 +115,14 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   }
   val context = LocalContext.current
   val draft = remember(state) { TimeDelay.projectedProfile(state, id) ?: saved }
-  val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled))) }
+  val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled), state.savedPlaces())) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
-  var dndPage by rememberSaveable { mutableStateOf<DndPage?>(null) }
-  // Do Not Disturb pages only exist while the option is on.
-  if (dndPage != null && !draft.options.doNotDisturb) dndPage = null
+  var dndDisplay by rememberSaveable { mutableStateOf(false) }
+  // Do Not Disturb display settings only exist while the option is on.
+  if (dndDisplay && !draft.options.doNotDisturb) dndDisplay = false
   val goBack: () -> Unit = {
-    val page = dndPage
     when {
-      page != null -> dndPage = page.parent()
+      dndDisplay -> dndDisplay = false
       section != null -> section = null
       else -> onBack()
     }
@@ -130,106 +133,125 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
 
   BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
-  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val subpageStack = buildList {
+    add(PAGE_ROOT)
+    section?.let { s ->
+      add("section:${s.name}")
+      if (s == Section.OPTIONS && dndDisplay) add(PAGE_DND_DISPLAY)
+    }
+  }
 
-  Scaffold(
-    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = {
-      BackTopBar(
-        title = dndPage?.let { stringResource(dndPageTitle(it)) } ?: section?.let { stringResource(it.title) } ?: draft.name,
-        onBack = goBack,
-        scroll = scroll,
-      ) {
-        if (section == null) {
-          IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
-          DropdownMenu(menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.rename)) },
-              leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
-              onClick = { menu = false; renaming = true },
-            )
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.delete_profile)) },
-              leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-              enabled = state.pendingOn("p/$id/delete") == null,
-              onClick = { menu = false; confirmDelete = true },
-            )
-          }
-        }
-      }
-    },
-    // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
-    floatingActionButton = {
-      ExtendedFloatingActionButton(
-        onClick = { dndPage = null; if (section != null) section = null else onBack() },
-        icon = { Icon(Icons.Rounded.Check, null) },
-        text = { Text(stringResource(R.string.done)) },
-      )
-    },
-  ) { padding ->
-    // Room for the Done button below the last row.
-    val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp)
-    when (section) {
-      Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved)
-      Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
-      Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
-      Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-        WhenEditor(draft, edit, status)
-      }
-      Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-        PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
-      }
-      // Each page starts at its top.
-      Section.OPTIONS -> androidx.compose.runtime.key(dndPage) {
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          val page = dndPage
-          if (page != null) DndEditor(draft, page, edit, { dndPage = it }, status)
-          else OptionsEditor(draft, edit, status, onOpenDnd = { dndPage = it })
-        }
-      }
-      null -> Column(
-        Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        val conditions = remember(state, now / 1000) { vm.conditions() }
-        val sc = LocalStatusColors.current
-        val blocking = BlockEngine.status(saved, state, conditions) == BlockEngine.Status.BLOCKING && !state.onVacation(now)
-        Surface(
-          color = if (blocking) sc.blocking else MaterialTheme.colorScheme.surfaceContainerHigh,
-          contentColor = if (blocking) sc.onBlocking else MaterialTheme.colorScheme.onSurface,
-          shape = MaterialTheme.shapes.extraLarge,
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+  // Each subpage keeps its own scroll and top-bar state while a child page is open (#67).
+  SubpageStack(subpageStack) { page ->
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+      modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+      topBar = {
+        BackTopBar(
+          title = when {
+            page == PAGE_DND_DISPLAY -> stringResource(R.string.dnd_display)
+            section != null -> stringResource(section!!.title)
+            else -> draft.name
+          },
+          onBack = goBack,
+          scroll = scroll,
         ) {
-          Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.profile_switch), style = MaterialTheme.typography.titleMedium)
-                StatusChip(BlockEngine.status(saved, state, conditions), state.onVacation(now))
-              }
-              Switch(checked = saved.enabled, onCheckedChange = { vm.submit(SetEnabled(id, it)) })
+          if (page == PAGE_ROOT) {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.rename)) },
+                leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
+                onClick = { menu = false; renaming = true },
+              )
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete_profile)) },
+                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                enabled = state.pendingOn("p/$id/delete") == null,
+                onClick = { menu = false; confirmDelete = true },
+              )
             }
-            FieldStatus(vm, "p/$id/enabled", Modifier.padding(top = 8.dp))
-            FieldStatus(vm, "p/$id/delete", Modifier.padding(top = 8.dp))
-            FieldStatus(vm, "p/$id/name", Modifier.padding(top = 8.dp))
           }
         }
-        Group {
-          Section.entries.forEach { s ->
-            val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
-            SettingRow(
-              title = stringResource(s.title),
-              subtitle = sectionSummary(context, s, draft, vm::label),
-              icon = when (s) {
-                Section.APPS -> Icons.Rounded.Apps
-                Section.SITES -> Icons.Rounded.Language
-                Section.LIMITS -> Icons.Rounded.Timer
-                Section.WHEN -> Icons.Rounded.Schedule
-                Section.PLACE -> Icons.Rounded.Place
-                Section.OPTIONS -> Icons.Rounded.Tune
-              },
-              onClick = { section = s },
-              trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
-            )
+      },
+      // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
+      floatingActionButton = {
+        ExtendedFloatingActionButton(
+          onClick = {
+            when {
+              dndDisplay -> dndDisplay = false
+              section != null -> section = null
+              else -> onBack()
+            }
+          },
+          icon = { Icon(Icons.Rounded.Check, null) },
+          text = { Text(stringResource(R.string.done)) },
+        )
+      },
+    ) { padding ->
+      // Room for the Done button below the last row.
+      val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp)
+      when {
+        page == PAGE_DND_DISPLAY -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          DndDisplayEditor(draft, edit, status)
+        }
+        section == Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed)
+        section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
+        section == Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
+        section == Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          WhenEditor(draft, edit, status)
+        }
+        section == Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
+        }
+        section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          OptionsEditor(draft, edit, status, onOpenDndDisplay = { dndDisplay = true })
+        }
+        else -> Column(
+          Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          val conditions = remember(state, now / 1000) { vm.conditions() }
+          val sc = LocalStatusColors.current
+          val paused = state.isGloballyPaused(now)
+          val blocking = BlockEngine.status(saved, state, conditions) == BlockEngine.Status.BLOCKING && !paused
+          Surface(
+            color = if (blocking) sc.blocking else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (blocking) sc.onBlocking else MaterialTheme.colorScheme.onSurface,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          ) {
+            Column(Modifier.padding(20.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                  Text(stringResource(R.string.profile_switch), style = MaterialTheme.typography.titleMedium)
+                  StatusChip(BlockEngine.status(saved, state, conditions), paused)
+                }
+                Switch(checked = saved.enabled, onCheckedChange = { vm.submit(SetEnabled(id, it)) })
+              }
+              FieldStatus(vm, "p/$id/enabled", Modifier.padding(top = 8.dp))
+              FieldStatus(vm, "p/$id/delete", Modifier.padding(top = 8.dp))
+              FieldStatus(vm, "p/$id/name", Modifier.padding(top = 8.dp))
+            }
+          }
+          Group {
+            Section.entries.forEach { s ->
+              val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
+              SettingRow(
+                title = stringResource(s.title),
+                subtitle = sectionSummary(context, s, draft, vm::label),
+                icon = when (s) {
+                  Section.APPS -> Icons.Rounded.Apps
+                  Section.SITES -> Icons.Rounded.Language
+                  Section.LIMITS -> Icons.Rounded.Timer
+                  Section.WHEN -> Icons.Rounded.Schedule
+                  Section.PLACE -> Icons.Rounded.Place
+                  Section.OPTIONS -> Icons.Rounded.Tune
+                },
+                onClick = { section = s },
+                trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
+              )
+            }
           }
         }
       }

@@ -1,9 +1,12 @@
 package io.github.teoang.haltnow.ui.onboarding
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.LocaleList
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -42,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,62 +56,173 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.guard.AdminReceiver
+import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.GuardService
+import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.DelayPicker
+import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
+import java.util.Locale
 
-private enum class Step { WELCOME, RESTRICTED, ACCESSIBILITY, DELAY, BYPASSES }
+internal enum class OnboardingStep {
+  WELCOME,
+  FEATURES,
+  LANGUAGE,
+  PERMISSIONS_OVERVIEW,
+  RESTRICTED,
+  ACCESSIBILITY,
+  NOTIFICATIONS,
+  BATTERY,
+  DELAY,
+  RECAP,
+  BYPASSES,
+}
+
+internal data class OnboardingStatus(
+  val english: Boolean,
+  val restrictedAllowed: Boolean,
+  val accessibilityOn: Boolean,
+  val notificationsOn: Boolean,
+  val batteryExcluded: Boolean,
+  val adminOn: Boolean,
+)
+
+internal data class OnboardingActions(
+  val openLanguageSettings: () -> Unit,
+  val openAppInfo: () -> Unit,
+  val openAccessibility: () -> Unit,
+  val requestNotifications: () -> Unit,
+  val requestBattery: () -> Unit,
+  val requestAdmin: () -> Unit,
+  val onFinish: (delaySeconds: Long, preventBypasses: Boolean) -> Unit,
+)
 
 /**
- * First launch (SPEC §6): welcome, the two Accessibility steps, `D`, Prevent bypasses.
- * From Settings ([onDone] set) it starts from the current settings and goes back when done (#31);
- * what the user changes goes through the Time Delay like any other change.
+ * First launch onboarding flow (#68):
+ * 1. Welcome, 2. Feature overview, 3. Language gate (only if non-English),
+ * 4. Permissions overview, 5. Allow restricted settings, 6. Accessibility,
+ * 7. Notifications (POST_NOTIFICATIONS only), 8. Battery optimization,
+ * 9. Time Delay, 10. Final recap with Fix buttons, 11. Prevent bypasses mode.
  */
 @Composable
-fun OnboardingScreen(vm: MainViewModel, onDone: (() -> Unit)? = null) {
+fun OnboardingScreen(vm: MainViewModel) {
   val context = LocalContext.current
   val guardOn by vm.guardOn.collectAsStateWithLifecycle()
   val adminOn by vm.adminOn.collectAsStateWithLifecycle()
-  val current = vm.state.value.settings
-  var stepIndex by rememberSaveable { mutableIntStateOf(0) }
-  var delay by rememberSaveable { mutableLongStateOf(if (onDone != null) current.delaySeconds else 60L) }
-  var preventBypasses by rememberSaveable { mutableStateOf(onDone != null && current.preventBypasses) }
+  var refresh by remember { mutableIntStateOf(0) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
 
-  val steps = Step.entries.filter { s ->
-    when (s) {
-      // Skipped when restricted settings are already allowed, or Accessibility is already on.
-      Step.RESTRICTED -> !guardOn && !restrictedSettingsAllowed(context)
-      else -> true
+  val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    AntiTamper.grantDialogDone()
+    if (!granted) openNotificationSettings(context)
+    refresh++
+  }
+  val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    refresh++
+  }
+
+  val status = remember(guardOn, adminOn, refresh) {
+    OnboardingStatus(
+      english = isPrimaryLanguageEnglish(),
+      restrictedAllowed = restrictedSettingsAllowed(context),
+      accessibilityOn = guardOn,
+      notificationsOn = PermissionCheck.notifications(context),
+      batteryExcluded = PermissionCheck.battery(context),
+      adminOn = adminOn || AdminReceiver.isActive(context),
+    )
+  }
+
+  val actions = remember(context) {
+    OnboardingActions(
+      openLanguageSettings = { openLanguageSettings(context) },
+      openAppInfo = { openAppInfo(context) },
+      openAccessibility = { openAccessibility(context) },
+      requestNotifications = {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+          openNotificationSettings(context)
+        } else {
+          AntiTamper.allowGrantDialog()
+          notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+      },
+      requestBattery = { openBatteryOptimization(context) },
+      requestAdmin = { adminLauncher.launch(AdminReceiver.requestIntent(context)) },
+      onFinish = { delay, preventBypasses ->
+        vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses), FinishOnboarding)
+      },
+    )
+  }
+
+  OnboardingContent(status = status, actions = actions)
+}
+
+@Composable
+internal fun OnboardingContent(
+  status: OnboardingStatus,
+  actions: OnboardingActions,
+) {
+  val context = LocalContext.current
+  var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
+  var delay by rememberSaveable { mutableLongStateOf(60L) }
+  var wantsBypasses by rememberSaveable { mutableStateOf(false) }
+
+  // If the primary language changes away from English at any point during onboarding after the
+  // intro screens, return to the Language screen and keep onboarding blocked until English again.
+  LaunchedEffect(status.english, step) {
+    if (!status.english && step.ordinal > OnboardingStep.LANGUAGE.ordinal) {
+      step = OnboardingStep.LANGUAGE
+    } else if (status.english && step == OnboardingStep.LANGUAGE) {
+      step = OnboardingStep.PERMISSIONS_OVERVIEW
     }
   }
-  val step = steps.getOrElse(stepIndex.coerceAtMost(steps.lastIndex)) { Step.WELCOME }
-  val next = { stepIndex = (steps.indexOf(step) + 1).coerceAtMost(steps.lastIndex) }
-  BackHandler(enabled = steps.indexOf(step) > 0 || onDone != null) {
-    if (steps.indexOf(step) > 0) stepIndex = steps.indexOf(step) - 1 else onDone?.invoke()
+
+  // If the user just granted Device Admin after toggling Prevent bypasses on, keep it enabled.
+  LaunchedEffect(status.adminOn) {
+    if (!status.adminOn) wantsBypasses = false
   }
 
-  // Turning Accessibility on moves forward by itself when the user comes back.
-  LaunchedEffect(guardOn, step) {
-    if (guardOn && (step == Step.ACCESSIBILITY || step == Step.RESTRICTED)) stepIndex = steps.indexOf(Step.DELAY)
+  // Turning Accessibility on moves forward automatically from the Accessibility step.
+  LaunchedEffect(status.accessibilityOn, step) {
+    if (status.accessibilityOn && step == OnboardingStep.ACCESSIBILITY) {
+      step = OnboardingStep.NOTIFICATIONS
+    }
   }
 
-  val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-    preventBypasses = AdminReceiver.isActive(context)
+  val visibleSteps = remember(status.english) {
+    OnboardingStep.entries.filter { it != OnboardingStep.LANGUAGE || !status.english }
   }
+  val currentIndex = visibleSteps.indexOf(step).coerceAtLeast(0)
+
+  fun nextStep() {
+    val next = visibleSteps.getOrNull(currentIndex + 1) ?: return
+    if (next == OnboardingStep.LANGUAGE && status.english) {
+      step = OnboardingStep.PERMISSIONS_OVERVIEW
+    } else {
+      step = next
+    }
+  }
+
+  fun prevStep() {
+    if (currentIndex > 0) step = visibleSteps[currentIndex - 1]
+  }
+
+  BackHandler(enabled = currentIndex > 0) { prevStep() }
 
   Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-      if (step != Step.WELCOME) {
+      if (step != OnboardingStep.WELCOME) {
         LinearProgressIndicator(
-          progress = { steps.indexOf(step).toFloat() / steps.lastIndex },
+          progress = { currentIndex.toFloat() / visibleSteps.lastIndex.coerceAtLeast(1) },
           modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
         )
       }
@@ -117,9 +233,34 @@ fun OnboardingScreen(vm: MainViewModel, onDone: (() -> Unit)? = null) {
         modifier = Modifier.weight(1f),
       ) { s ->
         when (s) {
-          Step.WELCOME -> Welcome(onStart = next)
-          Step.RESTRICTED -> Page(
+          OnboardingStep.WELCOME -> Welcome(onStart = ::nextStep)
+
+          OnboardingStep.FEATURES -> Page(
+            mood = HalMood.PROUD,
+            title = stringResource(R.string.onb_features_title),
+            body = stringResource(R.string.onb_features_body),
+            primary = stringResource(R.string.next),
+            onPrimary = ::nextStep,
+          )
+
+          OnboardingStep.LANGUAGE -> Page(
+            mood = HalMood.WAITING,
+            title = stringResource(R.string.onb_language_title),
+            body = stringResource(R.string.onb_language_body),
+            primary = stringResource(R.string.onb_language_open),
+            onPrimary = actions.openLanguageSettings,
+          )
+
+          OnboardingStep.PERMISSIONS_OVERVIEW -> Page(
             mood = HalMood.NEUTRAL,
+            title = stringResource(R.string.onb_permissions_title),
+            body = stringResource(R.string.onb_permissions_body),
+            primary = stringResource(R.string.next),
+            onPrimary = ::nextStep,
+          )
+
+          OnboardingStep.RESTRICTED -> Page(
+            mood = if (status.restrictedAllowed) HalMood.PROUD else HalMood.NEUTRAL,
             title = stringResource(R.string.onb_restricted_title),
             body = stringResource(R.string.onb_restricted_body),
             steps = listOf(
@@ -127,33 +268,56 @@ fun OnboardingScreen(vm: MainViewModel, onDone: (() -> Unit)? = null) {
               stringResource(R.string.onb_restricted_step2),
               stringResource(R.string.onb_restricted_step3),
             ),
-            primary = stringResource(R.string.onb_restricted_open),
-            onPrimary = {
-              context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-              )
-            },
-            secondary = stringResource(R.string.onb_restricted_done),
-            onSecondary = next,
+            primary = stringResource(if (status.restrictedAllowed) R.string.next else R.string.onb_restricted_open),
+            onPrimary = if (status.restrictedAllowed) ::nextStep else actions.openAppInfo,
+            secondary = if (status.restrictedAllowed) null else stringResource(R.string.onb_restricted_done),
+            onSecondary = ::nextStep,
+            doneText = if (status.restrictedAllowed) stringResource(R.string.onb_restricted_on) else null,
           )
-          Step.ACCESSIBILITY -> Page(
-            mood = if (guardOn) HalMood.PROUD else HalMood.NEUTRAL,
+
+          OnboardingStep.ACCESSIBILITY -> Page(
+            mood = if (status.accessibilityOn) HalMood.PROUD else HalMood.NEUTRAL,
             title = stringResource(R.string.onb_accessibility_title),
             body = stringResource(R.string.onb_accessibility_body),
             steps = listOf(
               stringResource(R.string.onb_accessibility_step1),
               stringResource(R.string.onb_accessibility_step2),
             ),
-            primary = stringResource(if (guardOn) R.string.next else R.string.onb_accessibility_open),
-            onPrimary = { if (guardOn) next() else openAccessibility(context) },
-            done = guardOn,
+            primary = stringResource(if (status.accessibilityOn) R.string.next else R.string.onb_accessibility_open),
+            onPrimary = if (status.accessibilityOn) ::nextStep else actions.openAccessibility,
+            secondary = if (status.accessibilityOn) null else stringResource(R.string.onb_skip_for_now),
+            onSecondary = ::nextStep,
+            doneText = if (status.accessibilityOn) stringResource(R.string.onb_accessibility_on) else null,
           )
-          Step.DELAY -> Page(
+
+          OnboardingStep.NOTIFICATIONS -> Page(
+            mood = if (status.notificationsOn) HalMood.PROUD else HalMood.NEUTRAL,
+            title = stringResource(R.string.onb_notifications_title),
+            body = stringResource(R.string.onb_notifications_body),
+            primary = stringResource(if (status.notificationsOn) R.string.next else R.string.onb_notifications_open),
+            onPrimary = if (status.notificationsOn) ::nextStep else actions.requestNotifications,
+            secondary = if (status.notificationsOn) null else stringResource(R.string.onb_skip_for_now),
+            onSecondary = ::nextStep,
+            doneText = if (status.notificationsOn) stringResource(R.string.onb_notifications_on) else null,
+          )
+
+          OnboardingStep.BATTERY -> Page(
+            mood = if (status.batteryExcluded) HalMood.PROUD else HalMood.NEUTRAL,
+            title = stringResource(R.string.onb_battery_title),
+            body = stringResource(R.string.onb_battery_body),
+            primary = stringResource(if (status.batteryExcluded) R.string.next else R.string.onb_battery_open),
+            onPrimary = if (status.batteryExcluded) ::nextStep else actions.requestBattery,
+            secondary = if (status.batteryExcluded) null else stringResource(R.string.onb_skip_for_now),
+            onSecondary = ::nextStep,
+            doneText = if (status.batteryExcluded) stringResource(R.string.onb_battery_on) else null,
+          )
+
+          OnboardingStep.DELAY -> Page(
             mood = HalMood.WAITING,
             title = stringResource(R.string.onb_delay_title),
             body = stringResource(R.string.onb_delay_body),
             primary = stringResource(R.string.next),
-            onPrimary = next,
+            onPrimary = ::nextStep,
           ) {
             DelayPicker(delay, { delay = it }, Modifier.padding(top = 8.dp))
             Text(
@@ -164,24 +328,53 @@ fun OnboardingScreen(vm: MainViewModel, onDone: (() -> Unit)? = null) {
               modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
           }
-          Step.BYPASSES -> Page(
+
+          OnboardingStep.RECAP -> {
+            val allComplete = status.accessibilityOn && status.notificationsOn && status.batteryExcluded
+            Page(
+              mood = if (allComplete) HalMood.PROUD else HalMood.WAITING,
+              title = stringResource(R.string.onb_recap_title),
+              body = stringResource(if (allComplete) R.string.onb_recap_body_complete else R.string.onb_recap_body_missing),
+              primary = stringResource(R.string.next),
+              onPrimary = ::nextStep,
+            ) {
+              Spacer(Modifier.height(16.dp))
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                RecapRow(
+                  label = stringResource(R.string.onb_recap_accessibility),
+                  complete = status.accessibilityOn,
+                  onFix = actions.openAccessibility,
+                )
+                RecapRow(
+                  label = stringResource(R.string.onb_recap_notifications),
+                  complete = status.notificationsOn,
+                  onFix = actions.requestNotifications,
+                )
+                RecapRow(
+                  label = stringResource(R.string.onb_recap_battery),
+                  complete = status.batteryExcluded,
+                  onFix = actions.requestBattery,
+                )
+                RecapRow(
+                  label = stringResource(R.string.onb_recap_delay, Format.delay(context, delay)),
+                  complete = true,
+                  onFix = null,
+                )
+              }
+            }
+          }
+
+          OnboardingStep.BYPASSES -> Page(
             mood = HalMood.PROUD,
             title = stringResource(R.string.onb_bypasses_title),
             body = stringResource(R.string.onb_bypasses_body),
             primary = stringResource(R.string.onb_finish),
-            onPrimary = {
-              if (onDone == null) {
-                vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses && adminOn), FinishOnboarding)
-              } else {
-                vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses && adminOn))
-                onDone()
-              }
-            },
+            onPrimary = { actions.onFinish(delay, wantsBypasses && status.adminOn) },
           ) {
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainerHigh,
               shape = MaterialTheme.shapes.extraLarge,
-              modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+              modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             ) {
               Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -193,17 +386,48 @@ fun OnboardingScreen(vm: MainViewModel, onDone: (() -> Unit)? = null) {
                   )
                 }
                 Switch(
-                  checked = preventBypasses && adminOn,
+                  checked = wantsBypasses && status.adminOn,
                   onCheckedChange = { on ->
-                    if (!on) preventBypasses = false
-                    else if (adminOn) preventBypasses = true
-                    else adminLauncher.launch(AdminReceiver.requestIntent(context))
+                    if (!on) {
+                      wantsBypasses = false
+                    } else if (status.adminOn) {
+                      wantsBypasses = true
+                    } else {
+                      wantsBypasses = true
+                      actions.requestAdmin()
+                    }
                   },
                 )
               }
             }
           }
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun RecapRow(label: String, complete: Boolean, onFix: (() -> Unit)?) {
+  Surface(
+    color = if (complete) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.errorContainer,
+    contentColor = if (complete) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer,
+    shape = MaterialTheme.shapes.large,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        if (complete) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+        contentDescription = stringResource(if (complete) R.string.onb_recap_done else R.string.onb_recap_missing),
+        tint = if (complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+      )
+      Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+      if (!complete && onFix != null) {
+        FilledTonalButton(onClick = onFix) { Text(stringResource(R.string.missing_fix)) }
       }
     }
   }
@@ -249,7 +473,7 @@ private fun Page(
   steps: List<String> = emptyList(),
   secondary: String? = null,
   onSecondary: () -> Unit = {},
-  done: Boolean = false,
+  doneText: String? = null,
   extra: @Composable () -> Unit = {},
 ) {
   Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
@@ -275,11 +499,11 @@ private fun Page(
           }
         }
       }
-      if (done) {
+      if (doneText != null) {
         Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
           Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
           Text(
-            stringResource(R.string.onb_accessibility_on),
+            doneText,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 8.dp),
@@ -311,13 +535,45 @@ fun AccessibilityRequiredScreen() {
         primary = stringResource(R.string.onb_accessibility_open),
         onPrimary = { openAccessibility(context) },
         secondary = stringResource(R.string.onb_restricted_open),
-        onSecondary = {
-          context.startActivity(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-          )
-        },
+        onSecondary = { openAppInfo(context) },
       )
     }
+  }
+}
+
+/** Checks whether Android's primary system language is English (#68). */
+internal fun isPrimaryLanguageEnglish(): Boolean {
+  val locales = LocaleList.getDefault()
+  val primary = if (locales.isEmpty) Locale.getDefault() else locales[0]
+  return primary.language.equals("en", ignoreCase = true)
+}
+
+private fun openLanguageSettings(context: Context) {
+  runCatching { context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) }
+    .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+}
+
+private fun openAppInfo(context: Context) {
+  runCatching {
+    context.startActivity(
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+    )
+  }
+}
+
+private fun openNotificationSettings(context: Context) {
+  runCatching {
+    context.startActivity(
+      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+    )
+  }
+}
+
+private fun openBatteryOptimization(context: Context) {
+  runCatching {
+    context.startActivity(
+      Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+    )
   }
 }
 

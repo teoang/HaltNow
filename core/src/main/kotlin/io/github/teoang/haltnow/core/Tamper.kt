@@ -26,6 +26,8 @@ enum class CriticalPoint {
   CP24_BATTERY_DIALOG, // "Let app always run in background?" for HaltNow
   CP25_USAGE_ACCESS, // HaltNow's Usage access page: daily limits count from it (#59)
   CP26_DND_MODE, // A HaltNow profile's Do Not Disturb mode page: its settings are the profile's (#64)
+  CP27_EXTERNAL_DISPLAY, // Settings → Connected devices → External display (#69)
+  CP28_USB_DEBUGGING, // Developer options → USB debugging confirmation dialog (#71)
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -72,10 +74,29 @@ data class TamperVocab(
   val batteryDialog: Set<String> = setOf("Let app always run in background?"),
   /** The main switch of HaltNow's notification settings page. */
   val notificationPage: Set<String> = setOf("All $label notifications"),
+  /** The switch on a notification category's own page, reached e.g. via Priority apps (#65). */
+  val notificationChannel: Set<String> = setOf("Show notifications"),
   /** Headers that only a mode's own page shows, not the list of modes. */
   val modePage: Set<String> = setOf("Notification filters", "When to turn on automatically"),
   /** The trigger HaltNow gives its modes, shown on their page. */
   val modeTrigger: Set<String> = emptySet(),
+  /** Title and controls that identify Settings → Connected devices → External display (#69). */
+  val externalDisplay: Set<String> = setOf("External display"),
+  val externalDisplaySettings: Set<String> = setOf(
+    "Use external display",
+    "Connect to an external display",
+    "No external display connected",
+    "Display size",
+    "Mirror display",
+    "Extend display",
+    "Topology",
+    "Rotation",
+    "Resolution",
+  ),
+  /** Title of the USB debugging confirmation dialog (#71). */
+  val usbDebuggingDialog: Set<String> = setOf("Allow USB debugging?"),
+  /** Negative button label of confirmation dialogs (#71). */
+  val cancel: Set<String> = setOf("Cancel"),
   /** Label of a Security and privacy card's X. */
   val dismissCard: Set<String> = setOf("Dismiss"),
 )
@@ -89,6 +110,9 @@ sealed interface TamperAction {
 
   /** Close only the piece that threatens HaltNow: tap the control labelled [target] next to its name. */
   data class Dismiss(val target: Set<String>) : TamperAction
+
+  /** Dismiss a confirmation dialog by tapping its negative button ([target]), never Back (#71). */
+  data class CancelDialog(val target: Set<String>) : TamperAction
 }
 
 object TamperDetector {
@@ -104,6 +128,7 @@ object TamperDetector {
   /** How to close [hit]: most points close the whole page, a dismissible card only itself (#3). */
   fun action(hit: TamperHit, v: TamperVocab): TamperAction = when (hit.point) {
     CriticalPoint.CP21_LOCATION_CARD -> TamperAction.Dismiss(v.dismissCard)
+    CriticalPoint.CP28_USB_DEBUGGING -> TamperAction.CancelDialog(v.cancel)
     else -> TamperAction.Back
   }
 
@@ -161,11 +186,13 @@ object TamperDetector {
       }
       // The privacy dialog names the app inside a sentence ("In use by HaltNow").
       SYSTEM_UI -> when {
+        has(v.usbDebuggingDialog) -> CriticalPoint.CP28_USB_DEBUGGING
         (labelExact || labelInside) && has(v.privacyPanel) -> CriticalPoint.CP09_PRIVACY_PANEL
         labelExact && has(v.notificationSheet) -> CriticalPoint.CP22_NOTIFICATION_SHEET
         else -> null
       }
       SETTINGS -> when {
+        has(v.usbDebuggingDialog) -> CriticalPoint.CP28_USB_DEBUGGING
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
@@ -179,6 +206,8 @@ object TamperDetector {
         (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         has(v.notificationPage) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
+        // A notification category's own page, reached e.g. via Modes → Priority apps (#65).
+        labelExact && has(v.notificationChannel) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
         (labelExact || labelInside) && has(v.batteryDialog) -> CriticalPoint.CP24_BATTERY_DIALOG
         has(v.modePage) && texts.any(::isTrigger) -> CriticalPoint.CP26_DND_MODE
         labelInside -> CriticalPoint.CP01_APP_PAGE
@@ -186,6 +215,7 @@ object TamperDetector {
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES
         has(v.users) -> CriticalPoint.CP12_USERS
         has(v.language) -> CriticalPoint.CP13_LANGUAGE
+        has(v.externalDisplay) && has(v.externalDisplaySettings) -> CriticalPoint.CP27_EXTERNAL_DISPLAY
         has(v.mockLocation) && !has(v.developerOptions) -> CriticalPoint.CP15_MOCK_LOCATION
         else -> null
       }

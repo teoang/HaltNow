@@ -10,7 +10,6 @@ sealed interface Screen {
   data object Settings : Screen
   data object About : Screen
   data object NewProfile : Screen
-  data object Onboarding : Screen
   data class Profile(val id: String) : Screen
 
   companion object {
@@ -32,7 +31,6 @@ sealed interface Screen {
       Settings -> "settings"
       About -> "about"
       NewProfile -> "new_profile"
-      Onboarding -> "onboarding"
       is Profile -> PROFILE + s.id
     }
 
@@ -44,7 +42,6 @@ sealed interface Screen {
         "settings" -> Settings
         "about" -> About
         "new_profile" -> NewProfile
-        "onboarding" -> Onboarding
         else -> null
       }
     }

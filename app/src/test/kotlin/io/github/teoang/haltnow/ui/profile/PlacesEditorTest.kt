@@ -27,9 +27,9 @@ class PlacesEditorTest {
 
   @get:Rule val compose = createComposeRule()
 
-  private val office = Place("Office", 45.0, 9.0, 150)
-  private val gym = Place("Gym", 45.2, 9.2, 100)
-  private val home = Place("Home", 45.4, 9.4, 200)
+  private val office = Place("Office", 45.0, 9.0, 150, id = "place-office")
+  private val gym = Place("Gym", 45.2, 9.2, 100, id = "place-gym")
+  private val home = Place("Home", 45.4, 9.4, 200, id = "place-home")
 
   @Before fun allowLocation() {
     shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(
@@ -51,12 +51,13 @@ class PlacesEditorTest {
     assertEquals(listOf(office), profile().places)
   }
 
-  @Test fun `a place saved in another profile can be added, and the mode applies to all places`() {
+  @Test fun `a place saved in another profile can be added with same identity, and the mode applies to all places`() {
     val profile = show(Profile("p", "P", places = listOf(office)), saved = listOf(office, home))
     compose.onNodeWithText("Add a place").performClick()
     compose.onNodeWithText("New place on the map").assertExists()
     compose.onNodeWithText("Home").performClick()
     assertEquals(listOf(office, home), profile().places)
+    assertEquals(home.identity(), profile().places.last().identity())
     compose.onNodeWithText("Everywhere else").performClick()
     assertEquals(PlaceMode.BLOCK_EVERYWHERE_BUT_HERE, profile().placeMode)
   }

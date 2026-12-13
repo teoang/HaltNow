@@ -122,6 +122,48 @@ class TamperTest {
     assertNull(hit(ui, "Messages", "Automatic", "Silent", "Turn off notifications", "Done"))
   }
 
+  @Test fun `#65 Priority apps flow blocks only the notification channel settings window`() {
+    // Intermediate pages stay usable: Add apps list and HaltNow's channel list for Priority apps.
+    assertNull(hit(settings, "Add apps", "Chrome", "HaltNow", "Maps"))
+    assertNull(hit(settings, "HaltNow", "Allow all notifications", "Dumbphone mode", "Protection", "Updates"))
+    // Final window: the category's own page where HaltNow notifications can be switched off.
+    assertEquals(
+      CriticalPoint.CP23_NOTIFICATION_SETTINGS,
+      hit(settings, "Protection", "HaltNow", "Show notifications", "Default", "Silent", "Override Do Not Disturb"),
+    )
+    // Another app's notification category page stays usable.
+    assertNull(hit(settings, "Messages", "WhatsApp", "Show notifications", "Default", "Silent"))
+  }
+
+  @Test fun `#69 External display settings is a critical point, Connected devices is not`() {
+    assertNull(hit(settings, "Connected devices", "Pair new device", "External display", "Connection preferences"))
+    assertEquals(
+      CriticalPoint.CP27_EXTERNAL_DISPLAY,
+      hit(settings, "External display", "Use external display", "Connect to an external display"),
+    )
+    assertEquals(
+      CriticalPoint.CP27_EXTERNAL_DISPLAY,
+      hit(settings, "External display", "Display size", "Rotation", "Resolution"),
+    )
+  }
+
+  @Test fun `#71 USB debugging confirmation dialog is critical and uses Cancel, not Back`() {
+    val dialog = WindowSnap(
+      settings,
+      listOf(
+        "Allow USB debugging?",
+        "USB debugging is intended for development purposes only.",
+        "Cancel",
+        "OK",
+      ),
+    )
+    val found = TamperDetector.detect(listOf(dialog), v)!!
+    assertEquals(CriticalPoint.CP28_USB_DEBUGGING, found.point)
+    assertEquals(TamperAction.CancelDialog(setOf("Cancel")), TamperDetector.action(found, v))
+    // Developer options itself stays usable.
+    assertNull(hit(settings, "Developer options", "USB debugging", "Wireless debugging"))
+  }
+
   @Test fun `other apps and exceptions never trigger`() {
     assertNull(hit("io.github.teoang.haltnow", "HaltNow", "Uninstall HaltNow", "Force stop"))
     assertNull(hit("com.whatsapp", "HaltNow", "Force stop"))

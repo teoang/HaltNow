@@ -9,11 +9,20 @@ import kotlinx.serialization.Serializable
  */
 object ProfileDiff {
 
-  /** Changes that turn [old] into [new]. [old] = null creates the profile (always off first). */
-  fun changes(old: Profile?, new: Profile): List<Change> {
+  /**
+   * Changes that turn [old] into [new]. [old] = null creates the profile (always off first).
+   * When [savedPlaces] is given, renaming a shared place emits [RenamePlace] so every profile
+   * referencing that place updates its name (#79).
+   */
+  fun changes(old: Profile?, new: Profile, savedPlaces: List<Place> = emptyList()): List<Change> {
+    val savedById = savedPlaces.associateBy { it.identity() }
     if (old == null) {
       return buildList {
         add(CreateProfile(new.copy(enabled = false)))
+        for (p in new.places) {
+          val existing = savedById[p.identity()]
+          if (existing != null && existing.label != p.label) add(RenamePlace(p.identity(), p.label))
+        }
         if (new.enabled) add(SetEnabled(new.id, true))
       }
     }
@@ -36,7 +45,20 @@ object ProfileDiff {
       (old.days - new.days).sorted().forEach { add(SetDay(id, it, false)) }
       if (old.startMinute != new.startMinute) add(SetStart(id, new.startMinute))
       if (old.endMinute != new.endMinute) add(SetEnd(id, new.endMinute))
-      if (old.places != new.places || old.placeMode != new.placeMode) add(SetPlaces(id, new.places, new.placeMode))
+      val oldById = old.places.associateBy { it.identity() }
+      val renames = mutableListOf<RenamePlace>()
+      for (p in new.places) {
+        val prev = oldById[p.identity()] ?: savedById[p.identity()]
+        if (prev != null && prev.label != p.label) renames += RenamePlace(p.identity(), p.label)
+      }
+      addAll(renames)
+      // Emit SetPlaces when membership, geometry, radius or mode changed (not for rename-only).
+      val oldNormalized = old.places.map { p ->
+        val renamed = renames.firstOrNull { it.placeIdentity == p.identity() }?.label ?: p.label
+        p.copy(label = renamed, id = p.identity())
+      }
+      val newNormalized = new.places.map { it.copy(id = it.identity()) }
+      if (oldNormalized != newNormalized || old.placeMode != new.placeMode) add(SetPlaces(id, new.places, new.placeMode))
       for (o in ProfileOption.entries) {
         val was = old.options.get(o)
         val now = new.options.get(o)

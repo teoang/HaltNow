@@ -73,7 +73,6 @@ class MainActivity : ComponentActivity() {
             Screen.Waiting -> WaitingChangesScreen(vm, back)
             Screen.Settings -> SettingsScreen(vm, navigate, back)
             Screen.About -> AboutScreen(vm, back)
-            Screen.Onboarding -> OnboardingScreen(vm, onDone = back)
             Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
             is Screen.Profile -> ProfileScreen(vm, screen.id, back)
           }
@@ -89,7 +88,6 @@ class MainActivity : ComponentActivity() {
     Screen.Settings -> "Settings"
     Screen.About -> "About"
     Screen.NewProfile -> "NewProfile"
-    Screen.Onboarding -> "Onboarding"
     is Screen.Profile -> "Profile"
   }
 
@@ -130,7 +128,7 @@ class MainActivity : ComponentActivity() {
     // Home shows the update card with its Update button.
     OPEN_UPDATE -> Screen.Home
     OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { Screen.Profile(it) }
-    else -> null
+    else -> if (intent?.hasExtra(EXTRA_DUMBPHONE_MINUTES) == true) Screen.Home else null
   }
 
   companion object {

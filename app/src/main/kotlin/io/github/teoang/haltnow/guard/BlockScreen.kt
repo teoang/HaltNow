@@ -15,12 +15,18 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +41,17 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+import kotlinx.coroutines.delay
+
+/** Seconds before a banner with an OK button confirms itself (#74). */
+const val BANNER_AUTO_CONFIRM_SECONDS = 5
+
+/** Emergency Mode button state shown in the "X is blocked" banner when enabled (#77). */
+data class EmergencyBannerAction(
+  val durationSeconds: Int,
+  val cooldownLeftMs: Long = 0L,
+  val onActivate: () -> Unit,
+)
 
 /** What the overlay shows: a blocked app or website, or a protected system screen. */
 sealed interface Banner {
@@ -48,7 +65,14 @@ sealed interface Banner {
  * why. It never needs to protect anything by itself: whatever was behind it is already closed.
  */
 @Composable
-fun BannerScreen(banner: Banner, theme: ThemeMode, onClose: () -> Unit, onOpenProfile: (String) -> Unit) {
+fun BannerScreen(
+  banner: Banner,
+  theme: ThemeMode,
+  onClose: () -> Unit,
+  onOpenProfile: (String) -> Unit,
+  autoConfirmSeconds: Int = BANNER_AUTO_CONFIRM_SECONDS,
+  emergency: EmergencyBannerAction? = null,
+) {
   HaltNowTheme(theme) {
     Box(
       Modifier
@@ -70,8 +94,8 @@ fun BannerScreen(banner: Banner, theme: ThemeMode, onClose: () -> Unit, onOpenPr
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           when (banner) {
-            is Banner.Blocked -> Blocked(banner, onClose, onOpenProfile)
-            Banner.Protected -> Protected(onClose)
+            is Banner.Blocked -> Blocked(banner, onClose, onOpenProfile, autoConfirmSeconds, emergency)
+            Banner.Protected -> Protected(onClose, autoConfirmSeconds)
           }
         }
       }
@@ -79,8 +103,38 @@ fun BannerScreen(banner: Banner, theme: ThemeMode, onClose: () -> Unit, onOpenPr
   }
 }
 
+/** OK button with a countdown that auto-confirms when it reaches zero (#74). */
 @Composable
-private fun Blocked(b: Banner.Blocked, onClose: () -> Unit, onOpenProfile: (String) -> Unit) {
+private fun AutoConfirmOkButton(key: Any, seconds: Int, onClose: () -> Unit) {
+  var remaining by remember(key, seconds) { mutableIntStateOf(seconds) }
+  val close by rememberUpdatedState(onClose)
+  LaunchedEffect(key, seconds) {
+    if (seconds <= 0) return@LaunchedEffect
+    var left = seconds
+    remaining = left
+    while (left > 0) {
+      delay(1_000L)
+      left--
+      remaining = left
+    }
+    close()
+  }
+  Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+    Text(
+      if (remaining > 0) stringResource(R.string.banner_ok_countdown, remaining)
+      else stringResource(R.string.banner_ok),
+    )
+  }
+}
+
+@Composable
+private fun Blocked(
+  b: Banner.Blocked,
+  onClose: () -> Unit,
+  onOpenProfile: (String) -> Unit,
+  autoConfirmSeconds: Int,
+  emergency: EmergencyBannerAction?,
+) {
   val context = LocalContext.current
   Hal(HalMood.WAITING, size = 112.dp)
   Text(
@@ -111,7 +165,26 @@ private fun Blocked(b: Banner.Blocked, onClose: () -> Unit, onOpenProfile: (Stri
     return
   }
   Spacer(Modifier.height(4.dp))
-  Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.banner_ok)) }
+  AutoConfirmOkButton(b, autoConfirmSeconds, onClose)
+  emergency?.let { em ->
+    val coolingDown = em.cooldownLeftMs > 0L
+    Button(
+      onClick = em.onActivate,
+      enabled = !coolingDown,
+      colors = ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.error,
+        contentColor = MaterialTheme.colorScheme.onError,
+        disabledContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.25f),
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      ),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text(
+        if (coolingDown) stringResource(R.string.banner_emergency_cooldown, Format.duration(context, em.cooldownLeftMs))
+        else stringResource(R.string.banner_emergency, em.durationSeconds),
+      )
+    }
+  }
   b.reason.profileId?.let { id ->
     TextButton(onClick = { onOpenProfile(id) }) {
       Text(stringResource(R.string.banner_open_profile, b.reason.profileName.orEmpty()))
@@ -120,7 +193,7 @@ private fun Blocked(b: Banner.Blocked, onClose: () -> Unit, onOpenProfile: (Stri
 }
 
 @Composable
-private fun Protected(onClose: () -> Unit) {
+private fun Protected(onClose: () -> Unit, autoConfirmSeconds: Int) {
   Hal(HalMood.NEUTRAL, size = 112.dp)
   Text(
     stringResource(R.string.banner_protected_title),
@@ -134,7 +207,7 @@ private fun Protected(onClose: () -> Unit) {
     textAlign = TextAlign.Center,
   )
   Spacer(Modifier.height(4.dp))
-  Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.banner_ok)) }
+  AutoConfirmOkButton(Banner.Protected, autoConfirmSeconds, onClose)
 }
 
 fun reasonText(context: Context, r: BlockReason): String {

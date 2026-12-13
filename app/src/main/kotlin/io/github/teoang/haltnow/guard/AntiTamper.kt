@@ -139,8 +139,16 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
           resets = 0
           persist(hit)
         }
-        guard.showBanner(Banner.Protected)
-        stepBack()
+        when (val a = TamperDetector.action(hit, vocab)) {
+          is TamperAction.CancelDialog -> {
+            cancelDialog(hit, a.target)
+            guard.showBanner(Banner.Protected)
+          }
+          else -> {
+            guard.showBanner(Banner.Protected)
+            stepBack()
+          }
+        }
         queueScan(350)
       }
       open != null -> {
@@ -222,6 +230,27 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
     }
     return out
+  }
+
+  /**
+   * Dismisses a confirmation dialog by tapping its Cancel button rather than pressing Back (#71).
+   * Only searches windows that actually match [hit], so it never taps an unrelated Cancel button.
+   */
+  private fun cancelDialog(hit: TamperHit, target: Set<String>) {
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastAction < 300) return
+    for (r in roots(hit.pkg)) {
+      if (TamperDetector.detect(listOf(WindowSnap(hit.pkg, texts(r))), vocab)?.point != hit.point) continue
+      val btn = find(r) { n ->
+        val t = n.text?.toString()?.trim()
+        val d = n.contentDescription?.toString()?.trim()
+        target.any { it.equals(t, ignoreCase = true) || it.equals(d, ignoreCase = true) }
+      }?.let(::clickable) ?: continue
+      lastAction = now
+      resets = 0
+      btn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+      return
+    }
   }
 
   /** Back destroys the critical page itself; checked again after each step, never gives up. */
@@ -345,7 +374,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 }
 
 /** Detection words in the phone's language, read from the system apps' own resources. */
-private object Vocabulary {
+internal object Vocabulary {
 
   fun load(context: Context): TamperVocab {
     val label = context.getString(R.string.app_name)
@@ -393,8 +422,22 @@ private object Vocabulary {
       dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
       notificationSheet = words(d.notificationSheet, "inline_turn_off_notifications", "inline_stop_button"),
       batteryDialog = words(d.batteryDialog, "high_power_prompt_title"),
+      notificationChannel = words(d.notificationChannel, "notification_switch_label"),
       modePage = words(d.modePage, "mode_interruption_filter_title", "zen_mode_automatic_trigger_title"),
       modeTrigger = setOf(context.getString(R.string.dnd_rule_trigger)),
+      externalDisplay = words(d.externalDisplay, "external_display_settings_title"),
+      externalDisplaySettings = words(
+        d.externalDisplaySettings,
+        "external_display_use_title",
+        "external_display_not_found_footer",
+        "external_display_size",
+        "external_display_rotation",
+        "external_display_resolution_settings_title",
+        "external_display_topology",
+        "external_display_mirroring_title",
+      ),
+      usbDebuggingDialog = words(d.usbDebuggingDialog, "adb_warning_title", "adb_keys_warning_message"),
+      cancel = words(d.cancel, "cancel") + context.getString(android.R.string.cancel),
       usageAccess = words(d.usageAccess, "permit_usage_access"),
       privacyPanel = words(
         d.privacyPanel,

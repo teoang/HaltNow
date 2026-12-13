@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** #64: the Do Not Disturb mode's settings, under the Do Not Disturb option. */
+/** #64, #66: Do Not Disturb display settings, under the Do Not Disturb option. */
 class DndTest {
 
   private val now = at("2026-12-09T10:00")
@@ -54,21 +54,17 @@ class DndTest {
     assertNull(TamperDetector.detect(listOf(bedtime), vocab.copy(label = "HaltNow")))
   }
 
-  @Test fun `defaults are Android's for a new mode`() {
-    // Read from an app mode created without a policy on the API 37 emulator.
+  @Test fun `only the four display settings exist and default to off`() {
+    assertEquals(
+      setOf(DndKey.GRAYSCALE, DndKey.KEEP_SCREEN_DARK, DndKey.DIM_WALLPAPER, DndKey.DARK_THEME),
+      DndKey.entries.toSet(),
+    )
     val d = ProfileOptions().allDnd()
-    assertEquals(Senders.STARRED, d[DndKey.CALLS])
-    assertEquals(Senders.STARRED, d[DndKey.MESSAGES])
-    assertEquals(Conversations.PRIORITY, d[DndKey.CONVERSATIONS])
-    for (k in listOf(DndKey.REPEAT_CALLERS, DndKey.ALARMS, DndKey.MEDIA, DndKey.PRIORITY_APPS)) assertEquals(k.name, 1, d[k])
-    for (k in listOf(DndKey.TOUCH_SOUNDS, DndKey.REMINDERS, DndKey.EVENTS)) assertEquals(k.name, 0, d[k])
-    for (k in listOf(DndKey.HIDE_PEEK, DndKey.HIDE_AMBIENT, DndKey.HIDE_FULL_SCREEN)) assertEquals(k.name, 1, d[k])
-    for (k in listOf(DndKey.HIDE_STATUS_BAR, DndKey.HIDE_BADGES, DndKey.HIDE_NOTIFICATION_LIST)) assertEquals(k.name, 0, d[k])
-    for (k in DndKey.entries.filter { it.page == DndPage.DISPLAY }) assertEquals(k.name, 0, d[k])
+    for (k in DndKey.entries) assertEquals(k.name, 0, d[k])
   }
 
   @Test fun `only values that differ from the defaults are stored`() {
-    val o = ProfileOptions().withDnd(DndKey.GRAYSCALE, 1).withDnd(DndKey.CALLS, Senders.STARRED)
+    val o = ProfileOptions().withDnd(DndKey.GRAYSCALE, 1).withDnd(DndKey.DARK_THEME, 0)
     assertEquals(mapOf(DndKey.GRAYSCALE to 1), o.dndSettings)
     assertTrue(o.withDnd(DndKey.GRAYSCALE, 0).dndSettings.isEmpty())
   }
@@ -76,24 +72,12 @@ class DndTest {
   @Test fun `display effects - on is immediate, off waits`() {
     assertNull(submit(dnd(), DndKey.GRAYSCALE, 1).queued)
     assertNotNull(submit(dnd(DndKey.GRAYSCALE to 1), DndKey.GRAYSCALE, 0).queued)
-    assertNull(submit(dnd(), DndKey.HIDE_STATUS_BAR, 1).queued)
-    assertNotNull(submit(dnd(), DndKey.HIDE_PEEK, 0).queued)
-  }
-
-  @Test fun `who can interrupt - letting more through waits, fewer is immediate`() {
-    assertNotNull(submit(dnd(), DndKey.CALLS, Senders.ANYONE).queued)
-    assertNotNull(submit(dnd(), DndKey.CALLS, Senders.CONTACTS).queued)
-    assertNull(submit(dnd(), DndKey.CALLS, Senders.NOBODY).queued)
-    assertNotNull(submit(dnd(), DndKey.CONVERSATIONS, Conversations.ALL).queued)
-    assertNull(submit(dnd(), DndKey.CONVERSATIONS, Conversations.NONE).queued)
-    assertNotNull(submit(dnd(), DndKey.TOUCH_SOUNDS, 1).queued)
-    assertNull(submit(dnd(), DndKey.ALARMS, 0).queued)
-    assertNull(submit(dnd(), DndKey.PRIORITY_APPS, 0).queued)
-    assertNotNull(submit(dnd(DndKey.PRIORITY_APPS to 0), DndKey.PRIORITY_APPS, 1).queued)
+    assertNull(submit(dnd(), DndKey.DIM_WALLPAPER, 1).queued)
+    assertNotNull(submit(dnd(DndKey.DIM_WALLPAPER to 1), DndKey.DIM_WALLPAPER, 0).queued)
   }
 
   @Test fun `turning Do Not Disturb off turns its settings off, back on starts from the defaults`() {
-    val s = dnd(DndKey.GRAYSCALE to 1, DndKey.CALLS to Senders.NOBODY)
+    val s = dnd(DndKey.GRAYSCALE to 1, DndKey.DARK_THEME to 1)
     val off = TimeDelay.submit(s, SetOption("work", ProfileOption.DO_NOT_DISTURB, false), now, newId())
     assertNotNull(off.queued) // loosens: waits
     val applied = TimeDelay.applyDue(off.state, now + 10 * 3600_000).profile("work")!!
@@ -110,11 +94,11 @@ class DndTest {
 
   @Test fun `the editor's draft becomes one change per setting, after the option`() {
     val old = work()
-    val new = old.copy(options = ProfileOptions(doNotDisturb = true).withDnd(DndKey.GRAYSCALE, 1).withDnd(DndKey.CALLS, Senders.NOBODY))
+    val new = old.copy(options = ProfileOptions(doNotDisturb = true).withDnd(DndKey.GRAYSCALE, 1).withDnd(DndKey.DARK_THEME, 1))
     val changes = ProfileDiff.changes(old, new)
     assertEquals(SetOption("work", ProfileOption.DO_NOT_DISTURB, true), changes.first())
     assertTrue(SetDnd("work", DndKey.GRAYSCALE, 1) in changes)
-    assertTrue(SetDnd("work", DndKey.CALLS, Senders.NOBODY) in changes)
+    assertTrue(SetDnd("work", DndKey.DARK_THEME, 1) in changes)
     assertEquals(3, changes.size)
     // Turning it off doesn't list every setting: they go with it.
     val back = ProfileDiff.changes(new, new.copy(options = new.options.with(ProfileOption.DO_NOT_DISTURB, false)))
@@ -132,8 +116,10 @@ class DndTest {
     assertTrue(DndRules.needsNewRule(w.settings + (DndKey.GRAYSCALE to 0), w))
   }
 
-  @Test fun `settings survive saving`() {
-    val s = dnd(DndKey.GRAYSCALE to 1, DndKey.MESSAGES to Senders.ANYONE)
+  @Test fun `settings survive saving, and removed notification filter keys from older states are ignored`() {
+    val s = dnd(DndKey.GRAYSCALE to 1, DndKey.DARK_THEME to 1)
     assertEquals(s, StateCodec.decode(StateCodec.encode(s)))
+    val legacyJson = StateCodec.encode(s).replace("\"GRAYSCALE\":1", "\"GRAYSCALE\":1,\"ALARMS\":0,\"CALLS\":3")
+    assertEquals(s, StateCodec.decode(legacyJson))
   }
 }

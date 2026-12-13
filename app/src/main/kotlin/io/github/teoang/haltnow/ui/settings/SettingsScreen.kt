@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -26,12 +27,13 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -42,11 +44,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +61,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,19 +73,29 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AdvancedRules
+import io.github.teoang.haltnow.core.EMERGENCY_MAX_COOLDOWN_HOURS
+import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
+import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
+import io.github.teoang.haltnow.core.EMERGENCY_MIN_SECONDS
+import io.github.teoang.haltnow.core.ResetApp
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
+import io.github.teoang.haltnow.core.SetEmergencyCooldown
+import io.github.teoang.haltnow.core.SetEmergencyDuration
+import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
 import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.core.SetPreventBypasses
@@ -90,6 +105,7 @@ import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.Vacation
 import io.github.teoang.haltnow.guard.AdminReceiver
+import io.github.teoang.haltnow.guard.AppReset
 import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
@@ -123,6 +139,9 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
   var delayDialog by remember { mutableStateOf(false) }
   var vacationDialog by remember { mutableStateOf(false) }
   var dayStartDialog by remember { mutableStateOf(false) }
+  var emergencyDurationDialog by remember { mutableStateOf(false) }
+  var emergencyCooldownDialog by remember { mutableStateOf(false) }
+  var resetSheet by remember { mutableStateOf(false) }
   var uninstallSheet by remember { mutableStateOf(false) }
   var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
 
@@ -273,6 +292,37 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
             },
           )
           Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
+          SettingRow(
+            title = stringResource(R.string.setting_skip_dumbphone_countdown),
+            subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
+            icon = Icons.Rounded.Block,
+            trailing = {
+              Switch(checked = s.skipDumbphoneCountdown, onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) })
+            },
+          )
+          SettingRow(
+            title = stringResource(R.string.setting_emergency_mode),
+            subtitle = stringResource(R.string.emergency_mode_desc),
+            icon = Icons.Rounded.Warning,
+            trailing = {
+              Switch(checked = s.emergencyModeEnabled, onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) })
+            },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
+          SettingRow(
+            title = stringResource(R.string.setting_emergency_duration),
+            subtitle = stringResource(R.string.emergency_duration_value, s.emergencyDurationSeconds),
+            icon = Icons.Rounded.HourglassTop,
+            onClick = { emergencyDurationDialog = true },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
+          SettingRow(
+            title = stringResource(R.string.setting_emergency_cooldown),
+            subtitle = stringResource(R.string.emergency_cooldown_value, s.emergencyCooldownHours),
+            icon = Icons.Rounded.HourglassTop,
+            onClick = { emergencyCooldownDialog = true },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
         }
       }
 
@@ -313,11 +363,12 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           onClick = { navigate(Screen.About) },
         )
         SettingRow(
-          title = stringResource(R.string.setting_onboarding),
-          subtitle = stringResource(R.string.onboarding_desc),
-          icon = Icons.Rounded.School,
-          onClick = { navigate(Screen.Onboarding) },
+          title = stringResource(R.string.setting_reset),
+          subtitle = stringResource(R.string.reset_desc),
+          icon = Icons.Rounded.Restore,
+          onClick = { if (state.pendingOn(AppReset.RESET_FIELD) == null) resetSheet = true },
         )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, AppReset.RESET_FIELD, showValue = false) }
         SettingRow(
           title = stringResource(R.string.setting_uninstall),
           subtitle = stringResource(if (s.uninstallUnlocked) R.string.uninstall_unlocked_desc else R.string.uninstall_desc),
@@ -377,6 +428,82 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
       },
       dismissButton = { TextButton(onClick = { dayStartDialog = false }) { Text(stringResource(R.string.cancel)) } },
     )
+  }
+  if (emergencyDurationDialog) {
+    var text by remember { mutableStateOf(s.emergencyDurationSeconds.toString()) }
+    val parsed = text.toIntOrNull()
+    val valid = parsed != null && parsed in EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS
+    AlertDialog(
+      onDismissRequest = { emergencyDurationDialog = false },
+      title = { Text(stringResource(R.string.setting_emergency_duration)) },
+      text = {
+        OutlinedTextField(
+          value = text,
+          onValueChange = { input -> text = input.filter { it.isDigit() }.take(2) },
+          label = { Text(stringResource(R.string.emergency_duration_hint)) },
+          isError = !valid,
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(
+          enabled = valid,
+          onClick = {
+            emergencyDurationDialog = false
+            val v = parsed ?: return@TextButton
+            if (v != s.emergencyDurationSeconds) vm.submit(SetEmergencyDuration(v))
+          },
+        ) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { emergencyDurationDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+  if (emergencyCooldownDialog) {
+    var hours by remember { mutableIntStateOf(s.emergencyCooldownHours) }
+    AlertDialog(
+      onDismissRequest = { emergencyCooldownDialog = false },
+      title = { Text(stringResource(R.string.setting_emergency_cooldown)) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.emergency_cooldown_value, hours), style = MaterialTheme.typography.titleMedium)
+          Slider(
+            value = hours.toFloat(),
+            onValueChange = { hours = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS) },
+            valueRange = EMERGENCY_MIN_COOLDOWN_HOURS.toFloat()..EMERGENCY_MAX_COOLDOWN_HOURS.toFloat(),
+            steps = EMERGENCY_MAX_COOLDOWN_HOURS - EMERGENCY_MIN_COOLDOWN_HOURS - 1,
+          )
+          Text(stringResource(R.string.emergency_cooldown_hint), style = MaterialTheme.typography.bodySmall)
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          emergencyCooldownDialog = false
+          if (hours != s.emergencyCooldownHours) vm.submit(SetEmergencyCooldown(hours))
+        }) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { emergencyCooldownDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+  if (resetSheet) {
+    ModalBottomSheet(onDismissRequest = { resetSheet = false }) {
+      Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.reset_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+          if (s.delaySeconds > 0) stringResource(R.string.reset_sheet_body, Format.delay(context, s.delaySeconds))
+          else stringResource(R.string.reset_sheet_body_now),
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        Button(onClick = {
+          resetSheet = false
+          vm.submit(ResetApp)
+        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setting_reset)) }
+        OutlinedButton(onClick = { resetSheet = false }, modifier = Modifier.fillMaxWidth()) {
+          Text(stringResource(R.string.cancel))
+        }
+      }
+    }
   }
   if (uninstallSheet) {
     ModalBottomSheet(onDismissRequest = { uninstallSheet = false }) {

@@ -27,10 +27,12 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +41,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -67,8 +70,10 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.QuickBlock
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.MoveProfile
+import io.github.teoang.haltnow.guard.PendingDumbphone
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -180,6 +185,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
       if (!state.settings.strictMode) item("setup") { SetupModeCard(vm, state) }
+      if (state.inEmergency(now)) item("emergency") { EmergencyCard(state, now) }
       if (state.onVacation(now)) item("vacation") { VacationCard(state) }
       // Above the Profiles header, so it doesn't read as one more profile (#25).
       item("quick") { QuickBlockCard(vm, state, now) }
@@ -203,7 +209,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
               vm = vm,
               profile = p,
               status = BlockEngine.status(p, state, conditions),
-              paused = state.onVacation(now),
+              paused = state.isGloballyPaused(now),
               pendingCount = state.pendingFor(p.id).size,
               dragging = dragging,
               onClick = { navigate(Screen.Profile(p.id)) },
@@ -322,48 +328,104 @@ private fun summary(context: android.content.Context, p: Profile): String {
 
 @Composable
 private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
+  val countdown by vm.dumbphoneCountdown.collectAsStateWithLifecycle()
+  QuickBlockCardContent(
+    active = state.activeQuickBlock(now),
+    countdown = countdown,
+    now = now,
+    stopPending = state.pendingOn("quick/end") != null,
+    onStart = vm::startQuickBlock,
+    onExtend = { vm.extendQuickBlock(15) },
+    onStop = vm::stopQuickBlock,
+    onCancelCountdown = vm::cancelQuickBlockCountdown,
+    fieldStatus = { FieldStatus(vm, "quick/end", Modifier.padding(top = 8.dp)) },
+  )
+}
+
+@Composable
+internal fun QuickBlockCardContent(
+  active: QuickBlock?,
+  countdown: PendingDumbphone?,
+  now: Long,
+  stopPending: Boolean,
+  onStart: (Int) -> Unit,
+  onExtend: () -> Unit,
+  onStop: () -> Unit,
+  onCancelCountdown: () -> Unit,
+  fieldStatus: @Composable () -> Unit = {},
+) {
   val context = LocalContext.current
-  val q = state.activeQuickBlock(now)
   val sc = LocalStatusColors.current
+  val containerColor = when {
+    countdown != null -> sc.outside
+    active != null -> sc.blocking
+    else -> MaterialTheme.colorScheme.primaryContainer
+  }
+  val contentColor = when {
+    countdown != null -> sc.onOutside
+    active != null -> sc.onBlocking
+    else -> MaterialTheme.colorScheme.onPrimaryContainer
+  }
   Card(
     modifier = Modifier.fillMaxWidth(),
-    colors = CardDefaults.cardColors(
-      containerColor = if (q != null) sc.blocking else MaterialTheme.colorScheme.primaryContainer,
-      contentColor = if (q != null) sc.onBlocking else MaterialTheme.colorScheme.onPrimaryContainer,
-    ),
+    colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     shape = MaterialTheme.shapes.extraLarge,
   ) {
     Column(Modifier.padding(20.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Block, null)
         Text(
-          stringResource(if (q != null) R.string.quick_block_active else R.string.quick_block_title),
+          stringResource(if (active != null && countdown == null) R.string.quick_block_active else R.string.quick_block_title),
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.padding(start = 12.dp),
         )
       }
       Spacer(Modifier.height(4.dp))
-      if (q != null) {
-        Text(
-          stringResource(R.string.quick_block_remaining, Format.duration(context, q.endsAt - now), Format.time(context, q.endsAt)),
-          style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(onClick = { vm.extendQuickBlock(15) }) { Text(stringResource(R.string.quick_block_extend)) }
-          if (state.pendingOn("quick/end") == null) {
-            OutlinedButton(onClick = { vm.stopQuickBlock() }) { Text(stringResource(R.string.quick_block_stop)) }
-          }
+      when {
+        countdown != null -> {
+          Text(
+            stringResource(
+              R.string.quick_block_countdown,
+              Format.duration(context, countdown.minutes * 60_000L),
+              countdown.secondsRemaining,
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+          )
+          Spacer(Modifier.height(12.dp))
+          QuickBlockCancelButton(stringResource(R.string.cancel), onCancelCountdown)
         }
-        FieldStatus(vm, "quick/end", Modifier.padding(top = 8.dp))
-      } else {
-        Text(stringResource(R.string.quick_block_subtitle), style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(12.dp))
-        QuickBlockDurations { vm.startQuickBlock(it) }
+        active != null -> {
+          Text(
+            stringResource(R.string.quick_block_remaining, Format.duration(context, active.endsAt - now), Format.time(context, active.endsAt)),
+            style = MaterialTheme.typography.bodyLarge,
+          )
+          Spacer(Modifier.height(12.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onExtend) { Text(stringResource(R.string.quick_block_extend)) }
+            if (!stopPending) QuickBlockCancelButton(stringResource(R.string.quick_block_stop), onStop)
+          }
+          fieldStatus()
+        }
+        else -> {
+          Text(stringResource(R.string.quick_block_subtitle), style = MaterialTheme.typography.bodyMedium)
+          Spacer(Modifier.height(12.dp))
+          QuickBlockDurations(onStart)
+        }
       }
     }
   }
+}
+
+/** Shared button styling for cancelling the countdown and stopping an active session (#75). */
+@Composable
+private fun QuickBlockCancelButton(text: String, onClick: () -> Unit) {
+  val contentColor = LocalContentColor.current
+  OutlinedButton(
+    onClick = onClick,
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+    border = BorderStroke(1.dp, contentColor.copy(alpha = 0.5f)),
+  ) { Text(text) }
 }
 
 /** The quick block lengths, in minutes. One row at any width or font size: the buttons share it equally. */
@@ -419,6 +481,27 @@ private fun SetupModeCard(vm: MainViewModel, state: AppState) {
       },
       dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.not_yet)) } },
     )
+  }
+}
+
+@Composable
+private fun EmergencyCard(state: AppState, now: Long) {
+  val context = LocalContext.current
+  val e = state.emergency ?: return
+  val left = (e.endsAt - now).coerceAtLeast(0L)
+  val sc = LocalStatusColors.current
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = sc.outside, contentColor = sc.onOutside),
+    shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Rounded.Warning, null)
+      Column(Modifier.padding(start = 12.dp)) {
+        Text(stringResource(R.string.emergency_active), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.emergency_remaining, Format.duration(context, left)), style = MaterialTheme.typography.bodyMedium)
+      }
+    }
   }
 }
 

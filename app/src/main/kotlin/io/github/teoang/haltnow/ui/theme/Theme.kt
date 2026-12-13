@@ -11,22 +11,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import io.github.teoang.haltnow.core.ThemeMode
 
-/** Colors Material doesn't have a role for: waiting (orange) and unlocked (green) cards. */
+/**
+ * Colors Material doesn't have a role for: waiting (orange) cards, blocking cards, and the
+ * profile status chips (#80): green while blocking, red while outside the schedule.
+ */
 @Immutable
 data class StatusColors(
   val waiting: Color,
   val onWaiting: Color,
   val blocking: Color,
   val onBlocking: Color,
+  val active: Color,
+  val onActive: Color,
+  val outside: Color,
+  val onOutside: Color,
 )
 
 private val LightStatus = StatusColors(
   waiting = Color(0xFFFFDCC2), onWaiting = Color(0xFF6E3900),
   blocking = Color(0xFFE9DDFF), onBlocking = Color(0xFF4F378A),
+  active = Color(0xFFB8F0C3), onActive = Color(0xFF00391A),
+  outside = Color(0xFFFFDAD6), onOutside = Color(0xFF93000A),
 )
 private val DarkStatus = StatusColors(
   waiting = Color(0xFF6E3900), onWaiting = Color(0xFFFFDCC2),
   blocking = Color(0xFF4F378A), onBlocking = Color(0xFFE9DDFF),
+  active = Color(0xFF1B5E30), onActive = Color(0xFFB8F0C3),
+  outside = Color(0xFF93000A), onOutside = Color(0xFFFFDAD6),
 )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }

@@ -5,6 +5,14 @@ import kotlinx.serialization.Serializable
 const val MINUTES_PER_DAY = 24 * 60
 const val SECOND_MS = 1_000L
 const val MINUTE_MS = 60_000L
+const val HOUR_MS = 3_600_000L
+
+const val EMERGENCY_MIN_SECONDS = 1
+const val EMERGENCY_DEFAULT_SECONDS = 30
+const val EMERGENCY_MAX_SECONDS = 60
+const val EMERGENCY_MIN_COOLDOWN_HOURS = 1
+const val EMERGENCY_DEFAULT_COOLDOWN_HOURS = 12
+const val EMERGENCY_MAX_COOLDOWN_HOURS = 24
 
 @Serializable
 enum class BlockMode {
@@ -42,15 +50,25 @@ enum class PlaceMode {
   BLOCK_EVERYWHERE_BUT_HERE,
 }
 
-/** A circle on the map. */
+/**
+ * A profile's reference to a shared place (#79). [identity] identifies the shared place across
+ * profiles (so renaming it updates every profile that uses it), while [radiusMeters] belongs to
+ * this profile's association so each profile can use its own radius.
+ */
 @Serializable
 data class Place(
   val label: String,
   val latitude: Double,
   val longitude: Double,
   val radiusMeters: Int,
+  val id: String = "",
 ) {
+  /** Shared identity across profiles; legacy places without an id fall back to coordinates. */
+  fun identity(): String = id.ifEmpty { "$latitude,$longitude" }
+
   fun sameCenter(other: Place) = latitude == other.latitude && longitude == other.longitude
+
+  fun matchesName(other: String): Boolean = label.trim().equals(other.trim(), ignoreCase = true)
 }
 
 /** Options that apply while the profile blocks (SPEC §6, Profiles). */
@@ -64,7 +82,8 @@ data class ProfileOptions(
   val blockShorts: Boolean = false,
   /** Blocks Instagram Reels, in the app and on instagram.com. */
   val blockReels: Boolean = false,
-  /** The Do Not Disturb mode's settings that differ from Android's defaults (#64). */
+  /** The Do Not Disturb mode's display settings that differ from Android's defaults (#64, #66). */
+  @Serializable(with = DndSettingsSerializer::class)
   val dndSettings: Map<DndKey, Int> = emptyMap(),
 )
 
@@ -107,6 +126,17 @@ data class QuickBlock(
 @Serializable
 data class Vacation(val startsAt: Long, val endsAt: Long)
 
+/**
+ * An Emergency Mode activation (#77). Persisted so remaining suspension time and cooldown
+ * survive device reboots accurately. Cooldown starts at [startedAt], not [endsAt].
+ */
+@Serializable
+data class EmergencySession(
+  val startedAt: Long,
+  val endsAt: Long,
+  val cooldownEndsAt: Long,
+)
+
 @Serializable
 data class Settings(
   /** The Time Delay `D`, in seconds. Default 1 min, minimum 0. */
@@ -128,6 +158,14 @@ data class Settings(
   val updatesWaitForDelay: Boolean = false,
   /** An update the user asked for whose delay is over: the app installs the latest version. */
   val updateApproved: Boolean = false,
+  /** Advanced: skip the 5-second pre-start countdown before Dumbphone mode activates (#75). */
+  val skipDumbphoneCountdown: Boolean = false,
+  /** Advanced: Emergency Mode lets the user briefly suspend all blocks from the block banner (#77). */
+  val emergencyModeEnabled: Boolean = false,
+  val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
+  val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
+  /** A reset the user asked for whose delay is over: HaltNow clears its user data (#70). */
+  val resetApproved: Boolean = false,
 )
 
 /** A loosening change waiting for the Time Delay. [appliesAt] is fixed when it is queued. */
@@ -144,6 +182,7 @@ data class AppState(
   val settings: Settings = Settings(),
   val profiles: List<Profile> = emptyList(),
   val quickBlock: QuickBlock? = null,
+  val emergency: EmergencySession? = null,
   val pending: List<PendingChange> = emptyList(),
 ) {
   fun profile(id: String): Profile? = profiles.firstOrNull { it.id == id }
@@ -153,8 +192,15 @@ data class AppState(
 
   fun pendingOn(field: String): PendingChange? = pending.firstOrNull { it.change.field == field }
 
-  /** Places already saved in any profile, to reuse in another one (#24). */
-  fun savedPlaces(): List<Place> = profiles.flatMap { it.places }.distinct()
+  /**
+   * Distinct shared places currently referenced by at least one profile (#24, #79). A place stays
+   * here while any profile references it and disappears once no profile does.
+   */
+  fun savedPlaces(): List<Place> = profiles.flatMap { it.places }.distinctBy { it.identity() }
+
+  /** Whether another distinct saved place already uses [name] (case-insensitive, #79). */
+  fun isPlaceNameTaken(name: String, excludeIdentity: String? = null): Boolean =
+    savedPlaces().any { it.identity() != excludeIdentity && it.matchesName(name) }
 
   fun activeQuickBlock(now: Long): QuickBlock? = quickBlock?.takeIf { now < it.endsAt }
 
@@ -163,4 +209,16 @@ data class AppState(
 
   fun onVacation(now: Long): Boolean =
     settings.vacation?.let { now >= it.startsAt && now < it.endsAt } == true
+
+  fun inEmergency(now: Long): Boolean =
+    emergency?.let { now >= it.startedAt && now < it.endsAt } == true
+
+  fun emergencyCooldownLeft(now: Long): Long =
+    emergency?.let { (it.cooldownEndsAt - now).coerceAtLeast(0L) } ?: 0L
+
+  fun canActivateEmergency(now: Long): Boolean =
+    settings.emergencyModeEnabled && !inEmergency(now) && emergencyCooldownLeft(now) == 0L
+
+  /** Shared global pause mechanism for Vacation Mode and Emergency Mode (#77). */
+  fun isGloballyPaused(now: Long): Boolean = onVacation(now) || inEmergency(now)
 }

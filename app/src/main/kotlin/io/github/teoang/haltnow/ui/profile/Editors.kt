@@ -121,6 +121,7 @@ fun AppsEditor(
   status: StatusSlot = NoStatus,
   header: @Composable () -> Unit = {},
   waiting: Profile? = null,
+  alwaysAllowed: Set<String> = emptySet(),
 ) {
   var query by remember { mutableStateOf("") }
   // Unblocked, but still blocked while the change waits: the row stays with its status.
@@ -186,12 +187,17 @@ fun AppsEditor(
       item { Spacer(Modifier.height(8.dp)) }
     }
     items(shown, key = { it.packageName }) { app ->
-      val checked = app.packageName in profile.apps
+      val locked = app.packageName in alwaysAllowed
+      val checked = when {
+        !locked -> app.packageName in profile.apps
+        profile.appMode == BlockMode.ONLY_THESE -> false
+        else -> true
+      }
       Column {
         Row(
           Modifier
             .fillMaxWidth()
-            .selectable(checked, role = Role.Checkbox) {
+            .selectable(checked, enabled = !locked, role = Role.Checkbox) {
               onChange(profile.copy(apps = if (checked) profile.apps - app.packageName else profile.apps + app.packageName))
             }
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -199,8 +205,23 @@ fun AppsEditor(
           horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
           AppIcon(app.packageName)
-          Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-          Checkbox(checked = checked, onCheckedChange = null)
+          Column(Modifier.weight(1f)) {
+            Text(
+              app.label,
+              style = MaterialTheme.typography.bodyLarge,
+              color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (locked) 0.5f else 1f),
+            )
+            if (locked) {
+              Text(
+                stringResource(
+                  if (profile.appMode == BlockMode.ONLY_THESE) R.string.app_cant_be_blocked else R.string.app_always_allowed,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Checkbox(checked = checked, onCheckedChange = null, enabled = !locked)
         }
         Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/app/${app.packageName}") }
       }
@@ -536,7 +557,7 @@ fun OptionsEditor(
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
-  onOpenDnd: ((io.github.teoang.haltnow.core.DndPage) -> Unit)? = null,
+  onOpenDndDisplay: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   Column(modifier) {
@@ -578,7 +599,7 @@ fun OptionsEditor(
         Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) })
       }
       Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
-      if (o == ProfileOption.DO_NOT_DISTURB && on && onOpenDnd != null) DndEntries(profile, onOpenDnd)
+      if (o == ProfileOption.DO_NOT_DISTURB && on && onOpenDndDisplay != null) DndEntries(profile, onOpenDndDisplay)
     }
     }
     val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }

@@ -45,7 +45,7 @@ class ZenRulesTest {
         enabled = true,
         alwaysOn = true,
         sites = setOf("example.com"),
-        options = ProfileOptions(doNotDisturb = true).withDnd(DndKey.GRAYSCALE, 1).withDnd(DndKey.ALARMS, 0),
+        options = ProfileOptions(doNotDisturb = true).withDnd(DndKey.GRAYSCALE, 1),
       ),
     ),
   )
@@ -69,7 +69,6 @@ class ZenRulesTest {
     ZenRules.sync(context, state, conditions)
     val (firstId, first) = ours()
     assertTrue(first.deviceEffects!!.shouldDisplayGrayscale())
-    assertEquals(android.service.notification.ZenPolicy.STATE_DISALLOW, first.zenPolicy!!.priorityCategoryAlarms)
 
     // Nothing changed: the same rule stays.
     ZenRules.sync(context, state, conditions)

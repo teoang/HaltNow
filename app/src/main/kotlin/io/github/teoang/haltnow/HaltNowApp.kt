@@ -9,9 +9,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.UserManager
 import android.util.Log
+import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
+import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
+import io.github.teoang.haltnow.guard.DumbphoneCountdown
+import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.EdgeAlarm
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
@@ -37,6 +41,21 @@ class HaltNowApp : Application() {
   val installedApps by lazy { InstalledApps(this) }
   val updater by lazy { Updater(this) }
   val places by lazy { PlaceTracker(this) }
+  val dumbphoneCountdown by lazy {
+    DumbphoneCountdown(
+      scope = scope,
+      vibrator = AndroidDumbphoneVibrator(this),
+      skipCountdown = { repository.state.value.settings.skipDumbphoneCountdown },
+      isActive = { repository.state.value.activeQuickBlock(repository.now()) != null },
+      onActivate = { minutes ->
+        val now = repository.now()
+        val change = SetQuickBlockEnd(now + minutes * 60_000L, installedApps.quickBlockAllowlist())
+        val queued = repository.submit(listOf(change))
+        Telemetry.changes(listOf(change), queued.size)
+        DumbphoneLiveUpdate.sync(this, repository.state.value, repository.now())
+      },
+    )
+  }
 
   override fun onCreate() {
     super.onCreate()
@@ -53,6 +72,7 @@ class HaltNowApp : Application() {
       repository.state.collect { EdgeAlarm.schedule(this@HaltNowApp, it, repository.now()) }
     }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
+    io.github.teoang.haltnow.guard.AppReset.start(this)
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),

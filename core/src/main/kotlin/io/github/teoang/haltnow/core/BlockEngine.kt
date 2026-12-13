@@ -35,9 +35,9 @@ object BlockEngine {
 
   enum class Status { BLOCKING, ON_OUTSIDE_SCHEDULE, OFF }
 
-  /** A profile is active when it is on, in its window, in its place, and not on vacation. */
+  /** A profile is active when it is on, in its window, in its place, and not globally paused. */
   fun isActive(p: Profile, state: AppState, c: Conditions): Boolean {
-    if (!p.enabled || state.onVacation(c.now)) return false
+    if (!p.enabled || state.isGloballyPaused(c.now)) return false
     if (!Schedule.inWindow(p, c.time)) return false
     return placeMatches(p, c)
   }
@@ -69,8 +69,10 @@ object BlockEngine {
     alwaysAllowed: Set<String>,
   ): BlockReason? {
     if (packageName in alwaysAllowed) return null
-    state.activeQuickBlock(c.now)?.let { q ->
-      if (packageName !in q.allowed) return BlockReason(BlockReason.Kind.QUICK_BLOCK, until = q.endsAt)
+    if (!state.inEmergency(c.now)) {
+      state.activeQuickBlock(c.now)?.let { q ->
+        if (packageName !in q.allowed) return BlockReason(BlockReason.Kind.QUICK_BLOCK, until = q.endsAt)
+      }
     }
     for (p in state.profiles) {
       if (!isActive(p, state, c)) continue

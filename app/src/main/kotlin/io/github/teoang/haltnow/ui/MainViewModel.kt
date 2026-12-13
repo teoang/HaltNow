@@ -23,6 +23,7 @@ import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.GuardService
+import io.github.teoang.haltnow.guard.PendingDumbphone
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Release
 import java.time.ZoneId
@@ -46,6 +47,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   val updater = haltNow.updater
 
   val state: StateFlow<AppState> = repo.state
+  val dumbphoneCountdown: StateFlow<PendingDumbphone?> = haltNow.dumbphoneCountdown.pending
 
   /** Ticks every second so countdowns move and due changes apply while the UI is open. */
   private val _now = MutableStateFlow(repo.now())
@@ -53,6 +55,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
   val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
+
+  private val _alwaysAllowed = MutableStateFlow<Set<String>>(emptySet())
+  val alwaysAllowed: StateFlow<Set<String>> = _alwaysAllowed.asStateFlow()
 
   private val _guardOn = MutableStateFlow(GuardService.isEnabled(app))
   val guardOn: StateFlow<Boolean> = _guardOn.asStateFlow()
@@ -92,7 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   fun refreshApps() {
-    viewModelScope.launch { _apps.value = withContext(Dispatchers.IO) { installed.launchable() } }
+    viewModelScope.launch {
+      val (launchable, allowed) = withContext(Dispatchers.IO) { installed.launchable() to installed.alwaysAllowed() }
+      _apps.value = launchable
+      _alwaysAllowed.value = allowed
+    }
   }
 
   fun conditions(): Conditions = Conditions(repo.now(), ZoneId.systemDefault(), repo.usage.value)
@@ -127,9 +136,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   fun cancel(pendingId: String) = repo.cancel(pendingId)
 
   fun startQuickBlock(minutes: Int) {
-    submit(SetQuickBlockEnd(repo.now() + minutes * 60_000L, installed.quickBlockAllowlist()))
-    _haptics.tryEmit(HapticFeedbackConstants.CONFIRM)
-    syncLiveUpdate()
+    haltNow.dumbphoneCountdown.requestStart(minutes)
+  }
+
+  fun cancelQuickBlockCountdown() {
+    haltNow.dumbphoneCountdown.cancel()
   }
 
   fun extendQuickBlock(minutes: Int) {

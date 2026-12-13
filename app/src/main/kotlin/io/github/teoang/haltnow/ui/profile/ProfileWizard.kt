@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +50,7 @@ import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
 import java.util.UUID
@@ -68,25 +70,44 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
 @Composable
 fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> Unit) {
   val apps by vm.apps.collectAsStateWithLifecycle()
+  val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
   var profile by remember { mutableStateOf(Profile(id = id, name = "")) }
   var index by rememberSaveable { mutableIntStateOf(0) }
+  var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
-  val back: () -> Unit = { if (index > 0) index-- else onCancel() }
+  if (dndDisplay && (step != WizardStep.OPTIONS || !profile.options.doNotDisturb)) dndDisplay = false
+  val back: () -> Unit = {
+    when {
+      dndDisplay -> dndDisplay = false
+      index > 0 -> index--
+      else -> onCancel()
+    }
+  }
   BackHandler(onBack = back)
 
   Scaffold(
     topBar = {
       Column {
         TopAppBar(
-          title = { Text(stringResource(R.string.new_profile)) },
-          navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) } },
+          title = { Text(stringResource(if (dndDisplay) R.string.dnd_display else R.string.new_profile)) },
+          navigationIcon = {
+            if (dndDisplay) {
+              IconButton(onClick = { dndDisplay = false }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
+              }
+            } else {
+              IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+            }
+          },
         )
-        LinearProgressIndicator(
-          progress = { (index + 1f) / WizardStep.entries.size },
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
+        if (!dndDisplay) {
+          LinearProgressIndicator(
+            progress = { (index + 1f) / WizardStep.entries.size },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          )
+        }
       }
     },
     bottomBar = {
@@ -95,28 +116,33 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          TextButton(onClick = back) { Text(stringResource(if (index == 0) R.string.cancel else R.string.back)) }
-          androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-          // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
-          // Next once something is.
-          val empty = step.skippable && when (step) {
-            WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
-            WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
-            WizardStep.LIMITS -> profile.limits.isEmpty()
-            else -> false
-          }
-          if (empty) {
-            OutlinedButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
-          } else if (step == WizardStep.SUMMARY) {
-            Button(onClick = {
-              vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim())))
-              onDone(profile.id)
-            }) { Text(stringResource(R.string.create_profile)) }
+          if (dndDisplay) {
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Button(onClick = { dndDisplay = false }) { Text(stringResource(R.string.done)) }
           } else {
-            Button(
-              enabled = step != WizardStep.NAME || profile.name.isNotBlank(),
-              onClick = { index++ },
-            ) { Text(stringResource(R.string.next)) }
+            TextButton(onClick = back) { Text(stringResource(if (index == 0) R.string.cancel else R.string.back)) }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
+            // Next once something is.
+            val empty = step.skippable && when (step) {
+              WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
+              WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
+              WizardStep.LIMITS -> profile.limits.isEmpty()
+              else -> false
+            }
+            if (empty) {
+              OutlinedButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
+            } else if (step == WizardStep.SUMMARY) {
+              Button(onClick = {
+                vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim()), state.savedPlaces()))
+                onDone(profile.id)
+              }) { Text(stringResource(R.string.create_profile)) }
+            } else {
+              Button(
+                enabled = step != WizardStep.NAME || profile.name.isNotBlank(),
+                onClick = { index++ },
+              ) { Text(stringResource(R.string.next)) }
+            }
           }
         }
       }
@@ -146,7 +172,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           Text(stringResource(R.string.wizard_name_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
           NameEditor(profile, { profile = it })
         }
-        WizardStep.APPS -> AppsEditor(profile, apps, { profile = it }, listPadding, header = title)
+        WizardStep.APPS -> AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed)
         WizardStep.SITES -> SitesEditor(profile, { profile = it }, listPadding, header = title)
         WizardStep.LIMITS -> LimitsEditor(profile, apps, vm::label, { profile = it }, listPadding, header = title)
         WizardStep.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
@@ -159,9 +185,21 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           )
           PlacesEditor(profile, state.savedPlaces(), { profile = it })
         }
-        WizardStep.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-          Column(Modifier.padding(horizontal = 16.dp)) { title() }
-          OptionsEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
+        // Display settings is available during creation too (#66), keeping Options' scroll position (#67).
+        WizardStep.OPTIONS -> SubpageStack(if (dndDisplay) listOf("options", "dnd_display") else listOf("options")) { page ->
+          Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+            if (page == "dnd_display") {
+              DndDisplayEditor(profile, { profile = it })
+            } else {
+              Column(Modifier.padding(horizontal = 16.dp)) { title() }
+              OptionsEditor(
+                profile,
+                { profile = it },
+                modifier = Modifier.padding(top = 8.dp),
+                onOpenDndDisplay = { dndDisplay = true },
+              )
+            }
+          }
         }
         WizardStep.SUMMARY -> Column(Modifier.padding(padding).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
           title()

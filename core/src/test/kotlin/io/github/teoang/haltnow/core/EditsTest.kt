@@ -184,4 +184,15 @@ class EditsTest {
     val off = TimeDelay.submit(on.state, SetAnalytics(false), now, newId())
     assertTrue(off.queued == null && !off.state.settings.analytics)
   }
+
+  @Test fun `blank profile names are rejected on create and rename`() {
+    val emptyCreate = TimeDelay.submit(AppState(), CreateProfile(Profile(id = "p", name = "   ")), now, newId()).state
+    assertTrue(emptyCreate.profiles.isEmpty())
+
+    val created = TimeDelay.submit(AppState(), CreateProfile(Profile(id = "p", name = "  Work  ")), now, newId()).state
+    assertEquals("Work", created.profile("p")?.name)
+
+    val renamedBlank = TimeDelay.submit(created, RenameProfile("p", " \t "), now, newId()).state
+    assertEquals("Work", renamedBlank.profile("p")?.name)
+  }
 }

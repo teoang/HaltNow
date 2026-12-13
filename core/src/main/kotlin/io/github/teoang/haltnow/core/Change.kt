@@ -57,10 +57,12 @@ data class CreateProfile(val profile: Profile) : Change {
   override val profileId get() = profile.id
   override fun loosens(state: AppState, now: Long) = false
 
-  /** New profiles always start off (SPEC §6). */
-  override fun apply(state: AppState) =
-    if (state.profile(profile.id) != null) state
-    else state.copy(profiles = state.profiles + profile.copy(enabled = false))
+  /** New profiles always start off (SPEC §6) and require a non-blank name. */
+  override fun apply(state: AppState): AppState {
+    val clean = profile.name.trim()
+    if (clean.isEmpty() || state.profile(profile.id) != null) return state
+    return state.copy(profiles = state.profiles + profile.copy(name = clean, enabled = false))
+  }
 }
 
 @Serializable
@@ -79,7 +81,11 @@ data class DeleteProfile(override val profileId: String) : Change {
 data class RenameProfile(override val profileId: String, val name: String) : Change {
   override val field get() = "p/$profileId/name"
   override fun loosens(state: AppState, now: Long) = false
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(name = name) }
+  override fun apply(state: AppState): AppState {
+    val clean = name.trim()
+    if (clean.isEmpty()) return state
+    return state.updateProfile(profileId) { it.copy(name = clean) }
+  }
 }
 
 /** Moves a profile to [index] in the list (#61). Order never weakens protection: immediate. */

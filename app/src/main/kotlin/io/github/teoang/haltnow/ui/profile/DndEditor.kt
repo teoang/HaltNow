@@ -1,8 +1,6 @@
 package io.github.teoang.haltnow.ui.profile
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -22,20 +20,19 @@ import io.github.teoang.haltnow.core.dnd
 import io.github.teoang.haltnow.core.withDnd
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Group
-import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
+import io.github.teoang.haltnow.ui.components.SubOptions
 
 /**
- * The Display settings entry under a profile's Do Not Disturb option (#66). HaltNow only controls
- * display settings and leaves the notification policy to Android's defaults.
+ * The Display settings sub-option under a profile's Do Not Disturb option (#66). HaltNow only
+ * controls display settings and leaves the notification policy to Android's defaults.
  */
 @Composable
 fun DndEntries(profile: Profile, onOpenDisplay: () -> Unit) {
   val context = LocalContext.current
   val o = profile.options
   val effects = DndKey.entries.filter { o.dnd(it) == 1 }
-  SectionHeader(stringResource(R.string.dnd_display))
-  Group {
+  SubOptions(indent = 32.dp) {
     SettingRow(
       stringResource(R.string.dnd_display),
       subtitle = if (effects.isEmpty()) stringResource(R.string.dnd_display_none)
@@ -45,7 +42,6 @@ fun DndEntries(profile: Profile, onOpenDisplay: () -> Unit) {
       trailing = { Chevron() },
     )
   }
-  Spacer(Modifier.height(8.dp))
 }
 
 /** Display settings for a profile's Do Not Disturb mode (#66). */

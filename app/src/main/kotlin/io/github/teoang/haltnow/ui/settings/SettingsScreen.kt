@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AdvancedRules
+import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_COOLDOWN_HOURS
+import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MAX_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
@@ -118,6 +121,8 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
+import io.github.teoang.haltnow.ui.components.SubOptions
+import io.github.teoang.haltnow.ui.components.SubOptionsDivider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -266,63 +271,77 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
             )
           },
         )
-        if (s.advancedMode) {
-          SettingRow(
-            title = stringResource(R.string.setting_day_start),
-            subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
-            icon = Icons.Rounded.WbTwilight,
-            onClick = { dayStartDialog = true },
-          )
-          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
-          SettingRow(
-            title = stringResource(R.string.setting_less_precise),
-            subtitle = stringResource(R.string.less_precise_desc),
-            icon = Icons.Rounded.LocationOn,
-            trailing = {
-              Switch(checked = s.lessPreciseLocation, onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) })
-            },
-          )
-          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
-          SettingRow(
-            title = stringResource(R.string.setting_updates_wait),
-            subtitle = stringResource(R.string.updates_wait_desc),
-            icon = Icons.Rounded.SystemUpdate,
-            trailing = {
-              Switch(checked = s.updatesWaitForDelay, onCheckedChange = { vm.submit(SetUpdatesWait(it)) })
-            },
-          )
-          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
-          SettingRow(
-            title = stringResource(R.string.setting_skip_dumbphone_countdown),
-            subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
-            icon = Icons.Rounded.Block,
-            trailing = {
-              Switch(checked = s.skipDumbphoneCountdown, onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) })
-            },
-          )
-          SettingRow(
-            title = stringResource(R.string.setting_emergency_mode),
-            subtitle = stringResource(R.string.emergency_mode_desc),
-            icon = Icons.Rounded.Warning,
-            trailing = {
-              Switch(checked = s.emergencyModeEnabled, onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) })
-            },
-          )
-          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
-          SettingRow(
-            title = stringResource(R.string.setting_emergency_duration),
-            subtitle = stringResource(R.string.emergency_duration_value, s.emergencyDurationSeconds),
-            icon = Icons.Rounded.HourglassTop,
-            onClick = { emergencyDurationDialog = true },
-          )
-          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
-          SettingRow(
-            title = stringResource(R.string.setting_emergency_cooldown),
-            subtitle = stringResource(R.string.emergency_cooldown_value, s.emergencyCooldownHours),
-            icon = Icons.Rounded.HourglassTop,
-            onClick = { emergencyCooldownDialog = true },
-          )
-          Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
+        AnimatedVisibility(visible = s.advancedMode) {
+          Column {
+            SubOptionsDivider(Modifier.padding(vertical = 4.dp))
+            SettingRow(
+              title = stringResource(R.string.setting_day_start),
+              subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
+              icon = Icons.Rounded.WbTwilight,
+              onClick = { dayStartDialog = true },
+            )
+            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
+            SettingRow(
+              title = stringResource(R.string.setting_less_precise),
+              subtitle = stringResource(R.string.less_precise_desc),
+              icon = Icons.Rounded.LocationOn,
+              trailing = {
+                Switch(checked = s.lessPreciseLocation, onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) })
+              },
+            )
+            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
+            SettingRow(
+              title = stringResource(R.string.setting_updates_wait),
+              subtitle = stringResource(R.string.updates_wait_desc),
+              icon = Icons.Rounded.SystemUpdate,
+              trailing = {
+                Switch(checked = s.updatesWaitForDelay, onCheckedChange = { vm.submit(SetUpdatesWait(it)) })
+              },
+            )
+            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
+            SettingRow(
+              title = stringResource(R.string.setting_skip_dumbphone_countdown),
+              subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
+              icon = Icons.Rounded.Block,
+              trailing = {
+                Switch(checked = s.skipDumbphoneCountdown, onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) })
+              },
+            )
+            SettingRow(
+              title = stringResource(R.string.setting_emergency_mode),
+              subtitle = stringResource(R.string.emergency_mode_desc),
+              icon = Icons.Rounded.Warning,
+              trailing = {
+                Switch(checked = s.emergencyModeEnabled, onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) })
+              },
+            )
+            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
+            val showEmergencyOptions = s.emergencyModeEnabled ||
+              state.pendingOn("settings/emergency_enabled") != null ||
+              state.pendingOn("settings/emergency_duration") != null ||
+              state.pendingOn("settings/emergency_cooldown") != null ||
+              s.emergencyDurationSeconds != EMERGENCY_DEFAULT_SECONDS ||
+              s.emergencyCooldownHours != EMERGENCY_DEFAULT_COOLDOWN_HOURS
+            AnimatedVisibility(visible = showEmergencyOptions) {
+              SubOptions {
+                SettingRow(
+                  title = stringResource(R.string.setting_emergency_duration),
+                  subtitle = stringResource(R.string.emergency_duration_value, s.emergencyDurationSeconds),
+                  icon = Icons.Rounded.HourglassTop,
+                  onClick = { emergencyDurationDialog = true },
+                )
+                Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
+                SubOptionsDivider()
+                SettingRow(
+                  title = stringResource(R.string.setting_emergency_cooldown),
+                  subtitle = stringResource(R.string.emergency_cooldown_value, s.emergencyCooldownHours),
+                  icon = Icons.Rounded.HourglassTop,
+                  onClick = { emergencyCooldownDialog = true },
+                )
+                Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
+              }
+            }
+          }
         }
       }
 

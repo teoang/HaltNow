@@ -41,7 +41,7 @@ class DndAndScrollTest {
     var opened = false
     val p = Profile(id = "p", name = "Work", options = ProfileOptions(doNotDisturb = true))
     compose.setContent { DndEntries(p) { opened = true } }
-    compose.onAllNodesWithText("Display settings").assertCountEquals(2) // header + row
+    compose.onAllNodesWithText("Display settings").assertCountEquals(1)
     compose.onNodeWithText("Notification filters").assertDoesNotExist()
     compose.onNodeWithText("More settings").assertDoesNotExist()
     compose.onNodeWithText("No display changes").performClick()

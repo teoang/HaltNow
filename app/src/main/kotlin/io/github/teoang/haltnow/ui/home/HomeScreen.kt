@@ -171,15 +171,13 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       val u = update
       if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
         item("update") {
-          Column {
-            UpdateCard(
-              u,
-              waiting = state.pendingOn(UPDATE_FIELD) != null,
-              onClick = { navigate(Screen.Settings) },
-              onUpdate = vm::installUpdate,
-            )
-            FieldStatus(vm, UPDATE_FIELD, showValue = false)
-          }
+          UpdateCard(
+            u,
+            waiting = state.pendingOn(UPDATE_FIELD) != null,
+            onClick = { navigate(Screen.Settings) },
+            onUpdate = vm::installUpdate,
+            fieldStatus = { FieldStatus(vm, UPDATE_FIELD, Modifier.padding(top = 8.dp), showValue = false) },
+          )
         }
       }
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
@@ -523,35 +521,51 @@ private fun VacationCard(state: AppState) {
 
 /** A new version is out: Update starts it right here; the rest of the card opens Settings. */
 @Composable
-private fun UpdateCard(update: UpdateState, waiting: Boolean, onClick: () -> Unit, onUpdate: (Release) -> Unit) {
+private fun UpdateCard(
+  update: UpdateState,
+  waiting: Boolean,
+  onClick: () -> Unit,
+  onUpdate: (Release) -> Unit,
+  fieldStatus: @Composable () -> Unit = {},
+) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     onClick = onClick,
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     shape = MaterialTheme.shapes.extraLarge,
   ) {
-    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-      Icon(Icons.Rounded.SystemUpdate, null)
-      Column(Modifier.padding(start = 12.dp).weight(1f)) {
-        Text(stringResource(R.string.update_available_home), style = MaterialTheme.typography.titleMedium)
-        when (update) {
-          is UpdateState.Downloading -> Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodyMedium)
-          is UpdateState.Installing -> Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyMedium)
-          else -> if (waiting) Text(stringResource(R.string.update_waiting), style = MaterialTheme.typography.bodyMedium)
+    Column(
+      Modifier.fillMaxWidth().padding(
+        start = 20.dp,
+        end = 20.dp,
+        top = 20.dp,
+        bottom = if (waiting) 16.dp else 20.dp,
+      ),
+    ) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.SystemUpdate, null)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+          Text(stringResource(R.string.update_available_home), style = MaterialTheme.typography.titleMedium)
+          when (update) {
+            is UpdateState.Downloading -> Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodyMedium)
+            is UpdateState.Installing -> Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyMedium)
+            else -> if (waiting) Text(stringResource(R.string.update_waiting), style = MaterialTheme.typography.bodyMedium)
+          }
+        }
+        if (update is UpdateState.Available && !waiting) {
+          Button(onClick = { onUpdate(update.release) }, modifier = Modifier.padding(start = 12.dp)) {
+            Text(stringResource(R.string.update_now))
+          }
         }
       }
-      if (update is UpdateState.Available && !waiting) {
-        Button(onClick = { onUpdate(update.release) }, modifier = Modifier.padding(start = 12.dp)) {
-          Text(stringResource(R.string.update_now))
-        }
+      if (update is UpdateState.Downloading) {
+        // The snapshot [update], never the live state: see the progress bar in Settings.
+        LinearProgressIndicator(
+          progress = { update.progress },
+          modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        )
       }
-    }
-    if (update is UpdateState.Downloading) {
-      // The snapshot [update], never the live state: see the progress bar in Settings.
-      LinearProgressIndicator(
-        progress = { update.progress },
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-      )
+      fieldStatus()
     }
   }
 }

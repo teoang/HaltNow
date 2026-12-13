@@ -17,21 +17,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** #68: rebuilt 11-step onboarding flow, language gate, and recap Fix buttons. */
+/** #68: onboarding flow, reactive restricted settings inside Accessibility, Back button, and language gate. */
 @RunWith(RobolectricTestRunner::class)
 class OnboardingScreenTest {
 
   @get:Rule val compose = createComposeRule()
 
-  @Test fun `English flow walks all steps in order, skips language gate, and recap fixes missing permissions`() {
+  @Test fun `reactive restricted settings flow works on resume when AppOps is unreadable and never shows Skip for now`() {
     var status by mutableStateOf(
       OnboardingStatus(
         english = true,
-        restrictedAllowed = false,
+        restricted = RestrictedState.UNKNOWN,
         accessibilityOn = false,
         notificationsOn = false,
         batteryExcluded = false,
         adminOn = false,
+        resumeTick = 1,
       ),
     )
     val calls = mutableListOf<String>()
@@ -56,12 +57,14 @@ class OnboardingScreenTest {
 
     // 1. Welcome
     compose.onNodeWithText("Put a pause between you and everything that steals your time").assertExists()
+    compose.onNodeWithText("Back").assertDoesNotExist()
     compose.onNodeWithText("Get started").performClick()
 
     // 2. Feature overview
     compose.onNodeWithText(
       "With HaltNow, you can block apps and websites, including Instagram Reels and YouTube Shorts. Set daily limits and schedule blocks by time or place.",
     ).assertExists()
+    compose.onNodeWithText("Back").assertExists()
     compose.onNodeWithText("Next").performClick()
 
     // 3. Language screen is skipped for English -> 4. Permissions overview (must NOT list permissions)
@@ -72,57 +75,128 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Battery", substring = true).assertDoesNotExist()
     compose.onNodeWithText("Next").performClick()
 
-    // 5. Allow restricted settings (before Accessibility)
-    compose.onNodeWithText("Allow restricted settings").assertExists()
-    compose.onNodeWithText("Settings → Apps → HaltNow → ⋮ → Allow restricted settings", substring = true).assertExists()
-    compose.onNodeWithText("Open App info").performClick()
-    assertEquals(listOf("app_info"), calls)
-    compose.onNodeWithText("I've done it").performClick()
-
-    // 6. Accessibility
+    // 5. Accessibility (no separate Restricted step before it; no Skip for now; Back goes to previous step)
     compose.onNodeWithText("Turn on Accessibility").assertExists()
-    compose.onNodeWithText("doesn't read your messages", substring = true).assertExists()
-    compose.onNodeWithText("Skip for now").performClick()
+    compose.onNodeWithText("Controlled by Restricted Setting", substring = true).assertExists()
+    compose.onNodeWithText("Skip for now").assertDoesNotExist()
+    compose.onNodeWithText("Back").assertExists()
+    compose.onNodeWithText("Open Accessibility").performClick()
+    assertEquals(listOf("a11y"), calls)
 
-    // 7. Notifications (must NOT request NotificationListener / "Read, reply, and control notifications")
+    // User returned from Accessibility after Android showed "App was denied access" (AppOps still UNKNOWN on Android 14+).
+    status = status.copy(resumeTick = status.resumeTick + 1)
+    compose.onNodeWithText("Allow restricted settings").assertExists()
+    compose.onNodeWithText("Skip for now").assertDoesNotExist()
+
+    // Back from Allow restricted settings returns to Turn on Accessibility.
+    compose.onNodeWithText("Back").performClick()
+    compose.onNodeWithText("Turn on Accessibility").assertExists()
+
+    // Tapping Open Accessibility again and returning switches back to Allow restricted settings.
+    compose.onNodeWithText("Open Accessibility").performClick()
+    status = status.copy(resumeTick = status.resumeTick + 1)
+    compose.onNodeWithText("Allow restricted settings").assertExists()
+    compose.onNodeWithText("Open App info").performClick()
+    assertEquals(listOf("a11y", "a11y", "app_info"), calls)
+
+    // User returned from App info after allowing restricted settings -> switches back to Turn on Accessibility (clean 2 steps).
+    status = status.copy(resumeTick = status.resumeTick + 1)
+    compose.onNodeWithText("Turn on Accessibility").assertExists()
+    compose.onNodeWithText("Controlled by Restricted Setting", substring = true).assertDoesNotExist()
+
+    // User turns Accessibility on -> automatically advances to Notifications.
+    status = status.copy(accessibilityOn = true, resumeTick = status.resumeTick + 1)
     compose.onNodeWithText("Dumbphone Mode countdowns", substring = true).assertExists()
     compose.onNodeWithText("Read, reply", substring = true).assertDoesNotExist()
-    compose.onNodeWithText("Skip for now").performClick()
+    compose.onNodeWithText("Skip for now").assertDoesNotExist()
 
-    // 8. Battery
+    // Tapping Back from Notifications returns to Accessibility without bouncing forward.
+    compose.onNodeWithText("Back").performClick()
+    compose.onNodeWithText("Turn on Accessibility").assertExists()
+    compose.onNodeWithText("Accessibility is on").assertExists()
+    compose.onNodeWithText("Next").performClick()
+
+    // 6. Notifications: must grant to advance.
+    compose.onAllNodesWithText("Allow notifications")[1].performClick()
+    assertTrue("notif" in calls)
+    status = status.copy(notificationsOn = true)
+    compose.onNodeWithText("Notifications are allowed").assertExists()
+    compose.onNodeWithText("Next").performClick()
+
+    // 7. Battery: no Skip for now; must grant to advance.
     compose.onNodeWithText("Android may limit background apps", substring = true).assertExists()
-    compose.onNodeWithText("Skip for now").performClick()
+    compose.onNodeWithText("Skip for now").assertDoesNotExist()
+    compose.onAllNodesWithText("Exclude from battery optimization")[1].performClick()
+    assertTrue("battery" in calls)
+    status = status.copy(batteryExcluded = true)
+    compose.onNodeWithText("Excluded from battery optimization").assertExists()
+    compose.onNodeWithText("Next").performClick()
 
-    // 9. Time Delay (clearly states it is NOT a timer)
+    // 8. Time Delay (clearly states it is NOT a timer)
     compose.onNodeWithText("the delay is not a timer!", substring = true).assertExists()
     compose.onNodeWithText("Next").performClick()
 
-    // 10. Final recap shows Fix for all 3 missing required permissions, then refreshes as they're granted.
+    // 9. Recap: if a permission was revoked before recap, Fix still works and updates live.
+    status = status.copy(batteryExcluded = false)
     compose.onNodeWithText("Setup summary").assertExists()
-    compose.onAllNodesWithText("Fix").assertCountEquals(3)
-    compose.onAllNodesWithText("Fix")[0].performScrollTo().performClick()
-    assertTrue("a11y" in calls)
-
-    status = status.copy(accessibilityOn = true, notificationsOn = true)
     compose.onAllNodesWithText("Fix").assertCountEquals(1)
     compose.onAllNodesWithText("Fix")[0].performScrollTo().performClick()
-    assertTrue("battery" in calls)
-
     status = status.copy(batteryExcluded = true)
     compose.onAllNodesWithText("Fix").assertCountEquals(0)
     compose.onNodeWithText("Next").performClick()
 
-    // 11. Prevent bypasses mode
+    // 10. Prevent bypasses mode
     compose.onNodeWithText("When on, Prevent bypasses mode stops you from trying to bypass HaltNow's protections.").assertExists()
     compose.onNodeWithText("Finish").performClick()
     assertEquals(60L to false, finished)
+  }
+
+  @Test fun `direct AppOps denied and allowed transitions still drive restricted sub-step`() {
+    var status by mutableStateOf(
+      OnboardingStatus(
+        english = true,
+        restricted = RestrictedState.UNKNOWN,
+        accessibilityOn = false,
+        notificationsOn = false,
+        batteryExcluded = false,
+        adminOn = false,
+      ),
+    )
+
+    compose.setContent {
+      HaltNowTheme {
+        OnboardingContent(
+          status = status,
+          actions = OnboardingActions(
+            openLanguageSettings = {},
+            openAppInfo = {},
+            openAccessibility = {},
+            requestNotifications = {},
+            requestBattery = {},
+            requestAdmin = {},
+            onFinish = { _, _ -> },
+          ),
+        )
+      }
+    }
+
+    compose.onNodeWithText("Get started").performClick()
+    compose.onNodeWithText("Next").performClick()
+    compose.onNodeWithText("Next").performClick()
+
+    status = status.copy(restricted = RestrictedState.DENIED)
+    compose.onNodeWithText("Allow restricted settings").assertExists()
+
+    status = status.copy(restricted = RestrictedState.ALLOWED)
+    compose.onNodeWithText("Turn on Accessibility").assertExists()
+    compose.onNodeWithText("Restricted settings are allowed").assertExists()
   }
 
   @Test fun `non-English language blocks onboarding and mid-onboarding switch returns to Language screen`() {
     var status by mutableStateOf(
       OnboardingStatus(
         english = false,
-        restrictedAllowed = true,
+        restricted = RestrictedState.UNKNOWN,
         accessibilityOn = false,
         notificationsOn = false,
         batteryExcluded = false,
@@ -151,11 +225,12 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Get started").performClick()
     compose.onNodeWithText("Next").performClick()
 
-    // Blocked on Language screen: no Next or Skip button.
+    // Blocked on Language screen: no Next or Skip button (Back returns to Features).
     compose.onNodeWithText("English required").assertExists()
     compose.onNodeWithText("HaltNow only works while your phone is set to English", substring = true).assertExists()
     compose.onNodeWithText("Next").assertDoesNotExist()
     compose.onNodeWithText("Skip for now").assertDoesNotExist()
+    compose.onNodeWithText("Back").assertExists()
     compose.onNodeWithText("Open language settings").performClick()
     assertEquals(1, openedLang)
 
@@ -163,7 +238,7 @@ class OnboardingScreenTest {
     status = status.copy(english = true)
     compose.onNodeWithText("A few essential permissions").assertExists()
     compose.onNodeWithText("Next").performClick()
-    compose.onNodeWithText("Allow restricted settings").assertExists()
+    compose.onNodeWithText("Turn on Accessibility").assertExists()
 
     // User switches language away from English mid-onboarding -> returned to Language screen & blocked.
     status = status.copy(english = false)

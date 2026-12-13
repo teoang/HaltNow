@@ -79,7 +79,6 @@ internal enum class OnboardingStep {
   FEATURES,
   LANGUAGE,
   PERMISSIONS_OVERVIEW,
-  RESTRICTED,
   ACCESSIBILITY,
   NOTIFICATIONS,
   BATTERY,
@@ -88,14 +87,32 @@ internal enum class OnboardingStep {
   BYPASSES,
 }
 
+/**
+ * State of Android's Enhanced Confirmation ("Allow restricted settings") for this app.
+ * [DENIED] means Android already blocked a restricted setting attempt and unlocked the
+ * ⋮ → "Allow restricted settings" menu in App info.
+ */
+internal enum class RestrictedState {
+  UNKNOWN,
+  DENIED,
+  ALLOWED,
+}
+
 internal data class OnboardingStatus(
   val english: Boolean,
-  val restrictedAllowed: Boolean,
+  val restricted: RestrictedState,
   val accessibilityOn: Boolean,
   val notificationsOn: Boolean,
   val batteryExcluded: Boolean,
   val adminOn: Boolean,
+  val resumeTick: Int = 0,
 )
+
+private enum class PendingReturn {
+  NONE,
+  ACCESSIBILITY,
+  APP_INFO,
+}
 
 internal data class OnboardingActions(
   val openLanguageSettings: () -> Unit,
@@ -110,9 +127,9 @@ internal data class OnboardingActions(
 /**
  * First launch onboarding flow (#68):
  * 1. Welcome, 2. Feature overview, 3. Language gate (only if non-English),
- * 4. Permissions overview, 5. Allow restricted settings, 6. Accessibility,
- * 7. Notifications (POST_NOTIFICATIONS only), 8. Battery optimization,
- * 9. Time Delay, 10. Final recap with Fix buttons, 11. Prevent bypasses mode.
+ * 4. Permissions overview, 5. Accessibility (with reactive Allow restricted settings when Android
+ * blocks a sideloaded app), 6. Notifications (POST_NOTIFICATIONS only), 7. Battery optimization,
+ * 8. Time Delay, 9. Final recap with Fix buttons, 10. Prevent bypasses mode.
  */
 @Composable
 fun OnboardingScreen(vm: MainViewModel) {
@@ -134,11 +151,12 @@ fun OnboardingScreen(vm: MainViewModel) {
   val status = remember(guardOn, adminOn, refresh) {
     OnboardingStatus(
       english = isPrimaryLanguageEnglish(),
-      restrictedAllowed = restrictedSettingsAllowed(context),
-      accessibilityOn = guardOn,
+      restricted = restrictedSettingsState(context),
+      accessibilityOn = guardOn || GuardService.isEnabled(context),
       notificationsOn = PermissionCheck.notifications(context),
       batteryExcluded = PermissionCheck.battery(context),
       adminOn = adminOn || AdminReceiver.isActive(context),
+      resumeTick = refresh,
     )
   }
 
@@ -175,6 +193,10 @@ internal fun OnboardingContent(
   var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
   var delay by rememberSaveable { mutableLongStateOf(60L) }
   var wantsBypasses by rememberSaveable { mutableStateOf(false) }
+  var showRestricted by rememberSaveable { mutableStateOf(false) }
+  var returnedFromAppInfo by rememberSaveable { mutableStateOf(false) }
+  var pendingReturn by rememberSaveable { mutableStateOf(PendingReturn.NONE) }
+  var lastHandledResume by remember { mutableIntStateOf(status.resumeTick) }
 
   // If the primary language changes away from English at any point during onboarding after the
   // intro screens, return to the Language screen and keep onboarding blocked until English again.
@@ -186,14 +208,57 @@ internal fun OnboardingContent(
     }
   }
 
+  LaunchedEffect(step) {
+    if (step != OnboardingStep.ACCESSIBILITY) {
+      pendingReturn = PendingReturn.NONE
+    }
+  }
+
   // If the user just granted Device Admin after toggling Prevent bypasses on, keep it enabled.
   LaunchedEffect(status.adminOn) {
     if (!status.adminOn) wantsBypasses = false
   }
 
-  // Turning Accessibility on moves forward automatically from the Accessibility step.
+  // Direct AppOps signal (works when Android lets the app read ACCESS_RESTRICTED_SETTINGS).
+  LaunchedEffect(status.restricted, status.accessibilityOn) {
+    if (status.accessibilityOn || status.restricted == RestrictedState.ALLOWED) {
+      showRestricted = false
+    } else if (status.restricted == RestrictedState.DENIED) {
+      showRestricted = true
+    }
+  }
+
+  // On Android 14+, reading ACCESS_RESTRICTED_SETTINGS throws SecurityException (restrictRead=true).
+  // Switch reactively when a sideloaded user returns from Accessibility with it still off, and
+  // switch back to Accessibility when they return from App info.
+  LaunchedEffect(status.resumeTick) {
+    if (status.resumeTick == lastHandledResume) return@LaunchedEffect
+    lastHandledResume = status.resumeTick
+    when (pendingReturn) {
+      PendingReturn.ACCESSIBILITY -> {
+        pendingReturn = PendingReturn.NONE
+        if (!status.accessibilityOn && status.restricted != RestrictedState.ALLOWED) {
+          showRestricted = true
+        }
+      }
+      PendingReturn.APP_INFO -> {
+        pendingReturn = PendingReturn.NONE
+        showRestricted = false
+        returnedFromAppInfo = true
+      }
+      PendingReturn.NONE -> Unit
+    }
+  }
+
+  // Turning Accessibility on moves forward automatically from the Accessibility step,
+  // without trapping the user if they later navigate Back to it.
+  var wasAccessibilityOn by remember { mutableStateOf(status.accessibilityOn) }
   LaunchedEffect(status.accessibilityOn, step) {
-    if (status.accessibilityOn && step == OnboardingStep.ACCESSIBILITY) {
+    val justEnabled = status.accessibilityOn && !wasAccessibilityOn
+    wasAccessibilityOn = status.accessibilityOn
+    if (justEnabled && step == OnboardingStep.ACCESSIBILITY) {
+      showRestricted = false
+      pendingReturn = PendingReturn.NONE
       step = OnboardingStep.NOTIFICATIONS
     }
   }
@@ -216,7 +281,13 @@ internal fun OnboardingContent(
     if (currentIndex > 0) step = visibleSteps[currentIndex - 1]
   }
 
-  BackHandler(enabled = currentIndex > 0) { prevStep() }
+  BackHandler(enabled = currentIndex > 0 || (step == OnboardingStep.ACCESSIBILITY && showRestricted)) {
+    if (step == OnboardingStep.ACCESSIBILITY && showRestricted) {
+      showRestricted = false
+    } else {
+      prevStep()
+    }
+  }
 
   Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -228,7 +299,10 @@ internal fun OnboardingContent(
       }
       AnimatedContent(
         step,
-        transitionSpec = { slideInHorizontally { it } togetherWith slideOutHorizontally { -it } },
+        transitionSpec = {
+          val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+          slideInHorizontally { dir * it } togetherWith slideOutHorizontally { -dir * it }
+        },
         label = "onboarding",
         modifier = Modifier.weight(1f),
       ) { s ->
@@ -241,6 +315,8 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_features_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
           )
 
           OnboardingStep.LANGUAGE -> Page(
@@ -249,6 +325,8 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_language_body),
             primary = stringResource(R.string.onb_language_open),
             onPrimary = actions.openLanguageSettings,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
           )
 
           OnboardingStep.PERMISSIONS_OVERVIEW -> Page(
@@ -257,38 +335,67 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_permissions_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
           )
 
-          OnboardingStep.RESTRICTED -> Page(
-            mood = if (status.restrictedAllowed) HalMood.PROUD else HalMood.NEUTRAL,
-            title = stringResource(R.string.onb_restricted_title),
-            body = stringResource(R.string.onb_restricted_body),
-            steps = listOf(
-              stringResource(R.string.onb_restricted_step1),
-              stringResource(R.string.onb_restricted_step2),
-              stringResource(R.string.onb_restricted_step3),
-            ),
-            primary = stringResource(if (status.restrictedAllowed) R.string.next else R.string.onb_restricted_open),
-            onPrimary = if (status.restrictedAllowed) ::nextStep else actions.openAppInfo,
-            secondary = if (status.restrictedAllowed) null else stringResource(R.string.onb_restricted_done),
-            onSecondary = ::nextStep,
-            doneText = if (status.restrictedAllowed) stringResource(R.string.onb_restricted_on) else null,
-          )
-
-          OnboardingStep.ACCESSIBILITY -> Page(
-            mood = if (status.accessibilityOn) HalMood.PROUD else HalMood.NEUTRAL,
-            title = stringResource(R.string.onb_accessibility_title),
-            body = stringResource(R.string.onb_accessibility_body),
-            steps = listOf(
-              stringResource(R.string.onb_accessibility_step1),
-              stringResource(R.string.onb_accessibility_step2),
-            ),
-            primary = stringResource(if (status.accessibilityOn) R.string.next else R.string.onb_accessibility_open),
-            onPrimary = if (status.accessibilityOn) ::nextStep else actions.openAccessibility,
-            secondary = if (status.accessibilityOn) null else stringResource(R.string.onb_skip_for_now),
-            onSecondary = ::nextStep,
-            doneText = if (status.accessibilityOn) stringResource(R.string.onb_accessibility_on) else null,
-          )
+          OnboardingStep.ACCESSIBILITY -> {
+            if (!status.accessibilityOn && showRestricted) {
+              Page(
+                mood = HalMood.WAITING,
+                title = stringResource(R.string.onb_restricted_title),
+                body = stringResource(R.string.onb_restricted_body),
+                steps = listOf(
+                  stringResource(R.string.onb_restricted_step1),
+                  stringResource(R.string.onb_restricted_step2),
+                  stringResource(R.string.onb_restricted_step3),
+                ),
+                primary = stringResource(R.string.onb_restricted_open),
+                onPrimary = {
+                  pendingReturn = PendingReturn.APP_INFO
+                  actions.openAppInfo()
+                },
+                secondary = stringResource(R.string.back),
+                onSecondary = { showRestricted = false },
+              )
+            } else {
+              val restrictedUnlocked = status.restricted == RestrictedState.ALLOWED
+              val showRestrictedHint = !status.accessibilityOn && !restrictedUnlocked && !returnedFromAppInfo
+              Page(
+                mood = if (status.accessibilityOn || restrictedUnlocked) HalMood.PROUD else HalMood.NEUTRAL,
+                title = stringResource(R.string.onb_accessibility_title),
+                body = stringResource(R.string.onb_accessibility_body),
+                steps = if (showRestrictedHint) {
+                  listOf(
+                    stringResource(R.string.onb_accessibility_step1),
+                    stringResource(R.string.onb_accessibility_step2),
+                    stringResource(R.string.onb_accessibility_step3_restricted),
+                  )
+                } else {
+                  listOf(
+                    stringResource(R.string.onb_accessibility_step1),
+                    stringResource(R.string.onb_accessibility_step2),
+                  )
+                },
+                primary = stringResource(if (status.accessibilityOn) R.string.next else R.string.onb_accessibility_open),
+                onPrimary = if (status.accessibilityOn) {
+                  ::nextStep
+                } else {
+                  {
+                    pendingReturn = PendingReturn.ACCESSIBILITY
+                    actions.openAccessibility()
+                  }
+                },
+                secondary = stringResource(R.string.back),
+                onSecondary = ::prevStep,
+                doneText = when {
+                  status.accessibilityOn -> stringResource(R.string.onb_accessibility_on)
+                  restrictedUnlocked -> stringResource(R.string.onb_restricted_on)
+                  else -> null
+                },
+              )
+            }
+          }
 
           OnboardingStep.NOTIFICATIONS -> Page(
             mood = if (status.notificationsOn) HalMood.PROUD else HalMood.NEUTRAL,
@@ -296,8 +403,8 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_notifications_body),
             primary = stringResource(if (status.notificationsOn) R.string.next else R.string.onb_notifications_open),
             onPrimary = if (status.notificationsOn) ::nextStep else actions.requestNotifications,
-            secondary = if (status.notificationsOn) null else stringResource(R.string.onb_skip_for_now),
-            onSecondary = ::nextStep,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
             doneText = if (status.notificationsOn) stringResource(R.string.onb_notifications_on) else null,
           )
 
@@ -307,8 +414,8 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_battery_body),
             primary = stringResource(if (status.batteryExcluded) R.string.next else R.string.onb_battery_open),
             onPrimary = if (status.batteryExcluded) ::nextStep else actions.requestBattery,
-            secondary = if (status.batteryExcluded) null else stringResource(R.string.onb_skip_for_now),
-            onSecondary = ::nextStep,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
             doneText = if (status.batteryExcluded) stringResource(R.string.onb_battery_on) else null,
           )
 
@@ -318,6 +425,8 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_delay_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
           ) {
             DelayPicker(delay, { delay = it }, Modifier.padding(top = 8.dp))
             Text(
@@ -337,6 +446,8 @@ internal fun OnboardingContent(
               body = stringResource(if (allComplete) R.string.onb_recap_body_complete else R.string.onb_recap_body_missing),
               primary = stringResource(R.string.next),
               onPrimary = ::nextStep,
+              secondary = stringResource(R.string.back),
+              onSecondary = ::prevStep,
             ) {
               Spacer(Modifier.height(16.dp))
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -370,6 +481,8 @@ internal fun OnboardingContent(
             body = stringResource(R.string.onb_bypasses_body),
             primary = stringResource(R.string.onb_finish),
             onPrimary = { actions.onFinish(delay, wantsBypasses && status.adminOn) },
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
           ) {
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -593,11 +706,14 @@ private fun openAccessibility(context: Context) {
   }
 }
 
-/** Whether "Allow restricted settings" was granted. Unknown counts as not granted. */
-private fun restrictedSettingsAllowed(context: Context): Boolean = try {
+/** State of Android's "Allow restricted settings" appop for this package. */
+private fun restrictedSettingsState(context: Context): RestrictedState = try {
   val ops = context.getSystemService(AppOpsManager::class.java)
-  ops.unsafeCheckOpNoThrow("android:access_restricted_settings", context.applicationInfo.uid, context.packageName) ==
-    AppOpsManager.MODE_ALLOWED
+  when (ops.unsafeCheckOpNoThrow("android:access_restricted_settings", context.applicationInfo.uid, context.packageName)) {
+    AppOpsManager.MODE_ALLOWED -> RestrictedState.ALLOWED
+    AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> RestrictedState.DENIED
+    else -> RestrictedState.UNKNOWN
+  }
 } catch (_: Exception) {
-  false
+  RestrictedState.UNKNOWN
 }

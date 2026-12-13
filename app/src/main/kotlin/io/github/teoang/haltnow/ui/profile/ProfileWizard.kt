@@ -34,7 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,6 +53,7 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
+import kotlinx.serialization.json.Json
 import java.util.UUID
 
 private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
@@ -61,9 +62,16 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
   SITES(R.string.wizard_sites, true),
   LIMITS(R.string.wizard_limits, true),
   WHEN(R.string.wizard_when),
+  PLACES(R.string.wizard_places, true),
   OPTIONS(R.string.wizard_options),
   SUMMARY(R.string.wizard_summary),
 }
+
+private val ProfileJson = Json { ignoreUnknownKeys = true }
+private val ProfileSaver = Saver<Profile, String>(
+  save = { ProfileJson.encodeToString(Profile.serializer(), it) },
+  restore = { ProfileJson.decodeFromString(Profile.serializer(), it) },
+)
 
 /** New profile, one screen per step (SPEC §6). The profile is created off. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +81,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
-  var profile by remember { mutableStateOf(Profile(id = id, name = "")) }
+  var profile by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(Profile(id = id, name = "")) }
   var index by rememberSaveable { mutableIntStateOf(0) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
@@ -128,15 +136,19 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
               WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
               WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
               WizardStep.LIMITS -> profile.limits.isEmpty()
+              WizardStep.PLACES -> profile.places.isEmpty()
               else -> false
             }
             if (empty) {
               OutlinedButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
             } else if (step == WizardStep.SUMMARY) {
-              Button(onClick = {
-                vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim()), state.savedPlaces()))
-                onDone(profile.id)
-              }) { Text(stringResource(R.string.create_profile)) }
+              Button(
+                enabled = profile.name.isNotBlank(),
+                onClick = {
+                  vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim()), state.savedPlaces()))
+                  onDone(profile.id)
+                },
+              ) { Text(stringResource(R.string.create_profile)) }
             } else {
               Button(
                 enabled = step != WizardStep.NAME || profile.name.isNotBlank(),
@@ -178,12 +190,10 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         WizardStep.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
           WhenEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
-          Text(
-            stringResource(R.string.field_place),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
-          )
-          PlacesEditor(profile, state.savedPlaces(), { profile = it })
+        }
+        WizardStep.PLACES -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+          Column(Modifier.padding(horizontal = 16.dp)) { title() }
+          PlacesEditor(profile, state.savedPlaces(), { profile = it }, modifier = Modifier.padding(top = 8.dp))
         }
         // Display settings is available during creation too (#66), keeping Options' scroll position (#67).
         WizardStep.OPTIONS -> SubpageStack(if (dndDisplay) listOf("options", "dnd_display") else listOf("options")) { page ->

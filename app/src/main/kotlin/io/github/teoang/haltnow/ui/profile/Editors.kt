@@ -1,6 +1,5 @@
 package io.github.teoang.haltnow.ui.profile
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -562,27 +561,22 @@ fun OptionsEditor(
   val context = LocalContext.current
   Column(modifier) {
     ProfileOption.entries.groupBy { it.group }.forEach { (group, options) ->
-    io.github.teoang.haltnow.ui.components.SectionHeader(
-      stringResource(
-        when (group) {
-          ProfileOption.Group.GENERAL -> R.string.option_group_general
-          ProfileOption.Group.YOUTUBE -> R.string.option_group_youtube
-          ProfileOption.Group.INSTAGRAM -> R.string.option_group_instagram
-        },
-      ),
-      Modifier.padding(top = if (group == ProfileOption.Group.GENERAL) 0.dp else 8.dp),
-    )
-    options.forEach { o ->
-      val on = profile.options.get(o)
-      Row(
-        Modifier.fillMaxWidth().clickable { onChange(profile.copy(options = profile.options.with(o, !on))) }
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(Modifier.weight(1f)) {
-          Text(ChangeText.optionTitle(context, o), style = MaterialTheme.typography.bodyLarge)
-          Text(
-            stringResource(
+      io.github.teoang.haltnow.ui.components.SectionHeader(
+        stringResource(
+          when (group) {
+            ProfileOption.Group.GENERAL -> R.string.option_group_general
+            ProfileOption.Group.YOUTUBE -> R.string.option_group_youtube
+            ProfileOption.Group.INSTAGRAM -> R.string.option_group_instagram
+          },
+        ),
+        Modifier.padding(top = if (group == ProfileOption.Group.GENERAL) 0.dp else 8.dp),
+      )
+      io.github.teoang.haltnow.ui.components.Group {
+        options.forEach { o ->
+          val on = profile.options.get(o)
+          io.github.teoang.haltnow.ui.components.SettingRow(
+            title = ChangeText.optionTitle(context, o),
+            subtitle = stringResource(
               when (o) {
                 ProfileOption.BLOCK_NEW_APPS -> R.string.option_block_new_apps_desc
                 ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications_desc
@@ -592,15 +586,17 @@ fun OptionsEditor(
                 ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
               },
             ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = { onChange(profile.copy(options = profile.options.with(o, !on))) },
+            trailing = { Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) }) },
           )
+          Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
+          if (o == ProfileOption.DO_NOT_DISTURB && onOpenDndDisplay != null) {
+            androidx.compose.animation.AnimatedVisibility(visible = on) {
+              DndEntries(profile, onOpenDndDisplay)
+            }
+          }
         }
-        Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) })
       }
-      Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
-      if (o == ProfileOption.DO_NOT_DISTURB && on && onOpenDndDisplay != null) DndEntries(profile, onOpenDndDisplay)
-    }
     }
     val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }
     val granted by produceState(NotificationGuard.isGranted(context)) {

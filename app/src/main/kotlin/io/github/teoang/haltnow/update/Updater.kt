@@ -30,6 +30,9 @@ import kotlinx.serialization.json.Json
 /** A release on GitHub. [versionCode] comes from the tag `v0.1.<versionCode>`. */
 data class Release(val tag: String, val versionCode: Int, val notes: String, val apkUrl: String, val pageUrl: String)
 
+/** Notes and metadata for a release shown in "What's new". */
+data class ReleaseNotes(val body: String, val publishedAt: String? = null, val htmlUrl: String? = null)
+
 sealed interface UpdateState {
   data object Idle : UpdateState
   data object Checking : UpdateState
@@ -103,6 +106,7 @@ class Updater(private val context: Context) {
     @SerialName("tag_name") val tag: String,
     val body: String? = null,
     @SerialName("html_url") val htmlUrl: String,
+    @SerialName("published_at") val publishedAt: String? = null,
     val draft: Boolean = false,
     val assets: List<GhAsset> = emptyList(),
   )
@@ -143,10 +147,12 @@ class Updater(private val context: Context) {
   }
 
   /** Release notes of the installed version, for "What's new". */
-  suspend fun installedNotes(): String? = withContext(Dispatchers.IO) {
+  suspend fun installedNotes(): ReleaseNotes? = withContext(Dispatchers.IO) {
     try {
       val text = get("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/tags/v${BuildConfig.VERSION_NAME}")
-      json.decodeFromString(GhRelease.serializer(), text).body
+      val r = json.decodeFromString(GhRelease.serializer(), text)
+      val body = r.body?.takeIf { it.isNotBlank() } ?: return@withContext null
+      ReleaseNotes(body = body, publishedAt = r.publishedAt, htmlUrl = r.htmlUrl)
     } catch (_: Exception) {
       null
     }

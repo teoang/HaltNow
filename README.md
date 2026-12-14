@@ -66,12 +66,9 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 
 ## Install
 
-1. **Download & open** [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) *(allow your browser to install apps if Android asks)*.
-2. **Allow restricted settings** — HaltNow opens **App info** for you: tap **⋮ → Allow restricted settings**.
-3. **Turn on Accessibility** when prompted and pick your **Time Delay**.
-4. **Create your profiles**, test them freely, then enable **Strict Mode**.
+Download and open [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) *(allow your browser to install apps if Android asks)*, then follow the in-app setup.
 
-In-app updates are available under **Settings → Check for updates**.
+Updates are available inside the app under **Settings → Check for updates**.
 
 ---
 

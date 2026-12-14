@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AppState
 
 /**
  * Device Admin: while active, HaltNow can't be uninstalled. It requests no policies; it only
@@ -27,6 +28,16 @@ class AdminReceiver : DeviceAdminReceiver() {
     /** Removes our own admin (allowed for the app itself), used when uninstall is unlocked. */
     fun remove(context: Context) {
       context.getSystemService(DevicePolicyManager::class.java)?.removeActiveAdmin(component(context))
+    }
+
+    /**
+     * Removes Device Admin whenever onboarding is done and Prevent bypasses mode is off, so a
+     * delayed turn-off or backup restore in the background doesn't leave HaltNow non-uninstallable.
+     */
+    fun sync(context: Context, state: AppState) {
+      if (state.settings.onboardingDone && !state.settings.preventBypasses && isActive(context)) {
+        remove(context)
+      }
     }
   }
 }

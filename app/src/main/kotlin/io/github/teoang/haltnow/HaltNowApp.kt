@@ -13,6 +13,7 @@ import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
+import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
 import io.github.teoang.haltnow.guard.DumbphoneCountdown
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
@@ -70,6 +71,15 @@ class HaltNowApp : Application() {
     // Every state change can move the next time edge (#41).
     scope.launch {
       repository.state.collect { EdgeAlarm.schedule(this@HaltNowApp, it, repository.now()) }
+    }
+    // Remove Device Admin when Prevent bypasses turns off (in background, via backup, or at end of onboarding).
+    scope.launch {
+      repository.state
+        .map { it.settings.onboardingDone && !it.settings.preventBypasses }
+        .distinctUntilChanged()
+        .collect { shouldRemove ->
+          if (shouldRemove) AdminReceiver.sync(this@HaltNowApp, repository.state.value)
+        }
     }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
     val nm = getSystemService(NotificationManager::class.java)

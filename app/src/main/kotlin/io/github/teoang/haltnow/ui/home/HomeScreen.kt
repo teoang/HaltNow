@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,13 +106,19 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
   var notes by remember { mutableStateOf(false) }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   val conditions = remember(state, now / 1000) { vm.conditions() }
-  // Checked again when the user comes back from a Settings page, and every few seconds.
+  // Checked again when the user comes back from a Settings page, right when GuardService
+  // reconnects (#63), every second while it is disconnected, and every few seconds otherwise.
   val context = LocalContext.current
+  val guardRunning by io.github.teoang.haltnow.guard.GuardService.isRunning.collectAsStateWithLifecycle()
   var permissionsChecked by remember { mutableIntStateOf(0) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissionsChecked++ }
-  val missing = remember(state, now / 5000, permissionsChecked) { Permissions.missing(PermissionCheck.granted(context), state) }
+  val permissionTick = if (guardRunning) now / 5000 else now / 1000
+  val missing = remember(state, permissionTick, guardRunning, permissionsChecked) {
+    Permissions.missing(PermissionCheck.granted(context), state)
+  }
   // Drag to reorder (#61): the order changes locally while dragging and is saved on drop.
   val listState = rememberLazyListState()
+  ScrollToTopWhenShown(missing.isNotEmpty(), listState)
   val haptic = LocalHapticFeedback.current
   var order by remember(state.profiles) { mutableStateOf(state.profiles) }
   val reorder = rememberReorderableLazyListState(listState) { from, to ->
@@ -227,6 +235,17 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
     }
   }
   if (notes) WhatsNewDialog(vm, onDismiss = { notes = false })
+}
+
+/**
+ * Scrolls back to item 0 when a top banner appears while the user is already near the top, so
+ * LazyColumn's key-anchoring on the item below doesn't hide the new banner behind the TopAppBar.
+ */
+@Composable
+internal fun ScrollToTopWhenShown(visible: Boolean, listState: LazyListState) {
+  LaunchedEffect(visible) {
+    if (visible && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+  }
 }
 
 @Composable

@@ -2,10 +2,20 @@ package io.github.teoang.haltnow.ui.home
 
 import android.Manifest
 import android.provider.Settings
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.core.Permission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,13 +35,24 @@ class MissingPermissionsCardTest {
     val fixed = mutableListOf<Permission>()
     val missing = listOf(Permission.ACCESSIBILITY, Permission.LOCATION)
     compose.setContent { MissingPermissionsList(missing) { fixed += it } }
-    compose.onNodeWithText("Accessibility is off").assertExists()
+    compose.onNodeWithText("HaltNow isn't running — open Accessibility, turn HaltNow off and back on").assertExists()
     compose.onNodeWithText("Location isn't set to Allow all the time").assertExists()
     val buttons = compose.onAllNodes(hasClickAction())
     assertEquals(2, buttons.fetchSemanticsNodes().size)
     buttons[1].performClick()
     buttons[0].performClick()
     assertEquals(listOf(Permission.LOCATION, Permission.ACCESSIBILITY), fixed)
+  }
+
+  @Test
+  fun `enabled accessibility service gets short rebind grace before reporting unhealthy`() {
+    val grace = io.github.teoang.haltnow.guard.GuardService.REBIND_GRACE_MS
+    assertTrue(io.github.teoang.haltnow.guard.GuardService.isHealthy(enabled = true, running = true, elapsedSinceStopMs = grace + 5_000))
+    assertTrue(io.github.teoang.haltnow.guard.GuardService.isHealthy(enabled = true, running = false, elapsedSinceStopMs = 0))
+    assertTrue(io.github.teoang.haltnow.guard.GuardService.isHealthy(enabled = true, running = false, elapsedSinceStopMs = grace - 1))
+    assertFalse(io.github.teoang.haltnow.guard.GuardService.isHealthy(enabled = true, running = false, elapsedSinceStopMs = grace))
+    assertFalse(io.github.teoang.haltnow.guard.GuardService.isHealthy(enabled = false, running = false, elapsedSinceStopMs = 0))
+    assertFalse(io.github.teoang.haltnow.guard.GuardService.isHealthy(enabled = false, running = true, elapsedSinceStopMs = 0))
   }
 
   @Test
@@ -67,5 +88,27 @@ class MissingPermissionsCardTest {
   @Test
   fun `locationSettingsIntent targets Settings Location screen`() {
     assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, locationSettingsIntent().action)
+  }
+
+  @Test
+  fun `ScrollToTopWhenShown brings newly inserted top banner into view`() {
+    var showBanner by mutableStateOf(false)
+    lateinit var listState: LazyListState
+    compose.setContent {
+      listState = rememberLazyListState()
+      ScrollToTopWhenShown(showBanner, listState)
+      LazyColumn(state = listState, modifier = Modifier.height(200.dp)) {
+        if (showBanner) item("missing") { Text("Missing", modifier = Modifier.height(120.dp)) }
+        item("setup") { Text("Setup", modifier = Modifier.height(120.dp)) }
+        item("quick") { Text("Quick", modifier = Modifier.height(120.dp)) }
+      }
+    }
+    compose.waitForIdle()
+    assertEquals(0, listState.firstVisibleItemIndex)
+
+    showBanner = true
+    compose.waitForIdle()
+    assertEquals(0, listState.firstVisibleItemIndex)
+    compose.onNodeWithText("Missing").assertExists()
   }
 }

@@ -14,8 +14,8 @@ object PermissionCheck {
 
   fun granted(context: Context): Granted {
     return Granted(
-      // Turned on and actually running: "malfunctioning" counts as missing too.
-      accessibility = GuardService.isEnabled(context) && GuardService.running != null,
+      // Turned on and running, or enabled and briefly rebinding after a restart (#63).
+      accessibility = GuardService.isHealthy(context),
       deviceAdmin = AdminReceiver.isActive(context),
       notificationAccess = NotificationGuard.isGranted(context),
       location = location(context),
@@ -49,6 +49,34 @@ object PermissionCheck {
       channelOn(HaltNowApp.CHANNEL_DUMBPHONE) &&
       (channelOn(HaltNowApp.CHANNEL_UPDATES) || !app.updater.notify.value)
   }
+
+  /** Whether HaltNow can actually post an update notification (permission, app switch, and Updates channel). */
+  fun updateNotifications(context: Context): Boolean {
+    val nm = context.getSystemService(NotificationManager::class.java)
+    val channelOn = !isChannelMuted(nm, HaltNowApp.CHANNEL_UPDATES)
+    return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+      nm.areNotificationsEnabled() &&
+      channelOn
+  }
+
+  /**
+   * Returns a required notification channel that is currently muted while app-level notifications
+   * are still on (Android 15+ hides unused categories under "Show unused categories"), or null.
+   */
+  fun mutedNotificationChannel(context: Context, preferredChannelId: String? = null): String? {
+    val nm = context.getSystemService(NotificationManager::class.java)
+    if (!nm.areNotificationsEnabled()) return null
+    if (preferredChannelId != null && isChannelMuted(nm, preferredChannelId)) return preferredChannelId
+    if (isChannelMuted(nm, HaltNowApp.CHANNEL_DUMBPHONE)) return HaltNowApp.CHANNEL_DUMBPHONE
+    val app = context.applicationContext as? HaltNowApp
+    if (app?.updater?.notify?.value != false && isChannelMuted(nm, HaltNowApp.CHANNEL_UPDATES)) {
+      return HaltNowApp.CHANNEL_UPDATES
+    }
+    return null
+  }
+
+  private fun isChannelMuted(nm: NotificationManager, id: String): Boolean =
+    nm.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE
 
   /** Safe before the first unlock: the anti-tampering exceptions need only this. */
   fun location(context: Context): LocationAccess {

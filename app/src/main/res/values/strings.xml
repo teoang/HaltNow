@@ -303,7 +303,7 @@
     <string name="setting_delay">Time Delay</string>
     <string name="missing_title">HaltNow is missing permissions</string>
     <string name="missing_fix">Fix</string>
-    <string name="missing_accessibility">Accessibility is off</string>
+    <string name="missing_accessibility">HaltNow isn\'t running — open Accessibility, turn HaltNow off and back on</string>
     <string name="missing_device_admin">Device admin is off</string>
     <string name="missing_notification_access">Notification access is off</string>
     <string name="missing_location">Location isn\'t set to Allow all the time</string>

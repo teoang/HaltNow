@@ -104,7 +104,10 @@ fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {
               )
             }
             StatusCard(
-              text = stringResource(R.string.locked_for, Format.countdown(context, p.appliesAt - now)),
+              text = stringResource(
+                R.string.locked_for,
+                Format.countdown(context, Format.remaining(p.appliesAt, p.createdAt, now)),
+              ),
               action = stringResource(R.string.cancel),
               onAction = { vm.cancel(p.id) },
             )

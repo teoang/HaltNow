@@ -29,4 +29,16 @@ class CountdownFormatTest {
   @Test fun `a partial second rounds up, so it never reads 0 s while waiting`() {
     assertEquals("1 s", Format.countdown(context, 1))
   }
+
+  @Test fun `remaining clamps to createdAt so a lagging UI clock never shows delay plus 1 second`() {
+    val createdAt = 1_000_650L
+    val appliesAt = createdAt + 60_000L
+    val laggingNow = 1_000_000L
+    val rem = Format.remaining(appliesAt, createdAt, laggingNow)
+    assertEquals(60_000L, rem)
+    assertEquals("1 min 0 s", Format.countdown(context, rem))
+
+    assertEquals(59_000L, Format.remaining(appliesAt, createdAt, createdAt + 1_000L))
+    assertEquals(0L, Format.remaining(appliesAt, createdAt, appliesAt + 500L))
+  }
 }

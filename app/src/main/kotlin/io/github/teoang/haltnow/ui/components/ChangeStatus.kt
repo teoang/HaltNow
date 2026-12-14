@@ -68,7 +68,10 @@ fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier,
         )
       }
       StatusCard(
-        text = stringResource(R.string.locked_for, Format.countdown(context, (shown.appliesAt - now).coerceAtLeast(0))),
+        text = stringResource(
+          R.string.locked_for,
+          Format.countdown(context, Format.remaining(shown.appliesAt, shown.createdAt, now)),
+        ),
         action = stringResource(R.string.cancel),
         onAction = { if (pending != null) vm.cancel(pending.id) },
       )

@@ -109,6 +109,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   fun submit(vararg changes: Change): List<PendingChange> = submit(changes.toList())
   fun submit(changes: List<Change>): List<PendingChange> =
     repo.submit(changes).also { queued ->
+      _now.value = repo.now()
       Telemetry.changes(changes, queued.size)
       feel(changes, queued)
     }

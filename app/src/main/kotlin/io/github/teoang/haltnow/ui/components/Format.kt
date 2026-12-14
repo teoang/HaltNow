@@ -38,6 +38,13 @@ object Format {
     return (first..3).joinToString(" ") { context.getString(units[it], values[it]) }
   }
 
+  /**
+   * Remaining milliseconds for a pending change, clamped to [createdAt] so a UI clock lagging
+   * behind the submit timestamp never shows the configured delay + 1 second.
+   */
+  fun remaining(appliesAt: Long, createdAt: Long, now: Long): Long =
+    (appliesAt - maxOf(now, createdAt)).coerceAtLeast(0)
+
   /** Delay value as shown big in the picker: "1 min", "1 h 30 min", "0 s". */
   fun delay(context: Context, seconds: Long): String = duration(context, seconds * 1000)
 

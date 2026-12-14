@@ -97,39 +97,98 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
   ProfileOption.BLOCK_REELS -> copy(blockReels = on)
 }
 
-/** A backup: profiles and the settings that are rules (not onboarding or Strict Mode). */
+/**
+ * A 1:1 backup of profiles and settings (including Vacation Mode and advanced options).
+ * Restoring always forces Strict Mode off so the user returns to Setup Mode while keeping
+ * everything else (including Prevent bypasses mode if it was on) intact.
+ */
 @Serializable
 data class Backup(
-  val version: Int = 1,
+  val version: Int = 2,
   val profiles: List<Profile>,
-  val delaySeconds: Long,
-  val dayStartMinute: Int,
-  val lessPreciseLocation: Boolean,
-  val theme: ThemeMode,
+  val delaySeconds: Long = Settings().delaySeconds,
+  val preventBypasses: Boolean = false,
+  val theme: ThemeMode = ThemeMode.SYSTEM,
+  val advancedMode: Boolean = false,
+  val dayStartMinute: Int = Settings().dayStartMinute,
+  val lessPreciseLocation: Boolean = false,
+  val vacation: Vacation? = null,
+  val analytics: Boolean = false,
+  val updatesWaitForDelay: Boolean = false,
+  val skipDumbphoneCountdown: Boolean = false,
+  val emergencyModeEnabled: Boolean = false,
+  val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
+  val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
 ) {
   companion object {
-    fun of(state: AppState) = Backup(
-      profiles = state.profiles,
-      delaySeconds = state.settings.delaySeconds,
-      dayStartMinute = state.settings.dayStartMinute,
-      lessPreciseLocation = state.settings.lessPreciseLocation,
-      theme = state.settings.theme,
-    )
+    fun of(state: AppState): Backup {
+      val s = state.settings
+      return Backup(
+        version = 2,
+        profiles = state.profiles,
+        delaySeconds = s.delaySeconds,
+        preventBypasses = s.preventBypasses,
+        theme = s.theme,
+        advancedMode = s.advancedMode,
+        dayStartMinute = s.dayStartMinute,
+        lessPreciseLocation = s.lessPreciseLocation,
+        vacation = s.vacation,
+        analytics = s.analytics,
+        updatesWaitForDelay = s.updatesWaitForDelay,
+        skipDumbphoneCountdown = s.skipDumbphoneCountdown,
+        emergencyModeEnabled = s.emergencyModeEnabled,
+        emergencyDurationSeconds = s.emergencyDurationSeconds,
+        emergencyCooldownHours = s.emergencyCooldownHours,
+      )
+    }
 
-    /** Changes that turn [state] into the backup. Loosening ones go through the delay as usual. */
+    /** Changes that turn [state] into the backup (always forcing Strict Mode off). */
     fun restoreChanges(state: AppState, backup: Backup): List<Change> = buildList {
       val current = state.profiles.associateBy { it.id }
       for (p in backup.profiles) addAll(ProfileDiff.changes(current[p.id], p))
       val kept = backup.profiles.map { it.id }.toSet()
       for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
       val s = state.settings
+      val v2 = backup.version >= 2
+      val targetPrevent = if (v2) backup.preventBypasses else s.preventBypasses
+      val targetVacation = if (v2) backup.vacation else s.vacation
+      val targetAnalytics = if (v2) backup.analytics else s.analytics
+      val targetUpdatesWait = if (v2) backup.updatesWaitForDelay else s.updatesWaitForDelay
+      val targetSkipCountdown = if (v2) backup.skipDumbphoneCountdown else s.skipDumbphoneCountdown
+      val targetEmergencyEnabled = if (v2) backup.emergencyModeEnabled else s.emergencyModeEnabled
+      val targetEmergencyDuration = if (v2) backup.emergencyDurationSeconds else s.emergencyDurationSeconds
+      val targetEmergencyCooldown = if (v2) backup.emergencyCooldownHours else s.emergencyCooldownHours
+      val targetSettings = s.copy(
+        delaySeconds = backup.delaySeconds,
+        strictMode = false,
+        preventBypasses = targetPrevent,
+        theme = backup.theme,
+        dayStartMinute = backup.dayStartMinute,
+        lessPreciseLocation = backup.lessPreciseLocation,
+        vacation = targetVacation,
+        analytics = targetAnalytics,
+        updatesWaitForDelay = targetUpdatesWait,
+        skipDumbphoneCountdown = targetSkipCountdown,
+        emergencyModeEnabled = targetEmergencyEnabled,
+        emergencyDurationSeconds = targetEmergencyDuration,
+        emergencyCooldownHours = targetEmergencyCooldown,
+      )
+      val targetAdvanced = (if (v2) backup.advancedMode else s.advancedMode) || !AdvancedRules.canTurnOff(targetSettings)
+
+      if (s.strictMode) add(SetStrictMode(false))
       if (backup.delaySeconds != s.delaySeconds) add(SetDelay(backup.delaySeconds))
-      if (backup.dayStartMinute != s.dayStartMinute || backup.lessPreciseLocation != s.lessPreciseLocation) {
-        add(SetAdvancedMode(true))
-      }
+      if (targetPrevent != s.preventBypasses) add(SetPreventBypasses(targetPrevent))
+      if (targetVacation != s.vacation) add(SetVacation(targetVacation))
+      if (backup.theme != s.theme) add(SetTheme(backup.theme))
       if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
       if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
-      if (backup.theme != s.theme) add(SetTheme(backup.theme))
+      if (targetUpdatesWait != s.updatesWaitForDelay) add(SetUpdatesWait(targetUpdatesWait))
+      if (targetSkipCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(targetSkipCountdown))
+      if (targetEmergencyEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(targetEmergencyEnabled))
+      if (targetEmergencyDuration != s.emergencyDurationSeconds) add(SetEmergencyDuration(targetEmergencyDuration))
+      if (targetEmergencyCooldown != s.emergencyCooldownHours) add(SetEmergencyCooldown(targetEmergencyCooldown))
+      if (targetAdvanced != s.advancedMode) add(SetAdvancedMode(targetAdvanced))
+      if (targetAnalytics != s.analytics) add(SetAnalytics(targetAnalytics))
     }
   }
 }
@@ -137,8 +196,9 @@ data class Backup(
 /**
  * Restores a backup as one change. It always waits for the delay in force (immediate only in
  * setup mode), whatever the backup contains. When it applies the backup wins: profiles and
- * settings become the backup's, overwriting anything changed meanwhile, and every change still
- * waiting is dropped. A new restore replaces the one waiting (same [field]).
+ * settings become the backup's (with Strict Mode forced off), overwriting anything changed
+ * meanwhile, and every change still waiting is dropped. A new restore replaces the one waiting
+ * (same [field]).
  */
 @Serializable
 @SerialName("restore_backup")
@@ -149,7 +209,7 @@ data class RestoreBackup(val backup: Backup) : Change {
   override fun apply(state: AppState): AppState =
     Backup.restoreChanges(state, backup)
       .fold(state) { s, c -> c.apply(s) }
-      .copy(profiles = backup.profiles, pending = emptyList())
+      .let { it.copy(profiles = backup.profiles, pending = emptyList(), settings = it.settings.copy(strictMode = false)) }
 
   /** Whether restoring would change nothing. */
   fun isNoOp(state: AppState): Boolean = Backup.restoreChanges(state, backup).isEmpty()

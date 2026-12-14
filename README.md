@@ -100,7 +100,7 @@ Google Play restricts how apps use Accessibility and Device Admin — the exact 
 <details>
 <summary><b>How do I uninstall or reset HaltNow?</b></summary>
 <br>
-Go to <b>Settings → Protection</b> and turn off <b>Prevent bypasses mode</b> . Once it's off, tap <b>Uninstall HaltNow</b> or <b>Reset HaltNow</b> in Settings to proceed right away.
+Open <b>Settings</b> and tap <b>Uninstall HaltNow</b> or <b>Reset HaltNow</b>.
 </details>
 
 <details>

@@ -16,9 +16,8 @@ No passwords. No workarounds. Just time.
 <br><br>
 
 <p align="center">
-  <img src=".github/assets/screen-home.png" width="28%" alt="HaltNow Home screen with Dumbphone mode and Profiles">&nbsp;&nbsp;&nbsp;
-  <img src=".github/assets/screen-lockscreen.png" width="28%" alt="Dumbphone mode live countdown on the Android lock screen">&nbsp;&nbsp;&nbsp;
-  <img src=".github/assets/screen-protection.png" width="28%" alt="Settings: Time Delay, Strict Mode, Prevent bypasses mode, Vacation Mode, and Theme">
+  <img src=".github/assets/screen-home.png" width="28%" alt="HaltNow Home screen with Dumbphone mode and Profiles">&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".github/assets/screen-lockscreen.png" width="28%" alt="Dumbphone mode live countdown on the Android lock screen">
 </p>
 
 </div>
@@ -54,8 +53,8 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 ## Built to resist bypasses
 
 <p align="center">
-  <img src=".github/assets/screen-advanced.png" width="28%" alt="Settings: Advanced Mode and Emergency mode options">&nbsp;&nbsp;&nbsp;&nbsp;
-  <img src=".github/assets/screen-about.png" width="28%" alt="About HaltNow screen with GitHub link, What's new, license, and privacy">
+  <img src=".github/assets/screen-protection.png" width="28%" alt="Settings: Time Delay, Strict Mode, Prevent bypasses mode, Vacation Mode, and Theme">&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".github/assets/screen-advanced.png" width="28%" alt="Settings: Advanced Mode and Emergency mode options">
 </p>
 
 - **Prevent bypasses mode** guards Android settings that could stop, reset, or uninstall HaltNow — including Accessibility, Device Admin, and Date & Time.

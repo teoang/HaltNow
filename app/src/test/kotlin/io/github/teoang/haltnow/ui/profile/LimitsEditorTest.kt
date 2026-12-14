@@ -110,4 +110,29 @@ class LimitsEditorTest {
     assertEquals(Settings.ACTION_USAGE_ACCESS_SETTINGS, intents[1].action)
     assertNull(intents[1].data)
   }
+
+  @Test fun `switching between minutes and opens picks sensible default amounts`() {
+    compose.setContent {
+      HaltNowTheme {
+        LimitsEditor(
+          profile = baseProfile,
+          apps = emptyList(),
+          appLabel = { it },
+          onChange = {},
+          contentPadding = PaddingValues(0.dp),
+          hasUsageAccess = { true },
+          onRequestUsageAccess = {},
+        )
+      }
+    }
+
+    compose.onNodeWithText("Add a limit").performClick()
+    compose.onNodeWithText("30 min").assertExists()
+
+    compose.onNodeWithText("Opens of one app").performClick()
+    compose.onNodeWithText("5 opens a day").assertExists()
+
+    compose.onNodeWithText("Time in one app").performClick()
+    compose.onNodeWithText("30 min").assertExists()
+  }
 }

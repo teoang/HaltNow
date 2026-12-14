@@ -51,7 +51,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +87,7 @@ import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.UUID
 
 /** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
@@ -111,9 +114,21 @@ private fun ModeSelector(mode: BlockMode, apps: Boolean, onChange: (BlockMode) -
 fun NameEditor(profile: Profile, onChange: (Profile) -> Unit, modifier: Modifier = Modifier, autoFocus: Boolean = true) {
   val focus = remember { FocusRequester() }
   if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
+  var field by remember { mutableStateOf(TextFieldValue(profile.name, TextRange(profile.name.length))) }
+  if (field.text != profile.name) {
+    field = TextFieldValue(profile.name, TextRange(profile.name.length))
+  }
   OutlinedTextField(
-    value = profile.name,
-    onValueChange = { onChange(profile.copy(name = it.take(40))) },
+    value = field,
+    onValueChange = { next ->
+      val capped = next.text.take(40)
+      val sel = TextRange(
+        next.selection.start.coerceAtMost(capped.length),
+        next.selection.end.coerceAtMost(capped.length),
+      )
+      field = next.copy(text = capped, selection = sel)
+      if (capped != profile.name) onChange(profile.copy(name = capped))
+    },
     label = { Text(stringResource(R.string.field_name)) },
     placeholder = { Text(stringResource(R.string.name_placeholder)) },
     singleLine = true,
@@ -471,7 +486,12 @@ private fun LimitDialog(initial: Limit, apps: List<AppEntry>, onDismiss: () -> U
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LimitKind.entries.forEach { k ->
           Row(
-            Modifier.fillMaxWidth().selectable(kind == k, role = Role.RadioButton) { kind = k },
+            Modifier.fillMaxWidth().selectable(kind == k, role = Role.RadioButton) {
+              val wasOpens = kind == LimitKind.OPENS_PER_APP
+              val isOpens = k == LimitKind.OPENS_PER_APP
+              if (wasOpens != isOpens) amount = if (isOpens) 5 else 30
+              kind = k
+            },
             verticalAlignment = Alignment.CenterVertically,
           ) {
             RadioButton(selected = kind == k, onClick = null)
@@ -682,14 +702,11 @@ fun openNotificationAccess(context: Context) {
   io.github.teoang.haltnow.guard.AntiTamper.allow(io.github.teoang.haltnow.core.CriticalPoint.CP07_SPECIAL_ACCESS, 3 * 60_000L)
   val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationGuard.component(context).flattenToString())
-    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-  try {
-    context.startActivity(detail)
-  } catch (_: Exception) {
-    context.startActivity(
-      Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-  }
+  context.startActivitySafely(
+    detail,
+    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+    Intent(Settings.ACTION_SETTINGS),
+  )
 }
 
 /** Intents for HaltNow's Usage access page, falling back to the general list if unsupported (#59). */
@@ -700,7 +717,6 @@ internal fun usageAccessIntents(context: Context): List<Intent> = listOf(
 
 /** Opens HaltNow's Usage access page, with fallback to the general Usage access list (#59). */
 fun openUsageAccess(context: Context) {
-  for (intent in usageAccessIntents(context)) {
-    if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
-  }
+  val intents = usageAccessIntents(context) + Intent(Settings.ACTION_SETTINGS)
+  context.startActivitySafely(*intents.toTypedArray())
 }

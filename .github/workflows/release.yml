@@ -7,6 +7,11 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'LICENSE.md'
+      - '.github/assets/**'
   workflow_dispatch:
 
 permissions:

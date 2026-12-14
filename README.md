@@ -1,160 +1,125 @@
 <div align="center">
 
-<img src=".github/assets/icon.svg" width="112" height="112" alt="HaltNow icon">
+<img src=".github/assets/icon.svg" width="96" height="96" alt="HaltNow icon">
 
 # HaltNow
 
-**Using your phone too much? Every blocker you've tried is easy to get around?<br>HaltNow is built for you.**
-
-No passwords, no emergency codes. Just time.
+**An Android blocker you can't just turn off in a weak moment.**<br>
+No passwords. No workarounds. Just time.
 
 <br>
 
-<a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download.svg" width="280" height="64" alt="Download APK"></a>
+<a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download.svg" width="260" height="60" alt="Download APK"></a>
 
-<sub>Android 17 or newer · Free · Source-available · Early development</sub>
+<sub>Android 17+ &nbsp;·&nbsp; Free &amp; ad-free &nbsp;·&nbsp; No account &nbsp;·&nbsp; Source-available</sub>
 
 <br><br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screens-dark.png">
-  <img src=".github/assets/screens-light.png" alt="HaltNow screens: welcome, home with profiles, a profile with a waiting change, a blocked app" width="100%">
-</picture>
+<p align="center">
+  <img src=".github/assets/screen-home.png" width="28%" alt="HaltNow Home screen with Dumbphone mode and Profiles">&nbsp;&nbsp;&nbsp;
+  <img src=".github/assets/screen-lockscreen.png" width="28%" alt="Dumbphone mode live countdown on the Android lock screen">&nbsp;&nbsp;&nbsp;
+  <img src=".github/assets/screen-protection.png" width="28%" alt="Settings: Time Delay, Strict Mode, Prevent bypasses mode, Vacation Mode, and Theme">
+</p>
 
 </div>
 
+---
+
 ## How it works
 
-Most blockers fail the same way: in a weak moment you open the app and turn it off. HaltNow removes that moment.
+Most blockers fail the same way: when an urge hits, you open the app and switch them off. HaltNow removes that shortcut.
 
-You pick a **Time Delay** once (1 minute by default).
+Pick a **Time Delay** once (from 1 minute to several hours), set up your profiles freely, and turn on **Strict Mode** when you're ready:
+
+| You want to…                                                              | What happens                                           |
+| ------------------------------------------------------------------------- | ------------------------------------------------------ |
+| **Make rules stricter** — block an app, extend hours, lower a limit       | Applies **instantly**                                  |
+| **Make rules looser** — unblock an app, shorten hours, turn a profile off | Waits for your **Time Delay**, then applies on its own |
+
+Every waiting change shows a live countdown and can be cancelled in one tap. If the urge passes before the timer runs out, you never needed it.
+
+---
+
+## Features
+
+- **Apps & allowlists** — block specific apps, or block everything except a few essentials.
+- **Websites, Shorts & Reels** — block full domains, specific paths, YouTube Shorts, or Instagram Reels.
+- **Schedules & places** — activate profiles by day, time window, or location (e.g. *Only at Home*).
+- **Daily limits** — cap minutes per app, daily opens, or total screen time.
+- **Dumbphone mode** — lock your phone down for 15 min to 3 h in one tap, keeping calls, messages, and maps.
+- **Block new apps** — newly installed apps stay blocked automatically until you allow them.
+
+---
+
+## Built to resist bypasses
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/delay-dark.png">
-  <img src=".github/assets/delay-light.png" alt="Time Delay picker: 1 min, with +1 d, +1 h, +10 m, +1 m and Reset buttons" width="362">
-</picture>
+  <img src=".github/assets/screen-advanced.png" width="28%" alt="Settings: Advanced Mode and Emergency mode options">&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".github/assets/screen-about.png" width="28%" alt="About HaltNow screen with GitHub link, What's new, license, and privacy">
 </p>
 
-From then on:
+- **Prevent bypasses mode** guards Android settings that could stop, reset, or uninstall HaltNow — including Accessibility, Device Admin, and Date & Time.
+- **Vacation Mode** pauses every profile between two dates without lowering your anti-bypass guard.
+- **Emergency mode** *(optional, in Advanced)* lets you briefly pause all blocks from the block banner, protected by a long cooldown.
+- **1:1 JSON backups** save all your profiles and settings; restoring puts you back in Setup Mode while keeping *Prevent bypasses mode* intact if it was on.
 
-| You want to… | What happens |
-| --- | --- |
-| **Block more**: add an app, extend hours, lower a limit | Applies **right away** |
-| **Block less**: remove an app, shorten hours, turn a profile off | Waits for your **Time Delay**, then applies on its own |
-
-Every waiting change shows a countdown and can be cancelled in one tap. If the urge is gone by the time it expires, you never needed it.
-
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/status-dark.png">
-  <img src=".github/assets/status-light.png" alt="A waiting change: YouTube changing to not blocked, locked for 0:42 with a Cancel button. After 42 seconds it shows Unlocked with a Relock button." width="384">
-</picture>
-</p>
-
-While you set things up, nothing waits. When your profiles look right, turn on **Strict Mode** and the delay starts protecting you.
-
-## What it can block
-
-- **Apps**: pick the ones to block, or block everything except a few.
-- **Websites**: in supported browsers, subdomains included.
-- **Your whole phone**: with an allowlist for calls, messages and maps.
-- **On a schedule**: days and hours, one profile per routine (Work, Night…).
-- **In a place**: block at the office, or everywhere except home.
-- **With daily limits**: minutes per app, number of opens, or total screen time.
-- **Right now**: block everything for 15 min, 30 min, 1 h or 3 h in one tap.
-- **New apps**: anything you install stays blocked until you unblock it.
-
-**Prevent bypasses mode** guards the system settings that could switch HaltNow off. **Vacation Mode** pauses all profiles between two dates without lowering that guard.
+---
 
 ## Install
 
-1. **Download** `HaltNow.apk` with the button above and open it. If Android asks, allow your browser to install apps.
-2. **Allow restricted settings.** Android hides Accessibility for apps installed outside the Play Store. HaltNow opens **App info** for you: tap **⋮** in the top right, then **Allow restricted settings**.
-3. **Turn on Accessibility** for HaltNow when it asks.
-4. **Pick your Time Delay** and decide whether to turn on Prevent bypasses mode.
-5. **Create your profiles.** They start off, so adjust them freely, then switch them on.
-6. When everything feels right, **activate Strict Mode**.
+1. **Download & open** [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) *(allow your browser to install apps if Android asks)*.
+2. **Allow restricted settings** — HaltNow opens **App info** for you: tap **⋮ → Allow restricted settings**.
+3. **Turn on Accessibility** when prompted and pick your **Time Delay**.
+4. **Create your profiles**, test them freely, then enable **Strict Mode**.
 
-Updates are offered inside the app (**Settings → Update HaltNow**) with a notification when a new version is out.
+In-app updates are available under **Settings → Check for updates**.
+
+---
 
 ## Privacy
 
-- **Everything stays on your phone.** No account, no sign-in, no server of ours.
-- **Analytics are opt-in and off by default.** If you turn on **Settings → Help improve HaltNow**, crash reports and which features get used are sent through Firebase. **Never** the names of your apps, websites, places or rules.
-- **Location** is used only for place-based blocks, and only asked for when you create one. It comes from Google Play services, or from Android's own location if you choose the less precise option in Advanced settings.
+- **100% on-device** — no account, no sign-in, no servers of ours.
+- **Opt-in analytics (off by default)** — if you enable **Settings → Help improve HaltNow**, only crash reports and feature usage are sent via Firebase. Never your app names, websites, places, or rules.
+- **Location only for Places** — requested only if you add a place rule; you can switch from Google Play services to Android's built-in location in **Advanced Mode**.
+
+---
 
 ## FAQ
 
 <details>
-<summary><b>Why does HaltNow need Accessibility?</b></summary>
+<summary><b>Why does HaltNow need Accessibility and "Allow restricted settings"?</b></summary>
 <br>
-Accessibility is the only way an Android app can see which app or website is on screen and step in when it's blocked. HaltNow uses it for that and nothing else: it doesn't read your messages or what you type, and nothing it sees leaves your phone. Without it, nothing can be blocked, so it's the one permission asked at first launch.
-</details>
-
-<details>
-<summary><b>Why do I have to "Allow restricted settings"?</b></summary>
-<br>
-Since Android 13, apps installed from outside the Play Store can't turn on Accessibility until you allow it once in **App info**. It's a safety check from Android, not something HaltNow adds.
+Accessibility is the only way on Android to detect which app or website is open and block it. HaltNow never reads your messages or keystrokes, and nothing leaves your device. Since Android 13, apps installed outside the Play Store require tapping <b>Allow restricted settings</b> once in App info before Android lets you enable Accessibility.
 </details>
 
 <details>
 <summary><b>Why isn't HaltNow on the Play Store?</b></summary>
 <br>
-The Play Store limits how apps may use Accessibility and device admin, which are exactly what make HaltNow hard to bypass. Publishing on GitHub keeps it fully functional.
+Google Play restricts how apps use Accessibility and Device Admin — the exact APIs that make HaltNow hard to bypass. Publishing directly on GitHub keeps every protection working.
 </details>
 
 <details>
-<summary><b>Is there a password or an emergency unlock?</b></summary>
+<summary><b>How do I uninstall or reset HaltNow?</b></summary>
 <br>
-No, on purpose. Passwords get shared, written down or guessed in a weak moment. Time is the only key: wait out your Time Delay and the change applies by itself.
+Go to <b>Settings → Protection</b> and turn off <b>Prevent bypasses mode</b> . Once it's off, tap <b>Uninstall HaltNow</b> or <b>Reset HaltNow</b> in Settings to proceed right away.
 </details>
 
 <details>
-<summary><b>Can I uninstall it?</b></summary>
+<summary><b>What if I reboot, change the clock, or turn off Location?</b></summary>
 <br>
-Yes. Go to **Settings → Uninstall HaltNow**. After your Time Delay, admin rights and Prevent bypasses mode turn off and stay off, and you can uninstall it like any other app.
+Blocks and countdowns survive reboots and force-stops. With <b>Prevent bypasses mode</b> on, Date &amp; Time settings are guarded too. If you disable Location, place-based blocks turn on automatically.
 </details>
 
 <details>
-<summary><b>What if I restart my phone or change the clock?</b></summary>
+<summary><b>Which phones are supported?</b></summary>
 <br>
-Blocks and countdowns survive restarts and force stops, and protection is back before you even unlock the phone. With Prevent bypasses mode on, the date and time settings are guarded too.
+Android 17 or newer. Built and tested on Pixel phones with stock Android; other manufacturers modify system Settings screens, so some anti-bypass checks may behave differently.
 </details>
 
-<details>
-<summary><b>What if I turn location off?</b></summary>
-<br>
-If you turn Location off, place-based blocks switch on automatically.
-</details>
-
-<details>
-<summary><b>Can I avoid using Google services?</b></summary>
-<br>
-Mostly, yes. HaltNow needs no Google account and doesn't come from the Play Store. Google is involved in only two places, and you can turn both off:
-
-- **Location**: place-based blocks use Google Play services by default because it's the most precise. Turning on **Settings → Advanced → Use a less precise location function** switches to Android's own location, without Google. Since it can make place blocks less accurate, turning it on waits for your Time Delay.
-- **Analytics**: sent through Google's Firebase only if you turn on **Settings → Help improve HaltNow**. It's off by default.
-
-Phones without Google Play services at all haven't been tested yet.
-</details>
-
-<details>
-<summary><b>Which phones does it support?</b></summary>
-<br>
-Android 17 or newer. HaltNow is built and tested on Pixel phones with stock Android; other brands change their settings screens, so some protections may behave differently there.
-</details>
-
-<details>
-<summary><b>Is it free?</b></summary>
-<br>
-Yes, with no ads and no in-app purchases.
-</details>
-
-<br>
+---
 
 ## License
 
-HaltNow is **source-available** under the [PolyForm Strict License 1.0.0](LICENSE.md): you can read the code and use the app for free, but you can't redistribute it or publish modified versions. Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+HaltNow is **source-available** under the [PolyForm Strict License 1.0.0](LICENSE.md): free to use and inspect, no redistribution or modified releases. Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-<div align="center"><sub>HaltNow is in early development. Feedback and bug reports are welcome in <a href="https://github.com/teoang/HaltNow/issues">Issues</a>.</sub></div>
+<div align="center"><sub>Early development · Feedback and bug reports welcome in <a href="https://github.com/teoang/HaltNow/issues">Issues</a>.</sub></div>

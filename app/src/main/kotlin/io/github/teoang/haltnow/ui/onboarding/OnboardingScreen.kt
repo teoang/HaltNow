@@ -71,6 +71,7 @@ import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
 
 internal enum class OnboardingStep {
@@ -436,6 +437,7 @@ internal fun OnboardingContent(
               body = stringResource(if (allComplete) R.string.onb_recap_body_complete else R.string.onb_recap_body_missing),
               primary = stringResource(R.string.next),
               onPrimary = ::nextStep,
+              primaryEnabled = allComplete,
               secondary = stringResource(R.string.back),
               onSecondary = ::prevStep,
             ) {
@@ -573,6 +575,7 @@ private fun Page(
   body: String,
   primary: String,
   onPrimary: () -> Unit,
+  primaryEnabled: Boolean = true,
   steps: List<String> = emptyList(),
   secondary: String? = null,
   onSecondary: () -> Unit = {},
@@ -616,7 +619,7 @@ private fun Page(
       extra()
     }
     Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(primary) }
+      Button(onClick = onPrimary, enabled = primaryEnabled, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(primary) }
       if (secondary != null) {
         TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth()) { Text(secondary) }
       }
@@ -652,24 +655,22 @@ internal fun isPrimaryLanguageEnglish(): Boolean {
 }
 
 private fun openLanguageSettings(context: Context) {
-  runCatching { context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) }
-    .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+  context.startActivitySafely(Intent(Settings.ACTION_LOCALE_SETTINGS), Intent(Settings.ACTION_SETTINGS))
 }
 
 private fun openAppInfo(context: Context) {
-  runCatching {
-    context.startActivity(
-      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-    )
-  }
+  context.startActivitySafely(
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+    Intent(Settings.ACTION_SETTINGS),
+  )
 }
 
 private fun openBatteryOptimization(context: Context) {
-  runCatching {
-    context.startActivity(
-      Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
-    )
-  }
+  context.startActivitySafely(
+    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+    Intent(Settings.ACTION_SETTINGS),
+  )
 }
 
 /**
@@ -681,11 +682,11 @@ private fun openAccessibility(context: Context) {
   val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
     .putExtra(":settings:fragment_args_key", key)
     .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
-  try {
-    context.startActivity(intent)
-  } catch (_: Exception) {
-    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-  }
+  context.startActivitySafely(
+    intent,
+    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+    Intent(Settings.ACTION_SETTINGS),
+  )
 }
 
 /** State of Android's "Allow restricted settings" appop for this package. */

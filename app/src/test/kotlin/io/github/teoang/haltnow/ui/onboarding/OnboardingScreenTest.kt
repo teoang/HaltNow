@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -244,5 +246,50 @@ class OnboardingScreenTest {
     status = status.copy(english = false)
     compose.onNodeWithText("English required").assertExists()
     compose.onNodeWithText("Next").assertDoesNotExist()
+  }
+
+  @Test fun `recap disables Next until all required permissions are granted`() {
+    var status by mutableStateOf(
+      OnboardingStatus(
+        english = true,
+        restricted = RestrictedState.ALLOWED,
+        accessibilityOn = true,
+        notificationsOn = true,
+        batteryExcluded = true,
+        adminOn = false,
+      ),
+    )
+
+    compose.setContent {
+      HaltNowTheme {
+        OnboardingContent(
+          status = status,
+          actions = OnboardingActions(
+            openLanguageSettings = {},
+            openAppInfo = {},
+            openAccessibility = {},
+            requestNotifications = {},
+            requestBattery = {},
+            requestAdmin = {},
+            onFinish = { _, _ -> },
+          ),
+        )
+      }
+    }
+
+    // Advance Welcome -> Features -> Permissions -> Accessibility -> Notifications -> Battery -> Delay -> Recap.
+    compose.onNodeWithText("Get started").performClick()
+    repeat(6) { compose.onNodeWithText("Next").performClick() }
+    compose.onNodeWithText("Setup summary").assertExists()
+    compose.onNodeWithText("Next").assertIsEnabled()
+
+    // Revoking a required permission disables Next until fixed.
+    status = status.copy(batteryExcluded = false)
+    compose.onNodeWithText("Next").assertIsNotEnabled()
+    compose.onNodeWithText("Fix").assertExists()
+
+    // Re-granting enables Next again.
+    status = status.copy(batteryExcluded = true)
+    compose.onNodeWithText("Next").assertIsEnabled()
   }
 }

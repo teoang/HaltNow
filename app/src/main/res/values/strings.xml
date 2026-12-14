@@ -196,14 +196,9 @@
     <string name="place_name">Name</string>
     <string name="place_name_duplicate">A place with this name already exists. Select it from saved places instead.</string>
     <string name="place_default_name">My place</string>
-    <string name="place_permission_denied">Place blocks need location permission. Without it they can\'t be turned on.</string>
-    <string name="place_background_missing">Allow location all the time, or these places will act as if location were off: the profile blocks wherever you are.</string>
     <string name="place_block_here_short">Only at %1$s</string>
     <string name="place_block_elsewhere_short">Everywhere but %1$s</string>
     <string name="option_block_new_apps">Block new apps</string>
-    <string name="notification_access_title">Notification access needed</string>
-    <string name="notification_access_text">To hide notifications, turn on Do Not Disturb or pause media, HaltNow needs notification access. Until then these options don\'t work.</string>
-    <string name="notification_access_button">Allow notification access</string>
     <string name="new_apps_title">Blocked because they\'re new</string>
     <string name="new_apps_unblock">Unblock</string>
     <string name="option_block_new_apps_desc">Apps installed while this is on are blocked too.</string>

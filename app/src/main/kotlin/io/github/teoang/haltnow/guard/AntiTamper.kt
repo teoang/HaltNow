@@ -297,7 +297,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       PermissionCheck.usageAccess(service),
     )
     // Granting it on the page itself must not throw the user out mid-flow.
-    grace += free.intersect(GRANT_PAGES)
+    grace += free.intersect(Permissions.GRANT_PAGES)
     return if (SelfUpdate.active(service)) free + CriticalPoint.CP18_PACKAGE_INSTALLER else free
   }
 
@@ -337,7 +337,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val MAX_NODES = 1500
     /** Taps on the X before leaving the page as usual. */
     private const val MAX_DISMISS_TRIES = 2
-    private val GRANT_PAGES = setOf(CriticalPoint.CP02_LOCATION_PERMISSION, CriticalPoint.CP07_SPECIAL_ACCESS)
 
     private val allowedUntil = ConcurrentHashMap<CriticalPoint, Long>()
 

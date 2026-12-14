@@ -92,4 +92,21 @@ class PermissionsTest {
     assertFalse(CriticalPoint.CP23_NOTIFICATION_SETTINGS in on)
     assertEquals(setOf(CriticalPoint.CP23_NOTIFICATION_SETTINGS), off)
   }
+
+  @Test fun `every permission grant page is in GRANT_PAGES so granting never triggers anti-tampering mid-flow`() {
+    val allMissing = Permissions.exceptions(
+      notificationAccess = false,
+      location = LocationAccess.DENIED,
+      allowed = setOf(CriticalPoint.CP07_SPECIAL_ACCESS),
+      notifications = false,
+      battery = false,
+      usageAccess = false,
+    )
+    assertTrue(CriticalPoint.CP02_LOCATION_PERMISSION in Permissions.GRANT_PAGES)
+    assertTrue(CriticalPoint.CP07_SPECIAL_ACCESS in Permissions.GRANT_PAGES)
+    assertTrue(CriticalPoint.CP23_NOTIFICATION_SETTINGS in Permissions.GRANT_PAGES)
+    assertTrue(CriticalPoint.CP24_BATTERY_DIALOG in Permissions.GRANT_PAGES)
+    assertTrue(CriticalPoint.CP25_USAGE_ACCESS in Permissions.GRANT_PAGES)
+    assertTrue(allMissing.all { it in Permissions.GRANT_PAGES })
+  }
 }

@@ -73,4 +73,17 @@ object Permissions {
     // Until it's "Allow all the time", the location page can only grant it.
     if (location != LocationAccess.ALWAYS) add(CriticalPoint.CP02_LOCATION_PERMISSION)
   }
+
+  /**
+   * System pages where granting a missing permission flips the state to "granted" while the user
+   * is still on that page. Anti-tampering keeps these in grace until the user leaves the page,
+   * so granting a permission never kicks the user out mid-flow.
+   */
+  val GRANT_PAGES: Set<CriticalPoint> = setOf(
+    CriticalPoint.CP02_LOCATION_PERMISSION,
+    CriticalPoint.CP07_SPECIAL_ACCESS,
+    CriticalPoint.CP23_NOTIFICATION_SETTINGS,
+    CriticalPoint.CP24_BATTERY_DIALOG,
+    CriticalPoint.CP25_USAGE_ACCESS,
+  )
 }

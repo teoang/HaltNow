@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -44,6 +45,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,15 +60,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.location.LocationServices
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.LocationAccess
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.guard.AntiTamper
+import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.home.findActivity
+import io.github.teoang.haltnow.ui.home.openLocationSettings
+import io.github.teoang.haltnow.ui.home.shouldOpenLocationSettings
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -96,31 +107,61 @@ fun PlacesEditor(
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
+  hasLocationAccess: (Context) -> LocationAccess = ::locationAccessOf,
 ) {
   val context = LocalContext.current
   val places = profile.places
   var picking by remember { mutableStateOf<Picking?>(null) }
   var denied by remember { mutableStateOf(false) }
+  var locationAccess by remember { mutableStateOf(hasLocationAccess(context)) }
+  var fgRationaleBefore by remember { mutableStateOf(false) }
+  var fgRequestedAt by remember { mutableLongStateOf(0L) }
   var menu by remember { mutableStateOf(false) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    locationAccess = hasLocationAccess(context)
+    if (locationAccess == LocationAccess.ALWAYS) denied = false
+  }
   // Runs once location is allowed (or asked for), like opening the map.
   var after by remember { mutableStateOf<(() -> Unit)?>(null) }
   val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    AntiTamper.grantDialogDone()
+    locationAccess = hasLocationAccess(context)
+    if (locationAccess == LocationAccess.ALWAYS) denied = false
     after?.invoke(); after = null
   }
   val foreground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+    AntiTamper.grantDialogDone()
+    locationAccess = hasLocationAccess(context)
     if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
       denied = false
-      askBackground(context, background::launch) { after?.invoke(); after = null }
+      askBackground(context, { p -> AntiTamper.allowGrantDialog(); background.launch(p) }) {
+        after?.invoke(); after = null
+      }
     } else {
       denied = true
       after = null
+      val activity = context.findActivity()
+      val rationaleAfter = activity?.let {
+        ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION)
+      } ?: false
+      val elapsed = SystemClock.elapsedRealtime() - fgRequestedAt
+      if (shouldOpenLocationSettings(Manifest.permission.ACCESS_FINE_LOCATION, false, fgRationaleBefore, rationaleAfter, elapsed)) {
+        openLocationSettings(context)
+      }
     }
   }
   fun withLocation(action: () -> Unit) {
     after = action
     if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION)) {
-      askBackground(context, background::launch) { after?.invoke(); after = null }
+      askBackground(context, { p -> AntiTamper.allowGrantDialog(); background.launch(p) }) {
+        after?.invoke(); after = null
+      }
     } else {
+      fgRationaleBefore = context.findActivity()?.let {
+        ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION)
+      } ?: false
+      fgRequestedAt = SystemClock.elapsedRealtime()
+      AntiTamper.allowGrantDialog()
       foreground.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
   }
@@ -187,17 +228,13 @@ fun PlacesEditor(
         )
       }
     }
-    if (denied) {
-      Text(
-        stringResource(R.string.place_permission_denied),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-      )
-    } else if (places.isNotEmpty() && !granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
-      Text(
-        stringResource(R.string.place_background_missing),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
+    if (denied || (places.isNotEmpty() && locationAccess != LocationAccess.ALWAYS)) {
+      MissingPermissionsCard(
+        missing = listOf(Permission.LOCATION),
+        onFixed = {
+          locationAccess = hasLocationAccess(context)
+          if (locationAccess == LocationAccess.ALWAYS) denied = false
+        },
       )
     }
     status("p/${profile.id}/place")
@@ -219,6 +256,13 @@ fun PlacesEditor(
 
 private fun granted(context: Context, permission: String) =
   context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+private fun locationAccessOf(context: Context): LocationAccess = when {
+  granted(context, Manifest.permission.ACCESS_FINE_LOCATION) &&
+    granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> LocationAccess.ALWAYS
+  granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> LocationAccess.WHILE_IN_USE
+  else -> LocationAccess.DENIED
+}
 
 /**
  * Background location opens a system page ("Allow all the time"). Anti-tampering doesn't guard

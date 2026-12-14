@@ -1,11 +1,15 @@
 package io.github.teoang.haltnow.ui.home
 
+import android.Manifest
+import android.provider.Settings
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.teoang.haltnow.core.Permission
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,5 +32,29 @@ class MissingPermissionsCardTest {
     buttons[1].performClick()
     buttons[0].performClick()
     assertEquals(listOf(Permission.LOCATION, Permission.ACCESSIBILITY), fixed)
+  }
+
+  @Test
+  fun `opens Location settings only when Android suppresses a denied location request`() {
+    val fine = Manifest.permission.ACCESS_FINE_LOCATION
+    val bg = Manifest.permission.ACCESS_BACKGROUND_LOCATION
+
+    assertFalse(shouldOpenLocationSettings(fine, granted = true, rationaleBefore = false, rationaleAfter = false, elapsedMs = 50))
+    // 1st foreground denial: dialog shown, rationaleAfter flips to true.
+    assertFalse(shouldOpenLocationSettings(fine, granted = false, rationaleBefore = false, rationaleAfter = true, elapsedMs = 1500))
+    // 2nd foreground denial: dialog shown (rationaleBefore was true), now marked USER_FIXED.
+    assertFalse(shouldOpenLocationSettings(fine, granted = false, rationaleBefore = true, rationaleAfter = false, elapsedMs = 1500))
+    // 3rd foreground attempt (USER_FIXED): suppressed, both rationales false -> open Location settings.
+    assertTrue(shouldOpenLocationSettings(fine, granted = false, rationaleBefore = false, rationaleAfter = false, elapsedMs = 80))
+
+    // Background location: user opened Settings and backed out without granting -> do not re-open.
+    assertFalse(shouldOpenLocationSettings(bg, granted = false, rationaleBefore = false, rationaleAfter = false, elapsedMs = 2000))
+    // Background location USER_FIXED: auto-denied immediately -> open Location settings.
+    assertTrue(shouldOpenLocationSettings(bg, granted = false, rationaleBefore = false, rationaleAfter = false, elapsedMs = 80))
+  }
+
+  @Test
+  fun `locationSettingsIntent targets Settings Location screen`() {
+    assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, locationSettingsIntent().action)
   }
 }

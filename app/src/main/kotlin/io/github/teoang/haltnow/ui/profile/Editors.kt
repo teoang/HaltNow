@@ -1,5 +1,11 @@
 package io.github.teoang.haltnow.ui.profile
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -58,6 +64,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import io.github.teoang.haltnow.guard.PermissionCheck
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
@@ -65,6 +74,7 @@ import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Limit
 import io.github.teoang.haltnow.core.LimitKind
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
@@ -74,6 +84,7 @@ import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import java.util.UUID
 
 /** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
@@ -314,9 +325,56 @@ fun LimitsEditor(
   status: StatusSlot = NoStatus,
   header: @Composable () -> Unit = {},
   waiting: Profile? = null,
+  hasUsageAccess: (Context) -> Boolean = PermissionCheck::usageAccess,
+  onRequestUsageAccess: ((onReturned: () -> Unit) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   var editing by remember { mutableStateOf<Limit?>(null) }
+  var usageGranted by remember { mutableStateOf(hasUsageAccess(context)) }
+  var denied by remember { mutableStateOf(false) }
+  // Runs once Usage access is granted after returning from Settings, matching PlacesEditor.
+  var after by remember { mutableStateOf<(() -> Unit)?>(null) }
+  fun onUsageAccessReturned() {
+    val ok = hasUsageAccess(context)
+    usageGranted = ok
+    if (ok) {
+      denied = false
+      after?.invoke()
+    } else {
+      denied = true
+    }
+    after = null
+  }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    val ok = hasUsageAccess(context)
+    usageGranted = ok
+    if (ok) denied = false
+  }
+  val usageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    onUsageAccessReturned()
+  }
+  fun requestUsageAccess() {
+    if (onRequestUsageAccess != null) {
+      onRequestUsageAccess(::onUsageAccessReturned)
+      return
+    }
+    for (intent in usageAccessIntents(context)) {
+      if (runCatching { usageLauncher.launch(intent) }.isSuccess) return
+    }
+    denied = true
+    after = null
+  }
+  fun withUsageAccess(action: () -> Unit) {
+    val ok = hasUsageAccess(context)
+    usageGranted = ok
+    if (ok) {
+      denied = false
+      action()
+    } else {
+      after = action
+      requestUsageAccess()
+    }
+  }
   val removing = waiting?.limits.orEmpty().filter { w -> profile.limits.none { it.id == w.id } }
   LazyColumn(contentPadding = contentPadding) {
     item {
@@ -328,10 +386,21 @@ fun LimitsEditor(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedButton(onClick = {
-          editing = Limit(UUID.randomUUID().toString(), LimitKind.MINUTES_PER_APP, null, 30)
+          withUsageAccess {
+            editing = Limit(UUID.randomUUID().toString(), LimitKind.MINUTES_PER_APP, null, 30)
+          }
         }) {
           Icon(Icons.Rounded.Add, null)
           Text(stringResource(R.string.add_limit), Modifier.padding(start = 8.dp))
+        }
+        if (denied || (profile.limits.isNotEmpty() && !usageGranted)) {
+          MissingPermissionsCard(
+            missing = listOf(Permission.USAGE_ACCESS),
+            onFix = {
+              after = null
+              requestUsageAccess()
+            },
+          )
         }
       }
     }
@@ -347,7 +416,7 @@ fun LimitsEditor(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-          IconButton(onClick = { editing = l }) { Icon(Icons.Rounded.Edit, stringResource(R.string.edit)) }
+          IconButton(onClick = { withUsageAccess { editing = l } }) { Icon(Icons.Rounded.Edit, stringResource(R.string.edit)) }
           IconButton(onClick = { onChange(profile.copy(limits = profile.limits.filterNot { it.id == l.id })) }) {
             Icon(Icons.Rounded.Close, stringResource(R.string.remove))
           }
@@ -381,17 +450,6 @@ fun LimitsEditor(
       onSave = { saved ->
         onChange(profile.copy(limits = profile.limits.filterNot { it.id == saved.id } + saved))
         editing = null
-        // Limits count from Android's usage statistics: ask for access with the first one (#59).
-        if (!io.github.teoang.haltnow.guard.PermissionCheck.usageAccess(context)) {
-          runCatching {
-            context.startActivity(
-              android.content.Intent(
-                android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS,
-                android.net.Uri.parse("package:${context.packageName}"),
-              ),
-            )
-          }
-        }
       },
     )
   }
@@ -557,9 +615,27 @@ fun OptionsEditor(
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
   onOpenDndDisplay: (() -> Unit)? = null,
+  hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
 ) {
   val context = LocalContext.current
+  val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }
+  var resumeTick by remember { mutableIntStateOf(0) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
+  val granted by produceState(hasNotificationAccess(context), needsAccess, resumeTick) {
+    value = hasNotificationAccess(context)
+    while (needsAccess && !value) {
+      kotlinx.coroutines.delay(1000)
+      value = hasNotificationAccess(context)
+    }
+  }
   Column(modifier) {
+    if (needsAccess && !granted) {
+      MissingPermissionsCard(
+        missing = listOf(Permission.NOTIFICATION_ACCESS),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        onFixed = { resumeTick++ },
+      )
+    }
     ProfileOption.entries.groupBy { it.group }.forEach { (group, options) ->
       io.github.teoang.haltnow.ui.components.SectionHeader(
         stringResource(
@@ -598,41 +674,33 @@ fun OptionsEditor(
         }
       }
     }
-    val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }
-    val granted by produceState(NotificationGuard.isGranted(context)) {
-      while (true) {
-        value = NotificationGuard.isGranted(context)
-        kotlinx.coroutines.delay(1000)
-      }
-    }
-    if (needsAccess && !granted) {
-      androidx.compose.material3.Card(
-        Modifier.padding(16.dp).fillMaxWidth(),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-      ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(stringResource(R.string.notification_access_title), style = MaterialTheme.typography.titleMedium)
-          Text(stringResource(R.string.notification_access_text), style = MaterialTheme.typography.bodyMedium)
-          androidx.compose.material3.Button(onClick = { openNotificationAccess(context) }) {
-            Text(stringResource(R.string.notification_access_button))
-          }
-        }
-      }
-    }
   }
 }
 
 /** Opens HaltNow's notification access page. Anti-tampering lets it through while access is missing. */
-fun openNotificationAccess(context: android.content.Context) {
+fun openNotificationAccess(context: Context) {
   io.github.teoang.haltnow.guard.AntiTamper.allow(io.github.teoang.haltnow.core.CriticalPoint.CP07_SPECIAL_ACCESS, 3 * 60_000L)
-  val detail = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-    .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationGuard.component(context).flattenToString())
-    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+  val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationGuard.component(context).flattenToString())
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
   try {
     context.startActivity(detail)
   } catch (_: Exception) {
     context.startActivity(
-      android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+      Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
+  }
+}
+
+/** Intents for HaltNow's Usage access page, falling back to the general list if unsupported (#59). */
+internal fun usageAccessIntents(context: Context): List<Intent> = listOf(
+  Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${context.packageName}")),
+  Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+)
+
+/** Opens HaltNow's Usage access page, with fallback to the general Usage access list (#59). */
+fun openUsageAccess(context: Context) {
+  for (intent in usageAccessIntents(context)) {
+    if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
   }
 }

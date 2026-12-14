@@ -82,6 +82,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
@@ -118,6 +120,7 @@ import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DelayPicker
+import io.github.teoang.haltnow.ui.home.openNotificationSettings
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -607,9 +610,13 @@ private fun UpdatesSection(vm: MainViewModel) {
   var notifGranted by remember {
     mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
   }
-  val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+  }
+  val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     io.github.teoang.haltnow.guard.AntiTamper.grantDialogDone()
-    notifGranted = it
+    notifGranted = granted
+    if (!granted) openNotificationSettings(context)
   }
 
   SectionHeader(stringResource(R.string.section_updates))

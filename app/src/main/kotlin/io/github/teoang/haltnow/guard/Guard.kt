@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -418,9 +417,13 @@ class Guard(private val service: GuardService) {
         emergency = emergency,
       )
     }
-    // Felt once per banner (#37): a firm click for a block, a double "no" for a bypass attempt.
+    // Felt once per banner (#37): a firm click for a block, a stronger double buzz for a bypass attempt.
     if (fresh) {
-      overlay.haptic(if (b == Banner.Protected) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+      triggerBannerFeedback(
+        banner = b,
+        onBlockHaptic = { overlay.haptic(it) },
+        onBypassBuzz = { overlay.strongBypassBuzz() },
+      )
     }
   }
 

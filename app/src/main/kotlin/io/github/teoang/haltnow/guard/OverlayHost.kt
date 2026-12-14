@@ -3,8 +3,12 @@ package io.github.teoang.haltnow.guard
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
 import android.os.Bundle
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -111,6 +115,16 @@ class OverlayHost(private val service: AccessibilityService) {
     view?.performHapticFeedback(feedback)
   }
 
+  /**
+   * Strong double buzz for bypass attempts (Prevent bypasses mode), clearly stronger than the
+   * standard touch haptic used for regular app/website blocks.
+   */
+  fun strongBypassBuzz() {
+    val vibrator = service.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+    val attrs = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_ALARM).build()
+    runCatching { vibrator.vibrate(bypassVibrationEffect(), attrs) }
+  }
+
   /** The whole screen but the navigation bar, wherever it is. */
   private fun aboveNavigationBar(): WindowManager.LayoutParams {
     val metrics = wm.currentWindowMetrics
@@ -191,4 +205,20 @@ class OverlayHost(private val service: AccessibilityService) {
     fun resume() { registry.currentState = Lifecycle.State.RESUMED }
     fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
   }
+}
+
+/** Full-amplitude double buzz ("no-no") for Prevent bypasses mode attempts. */
+internal val BYPASS_VIBRATION_TIMINGS = longArrayOf(0L, 110L, 70L, 180L)
+internal val BYPASS_VIBRATION_AMPLITUDES = intArrayOf(0, 255, 0, 255)
+
+internal fun bypassVibrationEffect(): VibrationEffect =
+  VibrationEffect.createWaveform(BYPASS_VIBRATION_TIMINGS, BYPASS_VIBRATION_AMPLITUDES, -1)
+
+internal fun triggerBannerFeedback(
+  banner: Banner,
+  onBlockHaptic: (Int) -> Unit,
+  onBypassBuzz: () -> Unit,
+) {
+  if (banner == Banner.Protected) onBypassBuzz()
+  else onBlockHaptic(HapticFeedbackConstants.LONG_PRESS)
 }

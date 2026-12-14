@@ -24,11 +24,33 @@ object PlaceStates {
    * while any of them has no report.
    */
   fun statuses(state: AppState, inside: Map<String, Boolean>): Map<String, PlaceStatus> =
+    statuses(state, inside, inside.keys, fallbackFix = null, now = 0L)
+
+  /**
+   * Status of each profile with places when using geofences: uses [inside] for places whose
+   * geofence is currently registered ([watched]), and falls back to [fallbackFix] (subject to
+   * [Geo.MAX_FIX_AGE_MS]) when geofences aren't available.
+   */
+  fun statuses(
+    state: AppState,
+    inside: Map<String, Boolean>,
+    watched: Set<String>,
+    fallbackFix: Fix?,
+    now: Long,
+  ): Map<String, PlaceStatus> =
     state.profiles.filter { it.places.isNotEmpty() }.associate { p ->
-      val each = p.places.map { inside[key(it)] }
+      val each = p.places.map { place ->
+        val k = key(place)
+        val report = if (k in watched) inside[k] else null
+        when (report) {
+          true -> PlaceStatus.INSIDE
+          false -> PlaceStatus.OUTSIDE
+          null -> Geo.status(place, fallbackFix, now)
+        }
+      }
       p.id to when {
-        null in each -> PlaceStatus.UNKNOWN
-        true in each -> PlaceStatus.INSIDE
+        PlaceStatus.UNKNOWN in each -> PlaceStatus.UNKNOWN
+        PlaceStatus.INSIDE in each -> PlaceStatus.INSIDE
         else -> PlaceStatus.OUTSIDE
       }
     }

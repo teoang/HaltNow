@@ -54,15 +54,23 @@ class PlaceTracker(private val context: Context) {
   private var lastRefresh = 0L
 
   private var running: Source? = null
+  private var systemFallback = false
 
   private enum class Source { GOOGLE, SYSTEM }
 
   fun status(): Map<String, PlaceStatus> {
     val state = (context.applicationContext as? HaltNowApp)?.repository?.state?.value ?: return emptyMap()
     val available = hasPermission() && locationOn()
+    val now = System.currentTimeMillis()
     return when (running) {
-      Source.GOOGLE -> PlaceStates.statuses(state, if (available) inside.filterKeys { it in watched } else emptyMap())
-      else -> Geo.statuses(state, if (available) fix else null, System.currentTimeMillis())
+      Source.GOOGLE -> PlaceStates.statuses(
+        state,
+        inside = if (available) inside else emptyMap(),
+        watched = if (available) watched else emptySet(),
+        fallbackFix = if (available) fix else null,
+        now = now,
+      )
+      else -> Geo.statuses(state, if (available) fix else null, now)
     }
   }
 
@@ -106,12 +114,14 @@ class PlaceTracker(private val context: Context) {
     when (running) {
       Source.GOOGLE -> {
         runCatching { LocationServices.getGeofencingClient(context).removeGeofences(geofenceIntent(context)) }
+        stopSystemFallback()
         watched = emptySet()
         inside.clear()
       }
-      Source.SYSTEM -> context.getSystemService(LocationManager::class.java).removeUpdates(systemListener)
+      Source.SYSTEM -> stopSystemUpdates()
       null -> {}
     }
+    fix = null
     running = null
   }
 
@@ -127,6 +137,8 @@ class PlaceTracker(private val context: Context) {
     if (!locationOn()) {
       watched = emptySet()
       inside.clear()
+      fix = null
+      stopSystemFallback()
       return
     }
     val places = PlaceStates.wanted(state)
@@ -152,13 +164,19 @@ class PlaceTracker(private val context: Context) {
         client.addGeofences(request, geofenceIntent(context))
           .addOnSuccessListener {
             Log.d(TAG, "Geofences registered: ${places.size}")
+            stopSystemFallback()
             watched = places.keys
             inside.keys.retainAll(places.keys)
             lastRegister = 0L
             // Places the phone is outside of get no initial report: a location fills them in.
             currentLocation()
           }
-          .addOnFailureListener { Log.w(TAG, "Geofences not available", it) }
+          .addOnFailureListener {
+            Log.w(TAG, "Geofences not available", it)
+            // Fall back to periodic location updates while retrying geofence registration.
+            startSystemFallback()
+            currentLocation()
+          }
       }
     }
   }
@@ -188,7 +206,9 @@ class PlaceTracker(private val context: Context) {
     val client = LocationServices.getFusedLocationProviderClient(context)
     fun use(l: Location) {
       val state = (context.applicationContext as? HaltNowApp)?.repository?.state?.value ?: return
-      inside.putAll(PlaceStates.fromFix(PlaceStates.wanted(state).values, Fix(l.latitude, l.longitude, l.time)))
+      val fresh = Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: System.currentTimeMillis())
+      fix = fresh
+      inside.putAll(PlaceStates.fromFix(PlaceStates.wanted(state).values, fresh))
       changed()
     }
     runCatching {
@@ -214,8 +234,25 @@ class PlaceTracker(private val context: Context) {
 
   private val systemListener = LocationListener { onLocation(it) }
 
-  private fun onLocation(l: Location) {
+  internal fun onLocation(l: Location) {
     fix = Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: System.currentTimeMillis())
+    changed()
+  }
+
+  private fun startSystemFallback() {
+    if (systemFallback || running != Source.GOOGLE) return
+    systemFallback = true
+    startSystem()
+  }
+
+  private fun stopSystemFallback() {
+    if (!systemFallback) return
+    systemFallback = false
+    stopSystemUpdates()
+  }
+
+  private fun stopSystemUpdates() {
+    runCatching { context.getSystemService(LocationManager::class.java).removeUpdates(systemListener) }
   }
 
   @SuppressLint("MissingPermission")

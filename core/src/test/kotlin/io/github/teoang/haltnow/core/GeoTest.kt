@@ -59,4 +59,35 @@ class GeoTest {
     assertNotNull(decide(here, null))
     assertNotNull(decide(elsewhere, null))
   }
+
+  @Test fun `geofence unavailable falls back to a fresh fix and fails closed when stale`() {
+    val state = strict(work().copy(alwaysOn = true, places = listOf(duomo)))
+    val k = PlaceStates.key(duomo)
+
+    // Geofence registration failed (watched is empty), but a fresh GPS fix says we are outside.
+    assertEquals(
+      mapOf("work" to PlaceStatus.OUTSIDE),
+      PlaceStates.statuses(state, inside = mapOf(k to false), watched = emptySet(), fallbackFix = far, now = 1000),
+    )
+    assertEquals(
+      mapOf("work" to PlaceStatus.INSIDE),
+      PlaceStates.statuses(state, inside = emptyMap(), watched = emptySet(), fallbackFix = near, now = 1000),
+    )
+
+    // Once the fallback fix goes stale (or disappears), it fails closed to UNKNOWN.
+    assertEquals(
+      mapOf("work" to PlaceStatus.UNKNOWN),
+      PlaceStates.statuses(state, inside = mapOf(k to false), watched = emptySet(), fallbackFix = far, now = Geo.MAX_FIX_AGE_MS + 1),
+    )
+    assertEquals(
+      mapOf("work" to PlaceStatus.UNKNOWN),
+      PlaceStates.statuses(state, inside = emptyMap(), watched = emptySet(), fallbackFix = null, now = 1000),
+    )
+
+    // When the geofence IS watched, its report stays valid even without a fresh fallback fix.
+    assertEquals(
+      mapOf("work" to PlaceStatus.OUTSIDE),
+      PlaceStates.statuses(state, inside = mapOf(k to false), watched = setOf(k), fallbackFix = null, now = Geo.MAX_FIX_AGE_MS + 1),
+    )
+  }
 }

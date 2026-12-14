@@ -75,8 +75,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
    * doesn't cancel the download. Without the install permission, opens Android's page for it.
    */
   fun installUpdate(release: Release) {
-    if (!updater.canInstall()) getApplication<Application>().startActivity(updater.installPermissionIntent())
-    else if (state.value.settings.updatesWaitForDelay) {
+    if (!updater.canInstall()) {
+      getApplication<Application>().startActivitySafely(
+        updater.installPermissionIntent(),
+        android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    } else if (state.value.settings.updatesWaitForDelay) {
       // Waits for the Time Delay; ApprovedUpdate installs the latest version when it ends (#5).
       if (state.value.pendingOn(io.github.teoang.haltnow.update.UPDATE_FIELD) == null) submit(ApproveUpdate)
     } else viewModelScope.launch { updater.downloadAndInstall(release) }
@@ -104,7 +108,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
-  fun conditions(): Conditions = Conditions(repo.now(), ZoneId.systemDefault(), repo.usage.value)
+  fun conditions(): Conditions = Conditions(repo.now(), ZoneId.systemDefault(), repo.usage.value, haltNow.places.status())
 
   fun submit(vararg changes: Change): List<PendingChange> = submit(changes.toList())
   fun submit(changes: List<Change>): List<PendingChange> =

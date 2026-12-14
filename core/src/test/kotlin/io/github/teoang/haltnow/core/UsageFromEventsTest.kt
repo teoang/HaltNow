@@ -98,4 +98,33 @@ class UsageFromEventsTest {
     val r = BlockEngine.decideApp(state, insta, c.copy(usage = ledger), emptySet())
     assertEquals(BlockReason.Kind.LIMIT_APP_TIME, r?.kind)
   }
+
+  @Test fun `one open a day allows the first open and blocks the second`() {
+    val oneOpen = strict(
+      work().copy(apps = emptySet(), limits = listOf(Limit("o", LimitKind.OPENS_PER_APP, insta, 1))),
+    )
+    fun decideAt(events: List<AppEvent>, nowIso: String): BlockReason? {
+      val c = cond(nowIso)
+      val log = UsageFromEvents.record(ActiveLog(), oneOpen, c)
+      val sessions = UsageFromEvents.sessions(events, UsageFromEvents.dayStart(oneOpen, c.now, c.zone), c.now)
+      val ledger = UsageLedger(UsageFromEvents.usage(oneOpen, log, sessions, setOf(launcher), c), log)
+      return BlockEngine.decideApp(oneOpen, insta, c.copy(usage = ledger), setOf(launcher))
+    }
+
+    // First open in foreground: stays allowed.
+    val first = listOf(on("2026-12-09T10:00", insta))
+    assertNull(decideAt(first, "2026-12-09T10:01"))
+
+    // Screen locked and unlocked back into the same app: still the first open, stays allowed.
+    val afterUnlock = first + listOf(off("2026-12-09T10:02", insta), on("2026-12-09T10:10", insta))
+    assertNull(decideAt(afterUnlock, "2026-12-09T10:11"))
+
+    // User leaves to the launcher: first open is over, next attempt is blocked immediately.
+    val left = afterUnlock + listOf(off("2026-12-09T10:12", insta), on("2026-12-09T10:12", launcher))
+    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decideAt(left, "2026-12-09T10:13")?.kind)
+
+    // Second open event recorded by Android: also blocked (opens = 2 > 1).
+    val second = left + listOf(off("2026-12-09T10:14", launcher), on("2026-12-09T10:14", insta))
+    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decideAt(second, "2026-12-09T10:14")?.kind)
+  }
 }

@@ -115,12 +115,33 @@ class BlockEngineTest {
 
     ledger = UsageCounter.addOpen(s, ledger, insta, c1)
     assertEquals(1, BlockEngine.opensLeft(s, insta, cond("2026-12-09T10:00", ledger)))
+    assertNull(decide(s, insta, cond("2026-12-09T10:00", ledger)))
+    ledger = UsageCounter.clearActiveOpen(ledger)
     ledger = UsageCounter.addOpen(s, ledger, insta, c1)
+    // Staying inside the last allowed open isn't blocked; leaving ends it and blocks the next open.
+    assertNull(decide(s, insta, cond("2026-12-09T10:00", ledger)))
+    ledger = UsageCounter.clearActiveOpen(ledger)
     assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decide(s, insta, cond("2026-12-09T10:00", ledger))!!.kind)
 
     // Before 04:00 next day it's still the same day; after, counters are fresh.
     assertNotNull(decide(s, reddit, cond("2026-12-10T03:59", ledger)))
     assertNull(decide(s, reddit, cond("2026-12-10T04:00", ledger)))
+  }
+
+  @Test fun `one open a day allows the first open and blocks the second`() {
+    val p = work().copy(
+      alwaysOn = true,
+      apps = emptySet(),
+      limits = listOf(Limit("o", LimitKind.OPENS_PER_APP, insta, 1)),
+    )
+    val s = strict(p)
+    val c = cond("2026-12-09T10:00")
+    // First open: allowed before and while staying inside it.
+    var ledger = UsageCounter.addOpen(s, UsageLedger(), insta, c)
+    assertNull(decide(s, insta, c.copy(usage = ledger)))
+    // Leaving the app ends the first open; trying to open it again is blocked.
+    ledger = UsageCounter.clearActiveOpen(ledger)
+    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decide(s, insta, c.copy(usage = ledger))!!.kind)
   }
 
   @Test fun `usage only counts while the profile is active`() {

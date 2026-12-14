@@ -13,6 +13,8 @@ data class ProfileUsage(
   val msByApp: Map<String, Long> = emptyMap(),
   val opensByApp: Map<String, Int> = emptyMap(),
   val totalMs: Long = 0,
+  /** App whose current open is already counted in [opensByApp], so staying in it isn't blocked. */
+  val activeOpen: String? = null,
 )
 
 /** A time span [start, end], epoch millis. */
@@ -70,8 +72,17 @@ object UsageCounter {
 
   fun addOpen(state: AppState, ledger: UsageLedger, packageName: String, conditions: Conditions): UsageLedger =
     update(state, ledger, conditions) { u ->
-      u.copy(opensByApp = u.opensByApp + (packageName to (u.opensByApp[packageName] ?: 0) + 1))
+      u.copy(
+        opensByApp = u.opensByApp + (packageName to (u.opensByApp[packageName] ?: 0) + 1),
+        activeOpen = packageName,
+      )
     }
+
+  /** Marks that the user has left the foreground app, ending any active open. */
+  fun clearActiveOpen(ledger: UsageLedger): UsageLedger {
+    if (ledger.byProfile.values.none { it.activeOpen != null }) return ledger
+    return ledger.copy(byProfile = ledger.byProfile.mapValues { (_, u) -> if (u.activeOpen != null) u.copy(activeOpen = null) else u })
+  }
 
   private inline fun update(
     state: AppState,
@@ -185,6 +196,12 @@ object UsageFromEvents {
    */
   fun usage(state: AppState, log: ActiveLog, sessions: List<Session>, excluded: Set<String>, c: Conditions): Map<String, ProfileUsage> {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
+    val lastPkg = sessions.lastOrNull()?.pkg?.takeIf { it !in excluded }
+    val lastRunStart = if (lastPkg != null) {
+      var i = sessions.lastIndex
+      while (i > 0 && sessions[i - 1].pkg == lastPkg) i--
+      sessions[i].takeIf { it.isOpen }?.start
+    } else null
     val counted = sessions.filter { it.pkg !in excluded }
     return state.profiles.filter { it.limits.isNotEmpty() }.associate { p ->
       val spans = log.byProfile[p.id].orEmpty()
@@ -199,7 +216,8 @@ object UsageFromEvents {
         }
         if (s.isOpen && spans.any { s.start in it.start..it.end }) opens[s.pkg] = (opens[s.pkg] ?: 0) + 1
       }
-      p.id to ProfileUsage(day, ms, opens, total)
+      val activeOpen = lastPkg?.takeIf { lastRunStart != null && spans.any { sp -> lastRunStart in sp.start..sp.end } }
+      p.id to ProfileUsage(day, ms, opens, total, activeOpen)
     }
   }
 }

@@ -103,7 +103,10 @@ object BlockEngine {
         LimitKind.MINUTES_PER_APP ->
           limit.packageName == pkg && (usage.msByApp[pkg] ?: 0) >= limit.amount * MINUTE_MS
         LimitKind.OPENS_PER_APP ->
-          limit.packageName == pkg && (usage.opensByApp[pkg] ?: 0) >= limit.amount
+          limit.packageName == pkg && run {
+            val opens = usage.opensByApp[pkg] ?: 0
+            if (usage.activeOpen == pkg) opens > limit.amount else opens >= limit.amount
+          }
         LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
       }
       if (exhausted) {

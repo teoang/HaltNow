@@ -204,6 +204,7 @@ class Guard(private val service: GuardService) {
     creditTime()
     foreground = pkg
     siteBacks = 0
+    repo.updateUsage(persist = false) { UsageCounter.clearActiveOpen(it) }
     if (pkg in alwaysAllowed) return
     val state = repo.state.value
     val c = conditions()
@@ -550,6 +551,7 @@ class Guard(private val service: GuardService) {
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
     val sessions = UsageFromEvents.sessions(usageSource.events(dayStart, c.now), dayStart, c.now)
     val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c)
+      .mapValues { (_, u) -> if (u.activeOpen != null && u.activeOpen != foreground) u.copy(activeOpen = null) else u }
     repo.updateUsage(persist = false) { it.copy(byProfile = byProfile, active = log) }
   }
 

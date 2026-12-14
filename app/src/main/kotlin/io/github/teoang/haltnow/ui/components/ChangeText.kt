@@ -18,7 +18,6 @@ import io.github.teoang.haltnow.core.LimitKind
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.RenameProfile
-import io.github.teoang.haltnow.core.ResetApp
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetAlwaysOn
@@ -50,7 +49,6 @@ import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetStart
 import io.github.teoang.haltnow.core.SetTheme
-import io.github.teoang.haltnow.core.SetUninstallUnlocked
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
 
@@ -117,11 +115,6 @@ object ChangeText {
       is ActivateEmergencyMode -> ChangeLine(s(R.string.setting_emergency_mode), s(R.string.value_on))
       is ApproveUpdate -> ChangeLine(s(R.string.update_title), s(R.string.value_update_installs))
       is UpdateHandled -> ChangeLine(s(R.string.update_title), s(R.string.value_off))
-      is SetUninstallUnlocked -> ChangeLine(
-        s(R.string.setting_uninstall),
-        s(if (change.unlocked) R.string.value_uninstall_allowed else R.string.value_uninstall_protected),
-      )
-      is ResetApp -> ChangeLine(s(R.string.setting_reset), s(R.string.value_reset))
     }
   }
 

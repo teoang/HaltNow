@@ -252,20 +252,22 @@ class TimeDelayTest {
     assertNotNull(TimeDelay.submit(s, SetDayStart(3 * 60), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetDayStart(5 * 60), now, newId()).queued)
     assertNotNull(TimeDelay.submit(s, SetLessPreciseLocation(true), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetUninstallUnlocked(true), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetTheme(ThemeMode.DARK), now, newId()).queued)
   }
 
-  @Test fun `uninstall unlock turns Prevent bypasses off and keeps it off`() {
-    val s0 = strict().copy(settings = strict().settings.copy(preventBypasses = true))
-    var s = TimeDelay.submit(s0, SetUninstallUnlocked(true), now, newId()).state
-    s = TimeDelay.applyDue(s, now + 3600_000)
-    assertTrue(s.settings.uninstallUnlocked)
-    assertFalse(s.settings.preventBypasses)
-    // Turning protection back on is immediate and relocks uninstall.
-    s = TimeDelay.submit(s, SetPreventBypasses(true), now, newId()).state
-    assertTrue(s.settings.preventBypasses)
-    assertFalse(s.settings.uninstallUnlocked)
+  @Test fun `prevent bypasses off waits in both Strict Mode and Setup Mode`() {
+    for (strict in listOf(true, false)) {
+      val s0 = AppState(settings = Settings(strictMode = strict, delaySeconds = 3600, preventBypasses = true))
+      val res = TimeDelay.submit(s0, SetPreventBypasses(false), now, newId())
+      assertNotNull("strict=$strict must queue turning off Prevent bypasses", res.queued)
+      assertTrue(res.state.settings.preventBypasses)
+      val due = TimeDelay.applyDue(res.state, now + 3600_000)
+      assertFalse(due.settings.preventBypasses)
+      // Turning protection back on is always immediate.
+      val backOn = TimeDelay.submit(due, SetPreventBypasses(true), now + 3600_000, newId())
+      assertNull(backOn.queued)
+      assertTrue(backOn.state.settings.preventBypasses)
+    }
   }
 
   @Test fun `vacation switch - off is immediate while scheduled or running`() {

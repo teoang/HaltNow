@@ -54,10 +54,10 @@ class ScreenStackTest {
 
   @Test fun `#48 a screen under another one keeps its state`() {
     show()
-    go { stack.add(Screen.Settings) }
+    go { stack.add(Screen.Settings()) }
     compose.onNodeWithText("next").performClick()
     go { stack.add(Screen.About) }
     go { stack.removeAt(stack.lastIndex) }
-    compose.onNodeWithText("${Screen.encode(Screen.Settings)} step 1").assertIsDisplayed()
+    compose.onNodeWithText("${Screen.encode(Screen.Settings())} step 1").assertIsDisplayed()
   }
 }

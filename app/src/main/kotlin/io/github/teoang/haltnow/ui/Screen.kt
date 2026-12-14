@@ -7,7 +7,7 @@ import androidx.compose.runtime.toMutableStateList
 sealed interface Screen {
   data object Home : Screen
   data object Waiting : Screen
-  data object Settings : Screen
+  data class Settings(val highlightStrict: Boolean = false) : Screen
   data object About : Screen
   data object NewProfile : Screen
   data class Profile(val id: String) : Screen
@@ -23,12 +23,13 @@ sealed interface Screen {
     )
 
     private const val PROFILE = "profile:"
+    private const val SETTINGS_STRICT = "settings:strict"
 
     /** A stable name for [s]: saved back stack entries and per-screen saved state (#48). */
     fun encode(s: Screen): String = when (s) {
       Home -> "home"
       Waiting -> "waiting"
-      Settings -> "settings"
+      is Settings -> if (s.highlightStrict) SETTINGS_STRICT else "settings"
       About -> "about"
       NewProfile -> "new_profile"
       is Profile -> PROFILE + s.id
@@ -36,10 +37,11 @@ sealed interface Screen {
 
     private fun decode(s: String): Screen? = when {
       s.startsWith(PROFILE) -> Profile(s.removePrefix(PROFILE))
+      s == SETTINGS_STRICT -> Settings(highlightStrict = true)
       else -> when (s) {
         "home" -> Home
         "waiting" -> Waiting
-        "settings" -> Settings
+        "settings" -> Settings()
         "about" -> About
         "new_profile" -> NewProfile
         else -> null

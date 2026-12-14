@@ -150,8 +150,6 @@ data class Settings(
   val dayStartMinute: Int = 4 * 60,
   val lessPreciseLocation: Boolean = false,
   val vacation: Vacation? = null,
-  /** Uninstall unlocked: Prevent bypasses mode and Device Admin stay off. */
-  val uninstallUnlocked: Boolean = false,
   /** "Help improve HaltNow": crash reports and feature usage. Opt-in, off by default. */
   val analytics: Boolean = false,
   /** Advanced: tapping Update waits for the Time Delay, then the update installs by itself (#5). */
@@ -164,8 +162,6 @@ data class Settings(
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
-  /** A reset the user asked for whose delay is over: HaltNow clears its user data (#70). */
-  val resetApproved: Boolean = false,
 )
 
 /** A loosening change waiting for the Time Delay. [appliesAt] is fixed when it is queued. */

@@ -67,10 +67,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   fun stop() = handler.removeCallbacksAndMessages(null)
 
-  private fun active(): Boolean {
-    val s = app.repository.state.value.settings
-    return s.preventBypasses && !s.uninstallUnlocked
-  }
+  private fun active(): Boolean = app.repository.state.value.settings.preventBypasses
 
   /** Returns true when the event was about a critical point (the guard can skip it). */
   fun onEvent(e: AccessibilityEvent): Boolean {

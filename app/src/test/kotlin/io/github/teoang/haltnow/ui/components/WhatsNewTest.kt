@@ -7,19 +7,28 @@ import org.junit.Test
 
 class WhatsNewTest {
 
-  @Test fun `parseReleaseNotes groups flat bullets under default heading and respects markdown headings`() {
+  @Test fun `parseReleaseNotes always returns the three sections and classifies flat bullets`() {
     val flat = parseReleaseNotes(
       """
       - Add onboarding flow (#68)
-      - Fix update card layout
+      - Polish Update card layout
+      - Fix restricted settings step (#68)
       """.trimIndent(),
-      defaultHeading = "New features",
+      featuresHeading = "New features",
+      improvementsHeading = "Improvements",
+      fixesHeading = "Bug fixes",
     )
     assertEquals(
-      listOf(ReleaseSection("New features", listOf("Add onboarding flow (#68)", "Fix update card layout"))),
+      listOf(
+        ReleaseSection(ReleaseCategory.FEATURES, "New features", listOf("Add onboarding flow (#68)")),
+        ReleaseSection(ReleaseCategory.IMPROVEMENTS, "Improvements", listOf("Polish Update card layout")),
+        ReleaseSection(ReleaseCategory.FIXES, "Bug fixes", listOf("Fix restricted settings step (#68)")),
+      ),
       flat,
     )
+  }
 
+  @Test fun `parseReleaseNotes respects explicit headings and keeps empty sections`() {
     val sectioned = parseReleaseNotes(
       """
       ## New features
@@ -28,12 +37,15 @@ class WhatsNewTest {
       ## Bug fixes
       - Fix restricted settings step (#68)
       """.trimIndent(),
-      defaultHeading = "New features",
+      featuresHeading = "New features",
+      improvementsHeading = "Improvements",
+      fixesHeading = "Bug fixes",
     )
     assertEquals(
       listOf(
-        ReleaseSection("New features", listOf("Add Emergency Mode (#69)")),
-        ReleaseSection("Bug fixes", listOf("Fix restricted settings step (#68)")),
+        ReleaseSection(ReleaseCategory.FEATURES, "New features", listOf("Add Emergency Mode (#69)")),
+        ReleaseSection(ReleaseCategory.IMPROVEMENTS, "Improvements", emptyList()),
+        ReleaseSection(ReleaseCategory.FIXES, "Bug fixes", listOf("Fix restricted settings step (#68)")),
       ),
       sectioned,
     )

@@ -14,7 +14,6 @@ import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
-import io.github.teoang.haltnow.core.SetUninstallUnlocked
 import io.github.teoang.haltnow.core.SetVacation
 
 /**
@@ -84,7 +83,6 @@ object Telemetry {
       is SetPreventBypasses -> event("prevent_bypasses_changed", "on" to if (c.on) 1L else 0L)
       is SetQuickBlockEnd -> event("quick_block_changed")
       is SetVacation -> event("vacation_changed", "on" to if (c.vacation != null) 1L else 0L)
-      is SetUninstallUnlocked -> event("uninstall_requested", "on" to if (c.unlocked) 1L else 0L)
       else -> {}
     }
     if (queued > 0) event("changes_queued", "count" to queued.toLong())

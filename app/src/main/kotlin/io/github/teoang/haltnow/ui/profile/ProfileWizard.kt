@@ -38,7 +38,6 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,12 +46,8 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
-import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.SubpageStack
-import io.github.teoang.haltnow.ui.components.ChangeText
-import io.github.teoang.haltnow.ui.components.Format
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
@@ -64,7 +59,6 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
   WHEN(R.string.wizard_when),
   PLACES(R.string.wizard_places, true),
   OPTIONS(R.string.wizard_options),
-  SUMMARY(R.string.wizard_summary),
 }
 
 private val ProfileJson = Json { ignoreUnknownKeys = true }
@@ -141,7 +135,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             }
             if (empty) {
               OutlinedButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
-            } else if (step == WizardStep.SUMMARY) {
+            } else if (step == WizardStep.OPTIONS) {
               Button(
                 enabled = profile.name.isNotBlank(),
                 onClick = {
@@ -211,61 +205,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             }
           }
         }
-        WizardStep.SUMMARY -> Column(Modifier.padding(padding).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-          title()
-          Summary(vm, profile)
-        }
       }
-    }
-  }
-}
-
-@Composable
-private fun Summary(vm: MainViewModel, p: Profile) {
-  val context = LocalContext.current
-  val rows = buildList {
-    add(context.getString(R.string.field_name) to p.name.trim())
-    add(
-      context.getString(R.string.field_apps) to
-        "${ChangeText.modeText(context, p.appMode, true)}: " +
-        (p.apps.map(vm::label).sorted().joinToString(", ").ifEmpty { context.getString(R.string.none) }),
-    )
-    add(
-      context.getString(R.string.field_sites) to
-        "${ChangeText.modeText(context, p.siteMode, false)}: " +
-        (p.sites.sorted().joinToString(", ").ifEmpty { context.getString(R.string.none) }),
-    )
-    add(
-      context.getString(R.string.wizard_limits) to
-        (p.limits.joinToString("\n") { "${ChangeText.limitTitle(context, it, vm::label)}: ${ChangeText.limitValue(context, it)}" }
-          .ifEmpty { context.getString(R.string.none) }),
-    )
-    add(
-      context.getString(R.string.field_when) to
-        if (p.alwaysOn) context.getString(R.string.when_always_long)
-        else context.getString(
-          R.string.summary_schedule,
-          Format.days(context, p.days),
-          Format.minuteOfDay(context, p.startMinute),
-          Format.minuteOfDay(context, p.endMinute),
-        ),
-    )
-    add(context.getString(R.string.field_place) to ChangeText.placesText(context, p.places, p.placeMode))
-    add(
-      context.getString(R.string.wizard_options) to
-        (ProfileOption.entries.filter { p.options.get(it) }.joinToString(", ") { ChangeText.optionTitle(context, it) }
-          .ifEmpty { context.getString(R.string.none) }),
-    )
-  }
-  Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    rows.forEach { (k, v) ->
-      Column {
-        Text(k, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text(v, style = MaterialTheme.typography.bodyLarge)
-      }
-    }
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
-      Text(stringResource(R.string.wizard_created_off), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
     }
   }
 }

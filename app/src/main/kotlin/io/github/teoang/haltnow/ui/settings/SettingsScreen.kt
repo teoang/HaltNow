@@ -8,12 +8,17 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -87,7 +92,6 @@ import io.github.teoang.haltnow.core.EMERGENCY_MAX_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_SECONDS
-import io.github.teoang.haltnow.core.ResetApp
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetDayStart
@@ -103,7 +107,6 @@ import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetTheme
-import io.github.teoang.haltnow.core.SetUninstallUnlocked
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.Vacation
@@ -128,11 +131,17 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+  vm: MainViewModel,
+  navigate: (Screen) -> Unit,
+  onBack: () -> Unit,
+  highlightStrict: Boolean = false,
+) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val adminOn by vm.adminOn.collectAsStateWithLifecycle()
@@ -170,9 +179,40 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
     }
   }
 
-  // Prevent bypasses off (after its delay) or uninstall unlocked: Device Admin goes away too.
-  LaunchedEffect(s.preventBypasses, s.uninstallUnlocked, adminOn) {
-    if (adminOn && (!s.preventBypasses || s.uninstallUnlocked)) AdminReceiver.remove(context)
+  val scrollState = rememberScrollState()
+  val strictBringIntoView = remember { BringIntoViewRequester() }
+  val strictHighlight = remember { Animatable(0f) }
+  // Android Settings-style highlight pulse when arriving from Setup mode's "Activate Strict Mode".
+  LaunchedEffect(highlightStrict) {
+    if (!highlightStrict) return@LaunchedEffect
+    delay(250)
+    strictBringIntoView.bringIntoView()
+    repeat(2) {
+      strictHighlight.animateTo(1f, tween(300))
+      delay(300)
+      strictHighlight.animateTo(0f, tween(450))
+    }
+  }
+
+  val preventBringIntoView = remember { BringIntoViewRequester() }
+  val preventHighlight = remember { Animatable(0f) }
+  var preventHighlightTrigger by remember { mutableIntStateOf(0) }
+  // Android Settings-style scroll and highlight pulse when guided from Uninstall / Reset app.
+  LaunchedEffect(preventHighlightTrigger) {
+    if (preventHighlightTrigger == 0) return@LaunchedEffect
+    delay(250)
+    scrollState.animateScrollTo(0)
+    preventBringIntoView.bringIntoView()
+    repeat(2) {
+      preventHighlight.animateTo(1f, tween(300))
+      delay(300)
+      preventHighlight.animateTo(0f, tween(450))
+    }
+  }
+
+  // Prevent bypasses off (after its delay): Device Admin goes away too.
+  LaunchedEffect(s.preventBypasses, adminOn) {
+    if (adminOn && !s.preventBypasses) AdminReceiver.remove(context)
   }
 
   Scaffold(
@@ -180,7 +220,7 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
     topBar = { BackTopBar(stringResource(R.string.settings_title), onBack, scroll) },
   ) { padding ->
     Column(
-      Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
+      Modifier.padding(padding).verticalScroll(scrollState).navigationBarsPadding().padding(bottom = 24.dp),
     ) {
       SectionHeader(stringResource(R.string.section_protection))
       Group {
@@ -195,6 +235,9 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           title = stringResource(R.string.setting_strict),
           subtitle = stringResource(R.string.strict_desc),
           icon = Icons.Rounded.Security,
+          modifier = Modifier
+            .bringIntoViewRequester(strictBringIntoView)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = strictHighlight.value)),
           trailing = { Switch(checked = s.strictMode, onCheckedChange = { vm.submit(SetStrictMode(it)) }) },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/strict") }
@@ -202,11 +245,13 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           title = stringResource(R.string.setting_prevent_bypasses),
           subtitle = stringResource(R.string.prevent_bypasses_desc),
           icon = Icons.Rounded.Shield,
-          enabled = !s.uninstallUnlocked,
+          modifier = Modifier
+            .bringIntoViewRequester(preventBringIntoView)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = preventHighlight.value)),
           trailing = {
             Switch(
               checked = s.preventBypasses,
-              enabled = !s.uninstallUnlocked && state.pendingOn("settings/prevent_bypasses") == null,
+              enabled = state.pendingOn("settings/prevent_bypasses") == null,
               onCheckedChange = { on ->
                 when {
                   !on -> vm.submit(SetPreventBypasses(false))
@@ -385,21 +430,21 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
           title = stringResource(R.string.setting_reset),
           subtitle = stringResource(R.string.reset_desc),
           icon = Icons.Rounded.Restore,
-          onClick = { if (state.pendingOn(AppReset.RESET_FIELD) == null) resetSheet = true },
+          onClick = { resetSheet = true },
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, AppReset.RESET_FIELD, showValue = false) }
         SettingRow(
           title = stringResource(R.string.setting_uninstall),
-          subtitle = stringResource(if (s.uninstallUnlocked) R.string.uninstall_unlocked_desc else R.string.uninstall_desc),
+          subtitle = stringResource(R.string.uninstall_desc),
           icon = Icons.Rounded.Delete,
           onClick = {
-            if (s.uninstallUnlocked) openUninstall(context) else if (state.pendingOn("settings/uninstall") == null) uninstallSheet = true
+            if (s.preventBypasses) {
+              uninstallSheet = true
+            } else {
+              AdminReceiver.remove(context)
+              openUninstall(context)
+            }
           },
-          trailing = if (s.uninstallUnlocked) ({
-            TextButton(onClick = { vm.submit(SetUninstallUnlocked(false)) }) { Text(stringResource(R.string.protect_again)) }
-          }) else null,
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/uninstall", showValue = false) }
       }
     }
   }
@@ -509,15 +554,19 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
     ModalBottomSheet(onDismissRequest = { resetSheet = false }) {
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.reset_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-          if (s.delaySeconds > 0) stringResource(R.string.reset_sheet_body, Format.delay(context, s.delaySeconds))
-          else stringResource(R.string.reset_sheet_body_now),
-          style = MaterialTheme.typography.bodyLarge,
-        )
-        Button(onClick = {
-          resetSheet = false
-          vm.submit(ResetApp)
-        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setting_reset)) }
+        if (s.preventBypasses) {
+          Text(stringResource(R.string.reset_sheet_body_protected), style = MaterialTheme.typography.bodyLarge)
+          Button(onClick = {
+            resetSheet = false
+            preventHighlightTrigger++
+          }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.go_to_prevent_bypasses)) }
+        } else {
+          Text(stringResource(R.string.reset_sheet_body_now), style = MaterialTheme.typography.bodyLarge)
+          Button(onClick = {
+            resetSheet = false
+            AppReset.perform(context)
+          }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setting_reset)) }
+        }
         OutlinedButton(onClick = { resetSheet = false }, modifier = Modifier.fillMaxWidth()) {
           Text(stringResource(R.string.cancel))
         }
@@ -528,23 +577,13 @@ fun SettingsScreen(vm: MainViewModel, navigate: (Screen) -> Unit, onBack: () -> 
     ModalBottomSheet(onDismissRequest = { uninstallSheet = false }) {
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.uninstall_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-          stringResource(
-            if (s.strictMode) R.string.uninstall_sheet_body else R.string.uninstall_sheet_body_setup,
-            Format.delay(context, s.delaySeconds),
-          ),
-          style = MaterialTheme.typography.bodyLarge,
-        )
+        Text(stringResource(R.string.uninstall_sheet_body), style = MaterialTheme.typography.bodyLarge)
         Button(onClick = {
           uninstallSheet = false
-          val queued = vm.submit(SetUninstallUnlocked(true))
-          if (queued.isEmpty()) {
-            AdminReceiver.remove(context)
-            openUninstall(context)
-          }
-        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.uninstall)) }
+          preventHighlightTrigger++
+        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.go_to_prevent_bypasses)) }
         OutlinedButton(onClick = { uninstallSheet = false }, modifier = Modifier.fillMaxWidth()) {
-          Text(stringResource(R.string.keep_haltnow))
+          Text(stringResource(R.string.cancel))
         }
       }
     }

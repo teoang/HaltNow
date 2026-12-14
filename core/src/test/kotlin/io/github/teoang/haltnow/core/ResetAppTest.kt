@@ -7,41 +7,49 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** #70: Reset app waits for the configured Time Delay before taking effect. */
+/**
+ * Uninstall and Reset app are gated on Prevent bypasses mode: turning it off waits for the
+ * configured Time Delay in both Strict Mode and Setup Mode and can be cancelled.
+ */
 class ResetAppTest {
 
-  @Test fun `ResetApp waits for Time Delay in both Strict Mode and Setup Mode`() {
+  @Test fun `turning off Prevent bypasses waits for Time Delay in both Strict Mode and Setup Mode`() {
     val now = 10_000L
     for (strict in listOf(true, false)) {
       val state = AppState(settings = Settings(strictMode = strict, delaySeconds = 120, preventBypasses = true))
-      val submitted = TimeDelay.submit(state, ResetApp, now) { "r1" }
-      assertNotNull("strict=$strict must queue ResetApp", submitted.queued)
-      assertFalse(submitted.state.settings.resetApproved)
+      val submitted = TimeDelay.submit(state, SetPreventBypasses(false), now) { "p1" }
+      assertNotNull("strict=$strict must queue SetPreventBypasses(false)", submitted.queued)
+      assertTrue(submitted.state.settings.preventBypasses)
       assertEquals(now + 120_000L, submitted.queued!!.appliesAt)
 
-      // Still pending just before due time.
+      // Still protected just before due time.
       val before = TimeDelay.applyDue(submitted.state, now + 119_999L)
-      assertFalse(before.settings.resetApproved)
+      assertTrue(before.settings.preventBypasses)
 
-      // Applies once due: sets resetApproved and disables preventBypasses.
+      // Protection turns off once due.
       val due = TimeDelay.applyDue(submitted.state, now + 120_000L)
-      assertTrue(due.settings.resetApproved)
       assertFalse(due.settings.preventBypasses)
     }
   }
 
-  @Test fun `ResetApp applies immediately when delay is zero`() {
-    val state = AppState(settings = Settings(strictMode = true, delaySeconds = 0))
-    val res = TimeDelay.submit(state, ResetApp, now = 1_000L) { "r1" }
+  @Test fun `turning off Prevent bypasses applies immediately when delay is zero`() {
+    val state = AppState(settings = Settings(strictMode = true, delaySeconds = 0, preventBypasses = true))
+    val res = TimeDelay.submit(state, SetPreventBypasses(false), now = 1_000L) { "p1" }
     assertNull(res.queued)
-    assertTrue(res.state.settings.resetApproved)
+    assertFalse(res.state.settings.preventBypasses)
   }
 
-  @Test fun `ResetApp can be cancelled while waiting for Time Delay`() {
-    val state = AppState(settings = Settings(strictMode = true, delaySeconds = 60))
-    val res = TimeDelay.submit(state, ResetApp, now = 1_000L) { "r1" }
-    val cancelled = TimeDelay.cancel(res.state, "r1")
+  @Test fun `turning off Prevent bypasses can be cancelled while waiting for Time Delay`() {
+    val state = AppState(settings = Settings(strictMode = true, delaySeconds = 60, preventBypasses = true))
+    val res = TimeDelay.submit(state, SetPreventBypasses(false), now = 1_000L) { "p1" }
+    val cancelled = TimeDelay.cancel(res.state, "p1")
     assertTrue(cancelled.pending.isEmpty())
-    assertFalse(TimeDelay.applyDue(cancelled, now = 100_000L).settings.resetApproved)
+    assertTrue(TimeDelay.applyDue(cancelled, now = 100_000L).settings.preventBypasses)
+  }
+
+  @Test fun `legacy state json with removed uninstallUnlocked and resetApproved still decodes`() {
+    val legacy = """{"settings":{"preventBypasses":true,"uninstallUnlocked":false,"resetApproved":false}}"""
+    val decoded = StateCodec.decode(legacy)
+    assertTrue(decoded.settings.preventBypasses)
   }
 }

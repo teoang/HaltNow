@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -47,7 +46,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -65,7 +63,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
@@ -140,7 +137,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
               Icon(Icons.Rounded.HourglassTop, stringResource(R.string.waiting_title))
             }
           }
-          IconButton(onClick = { navigate(Screen.Settings) }) {
+          IconButton(onClick = { navigate(Screen.Settings()) }) {
             BadgedBox(badge = { if (update is UpdateState.Available) Badge() }) {
               Icon(Icons.Rounded.Settings, stringResource(R.string.settings_title))
             }
@@ -174,7 +171,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
           UpdateCard(
             u,
             waiting = state.pendingOn(UPDATE_FIELD) != null,
-            onClick = { navigate(Screen.Settings) },
+            onClick = { navigate(Screen.Settings()) },
             onUpdate = vm::installUpdate,
             fieldStatus = { FieldStatus(vm, UPDATE_FIELD, Modifier.padding(top = 8.dp), showValue = false) },
           )
@@ -182,7 +179,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       }
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
-      if (!state.settings.strictMode) item("setup") { SetupModeCard(vm, state) }
+      if (!state.settings.strictMode) item("setup") { SetupModeCard(onActivateStrict = { navigate(Screen.Settings(highlightStrict = true)) }) }
       if (state.inEmergency(now)) item("emergency") { EmergencyCard(state, now) }
       if (state.onVacation(now)) item("vacation") { VacationCard(state) }
       // Above the Profiles header, so it doesn't read as one more profile (#25).
@@ -442,9 +439,7 @@ internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
 }
 
 @Composable
-private fun SetupModeCard(vm: MainViewModel, state: AppState) {
-  val context = LocalContext.current
-  var confirm by remember { mutableStateOf(false) }
+private fun SetupModeCard(onActivateStrict: () -> Unit) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     colors = CardDefaults.cardColors(
@@ -466,19 +461,8 @@ private fun SetupModeCard(vm: MainViewModel, state: AppState) {
       Spacer(Modifier.height(4.dp))
       Text(stringResource(R.string.setup_mode_body), style = MaterialTheme.typography.bodyMedium)
       Spacer(Modifier.height(12.dp))
-      Button(onClick = { confirm = true }) { Text(stringResource(R.string.activate_strict)) }
+      Button(onClick = onActivateStrict) { Text(stringResource(R.string.activate_strict)) }
     }
-  }
-  if (confirm) {
-    AlertDialog(
-      onDismissRequest = { confirm = false },
-      title = { Text(stringResource(R.string.strict_confirm_title)) },
-      text = { Text(stringResource(R.string.strict_confirm_body, Format.delay(context, state.settings.delaySeconds))) },
-      confirmButton = {
-        TextButton(onClick = { vm.submit(SetStrictMode(true)); confirm = false }) { Text(stringResource(R.string.activate)) }
-      },
-      dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.not_yet)) } },
-    )
   }
 }
 

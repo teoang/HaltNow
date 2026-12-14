@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,24 +11,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -41,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -49,13 +39,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -67,7 +55,6 @@ import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SettingRow
-import io.github.teoang.haltnow.ui.components.StatusChip
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 
 private enum class Section(val title: Int, val prefix: String) {
@@ -105,7 +92,6 @@ private const val PAGE_DND_DISPLAY = "dnd_display"
 @Composable
 fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
-  val now by vm.now.collectAsStateWithLifecycle()
   val apps by vm.apps.collectAsStateWithLifecycle()
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val saved = state.profile(id)
@@ -129,7 +115,6 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   }
   var confirmDelete by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf(false) }
-  var menu by remember { mutableStateOf(false) }
 
   BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
@@ -155,21 +140,15 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           },
           onBack = goBack,
           scroll = scroll,
+          onTitleClick = if (page == PAGE_ROOT) ({ renaming = true }) else null,
+          titleClickLabel = if (page == PAGE_ROOT) stringResource(R.string.rename) else null,
         ) {
           if (page == PAGE_ROOT) {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.rename)) },
-                leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
-                onClick = { menu = false; renaming = true },
-              )
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete_profile)) },
-                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                enabled = state.pendingOn("p/$id/delete") == null,
-                onClick = { menu = false; confirmDelete = true },
-              )
+            IconButton(
+              onClick = { confirmDelete = true },
+              enabled = state.pendingOn("p/$id/delete") == null,
+            ) {
+              Icon(Icons.Rounded.Delete, stringResource(R.string.delete_profile))
             }
           }
         }
@@ -208,30 +187,13 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           OptionsEditor(draft, edit, status, onOpenDndDisplay = { dndDisplay = true })
         }
         else -> Column(
-          Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp),
+          Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          val conditions = remember(state, now / 1000) { vm.conditions() }
-          val sc = LocalStatusColors.current
-          val paused = state.isGloballyPaused(now)
-          val blocking = BlockEngine.status(saved, state, conditions) == BlockEngine.Status.BLOCKING && !paused
-          Surface(
-            color = if (blocking) sc.blocking else MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = if (blocking) sc.onBlocking else MaterialTheme.colorScheme.onSurface,
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-          ) {
-            Column(Modifier.padding(20.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                  Text(stringResource(R.string.profile_switch), style = MaterialTheme.typography.titleMedium)
-                  StatusChip(BlockEngine.status(saved, state, conditions), paused)
-                }
-                Switch(checked = saved.enabled, onCheckedChange = { vm.submit(SetEnabled(id, it)) })
-              }
-              FieldStatus(vm, "p/$id/enabled", Modifier.padding(top = 8.dp))
-              FieldStatus(vm, "p/$id/delete", Modifier.padding(top = 8.dp))
-              FieldStatus(vm, "p/$id/name", Modifier.padding(top = 8.dp))
+          if (state.pendingOn("p/$id/delete") != null || state.pendingOn("p/$id/name") != null) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              FieldStatus(vm, "p/$id/delete")
+              FieldStatus(vm, "p/$id/name")
             }
           }
           Group {

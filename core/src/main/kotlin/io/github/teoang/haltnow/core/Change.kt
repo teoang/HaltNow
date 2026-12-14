@@ -383,7 +383,7 @@ data class SetPreventBypasses(val on: Boolean) : Change {
   override fun loosens(state: AppState, now: Long) = !on && state.settings.preventBypasses
   override val delayedInSetupMode get() = true
   override fun apply(state: AppState) = state.updateSettings {
-    it.copy(preventBypasses = on, uninstallUnlocked = if (on) false else it.uninstallUnlocked)
+    it.copy(preventBypasses = on)
   }
 }
 
@@ -440,18 +440,6 @@ data class SetVacation(val vacation: Vacation?) : Change {
     return new.endsAt > old.endsAt || new.startsAt < old.startsAt
   }
   override fun apply(state: AppState) = state.updateSettings { it.copy(vacation = vacation) }
-}
-
-/** "Uninstall HaltNow": after the delay, Prevent bypasses mode and Device Admin turn off. */
-@Serializable
-@SerialName("unlock_uninstall")
-data class SetUninstallUnlocked(val unlocked: Boolean) : Change {
-  override val field get() = "settings/uninstall"
-  override fun loosens(state: AppState, now: Long) = unlocked && !state.settings.uninstallUnlocked
-  override fun apply(state: AppState) = state.updateSettings {
-    if (unlocked) it.copy(uninstallUnlocked = true, preventBypasses = false)
-    else it.copy(uninstallUnlocked = false)
-  }
 }
 
 /** "Help improve HaltNow" doesn't touch protection: always immediate (SPEC §6). */
@@ -550,21 +538,6 @@ data class ActivateEmergencyMode(val startedAt: Long) : Change {
         cooldownEndsAt = startedAt + s.emergencyCooldownHours * HOUR_MS,
       ),
     )
-  }
-}
-
-/**
- * Resets HaltNow to its initial state (#70). Always waits for the configured Time Delay
- * before clearing app data via Android's official API.
- */
-@Serializable
-@SerialName("reset_app")
-data object ResetApp : Change {
-  override val field get() = "settings/reset"
-  override fun loosens(state: AppState, now: Long) = true
-  override val delayedInSetupMode get() = true
-  override fun apply(state: AppState) = state.updateSettings {
-    it.copy(resetApproved = true, preventBypasses = false)
   }
 }
 

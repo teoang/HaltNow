@@ -15,10 +15,7 @@
     <string name="remove">Remove</string>
     <string name="delete">Delete</string>
     <string name="rename">Rename</string>
-    <string name="more">More options</string>
     <string name="none">None</string>
-    <string name="activate">Activate</string>
-    <string name="not_yet">Not yet</string>
     <string name="version_value">Version %1$s</string>
 
     <!-- Durations -->
@@ -85,9 +82,6 @@
     <string name="value_included">Included</string>
     <string name="value_excluded">Not included</string>
     <string name="value_ends_at">Ends at %1$s</string>
-    <string name="value_uninstall_allowed">Uninstall allowed</string>
-    <string name="value_uninstall_protected">Protected</string>
-    <string name="value_reset">Reset to initial state</string>
 
     <!-- Fields -->
     <string name="field_name">Name</string>
@@ -127,8 +121,6 @@
     <string name="setup_mode_title">Setup mode</string>
     <string name="setup_mode_body">Create and activate your profiles and change HaltNow settings freely. There are no limits for now.\n\nWhen you feel ready and have HaltNow set up properly, activate Strict Mode.</string>
     <string name="activate_strict">Activate Strict Mode</string>
-    <string name="strict_confirm_title">Activate Strict Mode?</string>
-    <string name="strict_confirm_body">From now on, any more permissive change (allowing an app, deleting an active profile…) will have to wait %1$s. Turning off Strict Mode will wait %1$s too.\n\nLess permissive changes (blocking an app, activating a profile…) apply immediately.</string>
     <string name="vacation_active">On vacation</string>
     <string name="vacation_until">Profiles are paused until %1$s</string>
     <string name="emergency_active">Emergency mode active</string>
@@ -156,7 +148,6 @@
     <string name="dumbphone_live_until">Everything is blocked until %1$s</string>
 
     <!-- Profile -->
-    <string name="profile_switch">Profile on</string>
     <string name="delete_profile">Delete profile</string>
     <string name="delete_profile_title">Delete %1$s?</string>
     <string name="delete_profile_body">The profile and its rules will be removed.</string>
@@ -252,8 +243,6 @@
     <string name="wizard_when">When</string>
     <string name="wizard_places">Places</string>
     <string name="wizard_options">Options</string>
-    <string name="wizard_summary">All set?</string>
-    <string name="wizard_created_off">The profile starts off. Adjust it as much as you like, then switch it on from the home screen.</string>
     <string name="create_profile">Create profile</string>
 
     <!-- Onboarding -->
@@ -350,8 +339,8 @@
     <string name="day_start_desc">Daily limits reset at %1$s</string>
     <string name="setting_less_precise">Use a less precise location function</string>
     <string name="less_precise_desc">Uses Android\'s own location instead of Google Play services</string>
-    <string name="backup_export">Back up profiles and rules</string>
-    <string name="backup_export_desc">Save them to a file</string>
+    <string name="backup_export">Backup HaltNow</string>
+    <string name="backup_export_desc">Save a JSON file</string>
     <string name="backup_restore">Restore a backup</string>
     <string name="backup_restore_desc">Load a JSON file you exported earlier</string>
     <string name="backup_saved">Backup saved</string>
@@ -366,21 +355,17 @@
     <string name="change_restore">Backup restore</string>
     <string name="change_restore_value">the backup\'s profiles and settings</string>
     <string name="replaced_by_restore">Will be replaced by the backup restore</string>
-    <string name="setting_reset">Reset app</string>
-    <string name="reset_desc">Erases all profiles and settings after your Time Delay</string>
+    <string name="setting_reset">Reset HaltNow</string>
+    <string name="reset_desc">Erases all profiles and settings</string>
     <string name="reset_sheet_title">Reset HaltNow?</string>
-    <string name="reset_sheet_body">After %1$s, HaltNow erases all profiles and settings and returns to onboarding.</string>
-    <string name="reset_sheet_body_now">HaltNow will erase all profiles and settings and return to onboarding right away.</string>
+    <string name="reset_sheet_body_protected">To reset HaltNow, turn off \"Prevent bypasses mode\" first. Then tap \"Reset HaltNow\" again.</string>
+    <string name="reset_sheet_body_now">HaltNow will erase all profiles and settings and return to onboarding.</string>
     <string name="setting_uninstall">Uninstall HaltNow</string>
-    <string name="uninstall_desc">Unlocks uninstalling after your Time Delay</string>
-    <string name="uninstall_unlocked_desc">You can uninstall HaltNow now</string>
-    <string name="protect_again">Protect</string>
+    <string name="uninstall_desc">Remove HaltNow from this device</string>
     <string name="uninstall_sheet_title">Uninstall HaltNow?</string>
-    <string name="uninstall_sheet_body">After %1$s, Prevent bypasses mode and Device Admin turn off and you can uninstall HaltNow whenever you want. You can cancel while it waits.</string>
-    <string name="uninstall_sheet_body_setup">Prevent bypasses mode and Device Admin turn off, then Android asks you to confirm.</string>
-    <string name="uninstall">Uninstall</string>
-    <string name="keep_haltnow">Keep HaltNow</string>
-    <string name="admin_explanation">While HaltNow is a device admin, it can\'t be uninstalled. Turn off Prevent bypasses mode or use Settings → Uninstall HaltNow first.</string>
+    <string name="uninstall_sheet_body">To uninstall HaltNow, turn off \"Prevent bypasses mode\" first. Then tap \"Uninstall HaltNow\" again.</string>
+    <string name="go_to_prevent_bypasses">Go to Prevent bypasses mode</string>
+    <string name="admin_explanation">While HaltNow is a device admin, it can\'t be uninstalled. Turn off Prevent bypasses mode in HaltNow Settings first.</string>
 
     <!-- Updates -->
     <string name="channel_updates">Updates</string>
@@ -427,6 +412,9 @@
     <string name="about_whats_new">What\'s new</string>
     <string name="whats_new_title">What\'s new in %1$s</string>
     <string name="whats_new_features">New features</string>
+    <string name="whats_new_improvements">Improvements</string>
+    <string name="whats_new_fixes">Bug fixes</string>
+    <string name="whats_new_none">None in this release</string>
     <string name="whats_new_changelog">Changelog</string>
     <string name="whats_new_banner_title">Updated to %1$s</string>
     <string name="whats_new_banner_body">Tap to see what\'s new</string>

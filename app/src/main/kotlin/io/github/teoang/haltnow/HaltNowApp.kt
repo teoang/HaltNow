@@ -72,7 +72,6 @@ class HaltNowApp : Application() {
       repository.state.collect { EdgeAlarm.schedule(this@HaltNowApp, it, repository.now()) }
     }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
-    io.github.teoang.haltnow.guard.AppReset.start(this)
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_UPDATES, getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT),

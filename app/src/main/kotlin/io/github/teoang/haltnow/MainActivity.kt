@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
           when (screen) {
             Screen.Home -> HomeScreen(vm, navigate)
             Screen.Waiting -> WaitingChangesScreen(vm, back)
-            Screen.Settings -> SettingsScreen(vm, navigate, back)
+            is Screen.Settings -> SettingsScreen(vm, navigate, back, screen.highlightStrict)
             Screen.About -> AboutScreen(vm, back)
             Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
             is Screen.Profile -> ProfileScreen(vm, screen.id, back)
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
   private fun screenName(s: Screen) = when (s) {
     Screen.Home -> "Home"
     Screen.Waiting -> "Waiting"
-    Screen.Settings -> "Settings"
+    is Screen.Settings -> "Settings"
     Screen.About -> "About"
     Screen.NewProfile -> "NewProfile"
     is Screen.Profile -> "Profile"

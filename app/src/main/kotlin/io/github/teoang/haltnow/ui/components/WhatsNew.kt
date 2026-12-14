@@ -53,7 +53,9 @@ import io.github.teoang.haltnow.update.ReleaseNotes
 import java.time.Instant
 import java.util.Date
 
-internal data class ReleaseSection(val heading: String, val items: List<String>)
+internal enum class ReleaseCategory { FEATURES, IMPROVEMENTS, FIXES }
+
+internal data class ReleaseSection(val category: ReleaseCategory, val heading: String, val items: List<String>)
 
 private sealed interface NotesLoad {
   data object Loading : NotesLoad
@@ -87,7 +89,9 @@ internal fun WhatsNewDialogContent(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  val defaultHeading = stringResource(R.string.whats_new_features)
+  val featuresHeading = stringResource(R.string.whats_new_features)
+  val improvementsHeading = stringResource(R.string.whats_new_improvements)
+  val fixesHeading = stringResource(R.string.whats_new_fixes)
   val date = notes?.publishedAt?.let { formatReleaseDate(context, it) }
   val changelogUrl = notes?.htmlUrl ?: "https://github.com/$repo/releases"
 
@@ -119,7 +123,12 @@ internal fun WhatsNewDialogContent(
           style = MaterialTheme.typography.bodyMedium,
         )
         else -> {
-          val sections = parseReleaseNotes(notes.body, defaultHeading)
+          val sections = parseReleaseNotes(
+            markdown = notes.body,
+            featuresHeading = featuresHeading,
+            improvementsHeading = improvementsHeading,
+            fixesHeading = fixesHeading,
+          )
           val linkColor = MaterialTheme.colorScheme.primary
           Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
             sections.forEachIndexed { sectionIndex, section ->
@@ -129,7 +138,7 @@ internal fun WhatsNewDialogContent(
                 modifier = Modifier.padding(top = if (sectionIndex == 0) 0.dp else 16.dp, bottom = 10.dp),
               ) {
                 Icon(
-                  sectionIcon(section.heading),
+                  sectionIcon(section.category),
                   contentDescription = null,
                   tint = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(20.dp),
@@ -141,23 +150,32 @@ internal fun WhatsNewDialogContent(
                   color = MaterialTheme.colorScheme.primary,
                 )
               }
-              section.items.forEach { item ->
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  verticalAlignment = Alignment.Top,
-                ) {
-                  Text(
-                    "•",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                  Text(
-                    text = linkifyIssues(item, repo, linkColor, onOpenUrl),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                  )
+              if (section.items.isEmpty()) {
+                Text(
+                  text = stringResource(R.string.whats_new_none),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(bottom = 10.dp),
+                )
+              } else {
+                section.items.forEach { item ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                  ) {
+                    Text(
+                      "•",
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                      text = linkifyIssues(item, repo, linkColor, onOpenUrl),
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = MaterialTheme.colorScheme.onSurface,
+                      modifier = Modifier.weight(1f),
+                    )
+                  }
                 }
               }
             }
@@ -200,35 +218,61 @@ fun WhatsNewBanner(onClick: () -> Unit) {
 private val HEADING_REGEX = Regex("^#{1,6}\\s+(.+)$")
 private val BULLET_REGEX = Regex("^[-*•]\\s+(.+)$")
 private val ISSUE_REGEX = Regex("#(\\d+)")
+private val FIX_PREFIX_REGEX = Regex("^(fix(es|ed)?|bug(fix)?|crash|resolve[ds]?|repair(ed)?|prevent(s|ed)?|handle\\s+crash)\\b", RegexOption.IGNORE_CASE)
+private val IMPROVEMENT_PREFIX_REGEX = Regex("^(improv(e[ds]?|ing|ement)|updat(e[ds]?|ing)|polish(ed)?|simplif(y|ied)|renam(e[ds]?|ing)|mov(e[ds]?|ing)|show(s|ing)?|keep(s|ing)?|make|us(e[ds]?|ing)|clean(ed|up)?|refactor(ed|ing)?|bump(ed)?|upgrad(e[ds]?|ing)|reorder(ed)?|replac(e[ds]?|ing)|nam(e[ds]?|ing)|reduc(e[ds]?|ing)|optimi[sz](e[ds]?|ing)|speed\\s+up)\\b", RegexOption.IGNORE_CASE)
 
-/** Parses GitHub release notes into titled sections of bullet items. */
-internal fun parseReleaseNotes(markdown: String, defaultHeading: String): List<ReleaseSection> {
-  val sections = mutableListOf<ReleaseSection>()
-  var currentHeading = defaultHeading
-  var currentItems = mutableListOf<String>()
-
-  fun flush() {
-    if (currentItems.isNotEmpty()) {
-      sections += ReleaseSection(currentHeading, currentItems.toList())
-      currentItems = mutableListOf()
-    }
-  }
+/**
+ * Parses GitHub release notes into the three fixed sections: New features, Improvements, and
+ * Bug fixes. Respects explicit markdown headings and classifies flat commit bullets when no
+ * matching heading is present.
+ */
+internal fun parseReleaseNotes(
+  markdown: String,
+  featuresHeading: String,
+  improvementsHeading: String,
+  fixesHeading: String,
+): List<ReleaseSection> {
+  val buckets = linkedMapOf(
+    ReleaseCategory.FEATURES to mutableListOf<String>(),
+    ReleaseCategory.IMPROVEMENTS to mutableListOf<String>(),
+    ReleaseCategory.FIXES to mutableListOf<String>(),
+  )
+  var activeHeading: ReleaseCategory? = null
 
   for (rawLine in markdown.lines()) {
     val line = rawLine.trim()
     if (line.isEmpty()) continue
     val headingMatch = HEADING_REGEX.matchEntire(line)
     if (headingMatch != null) {
-      flush()
-      currentHeading = headingMatch.groupValues[1].replace("**", "").trim()
+      activeHeading = classifyHeading(headingMatch.groupValues[1].replace("**", "").trim())
       continue
     }
     val bulletMatch = BULLET_REGEX.matchEntire(line)
     val item = (bulletMatch?.groupValues?.get(1) ?: line).replace("**", "").trim()
-    if (item.isNotEmpty()) currentItems += item
+    if (item.isNotEmpty()) {
+      val category = activeHeading ?: classifyItem(item)
+      buckets.getValue(category) += item
+    }
   }
-  flush()
-  return sections
+
+  return listOf(
+    ReleaseSection(ReleaseCategory.FEATURES, featuresHeading, buckets.getValue(ReleaseCategory.FEATURES).toList()),
+    ReleaseSection(ReleaseCategory.IMPROVEMENTS, improvementsHeading, buckets.getValue(ReleaseCategory.IMPROVEMENTS).toList()),
+    ReleaseSection(ReleaseCategory.FIXES, fixesHeading, buckets.getValue(ReleaseCategory.FIXES).toList()),
+  )
+}
+
+private fun classifyHeading(heading: String): ReleaseCategory? = when {
+  heading.contains("fix", ignoreCase = true) || heading.contains("bug", ignoreCase = true) -> ReleaseCategory.FIXES
+  heading.contains("improv", ignoreCase = true) || heading.contains("change", ignoreCase = true) || heading.contains("polish", ignoreCase = true) -> ReleaseCategory.IMPROVEMENTS
+  heading.contains("feature", ignoreCase = true) || heading.contains("new", ignoreCase = true) -> ReleaseCategory.FEATURES
+  else -> null
+}
+
+private fun classifyItem(item: String): ReleaseCategory = when {
+  FIX_PREFIX_REGEX.containsMatchIn(item) -> ReleaseCategory.FIXES
+  IMPROVEMENT_PREFIX_REGEX.containsMatchIn(item) -> ReleaseCategory.IMPROVEMENTS
+  else -> ReleaseCategory.FEATURES
 }
 
 /** Turns GitHub issue references such as `(#68)` or `#68` into clickable links to the issue. */
@@ -264,10 +308,10 @@ internal fun linkifyIssues(
   if (cursor < text.length) append(text.substring(cursor))
 }
 
-private fun sectionIcon(heading: String): ImageVector = when {
-  heading.contains("fix", ignoreCase = true) || heading.contains("bug", ignoreCase = true) -> Icons.Rounded.BugReport
-  heading.contains("improv", ignoreCase = true) || heading.contains("change", ignoreCase = true) -> Icons.Rounded.Tune
-  else -> Icons.Rounded.AutoAwesome
+private fun sectionIcon(category: ReleaseCategory): ImageVector = when (category) {
+  ReleaseCategory.FEATURES -> Icons.Rounded.AutoAwesome
+  ReleaseCategory.IMPROVEMENTS -> Icons.Rounded.Tune
+  ReleaseCategory.FIXES -> Icons.Rounded.BugReport
 }
 
 private fun formatReleaseDate(context: Context, iso: String): String? = runCatching {

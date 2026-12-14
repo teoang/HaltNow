@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +74,7 @@ fun MissingPermissionsCard(
     }
     onFixed()
   }
-  val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    AntiTamper.grantDialogDone()
-    // Denied for good: Android doesn't show the dialog any more, only the settings page can.
-    if (!granted) openNotificationSettings(context)
-    onFixed()
-  }
+  val requestNotifications = rememberNotificationPermissionLauncher { onFixed() }
   val admin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onFixed() }
   MissingPermissionsList(missing, modifier) { p ->
     if (onFix != null) {
@@ -113,14 +110,9 @@ fun MissingPermissionsCard(
       )
       // HaltNow's own Usage access page: free while access is missing (#59).
       Permission.USAGE_ACCESS -> openUsageAccess(context)
-      // The dialog grants the permission; a channel turned off, or a permission denied for good,
-      // needs HaltNow's notification settings page, free while notifications are off (#44).
-      Permission.NOTIFICATIONS -> if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-        openNotificationSettings(context)
-      } else {
-        AntiTamper.allowGrantDialog()
-        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-      }
+      // The dialog grants the permission; a channel turned off, or a permission suppressed
+      // (USER_FIXED), opens HaltNow's notification settings page, free while notifications are off (#44).
+      Permission.NOTIFICATIONS -> requestNotifications()
     }
   }
 }
@@ -174,6 +166,16 @@ private fun label(p: Permission) = when (p) {
 internal const val SUPPRESSED_REQUEST_MS = 500L
 
 /**
+ * Whether a denied runtime permission request (e.g. POST_NOTIFICATIONS) was silently suppressed
+ * by Android (USER_FIXED) rather than actively dismissed by the user.
+ */
+internal fun shouldOpenPermissionSettings(
+  granted: Boolean,
+  rationaleBefore: Boolean,
+  rationaleAfter: Boolean,
+): Boolean = !granted && !rationaleBefore && !rationaleAfter
+
+/**
  * Whether a denied location request was silently suppressed by Android (USER_FIXED) rather than
  * actively dismissed by the user, so we should open Settings -> Location instead of doing nothing.
  */
@@ -184,12 +186,48 @@ internal fun shouldOpenLocationSettings(
   rationaleAfter: Boolean,
   elapsedMs: Long,
 ): Boolean {
-  if (granted) return false
-  if (rationaleBefore || rationaleAfter) return false
+  if (!shouldOpenPermissionSettings(granted, rationaleBefore, rationaleAfter)) return false
   return if (permission == Manifest.permission.ACCESS_BACKGROUND_LOCATION) {
     elapsedMs < SUPPRESSED_REQUEST_MS
   } else {
     true
+  }
+}
+
+/**
+ * Returns a launcher for requesting POST_NOTIFICATIONS. Opens HaltNow's notification settings page
+ * if the permission is already granted (e.g. a channel was turned off) or if Android silently
+ * suppresses the dialog (USER_FIXED after prior denials), while staying in-app on active denials.
+ */
+@Composable
+internal fun rememberNotificationPermissionLauncher(
+  onResult: (Boolean) -> Unit = {},
+): () -> Unit {
+  val context = LocalContext.current
+  val latestOnResult by rememberUpdatedState(onResult)
+  val rationaleBefore = remember { mutableStateOf(false) }
+  val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    AntiTamper.grantDialogDone()
+    val rationaleAfter = context.findActivity()?.let {
+      ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+    } ?: false
+    if (shouldOpenPermissionSettings(granted, rationaleBefore.value, rationaleAfter)) {
+      openNotificationSettings(context)
+    }
+    latestOnResult(granted)
+  }
+  return remember(context, launcher) {
+    {
+      if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+        openNotificationSettings(context)
+      } else {
+        rationaleBefore.value = context.findActivity()?.let {
+          ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+        } ?: false
+        AntiTamper.allowGrantDialog()
+        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }
   }
 }
 

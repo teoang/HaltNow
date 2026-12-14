@@ -120,7 +120,7 @@ import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DelayPicker
-import io.github.teoang.haltnow.ui.home.openNotificationSettings
+import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -613,10 +613,8 @@ private fun UpdatesSection(vm: MainViewModel) {
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
   }
-  val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    io.github.teoang.haltnow.guard.AntiTamper.grantDialogDone()
+  val requestNotifications = rememberNotificationPermissionLauncher { granted ->
     notifGranted = granted
-    if (!granted) openNotificationSettings(context)
   }
 
   SectionHeader(stringResource(R.string.section_updates))
@@ -670,10 +668,7 @@ private fun UpdatesSection(vm: MainViewModel) {
             checked = notify && notifGranted,
             onCheckedChange = { on ->
               vm.updater.setNotify(on)
-              if (on && !notifGranted) {
-                io.github.teoang.haltnow.guard.AntiTamper.allowGrantDialog()
-                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-              }
+              if (on && !notifGranted) requestNotifications()
             },
           )
         },

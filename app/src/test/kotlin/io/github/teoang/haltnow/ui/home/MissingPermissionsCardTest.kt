@@ -54,6 +54,17 @@ class MissingPermissionsCardTest {
   }
 
   @Test
+  fun `opens Notification settings only when Android suppresses the permission prompt`() {
+    assertFalse(shouldOpenPermissionSettings(granted = true, rationaleBefore = false, rationaleAfter = false))
+    // 1st active denial: system dialog was shown, rationaleAfter flips to true -> stay in app.
+    assertFalse(shouldOpenPermissionSettings(granted = false, rationaleBefore = false, rationaleAfter = true))
+    // 2nd active denial: dialog was shown (rationaleBefore was true), now USER_FIXED -> stay in app.
+    assertFalse(shouldOpenPermissionSettings(granted = false, rationaleBefore = true, rationaleAfter = false))
+    // 3rd attempt (USER_FIXED): dialog suppressed, both rationales false -> open Notification settings.
+    assertTrue(shouldOpenPermissionSettings(granted = false, rationaleBefore = false, rationaleAfter = false))
+  }
+
+  @Test
   fun `locationSettingsIntent targets Settings Location screen`() {
     assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, locationSettingsIntent().action)
   }

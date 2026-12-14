@@ -1,6 +1,5 @@
 package io.github.teoang.haltnow.ui.onboarding
 
-import android.Manifest
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
@@ -139,9 +138,7 @@ fun OnboardingScreen(vm: MainViewModel) {
   var refresh by remember { mutableIntStateOf(0) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
 
-  val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    AntiTamper.grantDialogDone()
-    if (!granted) openNotificationSettings(context)
+  val requestNotifications = io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher {
     refresh++
   }
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -160,19 +157,12 @@ fun OnboardingScreen(vm: MainViewModel) {
     )
   }
 
-  val actions = remember(context) {
+  val actions = remember(context, requestNotifications) {
     OnboardingActions(
       openLanguageSettings = { openLanguageSettings(context) },
       openAppInfo = { openAppInfo(context) },
       openAccessibility = { openAccessibility(context) },
-      requestNotifications = {
-        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-          openNotificationSettings(context)
-        } else {
-          AntiTamper.allowGrantDialog()
-          notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-      },
+      requestNotifications = requestNotifications,
       requestBattery = { openBatteryOptimization(context) },
       requestAdmin = { adminLauncher.launch(AdminReceiver.requestIntent(context)) },
       onFinish = { delay, preventBypasses ->
@@ -670,14 +660,6 @@ private fun openAppInfo(context: Context) {
   runCatching {
     context.startActivity(
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-    )
-  }
-}
-
-private fun openNotificationSettings(context: Context) {
-  runCatching {
-    context.startActivity(
-      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
     )
   }
 }

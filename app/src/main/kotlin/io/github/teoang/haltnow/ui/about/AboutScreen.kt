@@ -45,6 +45,7 @@ import androidx.core.graphics.drawable.toBitmap
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.startActivitySafely
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SettingRow
@@ -61,7 +62,10 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   var sheet by remember { mutableStateOf<Sheet?>(null) }
   val repo = "https://github.com/${BuildConfig.GITHUB_REPO}"
-  val open = { url: String -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+  val open = { url: String ->
+    context.startActivitySafely(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    Unit
+  }
 
   Scaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),

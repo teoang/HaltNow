@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.ui.startActivitySafely
 
 /** Result of our own update session. Asks the user to confirm when Android requires it. */
 class InstallResultReceiver : BroadcastReceiver() {
@@ -13,7 +14,10 @@ class InstallResultReceiver : BroadcastReceiver() {
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
         @Suppress("DEPRECATION")
         val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-        context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!context.startActivitySafely(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
+          SelfUpdate.end(context)
+          HaltNowApp.instance.updater.onInstallFailed("Unable to open installer")
+        }
       }
       PackageInstaller.STATUS_SUCCESS -> SelfUpdate.end(context)
       else -> {

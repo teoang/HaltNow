@@ -44,6 +44,7 @@ import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.profile.openNotificationAccess
 import io.github.teoang.haltnow.ui.profile.openUsageAccess
+import io.github.teoang.haltnow.ui.startActivitySafely
 
 /**
  * Red card listing what HaltNow is missing, each with a Fix button. Reused on Home (all missing
@@ -201,6 +202,7 @@ internal fun shouldOpenLocationSettings(
  */
 @Composable
 internal fun rememberNotificationPermissionLauncher(
+  preferredChannelId: String? = null,
   onResult: (Boolean) -> Unit = {},
 ): () -> Unit {
   val context = LocalContext.current
@@ -212,14 +214,14 @@ internal fun rememberNotificationPermissionLauncher(
       ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
     } ?: false
     if (shouldOpenPermissionSettings(granted, rationaleBefore.value, rationaleAfter)) {
-      openNotificationSettings(context)
+      openNotificationSettings(context, preferredChannelId)
     }
     latestOnResult(granted)
   }
-  return remember(context, launcher) {
+  return remember(context, launcher, preferredChannelId) {
     {
       if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        openNotificationSettings(context)
+        openNotificationSettings(context, preferredChannelId)
       } else {
         rationaleBefore.value = context.findActivity()?.let {
           ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
@@ -238,9 +240,27 @@ fun openLocationSettings(context: Context) {
   open(context, locationSettingsIntent())
 }
 
+/**
+ * Intents for HaltNow's notification settings: jumps straight to a muted channel's page when
+ * app-level notifications are on (Android 15+ hides unused categories), falling back to the app's
+ * general notification settings.
+ */
+internal fun notificationSettingsIntents(context: Context, preferredChannelId: String? = null): List<Intent> = buildList {
+  val muted = PermissionCheck.mutedNotificationChannel(context, preferredChannelId)
+  if (muted != null) {
+    add(
+      Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .putExtra(Settings.EXTRA_CHANNEL_ID, muted),
+    )
+  }
+  add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+  add(Intent(Settings.ACTION_SETTINGS))
+}
+
 /** Opens HaltNow's own notification settings page, free while notifications are missing (#44). */
-fun openNotificationSettings(context: Context) {
-  open(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+fun openNotificationSettings(context: Context, preferredChannelId: String? = null) {
+  context.startActivitySafely(*notificationSettingsIntents(context, preferredChannelId).toTypedArray())
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -250,5 +270,5 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 private fun open(context: Context, intent: Intent) {
-  runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+  context.startActivitySafely(intent, Intent(Settings.ACTION_SETTINGS))
 }

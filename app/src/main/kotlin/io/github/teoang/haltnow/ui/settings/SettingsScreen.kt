@@ -1,8 +1,6 @@
 package io.github.teoang.haltnow.ui.settings
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,7 +79,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -114,9 +111,11 @@ import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.Vacation
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AppReset
+import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.startActivitySafely
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DelayPicker
@@ -595,7 +594,10 @@ fun SettingsScreen(
 }
 
 private fun openUninstall(context: android.content.Context) {
-  context.startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)))
+  context.startActivitySafely(
+    Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)),
+    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+  )
 }
 
 @Composable
@@ -607,14 +609,14 @@ private fun UpdatesSection(vm: MainViewModel) {
   val notify by vm.updater.notify.collectAsStateWithLifecycle()
   val appState by vm.state.collectAsStateWithLifecycle()
   val waiting = appState.pendingOn(UPDATE_FIELD) != null
-  var notifGranted by remember {
-    mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-  }
+  var notifGranted by remember { mutableStateOf(PermissionCheck.updateNotifications(context)) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-    notifGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    notifGranted = PermissionCheck.updateNotifications(context)
   }
-  val requestNotifications = rememberNotificationPermissionLauncher { granted ->
-    notifGranted = granted
+  val requestNotifications = rememberNotificationPermissionLauncher(
+    preferredChannelId = io.github.teoang.haltnow.HaltNowApp.CHANNEL_UPDATES,
+  ) {
+    notifGranted = PermissionCheck.updateNotifications(context)
   }
 
   SectionHeader(stringResource(R.string.section_updates))

@@ -18,7 +18,7 @@ object TimeDelay {
   data class Result(val state: AppState, val queued: PendingChange?)
 
   fun isImmediate(state: AppState, change: Change, now: Long): Boolean {
-    if (!state.settings.strictMode && !change.delayedInSetupMode) return true
+    if (!state.settings.strictMode && !change.delayedInSetupMode(state)) return true
     if (!change.loosens(state, now)) return true
     val pid = change.profileId
     if (pid != null && change !is SetEnabled && state.profile(pid)?.enabled != true) return true

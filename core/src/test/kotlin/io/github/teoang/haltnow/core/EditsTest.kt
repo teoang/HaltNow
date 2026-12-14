@@ -188,6 +188,30 @@ class EditsTest {
     assertEquals(listOf(night()), out.profiles)
   }
 
+  @Test fun `in setup mode a restore that turns off Prevent bypasses waits for the delay`() {
+    val s = strict(work()).let {
+      it.copy(settings = it.settings.copy(strictMode = false, preventBypasses = true))
+    }
+    val turnsOff = Backup.of(strict(night())).copy(preventBypasses = false)
+    val (out, queued) = TimeDelay.submit(s, RestoreBackup(turnsOff), now, newId())
+    assertTrue(queued != null)
+    assertEquals(now + hour, queued!!.appliesAt)
+    assertTrue(out.settings.preventBypasses)
+    assertEquals(listOf(work()), out.profiles)
+
+    // Keeping Prevent bypasses on (or a v1 backup that leaves it unchanged) still applies right away.
+    val keepsOn = turnsOff.copy(preventBypasses = true)
+    val (keptOut, keptQueued) = TimeDelay.submit(s, RestoreBackup(keepsOn), now, newId())
+    assertTrue(keptQueued == null)
+    assertTrue(keptOut.settings.preventBypasses)
+    assertEquals(listOf(night()), keptOut.profiles)
+
+    val v1 = turnsOff.copy(version = 1)
+    val (v1Out, v1Queued) = TimeDelay.submit(s, RestoreBackup(v1), now, newId())
+    assertTrue(v1Queued == null)
+    assertTrue(v1Out.settings.preventBypasses)
+  }
+
   @Test fun `a restore waits for the delay in force, not the backup's`() {
     val s = strict(work(), delaySeconds = 3600)
     val b = Backup.of(strict(work(), delaySeconds = 60))

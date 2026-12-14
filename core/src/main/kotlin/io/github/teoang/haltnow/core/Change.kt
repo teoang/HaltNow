@@ -24,7 +24,7 @@ sealed interface Change {
    * Waits for the Time Delay even in setup mode (Strict Mode off). Strict Mode only governs the
    * rules: switching off what keeps HaltNow from being switched off must always wait.
    */
-  val delayedInSetupMode: Boolean get() = false
+  fun delayedInSetupMode(state: AppState): Boolean = false
 }
 
 private inline fun AppState.updateProfile(id: String, f: (Profile) -> Profile): AppState =
@@ -381,7 +381,7 @@ data object FinishOnboarding : Change {
 data class SetPreventBypasses(val on: Boolean) : Change {
   override val field get() = "settings/prevent_bypasses"
   override fun loosens(state: AppState, now: Long) = !on && state.settings.preventBypasses
-  override val delayedInSetupMode get() = true
+  override fun delayedInSetupMode(state: AppState) = true
   override fun apply(state: AppState) = state.updateSettings {
     it.copy(preventBypasses = on)
   }

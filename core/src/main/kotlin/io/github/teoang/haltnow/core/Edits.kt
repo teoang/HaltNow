@@ -194,17 +194,19 @@ data class Backup(
 }
 
 /**
- * Restores a backup as one change. It always waits for the delay in force (immediate only in
- * setup mode), whatever the backup contains. When it applies the backup wins: profiles and
- * settings become the backup's (with Strict Mode forced off), overwriting anything changed
- * meanwhile, and every change still waiting is dropped. A new restore replaces the one waiting
- * (same [field]).
+ * Restores a backup as one change. It waits for the delay in force in Strict Mode, and in setup
+ * mode whenever the backup would turn off Prevent bypasses mode. When it applies the backup wins:
+ * profiles and settings become the backup's (with Strict Mode forced off), overwriting anything
+ * changed meanwhile, and every change still waiting is dropped. A new restore replaces the one
+ * waiting (same [field]).
  */
 @Serializable
 @SerialName("restore_backup")
 data class RestoreBackup(val backup: Backup) : Change {
   override val field get() = "backup/restore"
   override fun loosens(state: AppState, now: Long) = true
+  override fun delayedInSetupMode(state: AppState) =
+    state.settings.preventBypasses && backup.version >= 2 && !backup.preventBypasses
 
   override fun apply(state: AppState): AppState =
     Backup.restoreChanges(state, backup)

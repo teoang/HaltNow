@@ -60,7 +60,7 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 - **Prevent bypasses mode** guards Android settings that could stop, reset, or uninstall HaltNow.
 - **Vacation Mode** pauses every profile between two dates without lowering your anti-bypass guard.
 - **Emergency mode** *(optional, in Advanced)* lets you briefly pause all blocks from the block banner, protected by a long cooldown.
-- **1:1 JSON backups** save all your profiles and settings; restoring puts you back in Setup Mode while keeping *Prevent bypasses mode* intact if it was on.
+- **1:1 JSON backups** save all your profiles and settings.
 
 ---
 

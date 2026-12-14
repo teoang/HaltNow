@@ -106,6 +106,21 @@ class AntiTamperSettingsTest {
     assertEquals(CriticalPoint.CP28_USB_DEBUGGING, usbHit?.point)
     assertTrue(TamperDetector.action(usbHit!!, vocab) is TamperAction.CancelDialog)
 
+    val runningAppSnap = WindowSnap(
+      TamperDetector.SETTINGS,
+      listOf(vocab.runningApp.first(), vocab.label, "Stop"),
+    )
+    assertEquals(CriticalPoint.CP06_APP_INFO, TamperDetector.detect(listOf(runningAppSnap), vocab)?.point)
+
+    val wirelessSnap = WindowSnap(
+      TamperDetector.SETTINGS,
+      listOf(vocab.wirelessDebugging.first(), vocab.wirelessDebuggingSettings.first()),
+    )
+    assertEquals(
+      CriticalPoint.CP29_WIRELESS_DEBUGGING,
+      TamperDetector.detect(listOf(wirelessSnap), vocab)?.point,
+    )
+
     // Settings home itself is never flagged.
     val homeIntent = Intent(Settings.ACTION_SETTINGS)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

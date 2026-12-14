@@ -27,7 +27,8 @@ enum class CriticalPoint {
   CP25_USAGE_ACCESS, // HaltNow's Usage access page: daily limits count from it (#59)
   CP26_DND_MODE, // A HaltNow profile's Do Not Disturb mode page: its settings are the profile's (#64)
   CP27_EXTERNAL_DISPLAY, // Settings → Connected devices → External display (#69)
-  CP28_USB_DEBUGGING, // Developer options → USB debugging confirmation dialog (#71)
+  CP28_USB_DEBUGGING, // Developer options → USB / Wireless debugging confirmation dialog (#71)
+  CP29_WIRELESS_DEBUGGING, // Developer options → Wireless debugging sub-page
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -44,6 +45,11 @@ data class TamperVocab(
   /** HaltNow's own texts that contain its name (e.g. the service summary): not a page title. */
   val ownTexts: Set<String> = emptySet(),
   val appInfo: Set<String> = setOf("Force stop", "Uninstall", "Clear storage", "Clear cache", "Disable"),
+  /** Developer options → Running services → HaltNow ("Running app"), where Stop kills ProtectionService. */
+  val runningApp: Set<String> = setOf(
+    "Running app",
+    "This service was started by its app. Stopping it may cause the app to fail.",
+  ),
   val battery: Set<String> = setOf("Unrestricted", "Optimized", "Restricted"),
   val deviceAdminOff: Set<String> = setOf("Deactivate this device admin app"),
   /** The switch of an app's Usage access page. */
@@ -58,10 +64,20 @@ data class TamperVocab(
   val removeAccess: Set<String> = setOf("Remove access"),
   val dateTime: Set<String> = setOf("Set time automatically", "Set time zone automatically", "Use network-provided time"),
   val users: Set<String> = setOf("Allow multiple users", "Add guest", "Add user"),
+  /** Unique headers/rows inside Android 15+ Private space setup and settings (never on Security & privacy). */
+  val privateSpace: Set<String> = setOf(
+    "Keep private apps in a separate space that you can hide or lock",
+    "Choose a lock for your private space",
+    "Setting up private space…",
+    "Private space lock",
+    "Lock private space automatically",
+    "Hide private space",
+    "Delete private space",
+  ),
   val language: Set<String> = setOf("System languages", "App languages"),
   val resetPreferences: Set<String> = setOf("Reset app preferences"),
-  val mockLocation: Set<String> = setOf("Select mock location app"),
-  val developerOptions: Set<String> = setOf("USB debugging"),
+  val mockLocation: Set<String> = setOf("Select mock location app", "Select application"),
+  val developerOptions: Set<String> = setOf("Developer options", "USB debugging"),
   val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions", "Manage service"),
   /** Title of the Security and privacy card about an app's background location. */
   val locationCard: Set<String> = setOf("Review app with background location access"),
@@ -80,21 +96,40 @@ data class TamperVocab(
   val modePage: Set<String> = setOf("Notification filters", "When to turn on automatically"),
   /** The trigger HaltNow gives its modes, shown on their page. */
   val modeTrigger: Set<String> = emptySet(),
-  /** Title and controls that identify Settings → Connected devices → External display (#69). */
-  val externalDisplay: Set<String> = setOf("External display"),
+  /** Title and controls that identify Settings → Connected devices → External display(s) (#69). */
+  val externalDisplay: Set<String> = setOf("External display", "External displays"),
   val externalDisplaySettings: Set<String> = setOf(
     "Use external display",
     "Connect to an external display",
     "No external display connected",
+    "No display connected",
+    "Connect an external display to get started, or try using a different cable",
     "Display size",
     "Mirror display",
+    "Mirror built-in display",
+    "Use as separate display",
     "Extend display",
     "Topology",
     "Rotation",
     "Resolution",
+    "Resolution and refresh rate",
   ),
-  /** Title of the USB debugging confirmation dialog (#71). */
-  val usbDebuggingDialog: Set<String> = setOf("Allow USB debugging?"),
+  /** Title of the USB / Wireless debugging confirmation dialogs (#71). */
+  val usbDebuggingDialog: Set<String> = setOf(
+    "Allow USB debugging?",
+    "Allow wireless debugging on this network?",
+    "Allow wireless debugging?",
+    "Pair with device",
+  ),
+  /** Title and controls of Developer options → Wireless debugging sub-page. */
+  val wirelessDebugging: Set<String> = setOf("Wireless debugging"),
+  val wirelessDebuggingSettings: Set<String> = setOf(
+    "Use wireless debugging",
+    "Pair device with QR code",
+    "Pair device with pairing code",
+    "IP address & Port",
+    "To see and use available devices, turn on wireless debugging",
+  ),
   /** Negative button label of confirmation dialogs (#71). */
   val cancel: Set<String> = setOf("Cancel"),
   /** Label of a Security and privacy card's X. */
@@ -194,6 +229,7 @@ object TamperDetector {
       SETTINGS -> when {
         has(v.usbDebuggingDialog) -> CriticalPoint.CP28_USB_DEBUGGING
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
+        labelExact && has(v.runningApp) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
         labelExact && has(v.usageAccess) -> CriticalPoint.CP25_USAGE_ACCESS
@@ -213,9 +249,10 @@ object TamperDetector {
         labelInside -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES
-        has(v.users) -> CriticalPoint.CP12_USERS
+        has(v.users) || has(v.privateSpace) -> CriticalPoint.CP12_USERS
         has(v.language) -> CriticalPoint.CP13_LANGUAGE
         has(v.externalDisplay) && has(v.externalDisplaySettings) -> CriticalPoint.CP27_EXTERNAL_DISPLAY
+        has(v.wirelessDebugging) && has(v.wirelessDebuggingSettings) -> CriticalPoint.CP29_WIRELESS_DEBUGGING
         has(v.mockLocation) && !has(v.developerOptions) -> CriticalPoint.CP15_MOCK_LOCATION
         else -> null
       }

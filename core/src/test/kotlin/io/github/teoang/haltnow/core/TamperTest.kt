@@ -87,7 +87,23 @@ class TamperTest {
     assertEquals(CriticalPoint.CP11_DATE_TIME, hit(settings, "Date & time", "Set time automatically"))
     assertEquals(CriticalPoint.CP14_RESET_PREFERENCES, hit(settings, "Reset options", "Reset app preferences"))
     assertEquals(CriticalPoint.CP15_MOCK_LOCATION, hit(settings, "Select mock location app", "None"))
+    assertEquals(CriticalPoint.CP15_MOCK_LOCATION, hit(settings, "Select application", "Nothing"))
+    // Scrolling Developer options past "USB debugging" still shows "Developer options" at top: never triggers.
     assertNull(hit(settings, "Developer options", "USB debugging", "Select mock location app"))
+    assertNull(hit(settings, "Developer options", "Location", "Select mock location app", "No mock location app set"))
+  }
+
+  @Test fun `Private space setup and settings are critical while Security and privacy stays usable`() {
+    assertEquals(
+      CriticalPoint.CP12_USERS,
+      hit(settings, "Private space", "Keep private apps in a separate space that you can hide or lock", "Set up"),
+    )
+    assertEquals(
+      CriticalPoint.CP12_USERS,
+      hit(settings, "Private space", "Private space lock", "Hide private space", "Delete private space"),
+    )
+    // Security & privacy parent screen only shows the row title and summary: stays open.
+    assertNull(hit(settings, "Security & privacy", "Private space", "Keep private apps locked and hidden"))
   }
 
   @Test fun `package installer showing HaltNow is critical`() {
@@ -145,6 +161,16 @@ class TamperTest {
       CriticalPoint.CP27_EXTERNAL_DISPLAY,
       hit(settings, "External display", "Display size", "Rotation", "Resolution"),
     )
+    // Android 17 renamed the title to plural and shortened the empty state.
+    assertEquals(
+      CriticalPoint.CP27_EXTERNAL_DISPLAY,
+      hit(
+        settings,
+        "External displays",
+        "No display connected",
+        "Connect an external display to get started, or try using a different cable",
+      ),
+    )
   }
 
   @Test fun `#71 USB debugging confirmation dialog is critical and uses Cancel, not Back`() {
@@ -162,6 +188,40 @@ class TamperTest {
     assertEquals(TamperAction.CancelDialog(setOf("Cancel")), TamperDetector.action(found, v))
     // Developer options itself stays usable.
     assertNull(hit(settings, "Developer options", "USB debugging", "Wireless debugging"))
+  }
+
+  @Test fun `Developer options Running services page for HaltNow is critical, list stays usable`() {
+    assertEquals(
+      CriticalPoint.CP06_APP_INFO,
+      hit(settings, "Running app", "HaltNow", "SERVICES", "ProtectionService", "Stop", "Report"),
+    )
+    // Other apps' running service details and the Running services list itself stay usable.
+    assertNull(hit(settings, "Running app", "Maps", "SERVICES", "Stop"))
+    assertNull(hit(settings, "Running services", "HaltNow", "1 process and 3 services"))
+  }
+
+  @Test fun `Wireless debugging confirmation dialog uses Cancel and sub-page is blocked`() {
+    val dialog = WindowSnap(
+      TamperDetector.SYSTEM_UI,
+      listOf("Allow wireless debugging on this network?", "Cancel", "Allow"),
+    )
+    val dialogHit = TamperDetector.detect(listOf(dialog), v)!!
+    assertEquals(CriticalPoint.CP28_USB_DEBUGGING, dialogHit.point)
+    assertEquals(TamperAction.CancelDialog(setOf("Cancel")), TamperDetector.action(dialogHit, v))
+
+    val pairDialog = WindowSnap(settings, listOf("Pair with device", "Wi-Fi pairing code", "Cancel"))
+    val pairHit = TamperDetector.detect(listOf(pairDialog), v)!!
+    assertEquals(CriticalPoint.CP28_USB_DEBUGGING, pairHit.point)
+    assertEquals(TamperAction.CancelDialog(setOf("Cancel")), TamperDetector.action(pairHit, v))
+
+    assertEquals(
+      CriticalPoint.CP29_WIRELESS_DEBUGGING,
+      hit(settings, "Wireless debugging", "Use wireless debugging", "To see and use available devices, turn on wireless debugging"),
+    )
+    assertEquals(
+      CriticalPoint.CP29_WIRELESS_DEBUGGING,
+      hit(settings, "Wireless debugging", "Use wireless debugging", "Pair device with QR code", "Pair device with pairing code"),
+    )
   }
 
   @Test fun `other apps and exceptions never trigger`() {

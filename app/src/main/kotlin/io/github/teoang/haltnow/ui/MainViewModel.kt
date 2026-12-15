@@ -11,6 +11,7 @@ import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
+import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetEnabled
@@ -123,19 +124,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   val haptics: SharedFlow<Int> = _haptics.asSharedFlow()
 
   /**
-   * A confirmation for the changes that matter (Strict Mode, Prevent bypasses mode, Vacation Mode
-   * or a profile turned on), and a lighter
-   * tick when something waits for the Time Delay instead. Nothing for ordinary edits.
+   * A confirmation for the changes that matter (Strict Mode, Prevent bypasses mode, Vacation Mode,
+   * creating or turning on a profile, extending Dumbphone mode, or restoring a backup right away),
+   * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.
    */
   private fun feel(changes: List<Change>, queued: List<PendingChange>) {
-    val important = changes.any {
-      (it is SetStrictMode && it.on) || (it is SetPreventBypasses && it.on) ||
-        (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled)
-    }
-    when {
-      queued.isNotEmpty() -> _haptics.tryEmit(HapticFeedbackConstants.CLOCK_TICK)
-      important -> _haptics.tryEmit(HapticFeedbackConstants.CONFIRM)
-    }
+    hapticForChanges(changes, queued, _now.value)?.let { _haptics.tryEmit(it) }
   }
   fun preview(changes: List<Change>) = repo.preview(changes)
   fun cancel(pendingId: String) = repo.cancel(pendingId)
@@ -181,4 +175,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
       RestoreBackup(StateCodec.decodeBackup(text))
     }.getOrNull()
   }
+}
+
+internal fun hapticForChanges(
+  changes: List<Change>,
+  queued: List<PendingChange>,
+  now: Long,
+): Int? {
+  if (queued.isNotEmpty()) return HapticFeedbackConstants.CLOCK_TICK
+  val important = changes.any {
+    (it is SetStrictMode && it.on) || (it is SetPreventBypasses && it.on) ||
+      (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled) ||
+      it is CreateProfile || it is RestoreBackup ||
+      (it is SetQuickBlockEnd && it.endsAt > now)
+  }
+  return if (important) HapticFeedbackConstants.CONFIRM else null
 }

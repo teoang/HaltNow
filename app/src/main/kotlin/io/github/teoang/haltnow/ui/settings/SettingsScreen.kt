@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -143,11 +145,14 @@ fun SettingsScreen(
   navigate: (Screen) -> Unit,
   onBack: () -> Unit,
   highlightStrict: Boolean = false,
+  onHaptic: ((Int) -> Unit)? = null,
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val adminOn by vm.adminOn.collectAsStateWithLifecycle()
   val context = LocalContext.current
+  val view = LocalView.current
+  val haptic: (Int) -> Unit = onHaptic ?: { view.performHapticFeedback(it) }
   val scope = rememberCoroutineScope()
   val s = state.settings
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -451,7 +456,10 @@ fun SettingsScreen(
           title = stringResource(R.string.setting_reset),
           subtitle = stringResource(R.string.reset_desc),
           icon = Icons.Rounded.Restore,
-          onClick = { resetSheet = true },
+          onClick = {
+            if (s.preventBypasses) haptic(HapticFeedbackConstants.REJECT)
+            resetSheet = true
+          },
         )
         SettingRow(
           title = stringResource(R.string.setting_uninstall),
@@ -459,6 +467,7 @@ fun SettingsScreen(
           icon = Icons.Rounded.Delete,
           onClick = {
             if (s.preventBypasses) {
+              haptic(HapticFeedbackConstants.REJECT)
               uninstallSheet = true
             } else {
               AdminReceiver.remove(context)
@@ -573,6 +582,8 @@ fun SettingsScreen(
   }
   if (resetSheet) {
     ModalBottomSheet(onDismissRequest = { resetSheet = false }) {
+      val sheetView = LocalView.current
+      val sheetHaptic: (Int) -> Unit = onHaptic ?: { sheetView.performHapticFeedback(it) }
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.reset_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (s.preventBypasses) {
@@ -584,6 +595,7 @@ fun SettingsScreen(
         } else {
           Text(stringResource(R.string.reset_sheet_body_now), style = MaterialTheme.typography.bodyLarge)
           Button(onClick = {
+            sheetHaptic(HapticFeedbackConstants.CONFIRM)
             resetSheet = false
             AppReset.perform(context)
           }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setting_reset)) }

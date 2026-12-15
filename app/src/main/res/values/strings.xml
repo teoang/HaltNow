@@ -286,7 +286,7 @@
     <string name="onb_recap_missing">Missing</string>
     <string name="onb_bypasses_title">Prevent bypasses mode</string>
     <string name="onb_bypasses_body">When on, Prevent bypasses mode stops you from trying to bypass HaltNow\'s protections.</string>
-    <string name="onb_bypasses_switch_hint">Needs Device Admin, so HaltNow can\'t be uninstalled while it\'s on.</string>
+    <string name="onb_bypasses_switch_hint">Needs device admin, so HaltNow can\'t be uninstalled while it\'s on.</string>
     <string name="onb_finish">Finish</string>
     <string name="a11y_required_title">HaltNow is off</string>
     <string name="a11y_required_body">Accessibility for HaltNow was turned off, so nothing can be blocked. Turn it back on to continue.</string>
@@ -344,7 +344,7 @@
     <string name="backup_same">Nothing to restore: your rules already match</string>
     <string name="restore_title">Restore this backup?</string>
     <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Time delay will be reset to 0 so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
-    <string name="restore_now">Your profiles and settings will be replaced now, and time delay will be reset to 0 so you can review your rules.</string>
+    <string name="restore_now">Your profiles and settings will be replaced now. Time delay stays at 0 so you can review your rules.</string>
     <string name="restore_confirm">Restore</string>
     <string name="change_restore">Backup restore</string>
     <string name="change_restore_value">the backup\'s profiles and settings</string>

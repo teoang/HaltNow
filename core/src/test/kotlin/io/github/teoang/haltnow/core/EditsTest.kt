@@ -102,16 +102,6 @@ class EditsTest {
     assertTrue(applied.settings.preventBypasses)
   }
 
-  @Test fun `legacy v1 backup without preventBypasses or vacation decodes and keeps preventBypasses`() {
-    val v1 = """{"version":1,"profiles":[],"delaySeconds":120,"dayStartMinute":240,"lessPreciseLocation":false,"theme":"DARK"}"""
-    val b = StateCodec.decodeBackup(v1)
-    val current = AppState(settings = Settings(delaySeconds = 0, preventBypasses = true, onboardingDone = true))
-    val applied = RestoreBackup(b).apply(current)
-    assertEquals(0L, applied.settings.delaySeconds)
-    assertTrue(applied.settings.preventBypasses)
-    assertEquals(ThemeMode.DARK, applied.settings.theme)
-  }
-
   @Test fun `restoring a looser backup waits for D`() {
     val s = strict(work(), night())
     val b = Backup.of(strict(work()))

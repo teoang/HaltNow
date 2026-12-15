@@ -150,44 +150,35 @@ data class Backup(
       val kept = backup.profiles.map { it.id }.toSet()
       for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
       val s = state.settings
-      val v2 = backup.version >= 2
-      val targetPrevent = if (v2) backup.preventBypasses else s.preventBypasses
-      val targetVacation = if (v2) backup.vacation else s.vacation
-      val targetAnalytics = if (v2) backup.analytics else s.analytics
-      val targetUpdatesWait = if (v2) backup.updatesWaitForDelay else s.updatesWaitForDelay
-      val targetSkipCountdown = if (v2) backup.skipDumbphoneCountdown else s.skipDumbphoneCountdown
-      val targetEmergencyEnabled = if (v2) backup.emergencyModeEnabled else s.emergencyModeEnabled
-      val targetEmergencyDuration = if (v2) backup.emergencyDurationSeconds else s.emergencyDurationSeconds
-      val targetEmergencyCooldown = if (v2) backup.emergencyCooldownHours else s.emergencyCooldownHours
       val targetSettings = s.copy(
         delaySeconds = 0L,
-        preventBypasses = targetPrevent,
+        preventBypasses = backup.preventBypasses,
         theme = backup.theme,
         dayStartMinute = backup.dayStartMinute,
         lessPreciseLocation = backup.lessPreciseLocation,
-        vacation = targetVacation,
-        analytics = targetAnalytics,
-        updatesWaitForDelay = targetUpdatesWait,
-        skipDumbphoneCountdown = targetSkipCountdown,
-        emergencyModeEnabled = targetEmergencyEnabled,
-        emergencyDurationSeconds = targetEmergencyDuration,
-        emergencyCooldownHours = targetEmergencyCooldown,
+        vacation = backup.vacation,
+        analytics = backup.analytics,
+        updatesWaitForDelay = backup.updatesWaitForDelay,
+        skipDumbphoneCountdown = backup.skipDumbphoneCountdown,
+        emergencyModeEnabled = backup.emergencyModeEnabled,
+        emergencyDurationSeconds = backup.emergencyDurationSeconds,
+        emergencyCooldownHours = backup.emergencyCooldownHours,
       )
-      val targetAdvanced = (if (v2) backup.advancedMode else s.advancedMode) || !AdvancedRules.canTurnOff(targetSettings)
+      val targetAdvanced = backup.advancedMode || !AdvancedRules.canTurnOff(targetSettings)
 
       if (s.delaySeconds != 0L) add(SetDelay(0L))
-      if (targetPrevent != s.preventBypasses) add(SetPreventBypasses(targetPrevent))
-      if (targetVacation != s.vacation) add(SetVacation(targetVacation))
+      if (backup.preventBypasses != s.preventBypasses) add(SetPreventBypasses(backup.preventBypasses))
+      if (backup.vacation != s.vacation) add(SetVacation(backup.vacation))
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
       if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
       if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
-      if (targetUpdatesWait != s.updatesWaitForDelay) add(SetUpdatesWait(targetUpdatesWait))
-      if (targetSkipCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(targetSkipCountdown))
-      if (targetEmergencyEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(targetEmergencyEnabled))
-      if (targetEmergencyDuration != s.emergencyDurationSeconds) add(SetEmergencyDuration(targetEmergencyDuration))
-      if (targetEmergencyCooldown != s.emergencyCooldownHours) add(SetEmergencyCooldown(targetEmergencyCooldown))
+      if (backup.updatesWaitForDelay != s.updatesWaitForDelay) add(SetUpdatesWait(backup.updatesWaitForDelay))
+      if (backup.skipDumbphoneCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(backup.skipDumbphoneCountdown))
+      if (backup.emergencyModeEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(backup.emergencyModeEnabled))
+      if (backup.emergencyDurationSeconds != s.emergencyDurationSeconds) add(SetEmergencyDuration(backup.emergencyDurationSeconds))
+      if (backup.emergencyCooldownHours != s.emergencyCooldownHours) add(SetEmergencyCooldown(backup.emergencyCooldownHours))
       if (targetAdvanced != s.advancedMode) add(SetAdvancedMode(targetAdvanced))
-      if (targetAnalytics != s.analytics) add(SetAnalytics(targetAnalytics))
+      if (backup.analytics != s.analytics) add(SetAnalytics(backup.analytics))
     }
   }
 }

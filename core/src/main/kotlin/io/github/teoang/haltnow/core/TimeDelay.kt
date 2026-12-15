@@ -80,12 +80,20 @@ object TimeDelay {
 
   /**
    * Profile [id] as it will be once its waiting edits apply: what the editor shows, so every
-   * edit is saved as the difference from it (#20). Deletion and the on/off switch are left out.
+   * edit is saved as the difference from it (#20). Deletion and toggle switches (profile enabled,
+   * options, DND display settings) are left out so switches stay in their actual current state
+   * while waiting for the Time Delay.
    */
   fun projectedProfile(state: AppState, id: String): Profile? {
     val saved = state.profile(id) ?: return null
     val projected = state.pending
-      .filter { it.change.profileId == id && it.change !is DeleteProfile && it.change !is SetEnabled }
+      .filter {
+        it.change.profileId == id &&
+          it.change !is DeleteProfile &&
+          it.change !is SetEnabled &&
+          it.change !is SetOption &&
+          it.change !is SetDnd
+      }
       .sortedBy { it.appliesAt }
       .fold(state) { s, p -> p.change.apply(s) }
     return projected.profile(id)?.copy(enabled = saved.enabled) ?: saved

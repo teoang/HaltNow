@@ -240,7 +240,13 @@ fun SettingsScreen(
           modifier = Modifier
             .bringIntoViewRequester(strictBringIntoView)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = strictHighlight.value)),
-          trailing = { Switch(checked = s.strictMode, onCheckedChange = { vm.submit(SetStrictMode(it)) }) },
+          trailing = {
+            Switch(
+              checked = s.strictMode,
+              enabled = state.pendingOn("settings/strict") == null,
+              onCheckedChange = { vm.submit(SetStrictMode(it)) },
+            )
+          },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/strict") }
         SettingRow(
@@ -280,6 +286,7 @@ fun SettingsScreen(
             // On opens the period dialog; off ends or cancels the period right away (it tightens).
             Switch(
               checked = state.vacationSet(now),
+              enabled = state.pendingOn("settings/vacation") == null,
               onCheckedChange = { on -> if (on) vacationDialog = true else vm.submit(SetVacation(null)) },
             )
           },
@@ -333,7 +340,11 @@ fun SettingsScreen(
               subtitle = stringResource(R.string.less_precise_desc),
               icon = Icons.Rounded.LocationOn,
               trailing = {
-                Switch(checked = s.lessPreciseLocation, onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) })
+                Switch(
+                  checked = s.lessPreciseLocation,
+                  enabled = state.pendingOn("settings/less_precise_location") == null,
+                  onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
+                )
               },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
@@ -342,7 +353,11 @@ fun SettingsScreen(
               subtitle = stringResource(R.string.updates_wait_desc),
               icon = Icons.Rounded.SystemUpdate,
               trailing = {
-                Switch(checked = s.updatesWaitForDelay, onCheckedChange = { vm.submit(SetUpdatesWait(it)) })
+                Switch(
+                  checked = s.updatesWaitForDelay,
+                  enabled = state.pendingOn("settings/updates_wait") == null,
+                  onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
+                )
               },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
@@ -359,7 +374,11 @@ fun SettingsScreen(
               subtitle = stringResource(R.string.emergency_mode_desc),
               icon = Icons.Rounded.Warning,
               trailing = {
-                Switch(checked = s.emergencyModeEnabled, onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) })
+                Switch(
+                  checked = s.emergencyModeEnabled,
+                  enabled = state.pendingOn("settings/emergency_enabled") == null,
+                  onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },
+                )
               },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }

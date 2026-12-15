@@ -46,20 +46,27 @@ fun DndEntries(profile: Profile, onOpenDisplay: () -> Unit) {
 
 /** Display settings for a profile's Do Not Disturb mode (#66). */
 @Composable
-fun DndDisplayEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus) {
+fun DndDisplayEditor(
+  profile: Profile,
+  onChange: (Profile) -> Unit,
+  status: StatusSlot = NoStatus,
+  isPending: (field: String) -> Boolean = { false },
+) {
   val context = LocalContext.current
   val o = profile.options
   fun set(k: DndKey, v: Int) = onChange(profile.copy(options = o.withDnd(k, v)))
   @Composable
   fun Toggle(k: DndKey, desc: Int) {
+    val field = "p/${profile.id}/dnd/${k.name}"
     val on = o.dnd(k) == 1
+    val locked = isPending(field)
     SettingRow(
       ChangeText.dndTitle(context, k),
       subtitle = stringResource(desc),
-      onClick = { set(k, if (on) 0 else 1) },
-      trailing = { Switch(checked = on, onCheckedChange = { set(k, if (it) 1 else 0) }) },
+      onClick = if (locked) null else ({ set(k, if (on) 0 else 1) }),
+      trailing = { Switch(checked = on, enabled = !locked, onCheckedChange = { set(k, if (it) 1 else 0) }) },
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/dnd/${k.name}") }
+    Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
   }
 
   Column(Modifier.padding(top = 8.dp)) {

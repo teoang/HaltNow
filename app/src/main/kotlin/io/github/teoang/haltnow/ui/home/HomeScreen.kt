@@ -214,6 +214,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
               status = BlockEngine.status(p, state, conditions),
               paused = state.isGloballyPaused(now),
               pendingCount = state.pendingFor(p.id).size,
+              togglePending = state.pendingOn("p/${p.id}/enabled") != null,
               dragging = dragging,
               onClick = { navigate(Screen.Profile(p.id)) },
               modifier = Modifier
@@ -255,6 +256,7 @@ private fun ProfileCard(
   status: BlockEngine.Status,
   paused: Boolean,
   pendingCount: Int,
+  togglePending: Boolean,
   dragging: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -301,7 +303,11 @@ private fun ProfileCard(
             }
           }
         }
-        Switch(checked = profile.enabled, onCheckedChange = { vm.submit(SetEnabled(profile.id, it)) })
+        Switch(
+          checked = profile.enabled,
+          enabled = !togglePending,
+          onCheckedChange = { vm.submit(SetEnabled(profile.id, it)) },
+        )
       }
       Spacer(Modifier.height(8.dp))
       Text(summary(context, profile), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))

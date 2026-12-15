@@ -118,6 +118,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
 
   BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
+  val isPending: (String) -> Boolean = { field -> state.pendingOn(field) != null }
   val subpageStack = buildList {
     add(PAGE_ROOT)
     section?.let { s ->
@@ -172,7 +173,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp)
       when {
         page == PAGE_DND_DISPLAY -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          DndDisplayEditor(draft, edit, status)
+          DndDisplayEditor(draft, edit, status, isPending)
         }
         section == Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed)
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
@@ -184,7 +185,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
         }
         section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          OptionsEditor(draft, edit, status, onOpenDndDisplay = { dndDisplay = true })
+          OptionsEditor(draft, edit, status, onOpenDndDisplay = { dndDisplay = true }, isPending = isPending)
         }
         else -> Column(
           Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),

@@ -635,6 +635,7 @@ fun OptionsEditor(
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
   onOpenDndDisplay: (() -> Unit)? = null,
+  isPending: (field: String) -> Boolean = { false },
   hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
 ) {
   val context = LocalContext.current
@@ -669,7 +670,9 @@ fun OptionsEditor(
       )
       io.github.teoang.haltnow.ui.components.Group {
         options.forEach { o ->
+          val field = "p/${profile.id}/option/${o.name}"
           val on = profile.options.get(o)
+          val locked = isPending(field)
           io.github.teoang.haltnow.ui.components.SettingRow(
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(
@@ -682,10 +685,10 @@ fun OptionsEditor(
                 ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
               },
             ),
-            onClick = { onChange(profile.copy(options = profile.options.with(o, !on))) },
-            trailing = { Switch(checked = on, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) }) },
+            onClick = if (locked) null else ({ onChange(profile.copy(options = profile.options.with(o, !on))) }),
+            trailing = { Switch(checked = on, enabled = !locked, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) }) },
           )
-          Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/option/${o.name}") }
+          Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
           if (o == ProfileOption.DO_NOT_DISTURB && onOpenDndDisplay != null) {
             androidx.compose.animation.AnimatedVisibility(visible = on) {
               DndEntries(profile, onOpenDndDisplay)

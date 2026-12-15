@@ -1,0 +1,278 @@
+package io.github.teoang.haltnow.ui
+
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
+import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.DndKey
+import io.github.teoang.haltnow.core.PendingChange
+import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.ProfileOptions
+import io.github.teoang.haltnow.core.SetDnd
+import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
+import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetOption
+import io.github.teoang.haltnow.core.SetPreventBypasses
+import io.github.teoang.haltnow.core.SetStrictMode
+import io.github.teoang.haltnow.core.SetUpdatesWait
+import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.Settings
+import io.github.teoang.haltnow.core.Vacation
+import io.github.teoang.haltnow.core.withDnd
+import io.github.teoang.haltnow.ui.home.HomeScreen
+import io.github.teoang.haltnow.ui.profile.DndDisplayEditor
+import io.github.teoang.haltnow.ui.profile.ProfileScreen
+import io.github.teoang.haltnow.ui.settings.SettingsScreen
+import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Every switch that triggers a Time Delay must behave consistently: stay in its actual current
+ * state and become disabled (greyed out) until the pending change applies or is cancelled.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h915dp")
+class PendingSwitchesTest {
+
+  @get:Rule val compose = createComposeRule()
+
+  private val store = ViewModelStore()
+  private val app get() = ApplicationProvider.getApplicationContext<HaltNowApp>()
+
+  @After fun tearDown() {
+    store.clear()
+    app.repository.replace(AppState())
+  }
+
+  private fun vm(): MainViewModel = ViewModelProvider(
+    store,
+    ViewModelProvider.AndroidViewModelFactory(app),
+  )[MainViewModel::class.java]
+
+  /** Finds the toggleable Switch vertically aligned with the row titled [rowTitle]. */
+  private fun switchForRow(rowTitle: String): SemanticsNodeInteraction {
+    val label = compose.onAllNodesWithText(rowTitle).fetchSemanticsNodes().last()
+    val labelCenterY = (label.boundsInRoot.top + label.boundsInRoot.bottom) / 2f
+    val switches = compose.onAllNodes(isToggleable()).fetchSemanticsNodes()
+    val idx = switches.indices.minBy { i ->
+      val b = switches[i].boundsInRoot
+      kotlin.math.abs((b.top + b.bottom) / 2f - labelCenterY)
+    }
+    return compose.onAllNodes(isToggleable())[idx]
+  }
+
+  @Test fun `settings switches stay in their current state and disable while waiting for delay`() {
+    val now = app.repository.now()
+    val later = now + 3_600_000L
+    app.repository.replace(
+      AppState(
+        settings = Settings(
+          delaySeconds = 3600,
+          strictMode = true,
+          preventBypasses = true,
+          advancedMode = true,
+          lessPreciseLocation = false,
+          updatesWaitForDelay = true,
+          emergencyModeEnabled = false,
+          onboardingDone = true,
+        ),
+        pending = listOf(
+          PendingChange("1", SetStrictMode(false), now, later),
+          PendingChange("2", SetPreventBypasses(false), now, later),
+          PendingChange("3", SetVacation(Vacation(now, later + 3_600_000L)), now, later),
+          PendingChange("4", SetLessPreciseLocation(true), now, later),
+          PendingChange("5", SetUpdatesWait(false), now, later),
+          PendingChange("6", SetEmergencyModeEnabled(true), now, later),
+        ),
+      ),
+    )
+
+    val viewModel = vm()
+    compose.setContent {
+      HaltNowTheme {
+        SettingsScreen(vm = viewModel, navigate = {}, onBack = {})
+      }
+    }
+
+    compose.waitForIdle()
+    assertEquals(true, viewModel.state.value.settings.strictMode)
+    compose.onNodeWithText("Strict Mode").performScrollTo()
+    switchForRow("Strict Mode").assertIsOn().assertIsNotEnabled()
+
+    compose.onNodeWithText("Prevent bypasses mode").performScrollTo()
+    switchForRow("Prevent bypasses mode").assertIsOn().assertIsNotEnabled()
+
+    compose.onAllNodesWithText("Vacation Mode")[1].performScrollTo()
+    switchForRow("Vacation Mode").assertIsOff().assertIsNotEnabled()
+
+    compose.onNodeWithText("Use a less precise location function").performScrollTo()
+    switchForRow("Use a less precise location function").assertIsOff().assertIsNotEnabled()
+
+    compose.onNodeWithText("Updates wait for the Time Delay").performScrollTo()
+    switchForRow("Updates wait for the Time Delay").assertIsOn().assertIsNotEnabled()
+
+    compose.onNodeWithText("Emergency mode").performScrollTo()
+    switchForRow("Emergency mode").assertIsOff().assertIsNotEnabled()
+
+    // Cancelling Strict Mode's pending change re-enables its switch immediately.
+    viewModel.cancel("1")
+    compose.waitForIdle()
+    compose.onNodeWithText("Strict Mode").performScrollTo()
+    switchForRow("Strict Mode").assertIsOn().assertIsEnabled()
+  }
+
+  @Test fun `home profile switch stays on and disables while turning off waits for delay`() {
+    val work = Profile(id = "work", name = "Work", enabled = true, alwaysOn = true)
+    app.repository.replace(
+      AppState(
+        settings = Settings(delaySeconds = 3600, strictMode = true, onboardingDone = true),
+        profiles = listOf(work),
+      ),
+    )
+
+    val viewModel = vm()
+    compose.setContent {
+      HaltNowTheme {
+        HomeScreen(vm = viewModel, navigate = {})
+      }
+    }
+
+    compose.onNode(hasScrollAction()).performScrollToNode(hasText("Work"))
+    switchForRow("Work").assertIsOn().assertIsEnabled()
+    switchForRow("Work").performClick()
+    compose.waitForIdle()
+
+    val pending = app.repository.state.value.pendingOn("p/work/enabled")
+    assertEquals(SetEnabled("work", false), pending?.change)
+    switchForRow("Work").assertIsOn().assertIsNotEnabled()
+
+    // Cancelling re-enables the switch (swipe to the bottom so the FAB doesn't cover Cancel).
+    compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+    compose.onNodeWithText("Cancel").performClick()
+    compose.waitForIdle()
+    assertNull(app.repository.state.value.pendingOn("p/work/enabled"))
+    switchForRow("Work").assertIsOn().assertIsEnabled()
+  }
+
+  @Test fun `profile option and DND display switches stay on and disable while waiting for delay`() {
+    val work = Profile(
+      id = "work",
+      name = "Work",
+      enabled = true,
+      alwaysOn = true,
+      options = ProfileOptions(
+        hideNotifications = true,
+        doNotDisturb = true,
+      ).withDnd(DndKey.DARK_THEME, 1),
+    )
+    app.repository.replace(
+      AppState(
+        settings = Settings(delaySeconds = 3600, strictMode = true, onboardingDone = true),
+        profiles = listOf(work),
+      ),
+    )
+
+    val viewModel = vm()
+    compose.setContent {
+      HaltNowTheme {
+        ProfileScreen(vm = viewModel, id = "work", onBack = {})
+      }
+    }
+
+    // Open Options -> turn off Hide notifications.
+    compose.onNodeWithText("Options").performScrollTo().performClick()
+    compose.waitForIdle()
+
+    compose.onNodeWithText("Hide notifications from blocked apps").performScrollTo()
+    switchForRow("Hide notifications from blocked apps").assertIsOn().assertIsEnabled()
+    switchForRow("Hide notifications from blocked apps").performClick()
+    compose.waitForIdle()
+
+    assertEquals(
+      SetOption("work", ProfileOption.HIDE_NOTIFICATIONS, false),
+      app.repository.state.value.pendingOn("p/work/option/HIDE_NOTIFICATIONS")?.change,
+    )
+    switchForRow("Hide notifications from blocked apps").assertIsOn().assertIsNotEnabled()
+    // Tapping the row text while pending must not cancel or re-trigger the change.
+    compose.onNodeWithText("Hide notifications from blocked apps").performClick()
+    compose.waitForIdle()
+    assertEquals(
+      SetOption("work", ProfileOption.HIDE_NOTIFICATIONS, false),
+      app.repository.state.value.pendingOn("p/work/option/HIDE_NOTIFICATIONS")?.change,
+    )
+
+    // Open Display settings -> turn off Enable dark theme.
+    compose.onNodeWithText("Display settings").performScrollTo().performClick()
+    compose.waitForIdle()
+
+    switchForRow("Enable dark theme").assertIsOn().assertIsEnabled()
+    switchForRow("Enable dark theme").performClick()
+    compose.waitForIdle()
+
+    assertEquals(
+      SetDnd("work", DndKey.DARK_THEME, 0),
+      app.repository.state.value.pendingOn("p/work/dnd/DARK_THEME")?.change,
+    )
+    switchForRow("Enable dark theme").assertIsOn().assertIsNotEnabled()
+    // Tapping the row text while pending must not cancel or re-trigger the change.
+    compose.onNodeWithText("Enable dark theme").performClick()
+    compose.waitForIdle()
+    assertEquals(
+      SetDnd("work", DndKey.DARK_THEME, 0),
+      app.repository.state.value.pendingOn("p/work/dnd/DARK_THEME")?.change,
+    )
+
+    // Cancelling via the Cancel button re-enables Enable dark theme.
+    compose.onNodeWithText("Cancel").performClick()
+    compose.waitForIdle()
+    assertNull(app.repository.state.value.pendingOn("p/work/dnd/DARK_THEME"))
+    switchForRow("Enable dark theme").assertIsOn().assertIsEnabled()
+  }
+
+  @Test fun `DndDisplayEditor disables row click and switch when field is pending`() {
+    var changes = 0
+    val p = Profile(
+      id = "p",
+      name = "Work",
+      options = ProfileOptions(doNotDisturb = true).withDnd(DndKey.DARK_THEME, 1),
+    )
+    compose.setContent {
+      HaltNowTheme {
+        DndDisplayEditor(
+          profile = p,
+          onChange = { changes++ },
+          isPending = { it == "p/p/dnd/DARK_THEME" },
+        )
+      }
+    }
+    switchForRow("Enable dark theme").assertIsOn().assertIsNotEnabled()
+    compose.onNodeWithText("Enable dark theme").performClick()
+    assertEquals(0, changes)
+  }
+}

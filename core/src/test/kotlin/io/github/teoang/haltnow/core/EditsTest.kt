@@ -166,6 +166,39 @@ class EditsTest {
     )
   }
 
+  @Test fun `projectedProfile keeps current state for pending option and DND switches`() {
+    val withDnd = work().copy(
+      options = ProfileOptions(
+        hideNotifications = true,
+        doNotDisturb = true,
+      ).withDnd(DndKey.DARK_THEME, 1).withDnd(DndKey.GRAYSCALE, 1),
+    )
+    var s = autoSave(strict(withDnd)) {
+      it.copy(options = it.options.withDnd(DndKey.DARK_THEME, 0))
+    }
+    assertEquals(listOf("p/work/dnd/DARK_THEME"), s.pending.map { it.change.field })
+    // Switch stays in its actual saved state while waiting for the Time Delay.
+    assertEquals(1, TimeDelay.projectedProfile(s, "work")!!.options.dnd(DndKey.DARK_THEME))
+
+    // Toggling another DND switch keeps the first pending change intact.
+    s = autoSave(s, now + 1) {
+      it.copy(options = it.options.withDnd(DndKey.GRAYSCALE, 0))
+    }
+    assertEquals(
+      setOf("p/work/dnd/DARK_THEME", "p/work/dnd/GRAYSCALE"),
+      s.pending.map { it.change.field }.toSet(),
+    )
+    assertEquals(1, TimeDelay.projectedProfile(s, "work")!!.options.dnd(DndKey.DARK_THEME))
+    assertEquals(1, TimeDelay.projectedProfile(s, "work")!!.options.dnd(DndKey.GRAYSCALE))
+
+    // Same for profile option switches (e.g. Hide notifications, Do Not Disturb).
+    s = autoSave(s, now + 2) {
+      it.copy(options = it.options.with(ProfileOption.HIDE_NOTIFICATIONS, false))
+    }
+    assertTrue(TimeDelay.projectedProfile(s, "work")!!.options.hideNotifications)
+    assertTrue(s.pendingOn("p/work/option/HIDE_NOTIFICATIONS") != null)
+  }
+
   // ---- Backup restore as one change (#1) ----
 
   private val hour = 3_600_000L

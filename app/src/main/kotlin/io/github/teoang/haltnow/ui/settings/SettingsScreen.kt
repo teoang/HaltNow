@@ -407,6 +407,7 @@ fun SettingsScreen(
           icon = Icons.Rounded.Restore,
           onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "backup/restore", showValue = false) }
       }
 
       UpdatesSection(vm)

@@ -29,6 +29,7 @@ enum class CriticalPoint {
   CP27_EXTERNAL_DISPLAY, // Settings → Connected devices → External display (#69)
   CP28_USB_DEBUGGING, // Developer options → USB / Wireless debugging confirmation dialog (#71)
   CP29_WIRELESS_DEBUGGING, // Developer options → Wireless debugging sub-page
+  CP30_PLAY_PROTECT_CARD, // Security and privacy Play Protect live threat card offering to review or uninstall HaltNow
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -81,6 +82,14 @@ data class TamperVocab(
   val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions", "Manage service"),
   /** Title of the Security and privacy card about an app's background location. */
   val locationCard: Set<String> = setOf("Review app with background location access"),
+  /**
+   * Title or distinctive phrase of a Security and privacy Play Protect live-threat card
+   * targeting an app (e.g. "App displays over other apps").
+   */
+  val playProtectCard: Set<String> = setOf(
+    "App displays over other apps",
+    "live threat detection",
+  ),
   /**
    * Buttons of the sheet a long-pressed notification opens: they turn off the app's
    * notifications or its Live Updates. The shade itself never shows them.
@@ -162,7 +171,9 @@ object TamperDetector {
 
   /** How to close [hit]: most points close the whole page, a dismissible card only itself (#3). */
   fun action(hit: TamperHit, v: TamperVocab): TamperAction = when (hit.point) {
-    CriticalPoint.CP21_LOCATION_CARD -> TamperAction.Dismiss(v.dismissCard)
+    CriticalPoint.CP21_LOCATION_CARD,
+    CriticalPoint.CP30_PLAY_PROTECT_CARD,
+    -> TamperAction.Dismiss(v.dismissCard)
     CriticalPoint.CP28_USB_DEBUGGING -> TamperAction.CancelDialog(v.cancel)
     else -> TamperAction.Back
   }
@@ -206,13 +217,15 @@ object TamperDetector {
     fun isTrigger(t: String) = v.modeTrigger.any { it in t }
     val labelInside = texts.any { it != v.label && it.contains(v.label) && it !in v.ownTexts && !isTrigger(it) }
     fun has(words: Set<String>) = texts.any { it in words }
+    fun hasPhrase(phrases: Set<String>) = texts.any { t -> phrases.any { p -> t.contains(p, ignoreCase = true) } }
 
     return when (w.pkg) {
       in PACKAGE_INSTALLERS -> if (labelExact || labelInside) CriticalPoint.CP18_PACKAGE_INSTALLER else null
       in PERMISSION_CONTROLLERS -> when {
-        // Security and privacy stays usable: only HaltNow's card goes (its button would take
-        // background location away).
+        // Security and privacy stays usable: only HaltNow's card goes (its buttons could
+        // take background location away, review settings, or uninstall HaltNow).
         (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
+        (labelExact || labelInside) && hasPhrase(v.playProtectCard) -> CriticalPoint.CP30_PLAY_PROTECT_CARD
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
         labelExact && has(v.appPermissions) -> CriticalPoint.CP03_APP_PERMISSIONS
@@ -228,6 +241,9 @@ object TamperDetector {
       }
       SETTINGS -> when {
         has(v.usbDebuggingDialog) -> CriticalPoint.CP28_USB_DEBUGGING
+        // Before appInfo: Play Protect live-threat cards also contain an "Uninstall" button,
+        // and only the card itself should be dismissed (keeping Security and privacy usable).
+        (labelExact || labelInside) && hasPhrase(v.playProtectCard) -> CriticalPoint.CP30_PLAY_PROTECT_CARD
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.runningApp) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO

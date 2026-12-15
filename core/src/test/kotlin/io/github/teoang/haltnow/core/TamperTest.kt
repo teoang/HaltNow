@@ -50,6 +50,65 @@ class TamperTest {
     assertNull(hit(perms, *card, "Maps"))
   }
 
+  @Test fun `Play Protect live threat card is dismissed via X for HaltNow and ignored for other apps`() {
+    val card = arrayOf(
+      "Security and privacy",
+      "Looks good",
+      "Checking device settings...",
+      "App security",
+      "Dismiss",
+      "App displays over other apps",
+      "Review settings",
+      "Uninstall",
+      "1 More alerts",
+      "Security",
+      "Continuously scans apps for security threats",
+      "Device unlock",
+    )
+    val haltNowBody = "Play Protect’s live threat detection found unusual behaviour from 'HaltNow'."
+    val haltNowTexts = card.toList() + listOf("HaltNow", haltNowBody)
+
+    // Safety Center hosted in permissioncontroller: dismissed via X, not Back.
+    val inPerms = TamperDetector.detect(listOf(WindowSnap(perms, haltNowTexts)), v)!!
+    assertEquals(CriticalPoint.CP30_PLAY_PROTECT_CARD, inPerms.point)
+    assertEquals(TamperAction.Dismiss(setOf("Dismiss")), TamperDetector.action(inPerms, v))
+
+    // Also when hosted in Settings (even though the card contains an "Uninstall" button).
+    val inSettings = TamperDetector.detect(listOf(WindowSnap(settings, haltNowTexts)), v)!!
+    assertEquals(CriticalPoint.CP30_PLAY_PROTECT_CARD, inSettings.point)
+    assertEquals(TamperAction.Dismiss(setOf("Dismiss")), TamperDetector.action(inSettings, v))
+
+    // Other Play Protect live threat detection wording (US English) is dismissed too.
+    val otherTitle = listOf(
+      "Security and privacy",
+      "App security",
+      "Dismiss",
+      "Unusual app behavior",
+      "HaltNow",
+      "Play Protect's live threat detection found unusual behavior from 'HaltNow'.",
+      "Review settings",
+      "Uninstall",
+    )
+    val otherHit = TamperDetector.detect(listOf(WindowSnap(perms, otherTitle)), v)!!
+    assertEquals(CriticalPoint.CP30_PLAY_PROTECT_CARD, otherHit.point)
+    assertEquals(TamperAction.Dismiss(setOf("Dismiss")), TamperDetector.action(otherHit, v))
+
+    // Same card for another app stays untouched.
+    val otherAppBody = "Play Protect’s live threat detection found unusual behaviour from 'Maps'."
+    assertNull(hit(perms, *card, "Maps", otherAppBody))
+    assertNull(hit(settings, *card, "Maps", otherAppBody))
+
+    // Normal App info and Display over other apps pages still use their own CPs.
+    assertEquals(
+      CriticalPoint.CP06_APP_INFO,
+      hit(settings, "App info", "HaltNow", "Open", "Uninstall", "Force stop", "Display over other apps"),
+    )
+    assertEquals(
+      CriticalPoint.CP07_SPECIAL_ACCESS,
+      hit(settings, "Display over other apps", "HaltNow", "Allow display over other apps"),
+    )
+  }
+
   @Test fun `notification access confirmation is the special access point, not a permission page`() {
     assertEquals(
       CriticalPoint.CP07_SPECIAL_ACCESS,

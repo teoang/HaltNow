@@ -121,6 +121,22 @@ class AntiTamperSettingsTest {
       TamperDetector.detect(listOf(wirelessSnap), vocab)?.point,
     )
 
+    val playProtectSnap = WindowSnap(
+      TamperDetector.PERMISSION_CONTROLLERS.first(),
+      listOf(
+        "Security and privacy",
+        "App security",
+        vocab.playProtectCard.first(),
+        vocab.label,
+        "Review settings",
+        "Uninstall",
+        vocab.dismissCard.first(),
+      ),
+    )
+    val playProtectHit = TamperDetector.detect(listOf(playProtectSnap), vocab)
+    assertEquals(CriticalPoint.CP30_PLAY_PROTECT_CARD, playProtectHit?.point)
+    assertTrue(TamperDetector.action(playProtectHit!!, vocab) is TamperAction.Dismiss)
+
     // Settings home itself is never flagged.
     val homeIntent = Intent(Settings.ACTION_SETTINGS)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

@@ -43,6 +43,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private var lastAction = 0L
   private var scanQueued = false
   private var dismissTries = 0
+  private var dismissPoint: CriticalPoint? = null
 
   /**
    * Points whose permission was missing when last checked. Granting it on the page itself must not
@@ -127,7 +128,10 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     }
     val hit = TamperDetector.detect(windows, vocab, allowed + grace)
     val open = threat
-    if (hit == null || hit.point != CriticalPoint.CP21_LOCATION_CARD) dismissTries = 0
+    if (hit == null || hit.point != dismissPoint) {
+      dismissTries = 0
+      dismissPoint = hit?.takeIf { TamperDetector.action(it, vocab) is TamperAction.Dismiss }?.point
+    }
     when {
       hit != null && open == null && dismiss(hit) -> queueScan(400)
       hit != null -> {
@@ -184,24 +188,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
    * The X of the card naming HaltNow: the smallest container around HaltNow's name holding
    * exactly one control labelled [target]. Never a control of another card.
    */
-  private fun cardX(root: AccessibilityNodeInfo, target: Set<String>): AccessibilityNodeInfo? {
-    val name = find(root) { n -> n.text?.toString()?.trim()?.let { it == vocab.label || (vocab.label in it && it !in vocab.ownTexts) } == true }
-      ?: return null
-    var box: AccessibilityNodeInfo? = name.parent
-    while (box != null) {
-      val xs = findAll(box) { it.contentDescription?.toString()?.trim() in target || it.text?.toString()?.trim() in target }
-      if (xs.size == 1) return clickable(xs[0])
-      if (xs.size > 1) return null
-      box = box.parent
-    }
-    return null
-  }
-
-  private fun clickable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-    var c: AccessibilityNodeInfo? = n
-    while (c != null && !c.isClickable) c = c.parent
-    return c
-  }
+  private fun cardX(root: AccessibilityNodeInfo, target: Set<String>): AccessibilityNodeInfo? =
+    findCardDismissButton(root, vocab, target)
 
   private fun roots(pkg: String): List<AccessibilityNodeInfo> {
     val out = ArrayList<AccessibilityNodeInfo>()
@@ -209,22 +197,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     for (i in 0 until all.size()) for (w in all.valueAt(i)) {
       val root = w.root ?: continue
       if (root.packageName?.toString() == pkg) out += root
-    }
-    return out
-  }
-
-  private fun find(root: AccessibilityNodeInfo, match: (AccessibilityNodeInfo) -> Boolean) = findAll(root, 1, match).firstOrNull()
-
-  private fun findAll(root: AccessibilityNodeInfo, limit: Int = Int.MAX_VALUE, match: (AccessibilityNodeInfo) -> Boolean): List<AccessibilityNodeInfo> {
-    val out = ArrayList<AccessibilityNodeInfo>()
-    val queue = ArrayDeque<AccessibilityNodeInfo>()
-    queue.add(root)
-    var visited = 0
-    while (queue.isNotEmpty() && visited < MAX_NODES && out.size < limit) {
-      val n = queue.removeFirst()
-      visited++
-      if (match(n)) out += n
-      for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
     }
     return out
   }
@@ -337,6 +309,59 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val MAX_NODES = 1500
     /** Taps on the X before leaving the page as usual. */
     private const val MAX_DISMISS_TRIES = 2
+
+    /**
+     * Finds the clickable dismiss X inside the smallest container holding HaltNow's name and
+     * exactly one control labelled [target], so another card's X is never tapped.
+     */
+    internal fun findCardDismissButton(
+      root: AccessibilityNodeInfo,
+      vocab: TamperVocab,
+      target: Set<String>,
+    ): AccessibilityNodeInfo? {
+      val name = find(root) { n ->
+        n.text?.toString()?.trim()?.let { it == vocab.label || (vocab.label in it && it !in vocab.ownTexts) } == true
+      } ?: return null
+      var box: AccessibilityNodeInfo? = name.parent
+      while (box != null) {
+        val xs = findAll(box) { n ->
+          val d = n.contentDescription?.toString()?.trim()
+          val t = n.text?.toString()?.trim()
+          target.any { it.equals(d, ignoreCase = true) || it.equals(t, ignoreCase = true) }
+        }
+        if (xs.size == 1) return clickable(xs[0])
+        if (xs.size > 1) return null
+        box = box.parent
+      }
+      return null
+    }
+
+    private fun clickable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+      var c: AccessibilityNodeInfo? = n
+      while (c != null && !c.isClickable) c = c.parent
+      return c
+    }
+
+    private fun find(root: AccessibilityNodeInfo, match: (AccessibilityNodeInfo) -> Boolean) =
+      findAll(root, 1, match).firstOrNull()
+
+    private fun findAll(
+      root: AccessibilityNodeInfo,
+      limit: Int = Int.MAX_VALUE,
+      match: (AccessibilityNodeInfo) -> Boolean,
+    ): List<AccessibilityNodeInfo> {
+      val out = ArrayList<AccessibilityNodeInfo>()
+      val queue = ArrayDeque<AccessibilityNodeInfo>()
+      queue.add(root)
+      var visited = 0
+      while (queue.isNotEmpty() && visited < MAX_NODES && out.size < limit) {
+        val n = queue.removeFirst()
+        visited++
+        if (match(n)) out += n
+        for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+      }
+      return out
+    }
 
     private val allowedUntil = ConcurrentHashMap<CriticalPoint, Long>()
 

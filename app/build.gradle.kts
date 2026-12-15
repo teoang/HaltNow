@@ -9,7 +9,15 @@ plugins {
 }
 
 // Build number: set by CI (one per release), 1 for local builds.
-val buildNumber = providers.environmentVariable("HALTNOW_BUILD_NUMBER").orNull?.toIntOrNull() ?: 1
+val versionProps = Properties().apply {
+  rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val versionMajor = versionProps.getProperty("major").toInt()
+val versionMinor = versionProps.getProperty("minor").toInt()
+val versionRunOffset = versionProps.getProperty("runOffset").toInt()
+val ciBuildNumber = providers.environmentVariable("HALTNOW_BUILD_NUMBER").orNull?.toIntOrNull()
+val buildNumber = ciBuildNumber ?: 1
+val versionPatch = if (ciBuildNumber != null) (ciBuildNumber - versionRunOffset).coerceAtLeast(0) else 0
 
 // Release signing. Locally: local-only/keys/keystore.properties. On CI: environment variables
 // filled from GitHub secrets. Every release must use the same key (see AGENTS.md).
@@ -34,7 +42,7 @@ android {
     minSdk = 37
     targetSdk = 37
     versionCode = buildNumber
-    versionName = "0.1.$buildNumber"
+    versionName = "$versionMajor.$versionMinor.$versionPatch"
     buildConfigField("String", "GITHUB_REPO", "\"teoang/HaltNow\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // The map library ships native code for every CPU. Every Android 17 phone HaltNow targets

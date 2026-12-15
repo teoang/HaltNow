@@ -67,12 +67,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v0.1.${HALTNOW_BUILD_NUMBER}"
+          MAJOR=$(grep '^major=' version.properties | cut -d= -f2)
+          MINOR=$(grep '^minor=' version.properties | cut -d= -f2)
+          RUN_OFFSET=$(grep '^runOffset=' version.properties | cut -d= -f2)
+          PATCH=$(( HALTNOW_BUILD_NUMBER - RUN_OFFSET ))
+          [ "$PATCH" -ge 0 ] || PATCH=0
+          VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          TAG="v${VERSION}"
           PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
           git log --no-merges --pretty='- %s' $RANGE > notes.md
           gh release create "$TAG" HaltNow.apk \
-            --title "HaltNow 0.1.${HALTNOW_BUILD_NUMBER} beta" \
+            --title "HaltNow ${VERSION} beta" \
             --notes-file notes.md \
             --target "$GITHUB_SHA" \
             --prerelease \

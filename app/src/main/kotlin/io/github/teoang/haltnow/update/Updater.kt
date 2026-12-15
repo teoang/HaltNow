@@ -27,8 +27,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** A release on GitHub. [versionCode] comes from the tag `v0.1.<versionCode>`. */
-data class Release(val tag: String, val versionCode: Int, val notes: String, val apkUrl: String, val pageUrl: String)
+/** A release on GitHub. [version] comes from the semantic tag `v<major>.<minor>.<patch>`. */
+data class Release(val tag: String, val version: AppVersion, val notes: String, val apkUrl: String, val pageUrl: String)
 
 /** Notes and metadata for a release shown in "What's new". */
 data class ReleaseNotes(val body: String, val publishedAt: String? = null, val htmlUrl: String? = null)
@@ -127,8 +127,9 @@ class Updater(private val context: Context) {
           listOf(json.decodeFromString(GhRelease.serializer(), get("$api/latest")))
         }
         prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
-        val newest = candidates.mapNotNull(::toRelease).maxByOrNull { it.versionCode }
-        if (newest == null || newest.versionCode <= BuildConfig.VERSION_CODE) UpdateState.UpToDate
+        val current = AppVersion.parse(BuildConfig.VERSION_NAME)
+        val newest = candidates.mapNotNull(::toRelease).maxByOrNull { it.version }
+        if (newest == null || current == null || newest.version <= current) UpdateState.UpToDate
         else UpdateState.Available(newest)
       } catch (e: Exception) {
         UpdateState.Failed(e.message ?: e.javaClass.simpleName)
@@ -142,8 +143,8 @@ class Updater(private val context: Context) {
   private fun toRelease(gh: GhRelease): Release? {
     if (gh.draft) return null
     val apk = gh.assets.firstOrNull { it.name == APK_NAME } ?: return null
-    val code = gh.tag.substringAfterLast('.').toIntOrNull() ?: return null
-    return Release(gh.tag, code, gh.body.orEmpty(), apk.url, gh.htmlUrl)
+    val version = AppVersion.parse(gh.tag) ?: return null
+    return Release(gh.tag, version, gh.body.orEmpty(), apk.url, gh.htmlUrl)
   }
 
   /** Release notes of the installed version, for "What's new". */
@@ -205,9 +206,10 @@ class Updater(private val context: Context) {
   }
 
   private fun notifyOnce(release: Release) {
-    if (!_notify.value || prefs.getInt(KEY_NOTIFIED, 0) >= release.versionCode) return
+    val notified = prefs.getString(KEY_NOTIFIED, null)?.let(AppVersion::parse)
+    if (!_notify.value || (notified != null && notified >= release.version)) return
     if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-    prefs.edit().putInt(KEY_NOTIFIED, release.versionCode).apply()
+    prefs.edit().putString(KEY_NOTIFIED, release.version.toString()).apply()
     val open = PendingIntent.getActivity(
       context, 0,
       Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_UPDATE),
@@ -279,7 +281,7 @@ class Updater(private val context: Context) {
     const val APK_NAME = "HaltNow.apk"
     const val NOTIFICATION_ID = 100
     private const val KEY_LAST_CHECK = "last_check"
-    private const val KEY_NOTIFIED = "notified_version"
+    private const val KEY_NOTIFIED = "notified_semver"
     private const val KEY_BETA = "beta"
     private const val KEY_NOTIFY = "notify"
     private const val KEY_SEEN_VERSION = "seen_version"

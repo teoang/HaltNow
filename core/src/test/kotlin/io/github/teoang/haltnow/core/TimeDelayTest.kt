@@ -12,38 +12,25 @@ class TimeDelayTest {
 
   private val now = at("2026-12-09T10:00")
 
-  @Test fun `setup mode applies everything immediately`() {
-    val s = strict(work()).copy(settings = Settings(strictMode = false))
+  @Test fun `zero delay applies everything immediately`() {
+    val s = strict(work(), delaySeconds = 0)
     val r = TimeDelay.submit(s, SetEnabled("work", false), now, newId())
     assertNull(r.queued)
     assertFalse(r.state.profile("work")!!.enabled)
   }
 
-  @Test fun `Strict Mode - on is immediate, off waits, then rules change right away`() {
-    val setup = strict(work()).copy(settings = strict().settings.copy(strictMode = false))
-    val on = TimeDelay.submit(setup, SetStrictMode(true), now, newId())
-    assertNull(on.queued)
-    assertTrue(on.state.settings.strictMode)
+  @Test fun `Prevent bypasses - off waits when delay is positive, applies immediately when delay is zero, on is immediate`() {
+    val withDelay = strict().copy(settings = strict().settings.copy(preventBypasses = true))
+    assertNotNull(TimeDelay.submit(withDelay, SetPreventBypasses(false), now, newId()).queued)
+    val off = withDelay.copy(settings = withDelay.settings.copy(preventBypasses = false))
+    assertNull(TimeDelay.submit(off, SetPreventBypasses(true), now, newId()).queued)
 
-    val off = TimeDelay.submit(on.state, SetStrictMode(false), now, newId())
-    assertEquals(now + 3600_000, off.queued!!.appliesAt)
-    assertTrue(off.state.settings.strictMode)
-
-    val applied = off.queued!!.change.apply(off.state)
-    assertNull(TimeDelay.submit(applied, SetEnabled("work", false), now, newId()).queued)
+    val noDelay = strict(delaySeconds = 0).copy(settings = strict(delaySeconds = 0).settings.copy(preventBypasses = true))
+    assertNull(TimeDelay.submit(noDelay, SetPreventBypasses(false), now, newId()).queued)
   }
 
-  @Test fun `Prevent bypasses - off waits with and without Strict Mode, on is immediate`() {
-    for (strictMode in listOf(true, false)) {
-      val s = strict().copy(settings = strict().settings.copy(strictMode = strictMode, preventBypasses = true))
-      assertNotNull(TimeDelay.submit(s, SetPreventBypasses(false), now, newId()).queued)
-      val off = s.copy(settings = s.settings.copy(preventBypasses = false))
-      assertNull(TimeDelay.submit(off, SetPreventBypasses(true), now, newId()).queued)
-    }
-  }
-
-  @Test fun `a waiting Strict Mode off survives encode and decode`() {
-    val r = TimeDelay.submit(strict(), SetStrictMode(false), now, newId())
+  @Test fun `a waiting delay decrease survives encode and decode`() {
+    val r = TimeDelay.submit(strict(), SetDelay(0), now, newId())
     assertEquals(r.state, StateCodec.decode(StateCodec.encode(r.state)))
   }
 
@@ -98,6 +85,18 @@ class TimeDelayTest {
   @Test fun `D of zero makes loosening immediate`() {
     val r = TimeDelay.submit(strict(work(), delaySeconds = 0), SetEnabled("work", false), now, newId())
     assertNull(r.queued)
+  }
+
+  @Test fun `choosing zero delay during onboarding applies immediately`() {
+    val (state, queued) = TimeDelay.submitAll(
+      AppState(),
+      listOf(SetDelay(0), SetPreventBypasses(false), FinishOnboarding),
+      now,
+      newId(),
+    )
+    assertTrue(queued.isEmpty())
+    assertEquals(0L, state.settings.delaySeconds)
+    assertTrue(state.settings.onboardingDone)
   }
 
   @Test fun `a queued change keeps the D it was queued with`() {
@@ -255,19 +254,17 @@ class TimeDelayTest {
     assertNull(TimeDelay.submit(s, SetTheme(ThemeMode.DARK), now, newId()).queued)
   }
 
-  @Test fun `prevent bypasses off waits in both Strict Mode and Setup Mode`() {
-    for (strict in listOf(true, false)) {
-      val s0 = AppState(settings = Settings(strictMode = strict, delaySeconds = 3600, preventBypasses = true))
-      val res = TimeDelay.submit(s0, SetPreventBypasses(false), now, newId())
-      assertNotNull("strict=$strict must queue turning off Prevent bypasses", res.queued)
-      assertTrue(res.state.settings.preventBypasses)
-      val due = TimeDelay.applyDue(res.state, now + 3600_000)
-      assertFalse(due.settings.preventBypasses)
-      // Turning protection back on is always immediate.
-      val backOn = TimeDelay.submit(due, SetPreventBypasses(true), now + 3600_000, newId())
-      assertNull(backOn.queued)
-      assertTrue(backOn.state.settings.preventBypasses)
-    }
+  @Test fun `prevent bypasses off waits when Time Delay is positive`() {
+    val s0 = AppState(settings = Settings(delaySeconds = 3600, preventBypasses = true))
+    val res = TimeDelay.submit(s0, SetPreventBypasses(false), now, newId())
+    assertNotNull("Positive delay must queue turning off Prevent bypasses", res.queued)
+    assertTrue(res.state.settings.preventBypasses)
+    val due = TimeDelay.applyDue(res.state, now + 3600_000)
+    assertFalse(due.settings.preventBypasses)
+    // Turning protection back on is always immediate.
+    val backOn = TimeDelay.submit(due, SetPreventBypasses(true), now + 3600_000, newId())
+    assertNull(backOn.queued)
+    assertTrue(backOn.state.settings.preventBypasses)
   }
 
   @Test fun `vacation switch - off is immediate while scheduled or running`() {

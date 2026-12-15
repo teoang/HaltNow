@@ -14,7 +14,7 @@ class EditsTest {
     assertTrue(ProfileDiff.changes(work(), work()).isEmpty())
   }
 
-  @Test fun `diff applied in setup mode reproduces the edited profile`() {
+  @Test fun `diff applied when delay is zero reproduces the edited profile`() {
     val old = work()
     val new = old.copy(
       name = "Deep work",
@@ -25,7 +25,7 @@ class EditsTest {
       startMinute = 8 * 60,
       options = ProfileOptions(doNotDisturb = true),
     )
-    val s = strict(old).copy(settings = Settings(strictMode = false))
+    val s = strict(old, delaySeconds = 0)
     val (out, queued) = TimeDelay.submitAll(s, ProfileDiff.changes(old, new), now, newId())
     assertTrue(queued.isEmpty())
     assertEquals(new, out.profile("work"))
@@ -46,20 +46,19 @@ class EditsTest {
     assertFalse(out.profile("work")!!.enabled)
   }
 
-  @Test fun `backup round trip and restore of an identical backup in setup mode does nothing`() {
-    val s = strict(work(), night()).let { it.copy(settings = it.settings.copy(strictMode = false)) }
+  @Test fun `backup round trip and restore of an identical backup with zero delay does nothing`() {
+    val s = strict(work(), night(), delaySeconds = 0)
     val b = StateCodec.decodeBackup(StateCodec.encodeBackup(Backup.of(s)))
     assertTrue(Backup.restoreChanges(s, b).isEmpty())
     assertTrue(RestoreBackup(b).isNoOp(s))
   }
 
-  @Test fun `backup is 1-to-1 including Vacation Mode and all settings, forcing only Strict Mode off`() {
+  @Test fun `backup is 1-to-1 including Vacation Mode and all settings, forcing only Time Delay to zero`() {
     val vac = Vacation(startsAt = 1_800_000_000_000L, endsAt = 1_800_500_000_000L)
     val full = AppState(
       profiles = listOf(work(), night()),
       settings = Settings(
         delaySeconds = 900,
-        strictMode = true,
         onboardingDone = true,
         preventBypasses = true,
         theme = ThemeMode.DARK,
@@ -80,37 +79,36 @@ class EditsTest {
     assertEquals(vac, decoded.vacation)
     assertTrue(decoded.preventBypasses)
 
-    // Restore onto a fresh setup-mode state (onboardingDone preserved, Strict Mode forced off).
-    val target = AppState(settings = Settings(onboardingDone = true, strictMode = false))
+    // Restore onto a zero-delay state (onboardingDone preserved, Time Delay forced to 0).
+    val target = AppState(settings = Settings(delaySeconds = 0, onboardingDone = true))
     val (restored, queued) = TimeDelay.submit(target, RestoreBackup(decoded), now, newId())
     assertTrue(queued == null)
     assertEquals(full.profiles, restored.profiles)
-    assertEquals(full.settings.copy(strictMode = false), restored.settings)
-    assertFalse(restored.settings.strictMode)
+    assertEquals(full.settings.copy(delaySeconds = 0L), restored.settings)
+    assertEquals(0L, restored.settings.delaySeconds)
     assertTrue(restored.settings.preventBypasses)
     assertEquals(vac, restored.settings.vacation)
   }
 
-  @Test fun `restoring a backup while in Strict Mode turns Strict Mode off and keeps Prevent bypasses`() {
+  @Test fun `restoring a backup while Time Delay is set resets Time Delay to zero and keeps Prevent bypasses`() {
     val current = strict(work()).let { it.copy(settings = it.settings.copy(preventBypasses = true)) }
     val b = Backup.of(current)
     val (queuedState, queued) = TimeDelay.submit(current, RestoreBackup(b), now, newId())
     assertTrue(queued != null)
-    assertTrue(queuedState.settings.strictMode)
+    assertEquals(3600L, queuedState.settings.delaySeconds)
 
     val applied = TimeDelay.applyDue(queuedState, now + hour)
-    assertFalse(applied.settings.strictMode)
+    assertEquals(0L, applied.settings.delaySeconds)
     assertTrue(applied.settings.preventBypasses)
   }
 
   @Test fun `legacy v1 backup without preventBypasses or vacation decodes and keeps preventBypasses`() {
     val v1 = """{"version":1,"profiles":[],"delaySeconds":120,"dayStartMinute":240,"lessPreciseLocation":false,"theme":"DARK"}"""
     val b = StateCodec.decodeBackup(v1)
-    val current = AppState(settings = Settings(strictMode = false, preventBypasses = true, onboardingDone = true))
+    val current = AppState(settings = Settings(delaySeconds = 0, preventBypasses = true, onboardingDone = true))
     val applied = RestoreBackup(b).apply(current)
-    assertFalse(applied.settings.strictMode)
+    assertEquals(0L, applied.settings.delaySeconds)
     assertTrue(applied.settings.preventBypasses)
-    assertEquals(120L, applied.settings.delaySeconds)
     assertEquals(ThemeMode.DARK, applied.settings.theme)
   }
 
@@ -118,12 +116,12 @@ class EditsTest {
     val s = strict(work(), night())
     val b = Backup.of(strict(work()))
     val (out, queued) = TimeDelay.submitAll(s, Backup.restoreChanges(s, b), now, newId())
-    assertEquals(listOf("p/night/delete", "settings/strict"), queued.map { it.change.field })
+    assertEquals(listOf("p/night/delete", "settings/delay"), queued.map { it.change.field })
     assertTrue(out.profile("night") != null)
   }
 
   @Test fun `restoring a backup with a new profile adds it`() {
-    val s = strict(work()).let { it.copy(settings = it.settings.copy(strictMode = false)) }
+    val s = strict(work(), delaySeconds = 0)
     val b = Backup.of(strict(work(), night()))
     val (out, queued) = TimeDelay.submitAll(s, Backup.restoreChanges(s, b), now, newId())
     assertTrue(queued.isEmpty())
@@ -213,36 +211,16 @@ class EditsTest {
     assertEquals(s.profiles, out.profiles)
   }
 
-  @Test fun `in setup mode a restore applies right away`() {
-    val s = strict(work()).let { it.copy(settings = it.settings.copy(strictMode = false)) }
-    val b = Backup.of(strict(night()))
-    val (out, queued) = TimeDelay.submit(s, RestoreBackup(b), now, newId())
-    assertTrue(queued == null)
-    assertEquals(listOf(night()), out.profiles)
-  }
-
-  @Test fun `in setup mode a restore that turns off Prevent bypasses waits for the delay`() {
-    val s = strict(work()).let {
-      it.copy(settings = it.settings.copy(strictMode = false, preventBypasses = true))
+  @Test fun `with zero delay a restore applies right away`() {
+    val s = strict(work(), delaySeconds = 0).let {
+      it.copy(settings = it.settings.copy(preventBypasses = true))
     }
     val turnsOff = Backup.of(strict(night())).copy(preventBypasses = false)
     val (out, queued) = TimeDelay.submit(s, RestoreBackup(turnsOff), now, newId())
-    assertTrue(queued != null)
-    assertEquals(now + hour, queued!!.appliesAt)
-    assertTrue(out.settings.preventBypasses)
-    assertEquals(listOf(work()), out.profiles)
-
-    // Keeping Prevent bypasses on (or a v1 backup that leaves it unchanged) still applies right away.
-    val keepsOn = turnsOff.copy(preventBypasses = true)
-    val (keptOut, keptQueued) = TimeDelay.submit(s, RestoreBackup(keepsOn), now, newId())
-    assertTrue(keptQueued == null)
-    assertTrue(keptOut.settings.preventBypasses)
-    assertEquals(listOf(night()), keptOut.profiles)
-
-    val v1 = turnsOff.copy(version = 1)
-    val (v1Out, v1Queued) = TimeDelay.submit(s, RestoreBackup(v1), now, newId())
-    assertTrue(v1Queued == null)
-    assertTrue(v1Out.settings.preventBypasses)
+    assertTrue(queued == null)
+    assertFalse(out.settings.preventBypasses)
+    assertEquals(listOf(night()), out.profiles)
+    assertEquals(0L, out.settings.delaySeconds)
   }
 
   @Test fun `a restore waits for the delay in force, not the backup's`() {
@@ -269,7 +247,7 @@ class EditsTest {
 
     val out = TimeDelay.applyDue(s, now + 2 * hour)
     assertEquals(listOf(work(), night()), out.profiles)
-    assertEquals(7200L, out.settings.delaySeconds)
+    assertEquals(0L, out.settings.delaySeconds)
     assertTrue(out.pending.isEmpty())
   }
 

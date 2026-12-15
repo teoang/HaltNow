@@ -228,7 +228,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       title = { Text(stringResource(R.string.delete_profile_title, saved.name)) },
       text = {
         Text(
-          if (saved.enabled && state.settings.strictMode) {
+          if (saved.enabled && state.settings.delaySeconds > 0L) {
             stringResource(R.string.delete_profile_waits, Format.delay(context, state.settings.delaySeconds))
           } else {
             stringResource(R.string.delete_profile_body)

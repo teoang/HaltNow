@@ -28,12 +28,12 @@ No passwords. No workarounds. Just time.
 
 Most blockers fail the same way: when an urge hits, you open the app and switch them off. HaltNow removes that shortcut.
 
-Pick a **Time Delay** once (from 1 minute to several hours), set up your profiles freely, and turn on **Strict Mode** when you're ready:
+Pick a **time delay** (from 1 minute to several days, or 0 while you experiment) and set up your profiles:
 
 | You want to…                                                              | What happens                                           |
 | ------------------------------------------------------------------------- | ------------------------------------------------------ |
 | **Make rules stricter** — block an app, extend hours, lower a limit       | Applies **instantly**                                  |
-| **Make rules looser** — unblock an app, shorten hours, turn a profile off | Waits for your **Time Delay**, then applies on its own |
+| **Make rules looser** — unblock an app, shorten hours, turn a profile off | Waits for your **time delay**, then applies on its own |
 
 Every waiting change shows a live countdown and can be cancelled in one tap. If the urge passes before the timer runs out, you never needed it.
 
@@ -53,12 +53,12 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 ## Built to resist bypasses
 
 <p align="center">
-  <img src=".github/assets/screen-protection.png" width="28%" alt="Settings: Time Delay, Strict Mode, Prevent bypasses mode, Vacation Mode, and Theme">&nbsp;&nbsp;&nbsp;&nbsp;
-  <img src=".github/assets/screen-advanced.png" width="28%" alt="Settings: Advanced Mode and Emergency mode options">
+  <img src=".github/assets/screen-protection.png" width="28%" alt="Settings: Time delay, Prevent bypasses mode, Vacation mode, and Theme">&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".github/assets/screen-advanced.png" width="28%" alt="Settings: Advanced mode and Emergency mode options">
 </p>
 
 - **Prevent bypasses mode** guards Android settings that could stop, reset, or uninstall HaltNow.
-- **Vacation Mode** pauses every profile between two dates without lowering your anti-bypass guard.
+- **Vacation mode** pauses every profile between two dates without lowering your anti-bypass guard.
 - **Emergency mode** *(optional, in Advanced)* lets you briefly pause all blocks from the block banner, protected by a long cooldown.
 - **1:1 JSON backups** save all your profiles and settings.
 

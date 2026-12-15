@@ -42,7 +42,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -673,7 +672,7 @@ fun OptionsEditor(
           val field = "p/${profile.id}/option/${o.name}"
           val on = profile.options.get(o)
           val locked = isPending(field)
-          io.github.teoang.haltnow.ui.components.SettingRow(
+          io.github.teoang.haltnow.ui.components.SwitchSettingRow(
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(
               when (o) {
@@ -685,8 +684,9 @@ fun OptionsEditor(
                 ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
               },
             ),
-            onClick = if (locked) null else ({ onChange(profile.copy(options = profile.options.with(o, !on))) }),
-            trailing = { Switch(checked = on, enabled = !locked, onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) }) },
+            checked = on,
+            enabled = !locked,
+            onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
           )
           Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
           if (o == ProfileOption.DO_NOT_DISTURB && onOpenDndDisplay != null) {

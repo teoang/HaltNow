@@ -10,7 +10,6 @@ import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
-import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.Vacation
 import org.junit.Assert.assertEquals
@@ -46,11 +45,10 @@ class HapticFeedbackPolicyTest {
   }
 
   @Test fun `turning on core modes and profiles plays CONFIRM while ordinary edits do not`() {
-    assertEquals(HapticFeedbackConstants.CONFIRM, hapticForChanges(listOf(SetStrictMode(true)), emptyList(), now))
     assertEquals(HapticFeedbackConstants.CONFIRM, hapticForChanges(listOf(SetPreventBypasses(true)), emptyList(), now))
     assertEquals(HapticFeedbackConstants.CONFIRM, hapticForChanges(listOf(SetVacation(Vacation(now, now + 60_000L))), emptyList(), now))
     assertEquals(HapticFeedbackConstants.CONFIRM, hapticForChanges(listOf(SetEnabled("p1", true)), emptyList(), now))
-    assertNull(hapticForChanges(listOf(SetStrictMode(false)), emptyList(), now))
+    assertNull(hapticForChanges(listOf(SetPreventBypasses(false)), emptyList(), now))
     assertNull(hapticForChanges(listOf(SetDelay(600)), emptyList(), now))
   }
 }

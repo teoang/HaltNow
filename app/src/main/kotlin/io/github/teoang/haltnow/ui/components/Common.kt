@@ -3,6 +3,7 @@ package io.github.teoang.haltnow.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -35,10 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -167,6 +173,41 @@ fun SettingRow(
   }
 }
 
+/** A settings row whose entire surface toggles a [Switch] with unified accessibility semantics. */
+@Composable
+fun SwitchSettingRow(
+  title: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  subtitle: String? = null,
+  icon: ImageVector? = null,
+  enabled: Boolean = true,
+) {
+  Row(
+    modifier
+      .fillMaxWidth()
+      .toggleable(
+        value = checked,
+        enabled = enabled,
+        role = Role.Switch,
+        onValueChange = onCheckedChange,
+      )
+      .padding(horizontal = 16.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+      if (subtitle != null) {
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+    Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+  }
+}
+
 @Composable
 fun AppIcon(packageName: String, size: Dp = 40.dp) {
   val context = LocalContext.current
@@ -231,4 +272,101 @@ fun CountBadge(count: Int, color: Color = MaterialTheme.colorScheme.error) {
   Surface(color = color, contentColor = MaterialTheme.colorScheme.onError, shape = CircleShape) {
     Text(count.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
   }
+}
+
+/** Numbered step instructions with circular badges (used in onboarding and guided sheets). */
+@Composable
+fun NumberedSteps(
+  steps: List<String>,
+  modifier: Modifier = Modifier,
+  badgeColor: Color = MaterialTheme.colorScheme.primaryContainer,
+  badgeContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+) {
+  Column(modifier) {
+    steps.forEachIndexed { i, text ->
+      Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        Surface(
+          color = badgeColor,
+          contentColor = badgeContentColor,
+          shape = CircleShape,
+          modifier = Modifier.size(28.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text("${i + 1}", style = MaterialTheme.typography.labelLarge)
+          }
+        }
+        Text(
+          text,
+          style = MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.padding(start = 12.dp, top = 2.dp),
+        )
+      }
+    }
+  }
+}
+
+/** Classic Nokia 3310 feature-phone silhouette for Dumbphone mode. */
+val DumbphoneIcon: ImageVector by lazy {
+  ImageVector.Builder(
+    name = "Dumbphone",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+  ).apply {
+    path(
+      fill = SolidColor(Color.Black),
+      pathFillType = PathFillType.EvenOdd,
+    ) {
+      // Classic slightly curved candybar silhouette
+      moveTo(12f, 1.4f)
+      curveTo(8.2f, 1.4f, 5.6f, 2.9f, 5.3f, 6.1f)
+      curveTo(5.0f, 9.5f, 5.6f, 13.8f, 6.0f, 17.7f)
+      curveTo(6.2f, 20.8f, 8.2f, 22.6f, 12f, 22.6f)
+      curveTo(15.8f, 22.6f, 17.8f, 20.8f, 18.0f, 17.7f)
+      curveTo(18.4f, 13.8f, 19.0f, 9.5f, 18.7f, 6.1f)
+      curveTo(18.4f, 2.9f, 15.8f, 1.4f, 12f, 1.4f)
+      close()
+
+      // Earpiece slot
+      moveTo(10.6f, 3.0f)
+      horizontalLineTo(13.4f)
+      arcTo(0.45f, 0.45f, 0f, false, true, 13.4f, 3.9f)
+      horizontalLineTo(10.6f)
+      arcTo(0.45f, 0.45f, 0f, false, true, 10.6f, 3.0f)
+      close()
+
+      // Monochrome screen
+      moveTo(8.5f, 5.0f)
+      horizontalLineTo(15.5f)
+      arcTo(0.8f, 0.8f, 0f, false, true, 16.3f, 5.8f)
+      verticalLineTo(9.4f)
+      arcTo(0.8f, 0.8f, 0f, false, true, 15.5f, 10.2f)
+      horizontalLineTo(8.5f)
+      arcTo(0.8f, 0.8f, 0f, false, true, 7.7f, 9.4f)
+      verticalLineTo(5.8f)
+      arcTo(0.8f, 0.8f, 0f, false, true, 8.5f, 5.0f)
+      close()
+
+      // Central Navi key
+      moveTo(10.2f, 11.4f)
+      horizontalLineTo(13.8f)
+      arcTo(0.55f, 0.55f, 0f, false, true, 13.8f, 12.5f)
+      horizontalLineTo(10.2f)
+      arcTo(0.55f, 0.55f, 0f, false, true, 10.2f, 11.4f)
+      close()
+
+      // 3x4 T9 keypad
+      val xs = floatArrayOf(8.9f, 12.0f, 15.1f)
+      val ys = floatArrayOf(14.3f, 16.2f, 18.1f, 20.0f)
+      for (y in ys) {
+        for (x in xs) {
+          moveTo(x - 0.75f, y)
+          arcTo(0.75f, 0.58f, 0f, true, true, x + 0.75f, y)
+          arcTo(0.75f, 0.58f, 0f, true, true, x - 0.75f, y)
+          close()
+        }
+      }
+    }
+  }.build()
 }

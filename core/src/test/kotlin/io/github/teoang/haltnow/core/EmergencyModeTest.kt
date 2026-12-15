@@ -22,7 +22,6 @@ class EmergencyModeTest {
     cooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
   ) = AppState(
     settings = Settings(
-      strictMode = true,
       delaySeconds = 300,
       advancedMode = true,
       emergencyModeEnabled = emergencyEnabled,

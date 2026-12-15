@@ -99,8 +99,9 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
 
 /**
  * A 1:1 backup of profiles and settings (including Vacation Mode and advanced options).
- * Restoring always forces Strict Mode off so the user returns to Setup Mode while keeping
- * everything else (including Prevent bypasses mode if it was on) intact.
+ * Restoring always forces the Time Delay to 0 so the user can review and adjust restored rules
+ * right away (e.g. after moving to a new phone), while keeping everything else (including
+ * Prevent bypasses mode if it was on) intact.
  */
 @Serializable
 data class Backup(
@@ -142,7 +143,7 @@ data class Backup(
       )
     }
 
-    /** Changes that turn [state] into the backup (always forcing Strict Mode off). */
+    /** Changes that turn [state] into the backup (always forcing Time Delay to 0). */
     fun restoreChanges(state: AppState, backup: Backup): List<Change> = buildList {
       val current = state.profiles.associateBy { it.id }
       for (p in backup.profiles) addAll(ProfileDiff.changes(current[p.id], p))
@@ -159,8 +160,7 @@ data class Backup(
       val targetEmergencyDuration = if (v2) backup.emergencyDurationSeconds else s.emergencyDurationSeconds
       val targetEmergencyCooldown = if (v2) backup.emergencyCooldownHours else s.emergencyCooldownHours
       val targetSettings = s.copy(
-        delaySeconds = backup.delaySeconds,
-        strictMode = false,
+        delaySeconds = 0L,
         preventBypasses = targetPrevent,
         theme = backup.theme,
         dayStartMinute = backup.dayStartMinute,
@@ -175,8 +175,7 @@ data class Backup(
       )
       val targetAdvanced = (if (v2) backup.advancedMode else s.advancedMode) || !AdvancedRules.canTurnOff(targetSettings)
 
-      if (s.strictMode) add(SetStrictMode(false))
-      if (backup.delaySeconds != s.delaySeconds) add(SetDelay(backup.delaySeconds))
+      if (s.delaySeconds != 0L) add(SetDelay(0L))
       if (targetPrevent != s.preventBypasses) add(SetPreventBypasses(targetPrevent))
       if (targetVacation != s.vacation) add(SetVacation(targetVacation))
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
@@ -194,24 +193,21 @@ data class Backup(
 }
 
 /**
- * Restores a backup as one change. It waits for the delay in force in Strict Mode, and in setup
- * mode whenever the backup would turn off Prevent bypasses mode. When it applies the backup wins:
- * profiles and settings become the backup's (with Strict Mode forced off), overwriting anything
- * changed meanwhile, and every change still waiting is dropped. A new restore replaces the one
- * waiting (same [field]).
+ * Restores a backup as one change. It waits for the Time Delay in force when the delay is > 0.
+ * When it applies the backup wins: profiles and settings become the backup's (with Time Delay
+ * forced to 0), overwriting anything changed meanwhile, and every change still waiting is
+ * dropped. A new restore replaces the one waiting (same [field]).
  */
 @Serializable
 @SerialName("restore_backup")
 data class RestoreBackup(val backup: Backup) : Change {
   override val field get() = "backup/restore"
   override fun loosens(state: AppState, now: Long) = true
-  override fun delayedInSetupMode(state: AppState) =
-    state.settings.preventBypasses && backup.version >= 2 && !backup.preventBypasses
 
   override fun apply(state: AppState): AppState =
     Backup.restoreChanges(state, backup)
       .fold(state) { s, c -> c.apply(s) }
-      .let { it.copy(profiles = backup.profiles, pending = emptyList(), settings = it.settings.copy(strictMode = false)) }
+      .let { it.copy(profiles = backup.profiles, pending = emptyList(), settings = it.settings.copy(delaySeconds = 0L)) }
 
   /** Whether restoring would change nothing. */
   fun isNoOp(state: AppState): Boolean = Backup.restoreChanges(state, backup).isEmpty()

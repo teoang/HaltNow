@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -71,6 +70,7 @@ import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
 
@@ -591,19 +591,7 @@ private fun Page(
       Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (steps.isNotEmpty()) {
         Spacer(Modifier.height(20.dp))
-        steps.forEachIndexed { i, s ->
-          Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(28.dp)) {
-              Text(
-                "${i + 1}",
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
-              )
-            }
-            Text(s, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
-          }
-        }
+        NumberedSteps(steps)
       }
       if (doneText != null) {
         Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -108,7 +108,7 @@ class OnboardingScreenTest {
 
     // User turns Accessibility on -> automatically advances to Notifications.
     status = status.copy(accessibilityOn = true, resumeTick = status.resumeTick + 1)
-    compose.onNodeWithText("Dumbphone Mode countdowns", substring = true).assertExists()
+    compose.onNodeWithText("Dumbphone mode countdowns", substring = true).assertExists()
     compose.onNodeWithText("Read, reply", substring = true).assertDoesNotExist()
     compose.onNodeWithText("Skip for now").assertDoesNotExist()
 

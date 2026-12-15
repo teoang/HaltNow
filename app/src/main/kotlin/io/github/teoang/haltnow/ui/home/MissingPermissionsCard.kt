@@ -42,6 +42,7 @@ import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.PermissionCheck
+import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.profile.openNotificationAccess
 import io.github.teoang.haltnow.ui.profile.openUsageAccess
 import io.github.teoang.haltnow.ui.startActivitySafely
@@ -144,13 +145,30 @@ internal fun MissingPermissionsList(
         )
       }
       missing.forEach { p ->
+        val steps = stepsFor(p)
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(stringResource(label(p)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
           FilledTonalButton(onClick = { onFix(p) }) { Text(stringResource(R.string.missing_fix)) }
         }
+        if (steps.isNotEmpty()) {
+          NumberedSteps(
+            steps = steps.map { stringResource(it) },
+            modifier = Modifier.padding(top = 4.dp),
+            badgeColor = MaterialTheme.colorScheme.error,
+            badgeContentColor = MaterialTheme.colorScheme.onError,
+          )
+        }
       }
     }
   }
+}
+
+private fun stepsFor(p: Permission): List<Int> = when (p) {
+  Permission.ACCESSIBILITY -> listOf(
+    R.string.missing_accessibility_step1,
+    R.string.missing_accessibility_step2,
+  )
+  else -> emptyList()
 }
 
 private fun label(p: Permission) = when (p) {

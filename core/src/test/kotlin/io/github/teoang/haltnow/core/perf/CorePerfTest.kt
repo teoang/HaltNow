@@ -26,7 +26,7 @@ class CorePerfTest {
 
   /** A heavy but realistic setup: 20 profiles, 150 apps each, limits and sites. */
   private val heavy: AppState = AppState(
-    settings = Settings(strictMode = true, delaySeconds = 3600),
+    settings = Settings(delaySeconds = 3600),
     profiles = (0 until 20).map { i ->
       Profile(
         id = "p$i",

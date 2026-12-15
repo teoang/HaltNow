@@ -35,7 +35,7 @@ class TimeEdgesTest {
   @Test
   fun `the earliest of pending changes, Dumbphone mode and Vacation Mode`() {
     val base = AppState(profiles = listOf(work()))
-    val pending = PendingChange("p", SetStrictMode(false), at("2026-03-02T10:00"), at("2026-03-02T10:01"))
+    val pending = PendingChange("p", SetDelay(0), at("2026-03-02T10:00"), at("2026-03-02T10:01"))
     assertEquals(at("2026-03-02T10:01"), next(base.copy(pending = listOf(pending)), "2026-03-02T10:00:30"))
     val quick = base.copy(quickBlock = QuickBlock(at("2026-03-02T10:15")))
     assertEquals(at("2026-03-02T10:15"), next(quick, "2026-03-02T10:00"))

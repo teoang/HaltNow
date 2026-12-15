@@ -7,7 +7,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +21,7 @@ import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SubOptions
+import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 
 /**
  * The Display settings sub-option under a profile's Do Not Disturb option (#66). HaltNow only
@@ -60,11 +60,12 @@ fun DndDisplayEditor(
     val field = "p/${profile.id}/dnd/${k.name}"
     val on = o.dnd(k) == 1
     val locked = isPending(field)
-    SettingRow(
-      ChangeText.dndTitle(context, k),
+    SwitchSettingRow(
+      title = ChangeText.dndTitle(context, k),
       subtitle = stringResource(desc),
-      onClick = if (locked) null else ({ set(k, if (on) 0 else 1) }),
-      trailing = { Switch(checked = on, enabled = !locked, onCheckedChange = { set(k, if (it) 1 else 0) }) },
+      checked = on,
+      enabled = !locked,
+      onCheckedChange = { set(k, if (it) 1 else 0) },
     )
     Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
   }

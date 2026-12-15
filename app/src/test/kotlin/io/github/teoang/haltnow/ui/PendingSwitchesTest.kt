@@ -32,7 +32,6 @@ import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetPreventBypasses
-import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.Settings
@@ -94,7 +93,6 @@ class PendingSwitchesTest {
       AppState(
         settings = Settings(
           delaySeconds = 3600,
-          strictMode = true,
           preventBypasses = true,
           advancedMode = true,
           lessPreciseLocation = false,
@@ -103,7 +101,6 @@ class PendingSwitchesTest {
           onboardingDone = true,
         ),
         pending = listOf(
-          PendingChange("1", SetStrictMode(false), now, later),
           PendingChange("2", SetPreventBypasses(false), now, later),
           PendingChange("3", SetVacation(Vacation(now, later + 3_600_000L)), now, later),
           PendingChange("4", SetLessPreciseLocation(true), now, later),
@@ -121,37 +118,33 @@ class PendingSwitchesTest {
     }
 
     compose.waitForIdle()
-    assertEquals(true, viewModel.state.value.settings.strictMode)
-    compose.onNodeWithText("Strict Mode").performScrollTo()
-    switchForRow("Strict Mode").assertIsOn().assertIsNotEnabled()
-
     compose.onNodeWithText("Prevent bypasses mode").performScrollTo()
     switchForRow("Prevent bypasses mode").assertIsOn().assertIsNotEnabled()
 
-    compose.onAllNodesWithText("Vacation Mode")[1].performScrollTo()
-    switchForRow("Vacation Mode").assertIsOff().assertIsNotEnabled()
+    compose.onAllNodesWithText("Vacation mode")[1].performScrollTo()
+    switchForRow("Vacation mode").assertIsOff().assertIsNotEnabled()
 
-    compose.onNodeWithText("Use a less precise location function").performScrollTo()
-    switchForRow("Use a less precise location function").assertIsOff().assertIsNotEnabled()
+    compose.onNodeWithText("Privacy-preserving location").performScrollTo()
+    switchForRow("Privacy-preserving location").assertIsOff().assertIsNotEnabled()
 
-    compose.onNodeWithText("Updates wait for the Time Delay").performScrollTo()
-    switchForRow("Updates wait for the Time Delay").assertIsOn().assertIsNotEnabled()
+    compose.onNodeWithText("Updates wait for the time delay").performScrollTo()
+    switchForRow("Updates wait for the time delay").assertIsOn().assertIsNotEnabled()
 
     compose.onNodeWithText("Emergency mode").performScrollTo()
     switchForRow("Emergency mode").assertIsOff().assertIsNotEnabled()
 
-    // Cancelling Strict Mode's pending change re-enables its switch immediately.
-    viewModel.cancel("1")
+    // Cancelling Prevent bypasses' pending change re-enables its switch immediately.
+    viewModel.cancel("2")
     compose.waitForIdle()
-    compose.onNodeWithText("Strict Mode").performScrollTo()
-    switchForRow("Strict Mode").assertIsOn().assertIsEnabled()
+    compose.onNodeWithText("Prevent bypasses mode").performScrollTo()
+    switchForRow("Prevent bypasses mode").assertIsOn().assertIsEnabled()
   }
 
   @Test fun `home profile switch stays on and disables while turning off waits for delay`() {
     val work = Profile(id = "work", name = "Work", enabled = true, alwaysOn = true)
     app.repository.replace(
       AppState(
-        settings = Settings(delaySeconds = 3600, strictMode = true, onboardingDone = true),
+        settings = Settings(delaySeconds = 3600, onboardingDone = true),
         profiles = listOf(work),
       ),
     )
@@ -193,7 +186,7 @@ class PendingSwitchesTest {
     )
     app.repository.replace(
       AppState(
-        settings = Settings(delaySeconds = 3600, strictMode = true, onboardingDone = true),
+        settings = Settings(delaySeconds = 3600, onboardingDone = true),
         profiles = listOf(work),
       ),
     )

@@ -21,8 +21,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BeachAccess
-import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -34,11 +35,11 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbTwilight
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -49,14 +50,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -79,7 +78,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -100,7 +98,6 @@ import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
 import io.github.teoang.haltnow.core.SetEmergencyDuration
 import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
-import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
@@ -121,15 +118,18 @@ import io.github.teoang.haltnow.ui.startActivitySafely
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DelayPicker
+import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SubOptions
 import io.github.teoang.haltnow.ui.components.SubOptionsDivider
+import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -144,7 +144,7 @@ fun SettingsScreen(
   vm: MainViewModel,
   navigate: (Screen) -> Unit,
   onBack: () -> Unit,
-  highlightStrict: Boolean = false,
+  highlightDelay: Boolean = false,
   onHaptic: ((Int) -> Unit)? = null,
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
@@ -187,17 +187,17 @@ fun SettingsScreen(
   }
 
   val scrollState = rememberScrollState()
-  val strictBringIntoView = remember { BringIntoViewRequester() }
-  val strictHighlight = remember { Animatable(0f) }
-  // Android Settings-style highlight pulse when arriving from Setup mode's "Activate Strict Mode".
-  LaunchedEffect(highlightStrict) {
-    if (!highlightStrict) return@LaunchedEffect
+  val delayBringIntoView = remember { BringIntoViewRequester() }
+  val delayHighlight = remember { Animatable(0f) }
+  // Android Settings-style highlight pulse when arriving from Home's "Set Time Delay" card.
+  LaunchedEffect(highlightDelay) {
+    if (!highlightDelay) return@LaunchedEffect
     delay(250)
-    strictBringIntoView.bringIntoView()
+    delayBringIntoView.bringIntoView()
     repeat(2) {
-      strictHighlight.animateTo(1f, tween(300))
+      delayHighlight.animateTo(1f, tween(300))
       delay(300)
-      strictHighlight.animateTo(0f, tween(450))
+      delayHighlight.animateTo(0f, tween(450))
     }
   }
 
@@ -233,47 +233,34 @@ fun SettingsScreen(
       Group {
         SettingRow(
           title = stringResource(R.string.setting_delay),
-          subtitle = Format.delay(context, s.delaySeconds),
+          subtitle = if (s.delaySeconds > 0L) {
+            stringResource(R.string.delay_desc, Format.delay(context, s.delaySeconds))
+          } else {
+            stringResource(R.string.delay_desc_zero)
+          },
           icon = Icons.Rounded.HourglassTop,
           onClick = { delayDialog = true },
+          modifier = Modifier
+            .bringIntoViewRequester(delayBringIntoView)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = delayHighlight.value)),
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/delay") }
-        SettingRow(
-          title = stringResource(R.string.setting_strict),
-          subtitle = stringResource(R.string.strict_desc),
-          icon = Icons.Rounded.Security,
-          modifier = Modifier
-            .bringIntoViewRequester(strictBringIntoView)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = strictHighlight.value)),
-          trailing = {
-            Switch(
-              checked = s.strictMode,
-              enabled = state.pendingOn("settings/strict") == null,
-              onCheckedChange = { vm.submit(SetStrictMode(it)) },
-            )
-          },
-        )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/strict") }
-        SettingRow(
+        SwitchSettingRow(
           title = stringResource(R.string.setting_prevent_bypasses),
           subtitle = stringResource(R.string.prevent_bypasses_desc),
-          icon = Icons.Rounded.Shield,
+          icon = Icons.Rounded.Security,
+          checked = s.preventBypasses,
+          enabled = state.pendingOn("settings/prevent_bypasses") == null,
+          onCheckedChange = { on ->
+            when {
+              !on -> vm.submit(SetPreventBypasses(false))
+              adminOn -> vm.submit(SetPreventBypasses(true))
+              else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
+            }
+          },
           modifier = Modifier
             .bringIntoViewRequester(preventBringIntoView)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = preventHighlight.value)),
-          trailing = {
-            Switch(
-              checked = s.preventBypasses,
-              enabled = state.pendingOn("settings/prevent_bypasses") == null,
-              onCheckedChange = { on ->
-                when {
-                  !on -> vm.submit(SetPreventBypasses(false))
-                  adminOn -> vm.submit(SetPreventBypasses(true))
-                  else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
-                }
-              },
-            )
-          },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/prevent_bypasses") }
       }
@@ -281,20 +268,16 @@ fun SettingsScreen(
       SectionHeader(stringResource(R.string.setting_vacation))
       Group {
         val v = s.vacation?.takeIf { it.endsAt > now }
-        SettingRow(
+        // On opens the period dialog; off ends or cancels the period right away (it tightens).
+        SwitchSettingRow(
           title = stringResource(R.string.setting_vacation),
           subtitle = v?.let {
             stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
           } ?: stringResource(R.string.vacation_desc),
           icon = Icons.Rounded.BeachAccess,
-          trailing = {
-            // On opens the period dialog; off ends or cancels the period right away (it tightens).
-            Switch(
-              checked = state.vacationSet(now),
-              enabled = state.pendingOn("settings/vacation") == null,
-              onCheckedChange = { on -> if (on) vacationDialog = true else vm.submit(SetVacation(null)) },
-            )
-          },
+          checked = state.vacationSet(now),
+          enabled = state.pendingOn("settings/vacation") == null,
+          onCheckedChange = { on -> if (on) vacationDialog = true else vm.submit(SetVacation(null)) },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/vacation") }
       }
@@ -318,17 +301,13 @@ fun SettingsScreen(
       SectionHeader(stringResource(R.string.section_advanced))
       Group {
         val canTurnOff = AdvancedRules.canTurnOff(s)
-        SettingRow(
+        SwitchSettingRow(
           title = stringResource(R.string.setting_advanced),
           subtitle = stringResource(if (s.advancedMode && !canTurnOff) R.string.advanced_locked else R.string.advanced_desc),
-          icon = Icons.Rounded.Science,
-          trailing = {
-            Switch(
-              checked = s.advancedMode,
-              enabled = !s.advancedMode || canTurnOff,
-              onCheckedChange = { vm.submit(SetAdvancedMode(it)) },
-            )
-          },
+          icon = Icons.Rounded.Tune,
+          checked = s.advancedMode,
+          enabled = !s.advancedMode || canTurnOff,
+          onCheckedChange = { vm.submit(SetAdvancedMode(it)) },
         )
         AnimatedVisibility(visible = s.advancedMode) {
           Column {
@@ -340,51 +319,38 @@ fun SettingsScreen(
               onClick = { dayStartDialog = true },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
-            SettingRow(
+            SwitchSettingRow(
               title = stringResource(R.string.setting_less_precise),
               subtitle = stringResource(R.string.less_precise_desc),
               icon = Icons.Rounded.LocationOn,
-              trailing = {
-                Switch(
-                  checked = s.lessPreciseLocation,
-                  enabled = state.pendingOn("settings/less_precise_location") == null,
-                  onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
-                )
-              },
+              checked = s.lessPreciseLocation,
+              enabled = state.pendingOn("settings/less_precise_location") == null,
+              onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
-            SettingRow(
+            SwitchSettingRow(
               title = stringResource(R.string.setting_updates_wait),
               subtitle = stringResource(R.string.updates_wait_desc),
               icon = Icons.Rounded.SystemUpdate,
-              trailing = {
-                Switch(
-                  checked = s.updatesWaitForDelay,
-                  enabled = state.pendingOn("settings/updates_wait") == null,
-                  onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
-                )
-              },
+              checked = s.updatesWaitForDelay,
+              enabled = state.pendingOn("settings/updates_wait") == null,
+              onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
-            SettingRow(
+            SwitchSettingRow(
               title = stringResource(R.string.setting_skip_dumbphone_countdown),
               subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
-              icon = Icons.Rounded.Block,
-              trailing = {
-                Switch(checked = s.skipDumbphoneCountdown, onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) })
-              },
+              icon = DumbphoneIcon,
+              checked = s.skipDumbphoneCountdown,
+              onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) },
             )
-            SettingRow(
+            SwitchSettingRow(
               title = stringResource(R.string.setting_emergency_mode),
               subtitle = stringResource(R.string.emergency_mode_desc),
               icon = Icons.Rounded.Warning,
-              trailing = {
-                Switch(
-                  checked = s.emergencyModeEnabled,
-                  enabled = state.pendingOn("settings/emergency_enabled") == null,
-                  onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },
-                )
-              },
+              checked = s.emergencyModeEnabled,
+              enabled = state.pendingOn("settings/emergency_enabled") == null,
+              onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },
             )
             Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
             val showEmergencyOptions = s.emergencyModeEnabled ||
@@ -397,16 +363,16 @@ fun SettingsScreen(
               SubOptions {
                 SettingRow(
                   title = stringResource(R.string.setting_emergency_duration),
-                  subtitle = stringResource(R.string.emergency_duration_value, s.emergencyDurationSeconds),
-                  icon = Icons.Rounded.HourglassTop,
+                  subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
+                  icon = Icons.Rounded.Timer,
                   onClick = { emergencyDurationDialog = true },
                 )
                 Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
                 SubOptionsDivider()
                 SettingRow(
                   title = stringResource(R.string.setting_emergency_cooldown),
-                  subtitle = stringResource(R.string.emergency_cooldown_value, s.emergencyCooldownHours),
-                  icon = Icons.Rounded.HourglassTop,
+                  subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
+                  icon = Icons.Rounded.AcUnit,
                   onClick = { emergencyCooldownDialog = true },
                 )
                 Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
@@ -418,11 +384,12 @@ fun SettingsScreen(
 
       SectionHeader(stringResource(R.string.section_privacy))
       Group {
-        SettingRow(
+        SwitchSettingRow(
           title = stringResource(R.string.setting_analytics),
           subtitle = stringResource(R.string.analytics_desc),
           icon = Icons.Rounded.Insights,
-          trailing = { Switch(checked = s.analytics, onCheckedChange = { vm.submit(SetAnalytics(it)) }) },
+          checked = s.analytics,
+          onCheckedChange = { vm.submit(SetAnalytics(it)) },
         )
       }
 
@@ -455,7 +422,7 @@ fun SettingsScreen(
         SettingRow(
           title = stringResource(R.string.setting_reset),
           subtitle = stringResource(R.string.reset_desc),
-          icon = Icons.Rounded.Restore,
+          icon = Icons.Rounded.CleaningServices,
           onClick = {
             if (s.preventBypasses) haptic(HapticFeedbackConstants.REJECT)
             resetSheet = true
@@ -484,12 +451,7 @@ fun SettingsScreen(
     AlertDialog(
       onDismissRequest = { delayDialog = false },
       title = { Text(stringResource(R.string.setting_delay)) },
-      text = {
-        Column {
-          Text(stringResource(R.string.delay_desc), style = MaterialTheme.typography.bodyMedium)
-          DelayPicker(value, { value = it })
-        }
-      },
+      text = { DelayPicker(value, { value = it }) },
       confirmButton = {
         TextButton(onClick = {
           delayDialog = false
@@ -524,32 +486,25 @@ fun SettingsScreen(
     )
   }
   if (emergencyDurationDialog) {
-    var text by remember { mutableStateOf(s.emergencyDurationSeconds.toString()) }
-    val parsed = text.toIntOrNull()
-    val valid = parsed != null && parsed in EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS
+    var seconds by remember { mutableIntStateOf(s.emergencyDurationSeconds) }
     AlertDialog(
       onDismissRequest = { emergencyDurationDialog = false },
       title = { Text(stringResource(R.string.setting_emergency_duration)) },
       text = {
-        OutlinedTextField(
-          value = text,
-          onValueChange = { input -> text = input.filter { it.isDigit() }.take(2) },
-          label = { Text(stringResource(R.string.emergency_duration_hint)) },
-          isError = !valid,
-          singleLine = true,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          modifier = Modifier.fillMaxWidth(),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.emergency_duration_value, seconds), style = MaterialTheme.typography.titleMedium)
+          Slider(
+            value = seconds.toFloat(),
+            onValueChange = { seconds = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_SECONDS, EMERGENCY_MAX_SECONDS) },
+            valueRange = EMERGENCY_MIN_SECONDS.toFloat()..EMERGENCY_MAX_SECONDS.toFloat(),
+          )
+        }
       },
       confirmButton = {
-        TextButton(
-          enabled = valid,
-          onClick = {
-            emergencyDurationDialog = false
-            val v = parsed ?: return@TextButton
-            if (v != s.emergencyDurationSeconds) vm.submit(SetEmergencyDuration(v))
-          },
-        ) { Text(stringResource(R.string.save)) }
+        TextButton(onClick = {
+          emergencyDurationDialog = false
+          if (seconds != s.emergencyDurationSeconds) vm.submit(SetEmergencyDuration(seconds))
+        }) { Text(stringResource(R.string.save)) }
       },
       dismissButton = { TextButton(onClick = { emergencyDurationDialog = false }) { Text(stringResource(R.string.cancel)) } },
     )
@@ -568,7 +523,6 @@ fun SettingsScreen(
             valueRange = EMERGENCY_MIN_COOLDOWN_HOURS.toFloat()..EMERGENCY_MAX_COOLDOWN_HOURS.toFloat(),
             steps = EMERGENCY_MAX_COOLDOWN_HOURS - EMERGENCY_MIN_COOLDOWN_HOURS - 1,
           )
-          Text(stringResource(R.string.emergency_cooldown_hint), style = MaterialTheme.typography.bodySmall)
         }
       },
       confirmButton = {
@@ -587,7 +541,12 @@ fun SettingsScreen(
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.reset_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (s.preventBypasses) {
-          Text(stringResource(R.string.reset_sheet_body_protected), style = MaterialTheme.typography.bodyLarge)
+          NumberedSteps(
+            listOf(
+              stringResource(R.string.prevent_bypasses_step1),
+              stringResource(R.string.reset_step2),
+            ),
+          )
           Button(onClick = {
             resetSheet = false
             preventHighlightTrigger++
@@ -610,7 +569,12 @@ fun SettingsScreen(
     ModalBottomSheet(onDismissRequest = { uninstallSheet = false }) {
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.uninstall_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(R.string.uninstall_sheet_body), style = MaterialTheme.typography.bodyLarge)
+        NumberedSteps(
+          listOf(
+            stringResource(R.string.prevent_bypasses_step1),
+            stringResource(R.string.uninstall_step2),
+          ),
+        )
         Button(onClick = {
           uninstallSheet = false
           preventHighlightTrigger++
@@ -690,34 +654,26 @@ private fun UpdatesSection(vm: MainViewModel) {
         )
       }
       // Only HaltNow's own choice: turning it off never touches the notification permission.
-      SettingRow(
+      SwitchSettingRow(
         title = stringResource(R.string.update_notifications),
         subtitle = stringResource(
           if (notify && !notifGranted) R.string.update_notifications_desc else R.string.update_notifications_info,
         ),
         icon = Icons.Rounded.Notifications,
-        trailing = {
-          Switch(
-            checked = notify && notifGranted,
-            onCheckedChange = { on ->
-              vm.updater.setNotify(on)
-              if (on && !notifGranted) requestNotifications()
-            },
-          )
+        checked = notify && notifGranted,
+        onCheckedChange = { on ->
+          vm.updater.setNotify(on)
+          if (on && !notifGranted) requestNotifications()
         },
       )
-      SettingRow(
+      SwitchSettingRow(
         title = stringResource(R.string.update_beta),
-        subtitle = stringResource(if (beta) R.string.update_beta_on else R.string.update_beta_off),
+        subtitle = stringResource(R.string.update_beta_desc),
         icon = Icons.Rounded.Science,
-        trailing = {
-          Switch(
-            checked = beta,
-            onCheckedChange = { on ->
-              vm.updater.setBeta(on)
-              scope.launch { vm.updater.check(force = true) }
-            },
-          )
+        checked = beta,
+        onCheckedChange = { on ->
+          vm.updater.setBeta(on)
+          scope.launch { vm.updater.check(force = true) }
         },
       )
     }

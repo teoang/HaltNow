@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -87,6 +85,7 @@ import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
@@ -187,7 +186,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       }
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
-      if (!state.settings.strictMode) item("setup") { SetupModeCard(onActivateStrict = { navigate(Screen.Settings(highlightStrict = true)) }) }
+      if (state.settings.delaySeconds == 0L) item("setup") { NoDelayCard(onSetDelay = { navigate(Screen.Settings(highlightDelay = true)) }) }
       if (state.inEmergency(now)) item("emergency") { EmergencyCard(state, now) }
       if (state.onVacation(now)) item("vacation") { VacationCard(state) }
       // Above the Profiles header, so it doesn't read as one more profile (#25).
@@ -393,7 +392,7 @@ internal fun QuickBlockCardContent(
   ) {
     Column(Modifier.padding(20.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Block, null)
+        Icon(DumbphoneIcon, null)
         Text(
           stringResource(if (active != null && countdown == null) R.string.quick_block_active else R.string.quick_block_title),
           style = MaterialTheme.typography.titleLarge,
@@ -464,7 +463,7 @@ internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
 }
 
 @Composable
-private fun SetupModeCard(onActivateStrict: () -> Unit) {
+private fun NoDelayCard(onSetDelay: () -> Unit) {
   Card(
     modifier = Modifier.fillMaxWidth(),
     colors = CardDefaults.cardColors(
@@ -475,18 +474,18 @@ private fun SetupModeCard(onActivateStrict: () -> Unit) {
   ) {
     Column(Modifier.padding(20.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Construction, null)
+        Icon(Icons.Rounded.HourglassTop, null)
         Text(
-          stringResource(R.string.setup_mode_title),
+          stringResource(R.string.no_delay_title),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.padding(start = 12.dp),
         )
       }
       Spacer(Modifier.height(4.dp))
-      Text(stringResource(R.string.setup_mode_body), style = MaterialTheme.typography.bodyMedium)
+      Text(stringResource(R.string.no_delay_body), style = MaterialTheme.typography.bodyMedium)
       Spacer(Modifier.height(12.dp))
-      Button(onClick = onActivateStrict) { Text(stringResource(R.string.activate_strict)) }
+      Button(onClick = onSetDelay) { Text(stringResource(R.string.set_time_delay)) }
     }
   }
 }

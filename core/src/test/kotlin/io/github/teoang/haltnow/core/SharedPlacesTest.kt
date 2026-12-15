@@ -12,7 +12,7 @@ class SharedPlacesTest {
   private val gym = Place("Gym", 45.4700, 9.2000, radiusMeters = 150, id = "place-gym")
 
   private fun strictState(vararg profiles: Profile): AppState = AppState(
-    settings = Settings(strictMode = true, delaySeconds = 300),
+    settings = Settings(delaySeconds = 300),
     profiles = profiles.toList(),
   )
 

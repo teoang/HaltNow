@@ -12,7 +12,7 @@ fun cond(iso: String, usage: UsageLedger = UsageLedger(), places: Map<String, Pl
   Conditions(at(iso), ROME, usage, places)
 
 fun strict(vararg profiles: Profile, delaySeconds: Long = 3600) = AppState(
-  settings = Settings(delaySeconds = delaySeconds, strictMode = true, onboardingDone = true),
+  settings = Settings(delaySeconds = delaySeconds, onboardingDone = true),
   profiles = profiles.toList(),
 )
 

@@ -141,7 +141,6 @@ data class EmergencySession(
 data class Settings(
   /** The Time Delay `D`, in seconds. Default 1 min, minimum 0. */
   val delaySeconds: Long = 60,
-  val strictMode: Boolean = false,
   val onboardingDone: Boolean = false,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,

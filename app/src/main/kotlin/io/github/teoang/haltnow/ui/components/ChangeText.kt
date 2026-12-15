@@ -2,7 +2,6 @@ package io.github.teoang.haltnow.ui.components
 
 import android.content.Context
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.MoveProfile
 import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.SetUpdatesWait
@@ -93,7 +92,6 @@ object ChangeText {
       is SetNewApp -> ChangeLine(inProfile(appLabel(change.packageName)), s(if (change.blocked) R.string.value_blocked else R.string.value_not_blocked))
       is SetQuickBlockEnd -> ChangeLine(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
       is SetDelay -> ChangeLine(s(R.string.setting_delay), Format.delay(context, change.seconds))
-      is SetStrictMode -> ChangeLine(s(R.string.setting_strict), onOff(change.on))
       is FinishOnboarding -> ChangeLine(s(R.string.app_name), s(R.string.value_on))
       is SetPreventBypasses -> ChangeLine(s(R.string.setting_prevent_bypasses), onOff(change.on))
       is SetTheme -> ChangeLine(s(R.string.setting_theme), themeText(context, change.theme))

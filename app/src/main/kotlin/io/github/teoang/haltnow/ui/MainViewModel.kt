@@ -17,7 +17,6 @@ import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetPreventBypasses
-import io.github.teoang.haltnow.core.SetStrictMode
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.data.AppEntry
@@ -124,7 +123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   val haptics: SharedFlow<Int> = _haptics.asSharedFlow()
 
   /**
-   * A confirmation for the changes that matter (Strict Mode, Prevent bypasses mode, Vacation Mode,
+   * A confirmation for the changes that matter (Prevent bypasses mode, Vacation Mode,
    * creating or turning on a profile, extending Dumbphone mode, or restoring a backup right away),
    * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.
    */
@@ -184,7 +183,7 @@ internal fun hapticForChanges(
 ): Int? {
   if (queued.isNotEmpty()) return HapticFeedbackConstants.CLOCK_TICK
   val important = changes.any {
-    (it is SetStrictMode && it.on) || (it is SetPreventBypasses && it.on) ||
+    (it is SetPreventBypasses && it.on) ||
       (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled) ||
       it is CreateProfile || it is RestoreBackup ||
       (it is SetQuickBlockEnd && it.endsAt > now)

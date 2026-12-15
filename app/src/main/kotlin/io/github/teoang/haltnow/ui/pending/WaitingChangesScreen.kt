@@ -73,13 +73,15 @@ fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item {
-        Text(
-          stringResource(R.string.waiting_intro, Format.delay(context, state.settings.delaySeconds)),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-        )
+      if (state.settings.delaySeconds > 0L) {
+        item {
+          Text(
+            stringResource(R.string.delay_desc, Format.delay(context, state.settings.delaySeconds)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+          )
+        }
       }
       items(pending, key = { it.id }) { p ->
         val line = ChangeText.describe(context, p.change, state, vm::label)

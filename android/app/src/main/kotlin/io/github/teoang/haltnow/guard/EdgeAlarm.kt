@@ -50,7 +50,7 @@ class EdgeReceiver : BroadcastReceiver() {
       val state = repo.state.value
       NotificationGuard.running?.apply()
       DumbphoneLiveUpdate.sync(app, state, repo.now())
-      app.places.sync(state)
+      app.places.sync(state, repo.now())
     } catch (e: Exception) {
       Log.e("HaltNow", "Time edge failed", e)
     } finally {

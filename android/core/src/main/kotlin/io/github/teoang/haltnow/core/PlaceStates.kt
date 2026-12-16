@@ -1,19 +1,59 @@
 package io.github.teoang.haltnow.core
 
+import java.time.Instant
+import java.time.ZoneId
+
 /**
  * Where the phone is, place by place, as geofences report it (#56). A geofence entry or exit
- * updates its place; a fresh location (on unlock, when an app opens) updates them all. The last
- * report stays true until the next one: geofences report every crossing, so it doesn't age.
- * A place with no report yet is unknown, and unknown blocks.
+ * updates its place; a single initial location on registration fills in places the phone starts
+ * outside of. The last report stays true until the next one: geofences report every crossing,
+ * so it doesn't age. A place with no report yet is unknown, and unknown blocks.
  */
 object PlaceStates {
 
   /** Identifies a circle: the geofence id. Places with the same circle share it. */
   fun key(p: Place) = "${p.latitude},${p.longitude},${p.radiusMeters}"
 
-  /** The circles to watch: the places of the profiles that are on. */
-  fun wanted(state: AppState): Map<String, Place> =
-    state.profiles.filter { it.enabled }.flatMap { it.places }.associateBy(::key)
+  /** Whether [p] has any rule or option that can take effect when active. */
+  fun hasRules(p: Profile): Boolean =
+    p.appMode == BlockMode.ALL_EXCEPT ||
+      p.apps.isNotEmpty() ||
+      p.newApps.isNotEmpty() ||
+      p.siteMode == BlockMode.ALL_EXCEPT ||
+      p.sites.isNotEmpty() ||
+      p.limits.isNotEmpty() ||
+      ProfileOption.entries.any { it != ProfileOption.BLOCK_NEW_APPS && p.options.get(it) }
+
+  /** Whether [p] has an effect that still runs while the screen is off. */
+  fun actsWithScreenOff(p: Profile): Boolean =
+    p.options.doNotDisturb || p.options.hideNotifications || p.options.pausePlayback
+
+  /**
+   * The circles to watch right now: the places of the profiles that are on, have at least one
+   * active rule or option, and are in their schedule window (and not on vacation).
+   *
+   * When [screenOn] is false and [onlyScreenOffEffects] is true (periodic polling without
+   * geofences), only profiles whose effects run with the screen off need location updates.
+   */
+  fun wanted(
+    state: AppState,
+    now: Long,
+    zone: ZoneId,
+    screenOn: Boolean = true,
+    onlyScreenOffEffects: Boolean = false,
+  ): Map<String, Place> {
+    if (state.onVacation(now)) return emptyMap()
+    val t = Instant.ofEpochMilli(now).atZone(zone)
+    return state.profiles
+      .filter {
+        it.enabled &&
+          hasRules(it) &&
+          Schedule.inWindow(it, t) &&
+          (screenOn || !onlyScreenOffEffects || actsWithScreenOff(it))
+      }
+      .flatMap { it.places }
+      .associateBy(::key)
+  }
 
   /** Inside or outside each of [places], from a [fix]. Only its center counts (SPEC §1). */
   fun fromFix(places: Collection<Place>, fix: Fix): Map<String, Boolean> =

@@ -11,6 +11,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest as SystemLocationRequest
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.CurrentLocationRequest
@@ -23,21 +24,24 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Fix
 import io.github.teoang.haltnow.core.Geo
+import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceStates
 import io.github.teoang.haltnow.core.PlaceStatus
 import io.github.teoang.haltnow.guard.NotificationGuard
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where the phone is relative to each profile's places (SPEC §0-1).
  *
- * With Google Play services, each place that a profile which is on uses is a geofence (#56):
- * entering or leaving it updates that place right away, with no location requests in between.
- * Geofence reports can come a few minutes late in the background, so a fresh location is also
- * asked for when the phone is unlocked or an app opens, at most once a minute.
+ * With Google Play services, each place of an active (enabled, non-empty, in-schedule,
+ * non-vacation) profile is a geofence (#56): entering or leaving it updates that place right away,
+ * with a single initial location check on registration so outside places don't stay unknown, and
+ * no polling in between.
  *
  * "Use a less precise location function" works without Google: Android's own fused provider,
- * asked every minute while some profile that is on has places.
+ * asked every 3 minutes while a profile with places is in its window (paused with the screen off
+ * unless an active profile with places uses DND, hidden notifications, or pause playback).
  *
  * No permission, location off, geofences not available or no report yet: the status is
  * unknown, and unknown blocks.
@@ -51,10 +55,14 @@ class PlaceTracker(private val context: Context) {
   private val inside = ConcurrentHashMap<String, Boolean>()
   @Volatile private var watched: Set<String> = emptySet()
   private var lastRegister = 0L
-  private var lastRefresh = 0L
 
-  private var running: Source? = null
+  @Volatile private var running: Source? = null
   private var systemFallback = false
+
+  internal val isTracking: Boolean get() = running != null
+  internal val isSystemFallbackActive: Boolean get() = systemFallback
+  internal var currentLocationRequests: Int = 0
+    private set
 
   private enum class Source { GOOGLE, SYSTEM }
 
@@ -83,11 +91,20 @@ class PlaceTracker(private val context: Context) {
 
   private fun locationOn() = context.getSystemService(LocationManager::class.java).isLocationEnabled
 
-  /** Starts, switches or stops tracking to match the rules. Call it when the state changes. */
-  fun sync(state: AppState) {
+  private fun isScreenOn() = context.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+
+  /** Starts, switches or stops tracking to match the rules, schedule and screen state. */
+  fun sync(
+    state: AppState,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+    screenOn: Boolean = isScreenOn(),
+  ) {
+    val useSystem = state.settings.lessPreciseLocation
+    val places = PlaceStates.wanted(state, now, zone, screenOn = screenOn, onlyScreenOffEffects = useSystem)
     val wanted = when {
-      !hasPermission() || PlaceStates.wanted(state).isEmpty() -> null
-      state.settings.lessPreciseLocation -> Source.SYSTEM
+      !hasPermission() || places.isEmpty() -> null
+      useSystem -> Source.SYSTEM
       else -> Source.GOOGLE
     }
     if (wanted != running) {
@@ -95,23 +112,21 @@ class PlaceTracker(private val context: Context) {
       if (wanted == Source.SYSTEM) startSystem()
       running = wanted
     }
-    if (running == Source.GOOGLE) syncGeofences(state)
-  }
-
-  /**
-   * A fresh location, for when the phone is unlocked or an app opens: geofence reports can be
-   * late. At most once a minute, and only while geofences are in use.
-   */
-  fun refresh() {
-    if (running != Source.GOOGLE) return
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastRefresh < REFRESH_MS) return
-    lastRefresh = now
-    currentLocation()
+    if (running == Source.GOOGLE) {
+      val needsFallbackNow = screenOn ||
+        PlaceStates.wanted(state, now, zone, screenOn = false, onlyScreenOffEffects = true).isNotEmpty()
+      if (systemFallback && !needsFallbackNow) {
+        stopSystemFallback()
+        lastRegister = 0L
+      }
+      syncGeofences(places, needsFallbackNow)
+    }
   }
 
   fun stop() {
-    when (running) {
+    val prev = running
+    running = null
+    when (prev) {
       Source.GOOGLE -> {
         runCatching { LocationServices.getGeofencingClient(context).removeGeofences(geofenceIntent(context)) }
         stopSystemFallback()
@@ -122,7 +137,7 @@ class PlaceTracker(private val context: Context) {
       null -> {}
     }
     fix = null
-    running = null
+    lastRegister = 0L
   }
 
   // ---- Google: geofences ----
@@ -130,10 +145,10 @@ class PlaceTracker(private val context: Context) {
   /**
    * Registers the circles to watch when they change, and again when location comes back on
    * (Android drops geofences when it's turned off). A failed registration is retried a minute
-   * later; meanwhile the places are unknown.
+   * later; meanwhile the places are unknown (or served by the system fallback).
    */
   @SuppressLint("MissingPermission")
-  private fun syncGeofences(state: AppState) {
+  private fun syncGeofences(places: Map<String, Place>, allowFallback: Boolean) {
     if (!locationOn()) {
       watched = emptySet()
       inside.clear()
@@ -141,7 +156,6 @@ class PlaceTracker(private val context: Context) {
       stopSystemFallback()
       return
     }
-    val places = PlaceStates.wanted(state)
     if (places.keys == watched) return
     val now = SystemClock.elapsedRealtime()
     if (now - lastRegister < REGISTER_RETRY_MS && lastRegister != 0L) return
@@ -161,8 +175,10 @@ class PlaceTracker(private val context: Context) {
       .build()
     runCatching {
       client.removeGeofences(geofenceIntent(context)).addOnCompleteListener {
+        if (running != Source.GOOGLE) return@addOnCompleteListener
         client.addGeofences(request, geofenceIntent(context))
           .addOnSuccessListener {
+            if (running != Source.GOOGLE) return@addOnSuccessListener
             Log.d(TAG, "Geofences registered: ${places.size}")
             stopSystemFallback()
             watched = places.keys
@@ -172,13 +188,26 @@ class PlaceTracker(private val context: Context) {
             currentLocation()
           }
           .addOnFailureListener {
+            if (running != Source.GOOGLE) return@addOnFailureListener
             Log.w(TAG, "Geofences not available", it)
-            // Fall back to periodic location updates while retrying geofence registration.
-            startSystemFallback()
-            currentLocation()
+            onGeofenceRegistrationFailed(allowFallback)
           }
       }
     }
+  }
+
+  /**
+   * Falls back to periodic system updates while continuing to retry geofence registration.
+   * Only requests an extra initial location on the first transition into fallback (and only if
+   * no fix is known yet) so retries don't double-poll alongside the system fallback.
+   */
+  internal fun onGeofenceRegistrationFailed(allowFallback: Boolean) {
+    if (!allowFallback) {
+      stopSystemFallback()
+      return
+    }
+    val started = startSystemFallback()
+    if (started && fix == null) currentLocation()
   }
 
   /** A geofence report: the circles entered or left. */
@@ -198,21 +227,25 @@ class PlaceTracker(private val context: Context) {
 
   @SuppressLint("MissingPermission")
   private fun currentLocation() {
-    if (!hasPermission() || !locationOn()) return
+    if (running != Source.GOOGLE || !hasPermission() || !locationOn()) return
+    currentLocationRequests++
     val request = CurrentLocationRequest.Builder()
       .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
       .setDurationMillis(10_000)
       .build()
     val client = LocationServices.getFusedLocationProviderClient(context)
     fun use(l: Location) {
-      val state = (context.applicationContext as? HaltNowApp)?.repository?.state?.value ?: return
-      val fresh = Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: System.currentTimeMillis())
+      if (running != Source.GOOGLE) return
+      val repo = (context.applicationContext as? HaltNowApp)?.repository ?: return
+      val now = repo.now()
+      val fresh = Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: now)
       fix = fresh
-      inside.putAll(PlaceStates.fromFix(PlaceStates.wanted(state).values, fresh))
+      inside.putAll(PlaceStates.fromFix(PlaceStates.wanted(repo.state.value, now, ZoneId.systemDefault()).values, fresh))
       changed()
     }
     runCatching {
       client.getCurrentLocation(request, null).addOnSuccessListener { l ->
+        if (running != Source.GOOGLE) return@addOnSuccessListener
         Log.d(TAG, "Current location: ${if (l == null) "none" else "found"}")
         if (l != null) return@addOnSuccessListener use(l)
         // None without GPS (no network location, for example): ask once with GPS.
@@ -239,10 +272,11 @@ class PlaceTracker(private val context: Context) {
     changed()
   }
 
-  private fun startSystemFallback() {
-    if (systemFallback || running != Source.GOOGLE) return
+  private fun startSystemFallback(): Boolean {
+    if (systemFallback || running != Source.GOOGLE) return false
     systemFallback = true
     startSystem()
+    return true
   }
 
   private fun stopSystemFallback() {
@@ -270,9 +304,8 @@ class PlaceTracker(private val context: Context) {
 
   companion object {
     private const val TAG = "HaltNow"
-    private const val INTERVAL_MS = 60_000L
-    private const val MIN_INTERVAL_MS = 20_000L
-    private const val REFRESH_MS = 60_000L
+    private const val INTERVAL_MS = 3 * 60_000L
+    private const val MIN_INTERVAL_MS = 60_000L
     private const val REGISTER_RETRY_MS = 60_000L
 
     // Mutable: Play services adds the transition details to it.

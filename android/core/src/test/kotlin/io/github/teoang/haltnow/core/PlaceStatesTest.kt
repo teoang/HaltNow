@@ -12,10 +12,88 @@ class PlaceStatesTest {
 
   private fun state(vararg p: Profile) = AppState(profiles = p.toList())
 
-  @Test fun `only the places of profiles that are on are watched`() {
-    val on = work().copy(enabled = true, places = listOf(duomo))
-    val off = work().copy(id = "off", enabled = false, places = listOf(east))
-    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(on, off)).keys)
+  @Test fun `only the places of profiles that are on and in their schedule are watched`() {
+    val on = work().copy(enabled = true, startMinute = 10 * 60, endMinute = 13 * 60, places = listOf(duomo))
+    val off = work().copy(id = "off", enabled = false, alwaysOn = true, places = listOf(east))
+    val s = state(on, off)
+    // Monday inside 10:00-13:00.
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(s, at("2026-03-02T10:00"), ROME).keys)
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(s, at("2026-03-02T12:59"), ROME).keys)
+    // Outside 10:00-13:00 (before start, at end, later, or on a weekend): no location needed.
+    assertEquals(emptySet<String>(), PlaceStates.wanted(s, at("2026-03-02T09:59"), ROME).keys)
+    assertEquals(emptySet<String>(), PlaceStates.wanted(s, at("2026-03-02T13:00"), ROME).keys)
+    assertEquals(emptySet<String>(), PlaceStates.wanted(s, at("2026-03-02T14:00"), ROME).keys)
+    assertEquals(emptySet<String>(), PlaceStates.wanted(s, at("2026-03-07T11:00"), ROME).keys)
+  }
+
+  @Test fun `always-on profiles watch their places at any time except during vacation`() {
+    val p = work().copy(enabled = true, alwaysOn = true, places = listOf(duomo))
+    val base = state(p)
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(base, at("2026-03-07T03:00"), ROME).keys)
+
+    val vacation = base.copy(
+      settings = Settings(vacation = Vacation(at("2026-03-02T10:00"), at("2026-03-05T10:00"))),
+    )
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(vacation, at("2026-03-02T09:59"), ROME).keys)
+    assertEquals(emptySet<String>(), PlaceStates.wanted(vacation, at("2026-03-02T12:00"), ROME).keys)
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(vacation, at("2026-03-05T10:00"), ROME).keys)
+  }
+
+  @Test fun `short emergency mode keeps watching places so geofences do not cold-restart`() {
+    val p = work().copy(enabled = true, alwaysOn = true, places = listOf(duomo))
+    val start = at("2026-03-02T11:00")
+    val s = state(p).copy(emergency = EmergencySession(start, start + 30_000L, start + 12 * HOUR_MS))
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(s, start + 10_000L, ROME).keys)
+  }
+
+  @Test fun `empty profiles without rules or options do not watch places`() {
+    val empty = Profile(id = "empty", name = "Empty", enabled = true, alwaysOn = true, places = listOf(duomo))
+    val now = at("2026-03-02T11:00")
+    assertEquals(emptySet<String>(), PlaceStates.wanted(state(empty), now, ROME).keys)
+    // Only blockNewApps on with no caught apps yet doesn't block anything yet.
+    val newAppsOnly = empty.copy(options = ProfileOptions(blockNewApps = true))
+    assertEquals(emptySet<String>(), PlaceStates.wanted(state(newAppsOnly), now, ROME).keys)
+    // Once a new app is caught, or any rule/option is added, places are watched.
+    val caught = newAppsOnly.copy(newApps = setOf("com.example.game"))
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(caught), now, ROME).keys)
+    val withShorts = empty.copy(options = ProfileOptions(blockShorts = true))
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(withShorts), now, ROME).keys)
+    val allowlistApps = empty.copy(appMode = BlockMode.ALL_EXCEPT)
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(allowlistApps), now, ROME).keys)
+    val withDnd = empty.copy(options = ProfileOptions(doNotDisturb = true))
+    assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(withDnd), now, ROME).keys)
+  }
+
+  @Test fun `screen-off polling only watches profiles with screen-off effects`() {
+    val appsOnly = work().copy(enabled = true, alwaysOn = true, places = listOf(duomo))
+    val dndProfile = Profile(
+      id = "dnd",
+      name = "DND",
+      enabled = true,
+      alwaysOn = true,
+      places = listOf(east),
+      options = ProfileOptions(doNotDisturb = true),
+    )
+    val now = at("2026-03-02T11:00")
+    // With screen on, both are watched.
+    assertEquals(
+      setOf(PlaceStates.key(duomo), PlaceStates.key(east)),
+      PlaceStates.wanted(state(appsOnly, dndProfile), now, ROME, screenOn = true, onlyScreenOffEffects = true).keys,
+    )
+    // With screen off (polling mode), only the DND profile needs location updates.
+    assertEquals(
+      setOf(PlaceStates.key(east)),
+      PlaceStates.wanted(state(appsOnly, dndProfile), now, ROME, screenOn = false, onlyScreenOffEffects = true).keys,
+    )
+    assertEquals(
+      emptySet<String>(),
+      PlaceStates.wanted(state(appsOnly), now, ROME, screenOn = false, onlyScreenOffEffects = true).keys,
+    )
+    // Geofence mode (onlyScreenOffEffects = false) keeps watching with screen off.
+    assertEquals(
+      setOf(PlaceStates.key(duomo)),
+      PlaceStates.wanted(state(appsOnly), now, ROME, screenOn = false, onlyScreenOffEffects = false).keys,
+    )
   }
 
   @Test fun `a fix tells inside or outside for every place`() {

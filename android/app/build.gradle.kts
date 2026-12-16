@@ -19,10 +19,12 @@ val ciBuildNumber = providers.environmentVariable("HALTNOW_BUILD_NUMBER").orNull
 val buildNumber = ciBuildNumber ?: 1
 val versionPatch = if (ciBuildNumber != null) (ciBuildNumber - versionRunOffset).coerceAtLeast(0) else 0
 
-// Release signing. Locally: local-only/keys/keystore.properties. On CI: environment variables
-// filled from GitHub secrets. Every release must use the same key (see AGENTS.md).
+// Release signing. Locally: local-only/keys/keystore.properties at the repo root (the Gradle
+// project lives in android/), with storeFile relative to the repo root. On CI: environment
+// variables filled from GitHub secrets. Every release must use the same key (see AGENTS.md).
+val repoRoot = rootProject.rootDir.parentFile
 val keystoreProps = Properties().apply {
-  val f = rootProject.file("local-only/keys/keystore.properties")
+  val f = repoRoot.resolve("local-only/keys/keystore.properties")
   if (f.exists()) f.inputStream().use { load(it) }
 }
 fun signingValue(prop: String, env: String): String? =
@@ -54,7 +56,7 @@ android {
     val storePath = signingValue("storeFile", "HALTNOW_KEYSTORE_PATH")
     if (storePath != null) {
       create("release") {
-        storeFile = rootProject.file(storePath)
+        storeFile = repoRoot.resolve(storePath)
         storePassword = signingValue("storePassword", "HALTNOW_KEYSTORE_PASSWORD")
         keyAlias = signingValue("keyAlias", "HALTNOW_KEY_ALIAS")
         keyPassword = signingValue("keyPassword", "HALTNOW_KEY_PASSWORD")
@@ -110,7 +112,7 @@ abstract class CopyLicense : DefaultTask() {
 }
 
 val copyLicense = tasks.register<CopyLicense>("copyLicense") {
-  license.set(rootProject.layout.projectDirectory.file("LICENSE.md"))
+  license.set(rootProject.layout.projectDirectory.file("../LICENSE.md"))
 }
 
 // google-services.json only knows the release package: dev builds (".dev") get no Firebase

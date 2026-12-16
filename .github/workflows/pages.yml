@@ -1,0 +1,49 @@
+name: Landing page
+
+# Publishes site/ to GitHub Pages. It never builds or releases the app:
+# release.yml ignores site/** and this file, so site edits publish no beta.
+# Needs Settings → Pages → Source: "GitHub Actions" on the repo.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/assets/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Shared images (icon, screenshots, download button) live once in .github/assets/,
+      # where the README uses them too, and are copied into the site's assets/.
+      - name: Assemble site
+        run: |
+          mkdir -p _site/assets
+          cp -R site/. _site/
+          rm -f _site/.gitkeep
+          cp .github/assets/* _site/assets/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

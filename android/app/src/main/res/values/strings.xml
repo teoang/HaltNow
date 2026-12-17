@@ -468,7 +468,7 @@
         <item quantity="one">%1$d waiting change</item>
         <item quantity="other">%1$d waiting changes</item>
     </plurals>
-    <string name="waiting_card_next">Next one in %1$s</string>
+    <string name="waiting_card_hint">Tap to see or cancel them</string>
 
     <!-- Statistics -->
     <string name="stats_title">Statistics</string>

@@ -158,7 +158,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       modifier = Modifier.fillMaxSize(),
     ) {
       // Waiting changes left the top bar for this card, above everything else.
-      if (state.pending.isNotEmpty()) item("waiting") { WaitingCard(state, now, onClick = { navigate(Screen.Waiting) }) }
+      if (state.pending.isNotEmpty()) item("waiting") { WaitingCard(state, onClick = { navigate(Screen.Waiting) }) }
       val u = update
       if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
         item("update") {
@@ -449,13 +449,11 @@ internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
   }
 }
 
-/** How many changes wait for the Time Delay and when the next one applies; opens Waiting changes. */
+/** How many changes wait for the Time Delay; opens Waiting changes. */
 @Composable
-private fun WaitingCard(state: AppState, now: Long, onClick: () -> Unit) {
-  val context = LocalContext.current
+private fun WaitingCard(state: AppState, onClick: () -> Unit) {
   val sc = LocalStatusColors.current
   val count = state.pending.size
-  val next = state.pending.minBy { it.appliesAt }
   Card(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
@@ -470,10 +468,7 @@ private fun WaitingCard(state: AppState, now: Long, onClick: () -> Unit) {
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.SemiBold,
         )
-        Text(
-          stringResource(R.string.waiting_card_next, Format.countdown(context, Format.remaining(next.appliesAt, next.createdAt, now))),
-          style = MaterialTheme.typography.bodyMedium,
-        )
+        Text(stringResource(R.string.waiting_card_hint), style = MaterialTheme.typography.bodyMedium)
       }
       Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
     }

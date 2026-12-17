@@ -45,11 +45,6 @@ class UpdateWaitTest {
     assertTrue(r.state.settings.updateApproved)
   }
 
-  @Test fun `the option counts as in use for Advanced Mode`() {
-    assertTrue(AdvancedRules.canTurnOff(Settings()))
-    assertFalse(AdvancedRules.canTurnOff(Settings(updatesWaitForDelay = true)))
-  }
-
   @Test fun `the waiting update survives encode and decode`() {
     val r = TimeDelay.submit(waiting, ApproveUpdate, now, newId())
     val back = StateCodec.decode(StateCodec.encode(r.state))

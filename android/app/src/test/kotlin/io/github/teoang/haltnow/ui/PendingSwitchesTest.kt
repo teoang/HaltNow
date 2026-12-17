@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -40,6 +41,7 @@ import io.github.teoang.haltnow.core.withDnd
 import io.github.teoang.haltnow.ui.home.HomeScreen
 import io.github.teoang.haltnow.ui.profile.DndDisplayEditor
 import io.github.teoang.haltnow.ui.profile.ProfileScreen
+import io.github.teoang.haltnow.ui.settings.SettingsPageScreen
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import org.junit.After
@@ -94,7 +96,6 @@ class PendingSwitchesTest {
         settings = Settings(
           delaySeconds = 3600,
           preventBypasses = true,
-          advancedMode = true,
           lessPreciseLocation = false,
           updatesWaitForDelay = true,
           emergencyModeEnabled = false,
@@ -111,9 +112,12 @@ class PendingSwitchesTest {
     )
 
     val viewModel = vm()
+    val page = mutableStateOf<SettingsPage?>(null)
     compose.setContent {
       HaltNowTheme {
-        SettingsScreen(vm = viewModel, navigate = {}, onBack = {})
+        val p = page.value
+        if (p == null) SettingsScreen(vm = viewModel, navigate = {}, onBack = {})
+        else SettingsPageScreen(viewModel, p, onBack = {})
       }
     }
 
@@ -121,18 +125,25 @@ class PendingSwitchesTest {
     compose.onNodeWithText("Prevent bypasses mode").performScrollTo()
     switchForRow("Prevent bypasses mode").assertIsOn().assertIsNotEnabled()
 
-    compose.onAllNodesWithText("Vacation mode")[1].performScrollTo()
+    compose.onNodeWithText("Vacation mode").performScrollTo()
     switchForRow("Vacation mode").assertIsOff().assertIsNotEnabled()
 
+    page.value = SettingsPage.PRIVACY
+    compose.waitForIdle()
     compose.onNodeWithText("Privacy-preserving location").performScrollTo()
     switchForRow("Privacy-preserving location").assertIsOff().assertIsNotEnabled()
 
+    page.value = SettingsPage.UPDATES
+    compose.waitForIdle()
     compose.onNodeWithText("Updates wait for the time delay").performScrollTo()
     switchForRow("Updates wait for the time delay").assertIsOn().assertIsNotEnabled()
 
-    compose.onNodeWithText("Emergency mode").performScrollTo()
+    page.value = SettingsPage.EMERGENCY
+    compose.waitForIdle()
     switchForRow("Emergency mode").assertIsOff().assertIsNotEnabled()
 
+    page.value = null
+    compose.waitForIdle()
     // Cancelling Prevent bypasses' pending change re-enables its switch immediately.
     viewModel.cancel("2")
     compose.waitForIdle()

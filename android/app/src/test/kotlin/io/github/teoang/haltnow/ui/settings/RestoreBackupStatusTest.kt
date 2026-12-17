@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui.settings
 
+import io.github.teoang.haltnow.ui.SettingsPage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -58,7 +59,7 @@ class RestoreBackupStatusTest {
 
     compose.setContent {
       HaltNowTheme {
-        SettingsScreen(vm = vm, navigate = {}, onBack = {})
+        SettingsPageScreen(vm, SettingsPage.BACKUP, onBack = {})
       }
     }
 

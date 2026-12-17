@@ -381,17 +381,15 @@ data class SetTheme(val theme: ThemeMode) : Change {
 }
 
 /**
- * Shows or hides the advanced settings. It can't be turned off while an advanced setting
- * differs from its default (checked by [AdvancedRules.canTurnOff]), so it never hides rules.
+ * Showed or hid the advanced settings. Settings now keeps them in subpages, so this changes
+ * nothing; it stays so saved states and change history from older versions still decode.
  */
 @Serializable
 @SerialName("advanced")
 data class SetAdvancedMode(val on: Boolean) : Change {
   override val field get() = "settings/advanced"
   override fun loosens(state: AppState, now: Long) = false
-  override fun apply(state: AppState) =
-    if (!on && !AdvancedRules.canTurnOff(state.settings)) state
-    else state.updateSettings { it.copy(advancedMode = on) }
+  override fun apply(state: AppState) = state
 }
 
 /** Moving the start of the day earlier gives more time today, so it loosens. */
@@ -524,17 +522,4 @@ data class ActivateEmergencyMode(val startedAt: Long) : Change {
       ),
     )
   }
-}
-
-object AdvancedRules {
-  private val defaults = Settings()
-
-  fun canTurnOff(s: Settings): Boolean =
-    s.dayStartMinute == defaults.dayStartMinute &&
-      s.lessPreciseLocation == defaults.lessPreciseLocation &&
-      s.updatesWaitForDelay == defaults.updatesWaitForDelay &&
-      s.skipDumbphoneCountdown == defaults.skipDumbphoneCountdown &&
-      s.emergencyModeEnabled == defaults.emergencyModeEnabled &&
-      s.emergencyDurationSeconds == defaults.emergencyDurationSeconds &&
-      s.emergencyCooldownHours == defaults.emergencyCooldownHours
 }

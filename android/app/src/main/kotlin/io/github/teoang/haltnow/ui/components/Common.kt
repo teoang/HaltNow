@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -68,6 +69,12 @@ fun BackTopBar(
   titleClickLabel: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
+  // The screens of the navigation bar use the small bar, like Home: the large one leaves its
+  // top row empty there, with no Back arrow to fill it.
+  if (onBack == null) {
+    TopAppBar(title = { Text(title, fontWeight = FontWeight.SemiBold) }, actions = actions, scrollBehavior = scroll)
+    return
+  }
   LargeTopAppBar(
     title = {
       if (onTitleClick != null) {
@@ -92,9 +99,7 @@ fun BackTopBar(
       }
     },
     navigationIcon = {
-      if (onBack != null) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
-      }
+      IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
     },
     actions = actions,
     scrollBehavior = scroll,

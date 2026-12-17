@@ -296,13 +296,6 @@ class TimeDelayTest {
     assertNull(TimeDelay.submit(s, SetVacation(null), now, newId()).queued)
   }
 
-  @Test fun `advanced mode can't be turned off while an advanced setting is changed`() {
-    val s = strict().copy(settings = strict().settings.copy(advancedMode = true, dayStartMinute = 5 * 60))
-    assertTrue(TimeDelay.submit(s, SetAdvancedMode(false), now, newId()).state.settings.advancedMode)
-    val d = s.copy(settings = s.settings.copy(dayStartMinute = 4 * 60))
-    assertFalse(TimeDelay.submit(d, SetAdvancedMode(false), now, newId()).state.settings.advancedMode)
-  }
-
   @Test fun `preview splits immediate and waiting changes`() {
     val changes = listOf(SetApp("work", "com.reddit.frontpage", true), SetStart("work", 10 * 60))
     val (immediate, queued) = TimeDelay.preview(strict(work()), changes, now)

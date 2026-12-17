@@ -75,7 +75,7 @@ fun StatsScreen(vm: MainViewModel) {
   }
   val today = remember(log) { vm.statsToday() }
   val s = remember(log, period, today) { Stats.summary(log, period, today) }
-  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior()
 
   val labels: List<String> = remember(period, today, state.settings.dayStartMinute) {
     when (period) {

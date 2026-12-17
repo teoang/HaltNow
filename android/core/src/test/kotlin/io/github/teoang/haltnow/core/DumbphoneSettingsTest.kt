@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** #75: Advanced Mode option to skip Dumbphone pre-start countdown is never delayed. */
+/** #75: the option to skip Dumbphone pre-start countdown is never delayed. */
 class DumbphoneSettingsTest {
 
   private fun strict() = AppState(
@@ -22,14 +22,4 @@ class DumbphoneSettingsTest {
     assertFalse(off.state.settings.skipDumbphoneCountdown)
   }
 
-  @Test fun `Advanced Mode cannot be turned off while skipDumbphoneCountdown is non-default`() {
-    val modified = strict().copy(settings = strict().settings.copy(skipDumbphoneCountdown = true))
-    assertFalse(AdvancedRules.canTurnOff(modified.settings))
-    val after = SetAdvancedMode(false).apply(modified)
-    assertTrue(after.settings.advancedMode)
-
-    val restored = SetSkipDumbphoneCountdown(false).apply(modified)
-    assertTrue(AdvancedRules.canTurnOff(restored.settings))
-    assertFalse(SetAdvancedMode(false).apply(restored).settings.advancedMode)
-  }
 }

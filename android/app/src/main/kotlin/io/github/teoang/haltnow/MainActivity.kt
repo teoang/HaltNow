@@ -25,6 +25,7 @@ import io.github.teoang.haltnow.ui.onboarding.OnboardingScreen
 import io.github.teoang.haltnow.ui.pending.WaitingChangesScreen
 import io.github.teoang.haltnow.ui.profile.ProfileScreen
 import io.github.teoang.haltnow.ui.profile.ProfileWizard
+import io.github.teoang.haltnow.ui.settings.SettingsPageScreen
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.NavBar
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 Screen.Waiting -> WaitingChangesScreen(vm, back)
                 is Screen.Settings -> SettingsScreen(vm, navigate, highlightDelay = screen.highlightDelay)
                 Screen.About -> AboutScreen(vm, back)
+                is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
                 Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
                 is Screen.Profile -> ProfileScreen(vm, screen.id, back)
               }
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
     Screen.Waiting -> "Waiting"
     is Screen.Settings -> "Settings"
     Screen.About -> "About"
+    is Screen.SettingsSub -> "Settings/" + s.page.name
     Screen.NewProfile -> "NewProfile"
     is Screen.Profile -> "Profile"
   }

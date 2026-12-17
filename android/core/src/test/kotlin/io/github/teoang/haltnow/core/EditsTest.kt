@@ -62,7 +62,6 @@ class EditsTest {
         onboardingDone = true,
         preventBypasses = true,
         theme = ThemeMode.DARK,
-        advancedMode = true,
         dayStartMinute = 5 * 60,
         lessPreciseLocation = true,
         vacation = vac,

@@ -110,6 +110,7 @@ data class Backup(
   val delaySeconds: Long = Settings().delaySeconds,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
+  /** No longer used: kept so backups from older versions still decode. */
   val advancedMode: Boolean = false,
   val dayStartMinute: Int = Settings().dayStartMinute,
   val lessPreciseLocation: Boolean = false,
@@ -130,7 +131,6 @@ data class Backup(
         delaySeconds = s.delaySeconds,
         preventBypasses = s.preventBypasses,
         theme = s.theme,
-        advancedMode = s.advancedMode,
         dayStartMinute = s.dayStartMinute,
         lessPreciseLocation = s.lessPreciseLocation,
         vacation = s.vacation,
@@ -150,22 +150,6 @@ data class Backup(
       val kept = backup.profiles.map { it.id }.toSet()
       for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
       val s = state.settings
-      val targetSettings = s.copy(
-        delaySeconds = 0L,
-        preventBypasses = backup.preventBypasses,
-        theme = backup.theme,
-        dayStartMinute = backup.dayStartMinute,
-        lessPreciseLocation = backup.lessPreciseLocation,
-        vacation = backup.vacation,
-        analytics = backup.analytics,
-        updatesWaitForDelay = backup.updatesWaitForDelay,
-        skipDumbphoneCountdown = backup.skipDumbphoneCountdown,
-        emergencyModeEnabled = backup.emergencyModeEnabled,
-        emergencyDurationSeconds = backup.emergencyDurationSeconds,
-        emergencyCooldownHours = backup.emergencyCooldownHours,
-      )
-      val targetAdvanced = backup.advancedMode || !AdvancedRules.canTurnOff(targetSettings)
-
       if (s.delaySeconds != 0L) add(SetDelay(0L))
       if (backup.preventBypasses != s.preventBypasses) add(SetPreventBypasses(backup.preventBypasses))
       if (backup.vacation != s.vacation) add(SetVacation(backup.vacation))
@@ -177,7 +161,6 @@ data class Backup(
       if (backup.emergencyModeEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(backup.emergencyModeEnabled))
       if (backup.emergencyDurationSeconds != s.emergencyDurationSeconds) add(SetEmergencyDuration(backup.emergencyDurationSeconds))
       if (backup.emergencyCooldownHours != s.emergencyCooldownHours) add(SetEmergencyCooldown(backup.emergencyCooldownHours))
-      if (targetAdvanced != s.advancedMode) add(SetAdvancedMode(targetAdvanced))
       if (backup.analytics != s.analytics) add(SetAnalytics(backup.analytics))
     }
   }

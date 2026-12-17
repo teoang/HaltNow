@@ -1,6 +1,15 @@
 package io.github.teoang.haltnow.ui.settings
 
 import android.content.Intent
+import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import io.github.teoang.haltnow.ui.components.CountBadge
+import io.github.teoang.haltnow.ui.SettingsPage
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -84,7 +93,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.AdvancedRules
 import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MAX_COOLDOWN_HOURS
@@ -92,7 +100,6 @@ import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_SECONDS
 import io.github.teoang.haltnow.core.RestoreBackup
-import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
@@ -127,8 +134,6 @@ import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
-import io.github.teoang.haltnow.ui.components.SubOptions
-import io.github.teoang.haltnow.ui.components.SubOptionsDivider
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import java.time.Instant
 import java.time.LocalDate
@@ -160,33 +165,12 @@ fun SettingsScreen(
 
   var delayDialog by remember { mutableStateOf(false) }
   var vacationDialog by remember { mutableStateOf(false) }
-  var dayStartDialog by remember { mutableStateOf(false) }
-  var emergencyDurationDialog by remember { mutableStateOf(false) }
-  var emergencyCooldownDialog by remember { mutableStateOf(false) }
   var resetSheet by remember { mutableStateOf(false) }
   var uninstallSheet by remember { mutableStateOf(false) }
-  var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
 
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     if (AdminReceiver.isActive(context)) vm.submit(SetPreventBypasses(true))
   }
-  val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-    if (uri != null) scope.launch {
-      val ok = vm.exportBackup(uri)
-      Toast.makeText(context, if (ok) R.string.backup_saved else R.string.backup_failed, Toast.LENGTH_SHORT).show()
-    }
-  }
-  val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) scope.launch {
-      val restore = vm.readBackup(uri)
-      when {
-        restore == null -> Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
-        restore.isNoOp(vm.state.value) -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
-        else -> restoring = restore
-      }
-    }
-  }
-
   val scrollState = rememberScrollState()
   val delayBringIntoView = remember { BringIntoViewRequester() }
   val delayHighlight = remember { Animatable(0f) }
@@ -235,7 +219,7 @@ fun SettingsScreen(
         SettingRow(
           title = stringResource(R.string.setting_delay),
           subtitle = if (s.delaySeconds > 0L) {
-            stringResource(R.string.delay_desc, Format.delay(context, s.delaySeconds))
+            stringResource(R.string.delay_summary, Format.delay(context, s.delaySeconds))
           } else {
             stringResource(R.string.delay_desc_zero)
           },
@@ -264,10 +248,6 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = preventHighlight.value)),
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/prevent_bypasses") }
-      }
-
-      SectionHeader(stringResource(R.string.setting_vacation))
-      Group {
         val v = s.vacation?.takeIf { it.endsAt > now }
         // On opens the period dialog; off ends or cancels the period right away (it tightens).
         SwitchSettingRow(
@@ -283,137 +263,21 @@ fun SettingsScreen(
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/vacation") }
       }
 
-      SectionHeader(stringResource(R.string.setting_theme))
+      Spacer(Modifier.height(16.dp))
       Group {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-          androidx.compose.material3.Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-          SingleChoiceSegmentedButtonRow(Modifier.padding(start = 16.dp).fillMaxWidth()) {
-            ThemeMode.entries.forEachIndexed { i, t ->
-              SegmentedButton(
-                selected = s.theme == t,
-                onClick = { vm.submit(SetTheme(t)) },
-                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-              ) { Text(ChangeText.themeText(context, t)) }
-            }
-          }
+        SettingsPage.entries.forEach { page ->
+          val waiting = state.pending.count { it.change.field in page.fields }
+          SettingRow(
+            title = stringResource(page.title),
+            subtitle = pageSummary(vm, page),
+            icon = page.icon,
+            onClick = { navigate(Screen.SettingsSub(page)) },
+            trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
+          )
         }
       }
 
-      SectionHeader(stringResource(R.string.section_advanced))
-      Group {
-        val canTurnOff = AdvancedRules.canTurnOff(s)
-        SwitchSettingRow(
-          title = stringResource(R.string.setting_advanced),
-          subtitle = stringResource(if (s.advancedMode && !canTurnOff) R.string.advanced_locked else R.string.advanced_desc),
-          icon = Icons.Rounded.Tune,
-          checked = s.advancedMode,
-          enabled = !s.advancedMode || canTurnOff,
-          onCheckedChange = { vm.submit(SetAdvancedMode(it)) },
-        )
-        AnimatedVisibility(visible = s.advancedMode) {
-          Column {
-            SubOptionsDivider(Modifier.padding(vertical = 4.dp))
-            SettingRow(
-              title = stringResource(R.string.setting_day_start),
-              subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
-              icon = Icons.Rounded.WbTwilight,
-              onClick = { dayStartDialog = true },
-            )
-            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
-            SwitchSettingRow(
-              title = stringResource(R.string.setting_less_precise),
-              subtitle = stringResource(R.string.less_precise_desc),
-              icon = Icons.Rounded.LocationOn,
-              checked = s.lessPreciseLocation,
-              enabled = state.pendingOn("settings/less_precise_location") == null,
-              onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
-            )
-            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
-            SwitchSettingRow(
-              title = stringResource(R.string.setting_updates_wait),
-              subtitle = stringResource(R.string.updates_wait_desc),
-              icon = Icons.Rounded.SystemUpdate,
-              checked = s.updatesWaitForDelay,
-              enabled = state.pendingOn("settings/updates_wait") == null,
-              onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
-            )
-            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
-            SwitchSettingRow(
-              title = stringResource(R.string.setting_skip_dumbphone_countdown),
-              subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
-              icon = DumbphoneIcon,
-              checked = s.skipDumbphoneCountdown,
-              onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) },
-            )
-            SwitchSettingRow(
-              title = stringResource(R.string.setting_emergency_mode),
-              subtitle = stringResource(R.string.emergency_mode_desc),
-              icon = Icons.Rounded.Warning,
-              checked = s.emergencyModeEnabled,
-              enabled = state.pendingOn("settings/emergency_enabled") == null,
-              onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },
-            )
-            Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
-            val showEmergencyOptions = s.emergencyModeEnabled ||
-              state.pendingOn("settings/emergency_enabled") != null ||
-              state.pendingOn("settings/emergency_duration") != null ||
-              state.pendingOn("settings/emergency_cooldown") != null ||
-              s.emergencyDurationSeconds != EMERGENCY_DEFAULT_SECONDS ||
-              s.emergencyCooldownHours != EMERGENCY_DEFAULT_COOLDOWN_HOURS
-            AnimatedVisibility(visible = showEmergencyOptions) {
-              SubOptions {
-                SettingRow(
-                  title = stringResource(R.string.setting_emergency_duration),
-                  subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
-                  icon = Icons.Rounded.Timer,
-                  onClick = { emergencyDurationDialog = true },
-                )
-                Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
-                SubOptionsDivider()
-                SettingRow(
-                  title = stringResource(R.string.setting_emergency_cooldown),
-                  subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
-                  icon = Icons.Rounded.AcUnit,
-                  onClick = { emergencyCooldownDialog = true },
-                )
-                Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
-              }
-            }
-          }
-        }
-      }
-
-      SectionHeader(stringResource(R.string.section_privacy))
-      Group {
-        SwitchSettingRow(
-          title = stringResource(R.string.setting_analytics),
-          subtitle = stringResource(R.string.analytics_desc),
-          icon = Icons.Rounded.Insights,
-          checked = s.analytics,
-          onCheckedChange = { vm.submit(SetAnalytics(it)) },
-        )
-      }
-
-      SectionHeader(stringResource(R.string.section_backup))
-      Group {
-        SettingRow(
-          title = stringResource(R.string.backup_export),
-          subtitle = stringResource(R.string.backup_export_desc),
-          icon = Icons.Rounded.Download,
-          onClick = { exportLauncher.launch("haltnow-backup.json") },
-        )
-        SettingRow(
-          title = stringResource(R.string.backup_restore),
-          subtitle = stringResource(R.string.backup_restore_desc),
-          icon = Icons.Rounded.Restore,
-          onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-        )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "backup/restore", showValue = false) }
-      }
-
-      UpdatesSection(vm)
-
-      SectionHeader("")
+      Spacer(Modifier.height(16.dp))
       Group {
         SettingRow(
           title = stringResource(R.string.about_title),
@@ -471,71 +335,6 @@ fun SettingsScreen(
       onSave = { v -> vacationDialog = false; vm.submit(SetVacation(v)) },
     )
   }
-  if (dayStartDialog) {
-    val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, android.text.format.DateFormat.is24HourFormat(context))
-    AlertDialog(
-      onDismissRequest = { dayStartDialog = false },
-      title = { Text(stringResource(R.string.setting_day_start)) },
-      text = { TimePicker(tp) },
-      confirmButton = {
-        TextButton(onClick = {
-          dayStartDialog = false
-          val m = tp.hour * 60 + tp.minute
-          if (m != s.dayStartMinute) vm.submit(SetDayStart(m))
-        }) { Text(stringResource(R.string.save)) }
-      },
-      dismissButton = { TextButton(onClick = { dayStartDialog = false }) { Text(stringResource(R.string.cancel)) } },
-    )
-  }
-  if (emergencyDurationDialog) {
-    var seconds by remember { mutableIntStateOf(s.emergencyDurationSeconds) }
-    AlertDialog(
-      onDismissRequest = { emergencyDurationDialog = false },
-      title = { Text(stringResource(R.string.setting_emergency_duration)) },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(stringResource(R.string.emergency_duration_value, seconds), style = MaterialTheme.typography.titleMedium)
-          Slider(
-            value = seconds.toFloat(),
-            onValueChange = { seconds = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_SECONDS, EMERGENCY_MAX_SECONDS) },
-            valueRange = EMERGENCY_MIN_SECONDS.toFloat()..EMERGENCY_MAX_SECONDS.toFloat(),
-          )
-        }
-      },
-      confirmButton = {
-        TextButton(onClick = {
-          emergencyDurationDialog = false
-          if (seconds != s.emergencyDurationSeconds) vm.submit(SetEmergencyDuration(seconds))
-        }) { Text(stringResource(R.string.save)) }
-      },
-      dismissButton = { TextButton(onClick = { emergencyDurationDialog = false }) { Text(stringResource(R.string.cancel)) } },
-    )
-  }
-  if (emergencyCooldownDialog) {
-    var hours by remember { mutableIntStateOf(s.emergencyCooldownHours) }
-    AlertDialog(
-      onDismissRequest = { emergencyCooldownDialog = false },
-      title = { Text(stringResource(R.string.setting_emergency_cooldown)) },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(stringResource(R.string.emergency_cooldown_value, hours), style = MaterialTheme.typography.titleMedium)
-          Slider(
-            value = hours.toFloat(),
-            onValueChange = { hours = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS) },
-            valueRange = EMERGENCY_MIN_COOLDOWN_HOURS.toFloat()..EMERGENCY_MAX_COOLDOWN_HOURS.toFloat(),
-            steps = EMERGENCY_MAX_COOLDOWN_HOURS - EMERGENCY_MIN_COOLDOWN_HOURS - 1,
-          )
-        }
-      },
-      confirmButton = {
-        TextButton(onClick = {
-          emergencyCooldownDialog = false
-          if (hours != s.emergencyCooldownHours) vm.submit(SetEmergencyCooldown(hours))
-        }) { Text(stringResource(R.string.save)) }
-      },
-      dismissButton = { TextButton(onClick = { emergencyCooldownDialog = false }) { Text(stringResource(R.string.cancel)) } },
-    )
-  }
   if (resetSheet) {
     ModalBottomSheet(onDismissRequest = { resetSheet = false }) {
       val sheetView = LocalView.current
@@ -587,7 +386,6 @@ fun SettingsScreen(
       }
     }
   }
-  restoring?.let { RestoreBackupDialog(vm, it, onDone = { restoring = null }) }
 }
 
 private fun openUninstall(context: android.content.Context) {
@@ -616,8 +414,7 @@ private fun UpdatesSection(vm: MainViewModel) {
     notifGranted = PermissionCheck.updateNotifications(context)
   }
 
-  SectionHeader(stringResource(R.string.section_updates))
-  Group {
+  Group(Modifier.padding(top = 8.dp)) {
     if (!vm.updater.enabled) {
       SettingRow(
         title = stringResource(R.string.update_title),
@@ -628,17 +425,7 @@ private fun UpdatesSection(vm: MainViewModel) {
       val u = update
       SettingRow(
         title = stringResource(if (u is UpdateState.Available) R.string.update_title else R.string.update_check),
-        subtitle = when (u) {
-          UpdateState.Idle -> stringResource(R.string.version_value, BuildConfig.VERSION_NAME)
-          UpdateState.Checking -> stringResource(R.string.update_checking)
-          UpdateState.UpToDate -> stringResource(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
-          is UpdateState.Available ->
-            if (waiting) stringResource(R.string.update_waiting)
-            else stringResource(R.string.update_ready, u.release.tag.removePrefix("v"))
-          is UpdateState.Downloading -> stringResource(R.string.update_downloading)
-          is UpdateState.Installing -> stringResource(R.string.update_installing)
-          is UpdateState.Failed -> stringResource(R.string.update_failed, u.message)
-        },
+        subtitle = updateStatus(u, waiting),
         icon = Icons.Rounded.SystemUpdate,
         onClick = if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing || u is UpdateState.Checking) null
         else ({ scope.launch { vm.updater.check(force = true) } }),
@@ -655,6 +442,11 @@ private fun UpdatesSection(vm: MainViewModel) {
           modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
       }
+    }
+  }
+  SectionHeader(stringResource(R.string.section_update_options))
+  Group {
+    if (vm.updater.enabled) {
       // Only HaltNow's own choice: turning it off never touches the notification permission.
       SwitchSettingRow(
         title = stringResource(R.string.update_notifications),
@@ -679,6 +471,15 @@ private fun UpdatesSection(vm: MainViewModel) {
         },
       )
     }
+    SwitchSettingRow(
+      title = stringResource(R.string.setting_updates_wait),
+      subtitle = stringResource(R.string.updates_wait_desc),
+      icon = Icons.Rounded.Schedule,
+      checked = appState.settings.updatesWaitForDelay,
+      enabled = appState.pendingOn("settings/updates_wait") == null,
+      onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
+    )
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
   }
 }
 
@@ -768,4 +569,307 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
       dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
   }
+}
+
+/** What a Settings subpage is called, shows and holds. */
+private val SettingsPage.title: Int
+  get() = when (this) {
+    SettingsPage.EMERGENCY -> R.string.setting_emergency_mode
+    SettingsPage.GENERAL -> R.string.settings_general
+    SettingsPage.PRIVACY -> R.string.section_privacy
+    SettingsPage.UPDATES -> R.string.section_updates
+    SettingsPage.BACKUP -> R.string.settings_backup_restore
+  }
+
+private val SettingsPage.icon: ImageVector
+  get() = when (this) {
+    SettingsPage.EMERGENCY -> Icons.Rounded.Warning
+    SettingsPage.GENERAL -> Icons.Rounded.Tune
+    SettingsPage.PRIVACY -> Icons.Rounded.Lock
+    SettingsPage.UPDATES -> Icons.Rounded.SystemUpdate
+    SettingsPage.BACKUP -> Icons.Rounded.SettingsBackupRestore
+  }
+
+/** Fields of the subpage, to count its waiting changes on the Settings list. */
+internal val SettingsPage.fields: Set<String>
+  get() = when (this) {
+    SettingsPage.EMERGENCY -> setOf("settings/emergency_enabled", "settings/emergency_duration", "settings/emergency_cooldown")
+    SettingsPage.GENERAL -> setOf("settings/theme", "settings/day_start", "settings/skip_dumbphone_countdown")
+    SettingsPage.PRIVACY -> setOf("settings/less_precise_location", "settings/analytics")
+    SettingsPage.UPDATES -> setOf("settings/updates_wait", UPDATE_FIELD)
+    SettingsPage.BACKUP -> setOf("backup/restore")
+  }
+
+@Composable
+private fun pageSummary(vm: MainViewModel, page: SettingsPage): String {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val s = state.settings
+  return when (page) {
+    SettingsPage.EMERGENCY ->
+      if (s.emergencyModeEnabled) stringResource(R.string.emergency_summary, s.emergencyDurationSeconds, s.emergencyCooldownHours)
+      else stringResource(R.string.emergency_mode_desc)
+    SettingsPage.GENERAL -> stringResource(R.string.general_summary)
+    SettingsPage.PRIVACY -> stringResource(R.string.privacy_summary)
+    SettingsPage.UPDATES -> {
+      val update by vm.updater.state.collectAsStateWithLifecycle()
+      val beta by vm.updater.beta.collectAsStateWithLifecycle()
+      val status = if (vm.updater.enabled) updateStatus(update, state.pendingOn(UPDATE_FIELD) != null) else stringResource(R.string.update_dev_build)
+      if (beta && vm.updater.enabled) stringResource(R.string.update_beta_suffix, status) else status
+    }
+    SettingsPage.BACKUP -> stringResource(R.string.backup_summary)
+  }
+}
+
+@Composable
+private fun updateStatus(u: UpdateState, waiting: Boolean): String = when (u) {
+  UpdateState.Idle -> stringResource(R.string.version_value, BuildConfig.VERSION_NAME)
+  UpdateState.Checking -> stringResource(R.string.update_checking)
+  UpdateState.UpToDate -> stringResource(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
+  is UpdateState.Available ->
+    if (waiting) stringResource(R.string.update_waiting)
+    else stringResource(R.string.update_ready, u.release.tag.removePrefix("v"))
+  is UpdateState.Downloading -> stringResource(R.string.update_downloading)
+  is UpdateState.Installing -> stringResource(R.string.update_installing)
+  is UpdateState.Failed -> stringResource(R.string.update_failed, u.message)
+}
+
+/** A subpage of Settings, with its own Back arrow and no navigation bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: () -> Unit) {
+  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  Scaffold(
+    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+    topBar = { BackTopBar(stringResource(page.title), onBack, scroll) },
+  ) { padding ->
+    Column(
+      Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
+    ) {
+      when (page) {
+        SettingsPage.EMERGENCY -> EmergencyPage(vm)
+        SettingsPage.GENERAL -> GeneralPage(vm)
+        SettingsPage.PRIVACY -> PrivacyPage(vm)
+        SettingsPage.UPDATES -> UpdatesSection(vm)
+        SettingsPage.BACKUP -> BackupPage(vm)
+      }
+    }
+  }
+}
+
+@Composable
+private fun EmergencyPage(vm: MainViewModel) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val s = state.settings
+  var durationDialog by remember { mutableStateOf(false) }
+  var cooldownDialog by remember { mutableStateOf(false) }
+  Group(Modifier.padding(top = 8.dp)) {
+    SwitchSettingRow(
+      title = stringResource(R.string.setting_emergency_mode),
+      subtitle = stringResource(R.string.emergency_mode_desc),
+      icon = Icons.Rounded.Warning,
+      checked = s.emergencyModeEnabled,
+      enabled = state.pendingOn("settings/emergency_enabled") == null,
+      onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },
+    )
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
+  }
+  val showOptions = s.emergencyModeEnabled ||
+    state.pendingOn("settings/emergency_enabled") != null ||
+    state.pendingOn("settings/emergency_duration") != null ||
+    state.pendingOn("settings/emergency_cooldown") != null ||
+    s.emergencyDurationSeconds != EMERGENCY_DEFAULT_SECONDS ||
+    s.emergencyCooldownHours != EMERGENCY_DEFAULT_COOLDOWN_HOURS
+  AnimatedVisibility(visible = showOptions) {
+    Column {
+      SectionHeader(stringResource(R.string.section_emergency_use))
+      Group {
+        SettingRow(
+          title = stringResource(R.string.setting_emergency_duration),
+          subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
+          icon = Icons.Rounded.Timer,
+          onClick = { durationDialog = true },
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
+        SettingRow(
+          title = stringResource(R.string.setting_emergency_cooldown),
+          subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
+          icon = Icons.Rounded.AcUnit,
+          onClick = { cooldownDialog = true },
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
+      }
+    }
+  }
+  if (durationDialog) {
+    var seconds by remember { mutableIntStateOf(s.emergencyDurationSeconds) }
+    AlertDialog(
+      onDismissRequest = { durationDialog = false },
+      title = { Text(stringResource(R.string.setting_emergency_duration)) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.emergency_duration_value, seconds), style = MaterialTheme.typography.titleMedium)
+          Slider(
+            value = seconds.toFloat(),
+            onValueChange = { seconds = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_SECONDS, EMERGENCY_MAX_SECONDS) },
+            valueRange = EMERGENCY_MIN_SECONDS.toFloat()..EMERGENCY_MAX_SECONDS.toFloat(),
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          durationDialog = false
+          if (seconds != s.emergencyDurationSeconds) vm.submit(SetEmergencyDuration(seconds))
+        }) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { durationDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+  if (cooldownDialog) {
+    var hours by remember { mutableIntStateOf(s.emergencyCooldownHours) }
+    AlertDialog(
+      onDismissRequest = { cooldownDialog = false },
+      title = { Text(stringResource(R.string.setting_emergency_cooldown)) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.emergency_cooldown_value, hours), style = MaterialTheme.typography.titleMedium)
+          Slider(
+            value = hours.toFloat(),
+            onValueChange = { hours = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS) },
+            valueRange = EMERGENCY_MIN_COOLDOWN_HOURS.toFloat()..EMERGENCY_MAX_COOLDOWN_HOURS.toFloat(),
+            steps = EMERGENCY_MAX_COOLDOWN_HOURS - EMERGENCY_MIN_COOLDOWN_HOURS - 1,
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          cooldownDialog = false
+          if (hours != s.emergencyCooldownHours) vm.submit(SetEmergencyCooldown(hours))
+        }) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { cooldownDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GeneralPage(vm: MainViewModel) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val s = state.settings
+  val context = LocalContext.current
+  var dayStartDialog by remember { mutableStateOf(false) }
+  SectionHeader(stringResource(R.string.section_appearance))
+  Group {
+    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+      androidx.compose.material3.Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      SingleChoiceSegmentedButtonRow(Modifier.padding(start = 16.dp).fillMaxWidth()) {
+        ThemeMode.entries.forEachIndexed { i, t ->
+          SegmentedButton(
+            selected = s.theme == t,
+            onClick = { vm.submit(SetTheme(t)) },
+            shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+          ) { Text(ChangeText.themeText(context, t)) }
+        }
+      }
+    }
+  }
+  SectionHeader(stringResource(R.string.section_daily_limits))
+  Group {
+    SettingRow(
+      title = stringResource(R.string.setting_day_start),
+      subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
+      icon = Icons.Rounded.WbTwilight,
+      onClick = { dayStartDialog = true },
+    )
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
+  }
+  SectionHeader(stringResource(R.string.section_dumbphone))
+  Group {
+    SwitchSettingRow(
+      title = stringResource(R.string.setting_skip_dumbphone_countdown),
+      subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
+      icon = DumbphoneIcon,
+      checked = s.skipDumbphoneCountdown,
+      onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) },
+    )
+  }
+  if (dayStartDialog) {
+    val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, android.text.format.DateFormat.is24HourFormat(context))
+    AlertDialog(
+      onDismissRequest = { dayStartDialog = false },
+      title = { Text(stringResource(R.string.setting_day_start)) },
+      text = { TimePicker(tp) },
+      confirmButton = {
+        TextButton(onClick = {
+          dayStartDialog = false
+          val m = tp.hour * 60 + tp.minute
+          if (m != s.dayStartMinute) vm.submit(SetDayStart(m))
+        }) { Text(stringResource(R.string.save)) }
+      },
+      dismissButton = { TextButton(onClick = { dayStartDialog = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+  }
+}
+
+@Composable
+private fun PrivacyPage(vm: MainViewModel) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val s = state.settings
+  Group(Modifier.padding(top = 8.dp)) {
+    SwitchSettingRow(
+      title = stringResource(R.string.setting_less_precise),
+      subtitle = stringResource(R.string.less_precise_desc),
+      icon = Icons.Rounded.LocationOn,
+      checked = s.lessPreciseLocation,
+      enabled = state.pendingOn("settings/less_precise_location") == null,
+      onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
+    )
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
+    SwitchSettingRow(
+      title = stringResource(R.string.setting_analytics),
+      subtitle = stringResource(R.string.analytics_desc),
+      icon = Icons.Rounded.Insights,
+      checked = s.analytics,
+      onCheckedChange = { vm.submit(SetAnalytics(it)) },
+    )
+  }
+}
+
+@Composable
+private fun BackupPage(vm: MainViewModel) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
+  val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    if (uri != null) scope.launch {
+      val ok = vm.exportBackup(uri)
+      Toast.makeText(context, if (ok) R.string.backup_saved else R.string.backup_failed, Toast.LENGTH_SHORT).show()
+    }
+  }
+  val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) scope.launch {
+      val restore = vm.readBackup(uri)
+      when {
+        restore == null -> Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
+        restore.isNoOp(vm.state.value) -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
+        else -> restoring = restore
+      }
+    }
+  }
+  Group(Modifier.padding(top = 8.dp)) {
+    SettingRow(
+      title = stringResource(R.string.backup_export),
+      subtitle = stringResource(R.string.backup_export_desc),
+      icon = Icons.Rounded.Download,
+      onClick = { exportLauncher.launch("haltnow-backup.json") },
+    )
+    SettingRow(
+      title = stringResource(R.string.backup_restore),
+      subtitle = stringResource(R.string.backup_restore_desc),
+      icon = Icons.Rounded.Restore,
+      onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+    )
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "backup/restore", showValue = false) }
+  }
+  restoring?.let { RestoreBackupDialog(vm, it, onDone = { restoring = null }) }
 }

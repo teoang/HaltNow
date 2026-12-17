@@ -79,12 +79,10 @@ jobs:
           [ "$PATCH" -ge 0 ] || PATCH=0
           VERSION="${MAJOR}.${MINOR}.${PATCH}"
           TAG="v${VERSION}"
-          PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
-          git log --no-merges --pretty='- %s' $RANGE > notes.md
+          # No notes from commits: they are written by hand on the release page.
           gh release create "$TAG" HaltNow.apk \
             --title "HaltNow ${VERSION} beta" \
-            --notes-file notes.md \
+            --notes "" \
             --target "$GITHUB_SHA" \
             --prerelease \
             --latest=false

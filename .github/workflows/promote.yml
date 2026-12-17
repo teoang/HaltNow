@@ -24,8 +24,6 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Promote
         run: |
@@ -38,13 +36,9 @@ jobs:
           [ -n "$TAG" ] || { echo "No beta to promote"; exit 1; }
           [ "$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)" = "true" ] \
             || { echo "$TAG is not a beta"; exit 1; }
-          # Notes for stable users: everything since the previous stable release.
-          PREV=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
-          if [ -n "$PREV" ]; then RANGE="$PREV..$TAG"; else RANGE="$TAG"; fi
-          git log --no-merges --pretty='- %s' $RANGE > notes.md
+          # The notes written by hand on the beta stay as they are.
           gh release edit "$TAG" \
             --title "HaltNow ${TAG#v}" \
-            --notes-file notes.md \
             --prerelease=false \
             --latest
           echo "Promoted $TAG"

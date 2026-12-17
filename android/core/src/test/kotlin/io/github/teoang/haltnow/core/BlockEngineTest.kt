@@ -227,4 +227,21 @@ class BlockEngineTest {
     assertEquals(BlockEngine.Status.OFF, BlockEngine.status(work(false), strict(work(false)), c))
     assertEquals(BlockEngine.Status.BLOCKING, BlockEngine.status(work(), strict(work()), cond("2026-12-09T10:00")))
   }
+
+  @Test fun `in schedule but away from its place is outside area, not outside schedule`() {
+    val home = work().copy(places = listOf(Place("Home", 45.0, 9.0, 150)))
+    val inWindow = "2026-12-09T10:00"
+    val away = mapOf("work" to PlaceStatus.OUTSIDE)
+    assertEquals(BlockEngine.Status.ON_OUTSIDE_AREA, BlockEngine.status(home, strict(home), cond(inWindow, places = away)))
+    // Outside the time window the schedule is the reason, wherever you are.
+    assertEquals(BlockEngine.Status.ON_OUTSIDE_SCHEDULE, BlockEngine.status(home, strict(home), cond("2026-12-12T10:00", places = away)))
+    // Everywhere but home: being at home is the mismatch.
+    val but = home.copy(placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE)
+    assertEquals(
+      BlockEngine.Status.ON_OUTSIDE_AREA,
+      BlockEngine.status(but, strict(but), cond(inWindow, places = mapOf("work" to PlaceStatus.INSIDE))),
+    )
+    // Unknown location still blocks.
+    assertEquals(BlockEngine.Status.BLOCKING, BlockEngine.status(home, strict(home), cond(inWindow)))
+  }
 }

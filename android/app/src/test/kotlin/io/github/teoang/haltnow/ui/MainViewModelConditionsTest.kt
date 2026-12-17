@@ -59,7 +59,7 @@ class MainViewModelConditionsTest {
       val conditions = vm.conditions()
       assertEquals(PlaceStatus.OUTSIDE, conditions.places[profile.id])
       assertEquals(
-        BlockEngine.Status.ON_OUTSIDE_SCHEDULE,
+        BlockEngine.Status.ON_OUTSIDE_AREA,
         BlockEngine.status(profile, app.repository.state.value, conditions),
       )
     } finally {

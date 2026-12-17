@@ -226,7 +226,7 @@ fun AppIcon(packageName: String, size: Dp = 40.dp) {
 }
 
 /** What a profile's status row shows (#80): at most one indicator, nothing for a profile that is off. */
-enum class StatusLabel { BLOCKING, OUTSIDE_SCHEDULE, PAUSED }
+enum class StatusLabel { BLOCKING, OUTSIDE_SCHEDULE, OUTSIDE_AREA, PAUSED }
 
 /**
  * The switch says whether a profile is on, so an off profile has no label. [paused]: blocking
@@ -236,10 +236,11 @@ fun statusLabel(status: BlockEngine.Status, paused: Boolean): StatusLabel? = whe
   status == BlockEngine.Status.OFF -> null
   paused -> StatusLabel.PAUSED
   status == BlockEngine.Status.BLOCKING -> StatusLabel.BLOCKING
+  status == BlockEngine.Status.ON_OUTSIDE_AREA -> StatusLabel.OUTSIDE_AREA
   else -> StatusLabel.OUTSIDE_SCHEDULE
 }
 
-/** A profile's status (#80): a green "Blocking" chip, a red "Outside schedule" one, or a grey "Paused". */
+/** A profile's status (#80): a green "Blocking" chip, a red "Outside schedule" or "Outside area" one, or a grey "Paused". */
 @Composable
 fun StatusChip(status: BlockEngine.Status, paused: Boolean = false) {
   val label = statusLabel(status, paused) ?: return
@@ -248,6 +249,7 @@ fun StatusChip(status: BlockEngine.Status, paused: Boolean = false) {
     StatusLabel.PAUSED -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, R.string.status_paused)
     StatusLabel.BLOCKING -> Triple(sc.active, sc.onActive, R.string.status_blocking)
     StatusLabel.OUTSIDE_SCHEDULE -> Triple(sc.outside, sc.onOutside, R.string.status_on_outside)
+    StatusLabel.OUTSIDE_AREA -> Triple(sc.outside, sc.onOutside, R.string.status_outside_area)
   }
   Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(8.dp)) {
     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +262,7 @@ fun StatusChip(status: BlockEngine.Status, paused: Boolean = false) {
           Box(Modifier.size(8.dp).clip(CircleShape).background(fg))
           Box(Modifier.size(6.dp))
         }
-        StatusLabel.OUTSIDE_SCHEDULE -> {}
+        StatusLabel.OUTSIDE_SCHEDULE, StatusLabel.OUTSIDE_AREA -> {}
       }
       Text(stringResource(text), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
     }

@@ -101,6 +101,7 @@
     <string name="no_profiles_body">A profile says what to block and when. Create your first one: it starts off, so you can adjust it freely.</string>
     <string name="status_blocking">Blocking</string>
     <string name="status_on_outside">Outside schedule</string>
+    <string name="status_outside_area">Outside area</string>
     <string name="status_paused">Paused</string>
     <plurals name="summary_apps">
         <item quantity="one">%1$d app</item>

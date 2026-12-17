@@ -63,6 +63,17 @@ class BlockEngineTest {
     assertNull(decide(s, insta, cond("2026-12-09T11:00")))
   }
 
+  @Test fun `allow-list mode and quick block let system helpers through`() {
+    val helper = "com.android.intentresolver"
+    val withHelpers = allowed + helper
+    val c = cond("2026-12-09T23:30")
+    assertNull(BlockEngine.decideApp(strict(night()), helper, c, withHelpers))
+    val quick = strict().copy(quickBlock = QuickBlock(at("2026-12-09T11:00"), emptySet()))
+    assertNull(BlockEngine.decideApp(quick, helper, cond("2026-12-09T10:00"), withHelpers))
+    // A user app outside the list is still blocked.
+    assertNotNull(BlockEngine.decideApp(strict(night()), insta, c, withHelpers))
+  }
+
   @Test fun `vacation pauses profiles but not the quick block`() {
     val v = Vacation(at("2026-12-09T00:00"), at("2026-12-10T00:00"))
     val s = strict(work()).let { it.copy(settings = it.settings.copy(vacation = v)) }

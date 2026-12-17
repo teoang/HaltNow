@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.provider.Telephony
@@ -64,7 +65,8 @@ class InstalledApps(private val context: Context) {
 
   /**
    * Never blocked: HaltNow, System UI, the launcher, the dialer (emergency calls), keyboards,
-   * and the system's own permission and settings surfaces (anti-tampering handles those).
+   * the system's own permission and settings surfaces (anti-tampering handles those), and
+   * [systemHelpers].
    */
   fun alwaysAllowed(): Set<String> = buildSet {
     add(context.packageName)
@@ -78,6 +80,23 @@ class InstalledApps(private val context: Context) {
     defaultLauncher()?.let(::add)
     defaultDialer()?.let(::add)
     addAll(keyboards())
+    addAll(systemHelpers())
+  }
+
+  /**
+   * System components without a launcher icon: the share sheet, the photo and file pickers,
+   * Samsung's "Personal data intelligence". They only show up on top of another app, and
+   * blocking them made the allowed app underneath unusable. Apps the user installed are left
+   * out, also with a hidden icon.
+   */
+  fun systemHelpers(): Set<String> {
+    val launchable = launchablePackages()
+    val system = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+    return pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+      .filter { it.flags and system != 0 }
+      .map { it.packageName }
+      .filterNot { it in launchable }
+      .toSet()
   }
 
   /** Default allowlist for Dumbphone mode: calls, messages and maps. */

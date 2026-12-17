@@ -448,4 +448,45 @@
     <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
     <string name="reason_reels">%1$s blocks Instagram Reels.</string>
     <string name="reason_unsupported_browser">HaltNow can\'t see websites in this browser, so it\'s blocked while %1$s blocks websites.</string>
+
+    <!-- Navigation bar -->
+    <string name="nav_home">Home</string>
+    <string name="nav_stats">Statistics</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Waiting changes card on Home -->
+    <plurals name="waiting_card_title">
+        <item quantity="one">%1$d waiting change</item>
+        <item quantity="other">%1$d waiting changes</item>
+    </plurals>
+    <string name="waiting_card_next">Next one in %1$s</string>
+
+    <!-- Statistics -->
+    <string name="stats_title">Statistics</string>
+    <string name="stats_today">Today</string>
+    <string name="stats_week">Week</string>
+    <string name="stats_month">Month</string>
+    <string name="stats_screen_time">Screen time</string>
+    <string name="stats_unlocks">Unlocks</string>
+    <string name="stats_blocked">Blocked attempts</string>
+    <string name="stats_per_day">per day</string>
+    <string name="stats_vs_yesterday">%1$s vs yesterday</string>
+    <string name="stats_vs_last_week">%1$s vs the 7 days before</string>
+    <string name="stats_vs_last_month">%1$s vs the 30 days before</string>
+    <string name="stats_same">Same as before</string>
+    <string name="stats_by_hour_screen">Screen time by hour</string>
+    <string name="stats_by_hour_unlocks">Unlocks by hour</string>
+    <string name="stats_by_day_screen">Screen time per day</string>
+    <string name="stats_by_day_unlocks">Unlocks per day</string>
+    <string name="stats_blocked_split">Apps %1$d · Sites %2$d · Shorts and Reels %3$d</string>
+    <string name="stats_top_apps">Most used apps</string>
+    <string name="stats_no_data">No data yet</string>
+    <string name="stats_usage_access_title">Usage access is off</string>
+    <string name="stats_usage_access_body">HaltNow needs it to show your screen time and unlocks. They stay on your phone.</string>
+    <string name="stats_usage_access_button">Turn on</string>
+    <string name="stats_private">Statistics stay on your phone and are never sent.</string>
+
+    <!-- Ongoing notification with today\'s screen time -->
+    <string name="screen_time_today">%1$s of screen time today</string>
+    <string name="screen_time_today_none">Less than 1 min of screen time today</string>
 </resources>

@@ -21,14 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -37,7 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -138,18 +135,6 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
     topBar = {
       TopAppBar(
         title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
-        actions = {
-          IconButton(onClick = { navigate(Screen.Waiting) }) {
-            BadgedBox(badge = { if (state.pending.isNotEmpty()) Badge { Text(state.pending.size.toString()) } }) {
-              Icon(Icons.Rounded.HourglassTop, stringResource(R.string.waiting_title))
-            }
-          }
-          IconButton(onClick = { navigate(Screen.Settings()) }) {
-            BadgedBox(badge = { if (update is UpdateState.Available) Badge() }) {
-              Icon(Icons.Rounded.Settings, stringResource(R.string.settings_title))
-            }
-          }
-        },
         scrollBehavior = scroll,
       )
     },
@@ -172,6 +157,8 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
       modifier = Modifier.fillMaxSize(),
     ) {
+      // Waiting changes left the top bar for this card, above everything else.
+      if (state.pending.isNotEmpty()) item("waiting") { WaitingCard(state, now, onClick = { navigate(Screen.Waiting) }) }
       val u = update
       if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
         item("update") {
@@ -458,6 +445,37 @@ internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         modifier = Modifier.weight(1f),
       ) { Text(Format.duration(context, m * 60_000L), maxLines = 1, softWrap = false) }
+    }
+  }
+}
+
+/** How many changes wait for the Time Delay and when the next one applies; opens Waiting changes. */
+@Composable
+private fun WaitingCard(state: AppState, now: Long, onClick: () -> Unit) {
+  val context = LocalContext.current
+  val sc = LocalStatusColors.current
+  val count = state.pending.size
+  val next = state.pending.minBy { it.appliesAt }
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = sc.waiting, contentColor = sc.onWaiting),
+    shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Rounded.HourglassTop, null)
+      Column(Modifier.padding(start = 12.dp).weight(1f)) {
+        Text(
+          pluralStringResource(R.plurals.waiting_card_title, count, count),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          stringResource(R.string.waiting_card_next, Format.countdown(context, Format.remaining(next.appliesAt, next.createdAt, now))),
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      }
+      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
     }
   }
 }

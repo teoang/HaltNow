@@ -27,6 +27,17 @@ import io.github.teoang.haltnow.ui.profile.ProfileScreen
 import io.github.teoang.haltnow.ui.profile.ProfileWizard
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+import io.github.teoang.haltnow.ui.NavBar
+import io.github.teoang.haltnow.ui.stats.StatsScreen
+import io.github.teoang.haltnow.update.UpdateState
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
 
@@ -67,14 +78,34 @@ class MainActivity : ComponentActivity() {
         val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         BackHandler(enabled = stack.size > 1, onBack = back)
         val navigate: (Screen) -> Unit = { stack.add(it) }
-        ScreenStack(stack) { screen ->
-          when (screen) {
-            Screen.Home -> HomeScreen(vm, navigate)
-            Screen.Waiting -> WaitingChangesScreen(vm, back)
-            is Screen.Settings -> SettingsScreen(vm, navigate, back, screen.highlightDelay)
-            Screen.About -> AboutScreen(vm, back)
-            Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
-            is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+        val update by vm.updater.state.collectAsStateWithLifecycle()
+        // The navigation bar shows only on its own screens, not on the ones opened from them.
+        val tab = tabOf(stack)
+        Scaffold(
+          bottomBar = {
+            if (tab != null) {
+              NavBar(tab, settingsBadge = update is UpdateState.Available) { target ->
+                if (!sameTab(target, tab)) {
+                  view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
+                  selectTab(stack, target)
+                }
+              }
+            }
+          },
+          contentWindowInsets = WindowInsets(0),
+        ) { padding ->
+          Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            ScreenStack(stack) { screen ->
+              when (screen) {
+                Screen.Home -> HomeScreen(vm, navigate)
+                Screen.Stats -> StatsScreen(vm)
+                Screen.Waiting -> WaitingChangesScreen(vm, back)
+                is Screen.Settings -> SettingsScreen(vm, navigate, highlightDelay = screen.highlightDelay)
+                Screen.About -> AboutScreen(vm, back)
+                Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
+                is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+              }
+            }
           }
         }
       }
@@ -84,11 +115,30 @@ class MainActivity : ComponentActivity() {
   /** Fixed screen names only: a profile's id or name is never sent. */
   private fun screenName(s: Screen) = when (s) {
     Screen.Home -> "Home"
+    Screen.Stats -> "Stats"
     Screen.Waiting -> "Waiting"
     is Screen.Settings -> "Settings"
     Screen.About -> "About"
     Screen.NewProfile -> "NewProfile"
     is Screen.Profile -> "Profile"
+  }
+
+  /** The screen of the navigation bar on top of [stack], or null when another screen is open on top of it. */
+  private fun tabOf(stack: List<Screen>): Screen? {
+    val top = stack.last()
+    return when {
+      stack.size == 1 && top == Screen.Home -> top
+      stack.size == 2 && (top == Screen.Stats || top is Screen.Settings) -> top
+      else -> null
+    }
+  }
+
+  private fun sameTab(a: Screen, b: Screen) = a == b || (a is Screen.Settings && b is Screen.Settings)
+
+  /** Home is the root; Statistics and Settings sit right above it, so Back goes to Home. */
+  private fun selectTab(stack: MutableList<Screen>, target: Screen) {
+    while (stack.size > 1) stack.removeAt(stack.lastIndex)
+    if (target != Screen.Home) stack.add(target)
   }
 
   override fun onNewIntent(intent: Intent) {

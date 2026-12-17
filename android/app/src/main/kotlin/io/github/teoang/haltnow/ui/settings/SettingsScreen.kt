@@ -143,7 +143,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
   vm: MainViewModel,
   navigate: (Screen) -> Unit,
-  onBack: () -> Unit,
+  /** Unused: Settings is a screen of the navigation bar, with no Back arrow. */
+  onBack: (() -> Unit)? = null,
   highlightDelay: Boolean = false,
   onHaptic: ((Int) -> Unit)? = null,
 ) {
@@ -224,7 +225,7 @@ fun SettingsScreen(
 
   Scaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = { BackTopBar(stringResource(R.string.settings_title), onBack, scroll) },
+    topBar = { BackTopBar(stringResource(R.string.settings_title), null, scroll) },
   ) { padding ->
     Column(
       Modifier.padding(padding).verticalScroll(scrollState).navigationBarsPadding().padding(bottom = 24.dp),

@@ -15,6 +15,10 @@ class UsageSource(context: Context) {
   private var from = 0L
   private var readUntil = 0L
   private val events = ArrayList<AppEvent>()
+  private val unlockTimes = ArrayList<Long>()
+
+  /** When the phone was unlocked since the day start of the last [events] call. */
+  val unlocks: List<Long> get() = unlockTimes
 
   /** Events since [dayStart], up to [now]. */
   fun events(dayStart: Long, now: Long): List<AppEvent> {
@@ -22,10 +26,12 @@ class UsageSource(context: Context) {
       from = dayStart
       readUntil = dayStart
       events.clear()
+      unlockTimes.clear()
     }
     // Events can be written a little late: read again the last seconds and skip duplicates.
     val start = maxOf(from, readUntil - OVERLAP_MS)
     val seen = events.filter { it.time >= start }.toHashSet()
+    val seenUnlocks = unlockTimes.filter { it >= start }.toHashSet()
     val q = usm.queryEvents(start, now)
     val e = UsageEvents.Event()
     while (q.hasNextEvent()) {
@@ -33,6 +39,10 @@ class UsageSource(context: Context) {
       val resumed = when (e.eventType) {
         UsageEvents.Event.ACTIVITY_RESUMED -> true
         UsageEvents.Event.ACTIVITY_PAUSED -> false
+        UsageEvents.Event.KEYGUARD_HIDDEN -> {
+          if (seenUnlocks.add(e.timeStamp)) unlockTimes += e.timeStamp
+          continue
+        }
         else -> continue
       }
       val ev = AppEvent(e.timeStamp, e.packageName, e.className.orEmpty(), resumed)

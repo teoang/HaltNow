@@ -61,7 +61,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BackTopBar(
   title: String,
-  onBack: () -> Unit,
+  /** Null on the screens of the navigation bar: they have no Back arrow. */
+  onBack: (() -> Unit)?,
   scroll: TopAppBarScrollBehavior? = null,
   onTitleClick: (() -> Unit)? = null,
   titleClickLabel: String? = null,
@@ -91,7 +92,9 @@ fun BackTopBar(
       }
     },
     navigationIcon = {
-      IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+      if (onBack != null) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+      }
     },
     actions = actions,
     scrollBehavior = scroll,

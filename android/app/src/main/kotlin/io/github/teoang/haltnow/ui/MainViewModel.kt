@@ -19,6 +19,7 @@ import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
+import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
@@ -26,6 +27,7 @@ import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.PendingDumbphone
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Release
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -156,6 +158,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   private fun syncLiveUpdate() = DumbphoneLiveUpdate.sync(getApplication(), state.value, repo.now())
 
   fun label(pkg: String) = installed.label(pkg)
+
+  /** Statistics, kept on the phone (screen time, unlocks, blocked attempts). */
+  val stats: StateFlow<StatsLog> = haltNow.stats.log
+  fun statsToday(): LocalDate = haltNow.stats.today()
+  fun hasUsageAccess(): Boolean = haltNow.stats.hasUsageAccess()
+
+  /** Reads today's screen time and unlocks again, and saves past days Android still has. */
+  fun refreshStats() {
+    viewModelScope.launch(Dispatchers.IO) {
+      haltNow.stats.refreshToday()
+      haltNow.stats.backfill()
+    }
+  }
 
   // ---- Backup ----
 

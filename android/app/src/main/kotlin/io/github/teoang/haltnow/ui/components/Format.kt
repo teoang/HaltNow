@@ -26,6 +26,18 @@ object Format {
     return if (parts.isEmpty()) context.getString(R.string.unit_seconds, 0L) else parts.joinToString(" ")
   }
 
+  /** Screen time: "2 h 14 min", "3 h", "45 min", "0 min" (seconds dropped). */
+  fun hoursMinutes(context: Context, ms: Long): String {
+    val minutes = ms.coerceAtLeast(0) / 60_000
+    val h = minutes / 60
+    val m = minutes % 60
+    val parts = buildList {
+      if (h > 0) add(context.getString(R.string.unit_hours, h))
+      if (m > 0 || h == 0L) add(context.getString(R.string.unit_minutes, m))
+    }
+    return parts.joinToString(" ")
+  }
+
   /**
    * Live countdown omitting zero units (#60): "2 d 3 h 5 s", "5 h", "1 h 5 min", "9 s", "0 s".
    */

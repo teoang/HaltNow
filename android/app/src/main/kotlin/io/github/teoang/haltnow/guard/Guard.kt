@@ -34,6 +34,8 @@ import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.UsageFromEvents
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Blocking (SPEC §1-2). Runs on the main thread of the accessibility service:
@@ -70,6 +72,8 @@ class Guard(private val service: GuardService) {
   private var siteBacks = 0
   private var lastFlush = 0L
   private var lastEffects = 0L
+  private var lastStats = 0L
+  private var statsDay: String? = null
 
   val anti = AntiTamper(service, this)
 
@@ -87,11 +91,13 @@ class Guard(private val service: GuardService) {
           Intent.ACTION_SCREEN_OFF -> {
             creditTime()
             repo.flushUsage()
+            refreshStats(save = true)
             handler.removeCallbacks(ticker)
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
             countedUntil = SystemClock.elapsedRealtime()
+            lastStats = 0L
             handler.removeCallbacks(ticker)
             handler.post(ticker)
             app.places.sync(repo.state.value, repo.now(), screenOn = true)
@@ -366,6 +372,7 @@ class Guard(private val service: GuardService) {
   }
 
   private fun block(b: Banner, action: GlobalAction) {
+    if (b is Banner.Blocked) safe { app.stats.recordBlocked(b.what, b.reason.kind) }
     // A pinned app can't be left with Home or Back: cover it for good and unpin it.
     if (isPinned()) {
       showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b)
@@ -520,6 +527,23 @@ class Guard(private val service: GuardService) {
       lastFlush = now
       repo.flushUsage()
     }
+    if (lastStats == 0L || now - lastStats > 60_000) {
+      lastStats = now
+      refreshStats()
+    }
+  }
+
+  /**
+   * Today's screen time for Statistics and the ongoing notification. Once a minute while the
+   * screen is on: the notification shows minutes, and only changes when they do.
+   */
+  private fun refreshStats(save: Boolean = false) = safe {
+    val today = app.stats.refreshToday(save)
+    ProtectionService.showScreenTime(service, today?.screenMs)
+    // A new day: save the one that just ended in full.
+    val day = app.stats.today().toString()
+    if (statsDay != null && day != statsDay) app.scope.launch(Dispatchers.IO) { app.stats.backfill() }
+    statsDay = day
   }
 
   /** Adds the time since the last call to the app in front, if the phone is in use. */

@@ -18,6 +18,7 @@ import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
 import io.github.teoang.haltnow.guard.DumbphoneCountdown
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.EdgeAlarm
+import io.github.teoang.haltnow.stats.StatsRepository
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -42,6 +43,7 @@ class HaltNowApp : Application() {
   val installedApps by lazy { InstalledApps(this) }
   val updater by lazy { Updater(this) }
   val places by lazy { PlaceTracker(this) }
+  val stats by lazy { StatsRepository(this, repository, installedApps) }
   val dumbphoneCountdown by lazy {
     DumbphoneCountdown(
       scope = scope,
@@ -81,6 +83,8 @@ class HaltNowApp : Application() {
           if (shouldRemove) AdminReceiver.sync(this@HaltNowApp, repository.state.value)
         }
     }
+    // Saves the past days Android still has usage events for (Statistics).
+    scope.launch(Dispatchers.IO) { stats.backfill() }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(

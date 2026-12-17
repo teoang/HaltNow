@@ -16,6 +16,9 @@ object StateCodec {
   fun encodeUsage(ledger: UsageLedger): String = json.encodeToString(UsageLedger.serializer(), ledger)
   fun decodeUsage(text: String): UsageLedger = json.decodeFromString(UsageLedger.serializer(), text)
 
+  fun encodeStats(log: StatsLog): String = json.encodeToString(StatsLog.serializer(), log)
+  fun decodeStats(text: String): StatsLog = json.decodeFromString(StatsLog.serializer(), text)
+
   private val pretty = Json(json) { prettyPrint = true }
   fun encodeBackup(backup: Backup): String = pretty.encodeToString(Backup.serializer(), backup)
   fun decodeBackup(text: String): Backup = json.decodeFromString(Backup.serializer(), text)

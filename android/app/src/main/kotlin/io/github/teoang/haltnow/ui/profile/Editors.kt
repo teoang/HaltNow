@@ -146,7 +146,9 @@ fun AppsEditor(
   header: @Composable () -> Unit = {},
   waiting: Profile? = null,
   alwaysAllowed: Set<String> = emptySet(),
+  isPending: (field: String) -> Boolean = { false },
 ) {
+  val context = LocalContext.current
   var query by remember { mutableStateOf("") }
   // Unblocked, but still blocked while the change waits: the row stays with its status.
   val newApps = profile.newApps + waiting?.newApps.orEmpty()
@@ -167,6 +169,26 @@ fun AppsEditor(
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+      }
+    }
+    // Only for a list of blocked apps: blocking all except some already blocks new apps.
+    if (profile.appMode == BlockMode.ONLY_THESE) {
+      item {
+        val field = "p/${profile.id}/option/${ProfileOption.BLOCK_NEW_APPS.name}"
+        io.github.teoang.haltnow.ui.components.Group(Modifier.padding(top = 12.dp)) {
+          io.github.teoang.haltnow.ui.components.SwitchSettingRow(
+            title = ChangeText.optionTitle(context, ProfileOption.BLOCK_NEW_APPS),
+            subtitle = stringResource(R.string.option_block_new_apps_desc),
+            checked = profile.options.blockNewApps,
+            enabled = !isPending(field),
+            onCheckedChange = { onChange(profile.copy(options = profile.options.with(ProfileOption.BLOCK_NEW_APPS, it))) },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+        }
+      }
+    }
+    item {
+      Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
         OutlinedTextField(
           value = query,
           onValueChange = { query = it },
@@ -633,7 +655,7 @@ fun OptionsEditor(
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
-  onOpenDndDisplay: (() -> Unit)? = null,
+  onOpenDnd: (() -> Unit)? = null,
   isPending: (field: String) -> Boolean = { false },
   hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
 ) {
@@ -656,47 +678,77 @@ fun OptionsEditor(
         onFixed = { resumeTick++ },
       )
     }
-    ProfileOption.entries.groupBy { it.group }.forEach { (group, options) ->
-      io.github.teoang.haltnow.ui.components.SectionHeader(
-        stringResource(
-          when (group) {
-            ProfileOption.Group.GENERAL -> R.string.option_group_general
-            ProfileOption.Group.YOUTUBE -> R.string.option_group_youtube
-            ProfileOption.Group.INSTAGRAM -> R.string.option_group_instagram
-          },
-        ),
-        Modifier.padding(top = if (group == ProfileOption.Group.GENERAL) 0.dp else 8.dp),
-      )
-      io.github.teoang.haltnow.ui.components.Group {
-        options.forEach { o ->
-          val field = "p/${profile.id}/option/${o.name}"
-          val on = profile.options.get(o)
-          val locked = isPending(field)
+    io.github.teoang.haltnow.ui.components.SectionHeader(
+      stringResource(R.string.option_group_while_blocking),
+      Modifier.padding(top = 0.dp),
+    )
+    io.github.teoang.haltnow.ui.components.Group {
+      listOf(ProfileOption.HIDE_NOTIFICATIONS, ProfileOption.PAUSE_PLAYBACK, ProfileOption.DO_NOT_DISTURB).forEach { o ->
+        val field = "p/${profile.id}/option/${o.name}"
+        val on = profile.options.get(o)
+        val locked = isPending(field)
+        val set: (Boolean) -> Unit = { onChange(profile.copy(options = profile.options.with(o, it))) }
+        if (o == ProfileOption.DO_NOT_DISTURB && onOpenDnd != null) {
+          // Tapping the text opens Do Not Disturb's page with its display settings (#66).
+          io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow(
+            title = ChangeText.optionTitle(context, o),
+            subtitle = if (on) dndEffects(context, profile) else stringResource(R.string.option_dnd_desc),
+            checked = on,
+            enabled = !locked,
+            onCheckedChange = set,
+            onClick = onOpenDnd,
+          )
+        } else {
           io.github.teoang.haltnow.ui.components.SwitchSettingRow(
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(
               when (o) {
-                ProfileOption.BLOCK_NEW_APPS -> R.string.option_block_new_apps_desc
                 ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications_desc
-                ProfileOption.DO_NOT_DISTURB -> R.string.option_dnd_desc
                 ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback_desc
-                ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
-                ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
+                else -> R.string.option_dnd_desc
               },
             ),
             checked = on,
             enabled = !locked,
-            onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
+            onCheckedChange = set,
           )
-          Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
-          if (o == ProfileOption.DO_NOT_DISTURB && onOpenDndDisplay != null) {
-            androidx.compose.animation.AnimatedVisibility(visible = on) {
-              DndEntries(profile, onOpenDndDisplay)
-            }
-          }
         }
+        Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
       }
     }
+  }
+}
+
+/** The parts of apps a profile blocks: YouTube Shorts and Instagram Reels for now (#27). */
+@Composable
+fun ShortVideosEditor(
+  profile: Profile,
+  onChange: (Profile) -> Unit,
+  status: StatusSlot = NoStatus,
+  modifier: Modifier = Modifier,
+  isPending: (field: String) -> Boolean = { false },
+) {
+  val context = LocalContext.current
+  Column(modifier) {
+    io.github.teoang.haltnow.ui.components.Group {
+      ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS }.forEach { o ->
+        val field = "p/${profile.id}/option/${o.name}"
+        io.github.teoang.haltnow.ui.components.SwitchSettingRow(
+          title = ChangeText.optionTitle(context, o),
+          subtitle = stringResource(if (o == ProfileOption.BLOCK_SHORTS) R.string.option_block_shorts_desc else R.string.option_block_reels_desc),
+          checked = profile.options.get(o),
+          enabled = !isPending(field),
+          onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+      }
+    }
+    Text(
+      stringResource(R.string.short_videos_footer),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
+    )
   }
 }
 

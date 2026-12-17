@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -60,6 +61,7 @@ import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 private enum class Section(val title: Int, val prefix: String) {
   APPS(R.string.field_apps, "app"),
   SITES(R.string.field_sites, "site"),
+  SHORT_VIDEOS(R.string.section_short_videos, "shorts"),
   LIMITS(R.string.wizard_limits, "limit"),
   WHEN(R.string.field_when, "when"),
   PLACE(R.string.field_place, "place"),
@@ -70,14 +72,18 @@ private enum class Section(val title: Int, val prefix: String) {
 private fun Section.owns(field: String, id: String): Boolean {
   val rest = field.removePrefix("p/$id/")
   return when (this) {
-    Section.APPS -> rest.startsWith("app") || rest.startsWith("new_app/")
+    Section.APPS -> rest.startsWith("app") || rest.startsWith("new_app/") || rest == optionField(ProfileOption.BLOCK_NEW_APPS)
     Section.SITES -> rest.startsWith("site")
     Section.LIMITS -> rest.startsWith("limit/")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "start" || rest == "end"
     Section.PLACE -> rest == "place"
-    Section.OPTIONS -> rest.startsWith("option/") || rest.startsWith("dnd/")
+    Section.SHORT_VIDEOS -> ProfileOption.entries.any { it.group == ProfileOption.Group.SHORT_VIDEOS && rest == optionField(it) }
+    Section.OPTIONS -> rest.startsWith("dnd/") ||
+      ProfileOption.entries.any { it.group == ProfileOption.Group.WHILE_BLOCKING && rest == optionField(it) }
   }
 }
+
+private fun optionField(o: ProfileOption) = "option/${o.name}"
 
 private const val PAGE_ROOT = "root"
 private const val PAGE_DND_DISPLAY = "dnd_display"
@@ -104,8 +110,6 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled), state.savedPlaces())) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
-  // Do Not Disturb display settings only exist while the option is on.
-  if (dndDisplay && !draft.options.doNotDisturb) dndDisplay = false
   val goBack: () -> Unit = {
     when {
       dndDisplay -> dndDisplay = false
@@ -135,7 +139,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       topBar = {
         BackTopBar(
           title = when {
-            page == PAGE_DND_DISPLAY -> stringResource(R.string.dnd_display)
+            page == PAGE_DND_DISPLAY -> stringResource(R.string.option_dnd)
             section != null -> stringResource(section!!.title)
             else -> draft.name
           },
@@ -175,7 +179,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
         page == PAGE_DND_DISPLAY -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
           DndDisplayEditor(draft, edit, status, isPending)
         }
-        section == Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed)
+        section == Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending)
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
         section == Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
         section == Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
@@ -185,7 +189,10 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
         }
         section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          OptionsEditor(draft, edit, status, onOpenDndDisplay = { dndDisplay = true }, isPending = isPending)
+          OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)
+        }
+        section == Section.SHORT_VIDEOS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          ShortVideosEditor(draft, edit, status, Modifier.padding(top = 8.dp), isPending = isPending)
         }
         else -> Column(
           Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),
@@ -206,6 +213,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
                 icon = when (s) {
                   Section.APPS -> Icons.Rounded.Apps
                   Section.SITES -> Icons.Rounded.Language
+                  Section.SHORT_VIDEOS -> Icons.Rounded.SmartDisplay
                   Section.LIMITS -> Icons.Rounded.Timer
                   Section.WHEN -> Icons.Rounded.Schedule
                   Section.PLACE -> Icons.Rounded.Place
@@ -266,7 +274,7 @@ private fun sectionSummary(context: android.content.Context, s: Section, p: Prof
     p.appMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_apps_except, p.apps.size)
     p.apps.isEmpty() -> context.getString(R.string.none)
     else -> p.apps.map(label).sorted().take(4).joinToString(", ") + if (p.apps.size > 4) " +${p.apps.size - 4}" else ""
-  }
+  }.let { if (p.appMode == BlockMode.ONLY_THESE && p.options.blockNewApps) context.getString(R.string.summary_new_apps_blocked, it) else it }
   Section.SITES -> when {
     p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
     p.sites.isEmpty() -> context.getString(R.string.none)
@@ -282,6 +290,10 @@ private fun sectionSummary(context: android.content.Context, s: Section, p: Prof
     Format.minuteOfDay(context, p.endMinute),
   )
   Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
-  Section.OPTIONS -> ProfileOption.entries.filter { p.options.get(it) }.joinToString(", ") { ChangeText.optionTitle(context, it) }
+  Section.SHORT_VIDEOS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS && p.options.get(it) }
+    .joinToString(", ") { context.getString(if (it == ProfileOption.BLOCK_SHORTS) R.string.short_youtube else R.string.short_instagram) }
+    .ifEmpty { context.getString(R.string.none) }
+  Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
+    .joinToString(", ") { ChangeText.optionTitle(context, it) }
     .ifEmpty { context.getString(R.string.none) }
 }

@@ -202,11 +202,11 @@
     <string name="option_block_new_apps">Block new apps</string>
     <string name="new_apps_title">Blocked because they\'re new</string>
     <string name="new_apps_unblock">Unblock</string>
-    <string name="option_block_new_apps_desc">Apps installed while this is on are blocked too.</string>
+    <string name="option_block_new_apps_desc">Apps you install later are added to this list</string>
     <string name="option_hide_notifications">Hide notifications from blocked apps</string>
-    <string name="option_hide_notifications_desc">Notifications from blocked apps are hidden while the profile blocks.</string>
+    <string name="option_hide_notifications_desc">Shown again when the profile stops blocking</string>
     <string name="option_dnd">Do Not Disturb</string>
-    <string name="option_dnd_desc">Turns on Do Not Disturb while the profile blocks. HaltNow sets up the mode\'s display settings and leaves notifications to Android\'s defaults.</string>
+    <string name="option_dnd_desc">Turns on while the profile blocks</string>
     <string name="change_in_dnd">Do Not Disturb: %1$s</string>
     <string name="dnd_display">Display settings</string>
     <string name="dnd_display_none">No display changes</string>
@@ -220,15 +220,12 @@
     <string name="dnd_dark_theme_desc">Switch the device theme to use a dark background, which is easier on the eyes</string>
     <string name="option_pause_playback">Pause playback</string>
     <string name="option_block_shorts">Block YouTube Shorts</string>
-    <string name="option_block_shorts_desc">Shorts are blocked in the YouTube app and on youtube.com. The rest of YouTube stays usable.</string>
+    <string name="option_block_shorts_desc">The rest of YouTube stays usable</string>
     <string name="shorts_label">YouTube Shorts</string>
     <string name="option_block_reels">Block Instagram Reels</string>
-    <string name="option_block_reels_desc">Reels are blocked in the Instagram app and on instagram.com. The rest of Instagram stays usable.</string>
+    <string name="option_block_reels_desc">The rest of Instagram stays usable</string>
     <string name="reels_label">Instagram Reels</string>
-    <string name="option_group_general">General</string>
-    <string name="option_group_youtube">YouTube</string>
-    <string name="option_group_instagram">Instagram</string>
-    <string name="option_pause_playback_desc">Pauses audio and video playing in the background from blocked apps.</string>
+    <string name="option_pause_playback_desc">Stops background audio and video from blocked apps</string>
 
     <!-- Wizard -->
     <string name="wizard_name">Name your profile</string>
@@ -239,6 +236,13 @@
     <string name="wizard_when">When</string>
     <string name="wizard_places">Places</string>
     <string name="wizard_options">Options</string>
+    <string name="section_short_videos">Short videos</string>
+    <string name="option_group_while_blocking">While the profile blocks</string>
+    <string name="short_videos_footer">Blocked in the app and on the website while the profile blocks.</string>
+    <string name="short_youtube">YouTube Shorts</string>
+    <string name="short_instagram">Instagram Reels</string>
+    <string name="summary_new_apps_blocked">%1$s · new apps blocked</string>
+    <string name="dnd_footer">HaltNow only sets up the mode\'s display settings. Notifications follow Android\'s Do Not Disturb defaults.</string>
     <string name="create_profile">Create profile</string>
 
     <!-- Onboarding -->

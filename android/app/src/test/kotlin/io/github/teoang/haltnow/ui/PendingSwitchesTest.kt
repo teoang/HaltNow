@@ -231,8 +231,8 @@ class PendingSwitchesTest {
       app.repository.state.value.pendingOn("p/work/option/HIDE_NOTIFICATIONS")?.change,
     )
 
-    // Open Display settings -> turn off Enable dark theme.
-    compose.onNodeWithText("Display settings").performScrollTo().performClick()
+    // Open Do Not Disturb's page -> turn off Enable dark theme.
+    compose.onNodeWithText("Do Not Disturb").performScrollTo().performClick()
     compose.waitForIdle()
 
     switchForRow("Enable dark theme").assertIsOn().assertIsEnabled()

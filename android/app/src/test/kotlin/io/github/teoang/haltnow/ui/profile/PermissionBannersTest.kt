@@ -69,7 +69,7 @@ class PermissionBannersTest {
     }
 
     val bannerTop = compose.onNodeWithText("HaltNow is missing permissions").getUnclippedBoundsInRoot().top
-    val generalTop = compose.onNodeWithText("General").getUnclippedBoundsInRoot().top
+    val generalTop = compose.onNodeWithText("While the profile blocks").getUnclippedBoundsInRoot().top
     assertTrue("Expected permission banner ($bannerTop) above General ($generalTop)", bannerTop < generalTop)
     compose.onNodeWithText("Notification access is off").assertExists()
     compose.onNodeWithText("Fix").assertExists()

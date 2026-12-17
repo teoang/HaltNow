@@ -66,11 +66,10 @@ class ShortsTest {
     assertTrue(add.state.profile("work")!!.options.blockReels)
   }
 
-  @Test fun `options are grouped General, YouTube, Instagram in that order`() {
+  @Test fun `Shorts and Reels are the short videos options`() {
     assertEquals(
-      listOf(ProfileOption.Group.GENERAL, ProfileOption.Group.YOUTUBE, ProfileOption.Group.INSTAGRAM),
-      ProfileOption.entries.map { it.group }.distinct(),
+      listOf(ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_REELS),
+      ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS },
     )
-    assertEquals(ProfileOption.Group.INSTAGRAM, ProfileOption.BLOCK_REELS.group)
   }
 }

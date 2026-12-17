@@ -1,11 +1,13 @@
 package io.github.teoang.haltnow.ui.profile
 
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.Text
+import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.with
+import io.github.teoang.haltnow.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -19,32 +21,19 @@ import io.github.teoang.haltnow.core.dnd
 import io.github.teoang.haltnow.core.withDnd
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Group
-import io.github.teoang.haltnow.ui.components.SettingRow
-import io.github.teoang.haltnow.ui.components.SubOptions
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 
-/**
- * The Display settings sub-option under a profile's Do Not Disturb option (#66). HaltNow only
- * controls display settings and leaves the notification policy to Android's defaults.
- */
-@Composable
-fun DndEntries(profile: Profile, onOpenDisplay: () -> Unit) {
-  val context = LocalContext.current
-  val o = profile.options
-  val effects = DndKey.entries.filter { o.dnd(it) == 1 }
-  SubOptions(indent = 32.dp) {
-    SettingRow(
-      stringResource(R.string.dnd_display),
-      subtitle = if (effects.isEmpty()) stringResource(R.string.dnd_display_none)
-      else effects.joinToString(", ") { ChangeText.dndTitle(context, it) },
-      icon = Icons.Rounded.Contrast,
-      onClick = onOpenDisplay,
-      trailing = { Chevron() },
-    )
-  }
+/** What a profile's Do Not Disturb changes on the display, for its row in Options (#66). */
+fun dndEffects(context: Context, profile: Profile): String {
+  val effects = DndKey.entries.filter { profile.options.dnd(it) == 1 }
+  return if (effects.isEmpty()) context.getString(R.string.dnd_display_none)
+  else effects.joinToString(", ") { ChangeText.dndTitle(context, it) }
 }
 
-/** Display settings for a profile's Do Not Disturb mode (#66). */
+/**
+ * Do Not Disturb's own page (#66): the option, then the display settings it applies. HaltNow
+ * only controls display settings and leaves the notification policy to Android's defaults.
+ */
 @Composable
 fun DndDisplayEditor(
   profile: Profile,
@@ -71,14 +60,34 @@ fun DndDisplayEditor(
   }
 
   Column(Modifier.padding(top = 8.dp)) {
+    val dndField = "p/${profile.id}/option/${ProfileOption.DO_NOT_DISTURB.name}"
     Group {
-      Toggle(DndKey.GRAYSCALE, R.string.dnd_grayscale_desc)
-      Toggle(DndKey.KEEP_SCREEN_DARK, R.string.dnd_dark_screen_desc)
-      Toggle(DndKey.DIM_WALLPAPER, R.string.dnd_dim_wallpaper_desc)
-      Toggle(DndKey.DARK_THEME, R.string.dnd_dark_theme_desc)
+      SwitchSettingRow(
+        title = ChangeText.optionTitle(context, ProfileOption.DO_NOT_DISTURB),
+        subtitle = stringResource(R.string.option_dnd_desc),
+        checked = o.doNotDisturb,
+        enabled = !isPending(dndField),
+        onCheckedChange = { onChange(profile.copy(options = o.with(ProfileOption.DO_NOT_DISTURB, it))) },
+      )
+      Column(Modifier.padding(horizontal = 16.dp)) { status(dndField) }
     }
+    // Display settings only exist while the option is on: they go with it.
+    AnimatedVisibility(visible = o.doNotDisturb) {
+      Column {
+        SectionHeader(stringResource(R.string.dnd_display))
+        Group {
+          Toggle(DndKey.GRAYSCALE, R.string.dnd_grayscale_desc)
+          Toggle(DndKey.KEEP_SCREEN_DARK, R.string.dnd_dark_screen_desc)
+          Toggle(DndKey.DIM_WALLPAPER, R.string.dnd_dim_wallpaper_desc)
+          Toggle(DndKey.DARK_THEME, R.string.dnd_dark_theme_desc)
+        }
+      }
+    }
+    Text(
+      stringResource(R.string.dnd_footer),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
+    )
   }
 }
-
-@Composable
-private fun Chevron() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

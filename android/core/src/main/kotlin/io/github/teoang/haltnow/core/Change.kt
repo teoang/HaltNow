@@ -272,15 +272,16 @@ data class RenamePlace(val placeIdentity: String, val label: String) : Change {
 /** The options a profile can turn on, each in a [group] shown under its own heading. */
 @Serializable
 enum class ProfileOption(val group: Group) {
-  BLOCK_NEW_APPS(Group.GENERAL),
-  PAUSE_PLAYBACK(Group.GENERAL),
-  HIDE_NOTIFICATIONS(Group.GENERAL),
-  DO_NOT_DISTURB(Group.GENERAL),
-  BLOCK_SHORTS(Group.YOUTUBE),
-  BLOCK_REELS(Group.INSTAGRAM),
+  BLOCK_NEW_APPS(Group.APPS),
+  PAUSE_PLAYBACK(Group.WHILE_BLOCKING),
+  HIDE_NOTIFICATIONS(Group.WHILE_BLOCKING),
+  DO_NOT_DISTURB(Group.WHILE_BLOCKING),
+  BLOCK_SHORTS(Group.SHORT_VIDEOS),
+  BLOCK_REELS(Group.SHORT_VIDEOS),
   ;
 
-  enum class Group { GENERAL, YOUTUBE, INSTAGRAM }
+  /** Where the option is set in a profile: its Apps page, Options, or Short videos. */
+  enum class Group { APPS, WHILE_BLOCKING, SHORT_VIDEOS }
 }
 
 @Serializable

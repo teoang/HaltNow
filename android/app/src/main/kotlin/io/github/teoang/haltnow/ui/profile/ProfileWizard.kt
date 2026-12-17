@@ -55,6 +55,7 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
   NAME(R.string.wizard_name),
   APPS(R.string.wizard_apps, true),
   SITES(R.string.wizard_sites, true),
+  SHORT_VIDEOS(R.string.section_short_videos, true),
   LIMITS(R.string.wizard_limits, true),
   WHEN(R.string.wizard_when),
   PLACES(R.string.wizard_places, true),
@@ -79,7 +80,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   var index by rememberSaveable { mutableIntStateOf(0) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
-  if (dndDisplay && (step != WizardStep.OPTIONS || !profile.options.doNotDisturb)) dndDisplay = false
+  if (dndDisplay && step != WizardStep.OPTIONS) dndDisplay = false
   val back: () -> Unit = {
     when {
       dndDisplay -> dndDisplay = false
@@ -93,7 +94,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
     topBar = {
       Column {
         TopAppBar(
-          title = { Text(stringResource(if (dndDisplay) R.string.dnd_display else R.string.new_profile)) },
+          title = { Text(stringResource(if (dndDisplay) R.string.option_dnd else R.string.new_profile)) },
           navigationIcon = {
             if (dndDisplay) {
               IconButton(onClick = { dndDisplay = false }) {
@@ -129,6 +130,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             val empty = step.skippable && when (step) {
               WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
               WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
+              WizardStep.SHORT_VIDEOS -> !profile.options.blockShorts && !profile.options.blockReels
               WizardStep.LIMITS -> profile.limits.isEmpty()
               WizardStep.PLACES -> profile.places.isEmpty()
               else -> false
@@ -180,6 +182,10 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         }
         WizardStep.APPS -> AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed)
         WizardStep.SITES -> SitesEditor(profile, { profile = it }, listPadding, header = title)
+        WizardStep.SHORT_VIDEOS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+          Column(Modifier.padding(horizontal = 16.dp)) { title() }
+          ShortVideosEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
+        }
         WizardStep.LIMITS -> LimitsEditor(profile, apps, vm::label, { profile = it }, listPadding, header = title)
         WizardStep.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
@@ -200,7 +206,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                 profile,
                 { profile = it },
                 modifier = Modifier.padding(top = 8.dp),
-                onOpenDndDisplay = { dndDisplay = true },
+                onOpenDnd = { dndDisplay = true },
               )
             }
           }

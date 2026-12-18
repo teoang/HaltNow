@@ -462,6 +462,10 @@ private fun RuleSheet(
 ) {
   val context = LocalContext.current
   var rule by remember(pkg) { mutableStateOf(initial) }
+  // What "All other apps" gives: a rule with the same access changes nothing, so it isn't
+  // offered (Remove does that), unless it's the rule the app already has.
+  val asOthers = if (otherApps == AppAccess.BLOCKED) AppRule.Access.BLOCKED else AppRule.Access.ALLOWED
+  fun offered(a: AppRule.Access) = a != asOthers || initial.access == a
   // Saved when the sheet closes, so stepping through amounts makes one change.
   val close = {
     if (rule != initial) onSave(rule)
@@ -475,14 +479,18 @@ private fun RuleSheet(
       }
       Spacer(Modifier.height(16.dp))
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OptionCard(AppRule.Access.BLOCKED, stringResource(R.string.rule_blocked_desc), rule.access == AppRule.Access.BLOCKED, enabled) {
-          rule = AppRule.BLOCKED
+        if (offered(AppRule.Access.BLOCKED)) {
+          OptionCard(AppRule.Access.BLOCKED, stringResource(R.string.rule_blocked_desc), rule.access == AppRule.Access.BLOCKED, enabled) {
+            rule = AppRule.BLOCKED
+          }
         }
         OptionCard(AppRule.Access.LIMITED, stringResource(R.string.rule_limited_desc), rule.access == AppRule.Access.LIMITED, enabled) {
           if (rule.access != AppRule.Access.LIMITED) withUsageAccess { rule = AppRule.limited(DEFAULT_MINUTES, null) }
         }
-        OptionCard(AppRule.Access.ALLOWED, stringResource(R.string.rule_allowed_desc), rule.access == AppRule.Access.ALLOWED, enabled) {
-          rule = AppRule.ALLOWED
+        if (offered(AppRule.Access.ALLOWED)) {
+          OptionCard(AppRule.Access.ALLOWED, stringResource(R.string.rule_allowed_desc), rule.access == AppRule.Access.ALLOWED, enabled) {
+            rule = AppRule.ALLOWED
+          }
         }
       }
       if (rule.access == AppRule.Access.LIMITED) {

@@ -15,8 +15,7 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +25,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** A release on GitHub. [version] comes from the semantic tag `v<major>.<minor>.<patch>`. */
 data class Release(val tag: String, val version: AppVersion, val notes: String, val apkUrl: String, val pageUrl: String)
@@ -61,6 +62,14 @@ class Updater(private val context: Context) {
     .getSharedPreferences("updater", Context.MODE_PRIVATE)
 
   private val json = Json { ignoreUnknownKeys = true }
+
+  private val http = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(15, TimeUnit.SECONDS)
+    .build()
+
+  /** Same connections, more patience while the APK streams in. */
+  private val downloadHttp = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).build()
 
   val enabled: Boolean get() = !BuildConfig.DEBUG
 
@@ -226,60 +235,45 @@ class Updater(private val context: Context) {
   }
 
   private fun get(url: String): String {
-    val c = URL(url).openConnection() as HttpURLConnection
-    c.setRequestProperty("Accept", "application/vnd.github+json")
-    c.setRequestProperty("User-Agent", "HaltNow-Updater")
-    c.connectTimeout = 15_000
-    c.readTimeout = 15_000
-    try {
-      if (c.responseCode != 200) error("GitHub: HTTP ${c.responseCode}")
-      return c.inputStream.bufferedReader().readText()
-    } finally {
-      c.disconnect()
+    val request = Request.Builder()
+      .url(url)
+      .header("Accept", "application/vnd.github+json")
+      .header("User-Agent", USER_AGENT)
+      .build()
+    http.newCall(request).execute().use { response ->
+      if (response.code != 200) error("GitHub: HTTP ${response.code}")
+      return response.body.string()
     }
   }
 
+  /** GitHub serves release assets through a redirect: OkHttp follows it. */
   private fun download(url: String, to: File, progress: (Float) -> Unit) {
-    var location = url
-    repeat(5) {
-      val c = URL(location).openConnection() as HttpURLConnection
-      c.instanceFollowRedirects = false
-      c.setRequestProperty("User-Agent", "HaltNow-Updater")
-      c.connectTimeout = 15_000
-      c.readTimeout = 30_000
-      try {
-        when (c.responseCode) {
-          in 300..399 -> location = c.getHeaderField("Location") ?: error("Redirect without location")
-          200 -> {
-            val total = c.contentLengthLong.takeIf { it > 0 }
-            c.inputStream.use { input ->
-              to.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                  val n = input.read(buf)
-                  if (n < 0) break
-                  out.write(buf, 0, n)
-                  done += n
-                  if (total != null) progress(done.toFloat() / total)
-                }
-              }
-            }
-            return
+    val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+    downloadHttp.newCall(request).execute().use { response ->
+      if (response.code != 200) error("Download: HTTP ${response.code}")
+      val body = response.body
+      val total = body.contentLength().takeIf { it > 0 }
+      body.byteStream().use { input ->
+        to.outputStream().use { out ->
+          val buf = ByteArray(64 * 1024)
+          var done = 0L
+          while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            done += n
+            if (total != null) progress(done.toFloat() / total)
           }
-          else -> error("Download: HTTP ${c.responseCode}")
         }
-      } finally {
-        c.disconnect()
       }
     }
-    error("Too many redirects")
   }
 
   companion object {
     /** Must match the asset name the README download button points to. */
     const val APK_NAME = "HaltNow.apk"
     const val NOTIFICATION_ID = 100
+    private const val USER_AGENT = "HaltNow-Updater"
     private const val KEY_LAST_CHECK = "last_check"
     private const val KEY_NOTIFIED = "notified_semver"
     private const val KEY_BETA = "beta"

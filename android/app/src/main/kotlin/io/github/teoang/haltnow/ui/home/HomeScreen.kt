@@ -62,6 +62,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
+import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.QuickBlock
@@ -306,9 +308,11 @@ private fun ProfileCard(
 
 private fun summary(context: android.content.Context, p: Profile): String {
   val parts = buildList {
+    val blocked = p.appRules.values.count { it.access == AppRule.Access.BLOCKED }
     val apps = when {
-      p.appMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_apps_except, p.apps.size)
-      p.apps.isNotEmpty() -> context.resources.getQuantityString(R.plurals.summary_apps, p.apps.size, p.apps.size)
+      p.otherApps == AppAccess.BLOCKED ->
+        context.getString(R.string.summary_all_apps_except, p.appRules.size - blocked)
+      blocked > 0 -> context.resources.getQuantityString(R.plurals.summary_apps, blocked, blocked)
       else -> null
     }
     apps?.let(::add)
@@ -318,7 +322,8 @@ private fun summary(context: android.content.Context, p: Profile): String {
       else -> null
     }
     sites?.let(::add)
-    if (p.limits.isNotEmpty()) add(context.resources.getQuantityString(R.plurals.summary_limits, p.limits.size, p.limits.size))
+    val limits = p.appRules.values.count { it.access == AppRule.Access.LIMITED } + if (p.screenTimeMinutes != null) 1 else 0
+    if (limits > 0) add(context.resources.getQuantityString(R.plurals.summary_limits, limits, limits))
   }
   val what = parts.joinToString(" · ").ifEmpty { context.getString(R.string.summary_nothing) }
   val whenText = if (p.alwaysOn) context.getString(R.string.when_always)

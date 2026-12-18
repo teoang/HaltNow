@@ -15,7 +15,7 @@ class NewAppsTest {
   @Test fun `new app is caught at once by profiles with the option, even in strict mode`() {
     val s = strict(guarded(), night())
     val changes = NewApps.catch(s, listOf(tiktok))
-    assertEquals(listOf(SetNewApp("work", tiktok, true)), changes)
+    assertEquals(listOf(SetAppRule("work", tiktok, AppRule.BLOCKED)), changes)
     val (next, queued) = TimeDelay.submitAll(s, changes, at("2026-12-09T10:00"), newId())
     assertTrue(queued.isEmpty())
     assertNotNull(BlockEngine.decideApp(next, tiktok, cond("2026-12-09T10:00"), emptySet()))
@@ -23,8 +23,8 @@ class NewAppsTest {
   }
 
   @Test fun `unblocking a new app waits for the delay`() {
-    val s = strict(guarded().copy(newApps = setOf(tiktok)))
-    val r = TimeDelay.submit(s, SetNewApp("work", tiktok, false), at("2026-12-09T10:00"), newId())
+    val s = strict(guarded().copy(appRules = guarded().appRules + (tiktok to AppRule.BLOCKED)))
+    val r = TimeDelay.submit(s, SetAppRule("work", tiktok, null), at("2026-12-09T10:00"), newId())
     assertNotNull(r.queued)
   }
 
@@ -34,8 +34,10 @@ class NewAppsTest {
     assertEquals(emptySet<String>(), NewApps.appeared(setOf("a", "b"), setOf("a")))
   }
 
-  @Test fun `already caught apps are not added twice`() {
-    val s = strict(guarded().copy(newApps = setOf(tiktok)))
+  @Test fun `apps with a rule keep it, and profiles blocking other apps catch nothing`() {
+    val s = strict(guarded().copy(appRules = guarded().appRules + (tiktok to AppRule.ALLOWED)))
     assertTrue(NewApps.catch(s, listOf(tiktok)).isEmpty())
+    val allowlist = strict(guarded().copy(otherApps = AppAccess.BLOCKED))
+    assertTrue(NewApps.catch(allowlist, listOf(tiktok)).isEmpty())
   }
 }

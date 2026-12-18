@@ -43,7 +43,7 @@ object Permissions {
     if (needsLocation && granted.location != LocationAccess.ALWAYS) add(Permission.LOCATION)
     if (!granted.notifications) add(Permission.NOTIFICATIONS)
     if (!granted.battery) add(Permission.BATTERY)
-    if (state.profiles.any { it.limits.isNotEmpty() } && !granted.usageAccess) add(Permission.USAGE_ACCESS)
+    if (state.profiles.any { it.hasLimits() } && !granted.usageAccess) add(Permission.USAGE_ACCESS)
   }
 
   /**

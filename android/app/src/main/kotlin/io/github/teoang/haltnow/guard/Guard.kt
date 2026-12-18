@@ -567,7 +567,7 @@ class Guard(private val service: GuardService) {
    */
   private fun countFromEvents() {
     val state = repo.state.value
-    if (state.profiles.none { it.limits.isNotEmpty() }) return
+    if (state.profiles.none { it.hasLimits() }) return
     val c = conditions()
     val log = UsageFromEvents.record(repo.usage.value.active, state, c)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)

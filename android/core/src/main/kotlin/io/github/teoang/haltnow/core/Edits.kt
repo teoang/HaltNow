@@ -29,17 +29,15 @@ object ProfileDiff {
     val id = new.id
     return buildList {
       if (old.name != new.name) add(RenameProfile(id, new.name))
-      // Mode first: entries below are then judged against the new mode.
-      if (old.appMode != new.appMode) add(SetAppMode(id, new.appMode))
-      (new.apps - old.apps).sorted().forEach { add(SetApp(id, it, true)) }
-      (old.apps - new.apps).sorted().forEach { add(SetApp(id, it, false)) }
+      // Other apps first: rules removed below are then judged against what other apps get.
+      if (old.otherApps != new.otherApps) add(SetOtherApps(id, new.otherApps))
+      for (pkg in (old.appRules.keys + new.appRules.keys).sorted()) {
+        if (old.appRules[pkg] != new.appRules[pkg]) add(SetAppRule(id, pkg, new.appRules[pkg]))
+      }
+      if (old.screenTimeMinutes != new.screenTimeMinutes) add(SetScreenTime(id, new.screenTimeMinutes))
       if (old.siteMode != new.siteMode) add(SetSiteMode(id, new.siteMode))
       (new.sites - old.sites).sorted().forEach { add(SetSite(id, it, true)) }
       (old.sites - new.sites).sorted().forEach { add(SetSite(id, it, false)) }
-      val oldLimits = old.limits.associateBy { it.id }
-      val newLimits = new.limits.associateBy { it.id }
-      for ((lid, l) in newLimits) if (oldLimits[lid] != l) add(SetLimit(id, lid, l))
-      for (lid in oldLimits.keys - newLimits.keys) add(SetLimit(id, lid, null))
       if (old.alwaysOn != new.alwaysOn) add(SetAlwaysOn(id, new.alwaysOn))
       (new.days - old.days).sorted().forEach { add(SetDay(id, it, true)) }
       (old.days - new.days).sorted().forEach { add(SetDay(id, it, false)) }
@@ -71,8 +69,6 @@ object ProfileDiff {
           if (old.options.dnd(k) != now) add(SetDnd(id, k, now))
         }
       }
-      (new.newApps - old.newApps).sorted().forEach { add(SetNewApp(id, it, true)) }
-      (old.newApps - new.newApps).sorted().forEach { add(SetNewApp(id, it, false)) }
       if (old.enabled != new.enabled) add(SetEnabled(id, new.enabled))
     }
   }

@@ -110,6 +110,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
+  /** Today's usage counted for [profileId]'s limits. */
+  fun todayUsage(profileId: String): io.github.teoang.haltnow.core.ProfileUsage {
+    val c = conditions()
+    val day = io.github.teoang.haltnow.core.Schedule.dayKey(c.time, state.value.settings.dayStartMinute).toString()
+    return c.usage.usage(profileId, day)
+  }
+
   fun conditions(): Conditions = Conditions(repo.now(), ZoneId.systemDefault(), repo.usage.value, haltNow.places.status())
 
   fun submit(vararg changes: Change): List<PendingChange> = submit(changes.toList())

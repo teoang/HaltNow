@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core.perf
 
+import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
@@ -32,10 +34,11 @@ class CorePerfTest {
         id = "p$i",
         name = "Profile $i",
         enabled = true,
-        appMode = if (i % 2 == 0) BlockMode.ONLY_THESE else BlockMode.ALL_EXCEPT,
-        apps = (0 until 150).map { "com.example.app$it" }.toSet(),
+        otherApps = if (i % 2 == 0) AppAccess.ALLOWED else AppAccess.BLOCKED,
+        appRules = (0 until 150).associate {
+          "com.example.app$it" to if (it < 10) AppRule.limited(30, null) else if (i % 2 == 0) AppRule.BLOCKED else AppRule.ALLOWED
+        },
         sites = (0 until 50).map { "site$it.com" }.toSet(),
-        limits = (0 until 10).map { Limit("l$it", LimitKind.MINUTES_PER_APP, "com.example.app$it", 30) },
         days = (1..7).toSet(),
         startMinute = 0,
         endMinute = 0,

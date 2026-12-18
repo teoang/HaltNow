@@ -20,7 +20,7 @@ fun work(enabled: Boolean = true) = Profile(
   id = "work",
   name = "Work",
   enabled = enabled,
-  apps = setOf("com.instagram.android", "com.google.android.youtube"),
+  appRules = blocked("com.instagram.android", "com.google.android.youtube"),
   days = (1..5).toSet(),
   startMinute = 9 * 60,
   endMinute = 18 * 60,
@@ -30,12 +30,14 @@ fun night(enabled: Boolean = true) = Profile(
   id = "night",
   name = "Night",
   enabled = enabled,
-  appMode = BlockMode.ALL_EXCEPT,
-  apps = setOf("com.google.android.apps.maps"),
+  otherApps = AppAccess.BLOCKED,
+  appRules = mapOf("com.google.android.apps.maps" to AppRule.ALLOWED),
   days = (1..7).toSet(),
   startMinute = 23 * 60,
   endMinute = 7 * 60,
 )
+
+fun blocked(vararg pkgs: String): Map<String, AppRule> = pkgs.associateWith { AppRule.BLOCKED }
 
 private var ids = 0
 fun newId(): () -> String = { "id${ids++}" }

@@ -44,7 +44,7 @@ class PlaceTrackerTest {
         id = "office",
         name = "Office",
         enabled = true,
-        apps = apps,
+        appRules = apps.associateWith { io.github.teoang.haltnow.core.AppRule.BLOCKED },
         days = (1..5).toSet(),
         startMinute = 10 * 60,
         endMinute = 13 * 60,

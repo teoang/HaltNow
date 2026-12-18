@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
@@ -56,7 +57,6 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
   APPS(R.string.wizard_apps, true),
   SITES(R.string.wizard_sites, true),
   SHORT_VIDEOS(R.string.section_short_videos, true),
-  LIMITS(R.string.wizard_limits, true),
   WHEN(R.string.wizard_when),
   PLACES(R.string.wizard_places, true),
   OPTIONS(R.string.wizard_options),
@@ -128,10 +128,10 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
             // Next once something is.
             val empty = step.skippable && when (step) {
-              WizardStep.APPS -> profile.apps.isEmpty() && profile.appMode == BlockMode.ONLY_THESE
+              WizardStep.APPS -> profile.appRules.isEmpty() && profile.otherApps == AppAccess.ALLOWED &&
+                profile.screenTimeMinutes == null
               WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
               WizardStep.SHORT_VIDEOS -> !profile.options.blockShorts && !profile.options.blockReels
-              WizardStep.LIMITS -> profile.limits.isEmpty()
               WizardStep.PLACES -> profile.places.isEmpty()
               else -> false
             }
@@ -186,7 +186,6 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
           ShortVideosEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
         }
-        WizardStep.LIMITS -> LimitsEditor(profile, apps, vm::label, { profile = it }, listPadding, header = title)
         WizardStep.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
           WhenEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))

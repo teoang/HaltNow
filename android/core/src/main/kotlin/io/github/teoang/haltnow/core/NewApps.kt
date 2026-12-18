@@ -1,16 +1,17 @@
 package io.github.teoang.haltnow.core
 
 /**
- * "Block new apps" (SPEC §1): an app installed from any source is added to every profile that
- * has the option on, and stays blocked until it is unblocked (which waits for `D`).
+ * "Block new apps" (SPEC §1): an app installed from any source becomes Blocked in every profile
+ * that has the option on and lets other apps through, until its rule is changed (which waits
+ * for `D`). Where other apps are blocked it is blocked already. An app with a rule keeps it.
  */
 object NewApps {
 
   /** Changes that catch [installed] packages. Tightening, so they apply at once. */
   fun catch(state: AppState, installed: Collection<String>): List<Change> = buildList {
     for (p in state.profiles) {
-      if (!p.options.blockNewApps) continue
-      for (pkg in installed.sorted()) if (pkg !in p.newApps) add(SetNewApp(p.id, pkg, true))
+      if (!p.options.blockNewApps || p.otherApps == AppAccess.BLOCKED) continue
+      for (pkg in installed.sorted()) if (pkg !in p.appRules) add(SetAppRule(p.id, pkg, AppRule.BLOCKED))
     }
   }
 

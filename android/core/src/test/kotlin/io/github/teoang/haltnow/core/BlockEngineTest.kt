@@ -52,7 +52,7 @@ class BlockEngineTest {
   }
 
   @Test fun `blocking wins between profiles`() {
-    val s = strict(work().copy(apps = emptySet()), night().copy(alwaysOn = true))
+    val s = strict(work().copy(appRules = emptyMap()), night().copy(alwaysOn = true))
     assertNotNull(decide(s, insta, cond("2026-12-09T10:00")))
   }
 
@@ -108,11 +108,7 @@ class BlockEngineTest {
     val reddit = "com.reddit.frontpage"
     val p = work().copy(
       alwaysOn = true,
-      apps = emptySet(),
-      limits = listOf(
-        Limit("t", LimitKind.MINUTES_PER_APP, reddit, 30),
-        Limit("o", LimitKind.OPENS_PER_APP, insta, 2),
-      ),
+      appRules = mapOf(reddit to AppRule.limited(30, null), insta to AppRule.limited(null, 2)),
     )
     val s = strict(p)
     var ledger = UsageLedger()
@@ -142,8 +138,7 @@ class BlockEngineTest {
   @Test fun `one open a day allows the first open and blocks the second`() {
     val p = work().copy(
       alwaysOn = true,
-      apps = emptySet(),
-      limits = listOf(Limit("o", LimitKind.OPENS_PER_APP, insta, 1)),
+      appRules = mapOf(insta to AppRule.limited(null, 1)),
     )
     val s = strict(p)
     val c = cond("2026-12-09T10:00")
@@ -156,7 +151,7 @@ class BlockEngineTest {
   }
 
   @Test fun `usage only counts while the profile is active`() {
-    val p = work().copy(apps = emptySet(), limits = listOf(Limit("a", LimitKind.MINUTES_ALL_APPS, null, 60)))
+    val p = work().copy(appRules = emptyMap(), screenTimeMinutes = 60)
     val s = strict(p)
     var ledger = UsageCounter.addTime(s, UsageLedger(), insta, 50 * MINUTE_MS, cond("2026-12-09T08:00"))
     assertTrue(ledger.byProfile.isEmpty())
@@ -164,9 +159,17 @@ class BlockEngineTest {
     assertEquals(BlockReason.Kind.LIMIT_TOTAL_TIME, decide(s, "com.whatsapp", cond("2026-12-09T10:01", ledger))!!.kind)
   }
 
-  @Test fun `new apps stay blocked while the profile blocks`() {
-    val s = strict(work().copy(newApps = setOf("com.new.game")))
-    assertEquals(BlockReason.Kind.NEW_APP, decide(s, "com.new.game", cond("2026-12-09T10:00"))!!.kind)
+  @Test fun `apps follow their own rule, the rest follow other apps`() {
+    val maps = "com.google.android.apps.maps"
+    val c = cond("2026-12-09T10:00")
+    val p = work().copy(alwaysOn = true, appRules = blocked(insta) + (maps to AppRule.ALLOWED))
+    assertEquals(BlockReason.Kind.LISTED_APP, decide(strict(p), insta, c)!!.kind)
+    assertNull(decide(strict(p), "com.whatsapp", c))
+    // Blocking other apps doesn't touch the rules in the list.
+    val allowlist = p.copy(otherApps = AppAccess.BLOCKED)
+    assertEquals(BlockReason.Kind.LISTED_APP, decide(strict(allowlist), insta, c)!!.kind)
+    assertNull(decide(strict(allowlist), maps, c))
+    assertEquals(BlockReason.Kind.NOT_IN_ALLOWED_APPS, decide(strict(allowlist), "com.whatsapp", c)!!.kind)
   }
 
   @Test fun `sites match subdomains, allow-list mode blocks the rest`() {

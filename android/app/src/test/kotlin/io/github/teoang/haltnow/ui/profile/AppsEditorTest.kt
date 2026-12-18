@@ -1,67 +1,88 @@
 package io.github.teoang.haltnow.ui.profile
 
+import android.provider.Settings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import io.github.teoang.haltnow.core.BlockMode
+import androidx.test.core.app.ApplicationProvider
+import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.data.AppEntry
+import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** #78: always-allowed apps stay visible in the app selector, locked to the right selection state. */
 @RunWith(RobolectricTestRunner::class)
 class AppsEditorTest {
 
   @get:Rule val compose = createComposeRule()
 
-  private val entries = listOf(
-    AppEntry("com.android.dialer", "Phone"),
-    AppEntry("com.instagram.android", "Instagram"),
-  )
+  private val insta = "com.instagram.android"
+  private val entries = listOf(AppEntry("com.android.dialer", "Phone"), AppEntry(insta, "Instagram"))
   private val alwaysAllowed = setOf("com.android.dialer")
 
-  @Test fun `in Block these apps, always-allowed apps are unchecked, disabled, and cannot be selected`() {
-    var profile by mutableStateOf(Profile(id = "p", name = "Work", appMode = BlockMode.ONLY_THESE))
+  /** #78: apps that can never be blocked aren't offered; a picked app is added as Blocked. */
+  @Test fun `adding an app offers only apps that can be blocked and adds it as Blocked`() {
+    var profile by mutableStateOf(Profile(id = "p", name = "Work"))
     compose.setContent {
-      AppsEditor(profile, entries, { profile = it }, PaddingValues(), alwaysAllowed = alwaysAllowed)
+      HaltNowTheme { AppsEditor(profile, entries, { profile = it }, PaddingValues(), alwaysAllowed = alwaysAllowed) }
     }
-    compose.onNodeWithText("Phone").assertExists()
-    compose.onNodeWithText("Can't be blocked").assertExists()
-    compose.onNodeWithText("Phone").assertIsNotSelected().assertIsNotEnabled()
-    compose.onNodeWithText("Phone").performClick()
-    assertFalse("com.android.dialer" in profile.apps)
-
+    compose.onNodeWithText("Add an app").performClick()
+    compose.onNodeWithText("Phone").assertDoesNotExist()
     compose.onNodeWithText("Instagram").performClick()
-    assertTrue("com.instagram.android" in profile.apps)
+    assertEquals(mapOf(insta to AppRule.BLOCKED), profile.appRules)
   }
 
-  @Test fun `in Block all except these, always-allowed apps are checked, disabled, and cannot be deselected`() {
-    var profile by mutableStateOf(Profile(id = "p", name = "Work", appMode = BlockMode.ALL_EXCEPT, apps = setOf("com.android.dialer")))
+  @Test fun `choosing Limited asks for usage access first, shows the banner when denied, and goes on once granted`() {
+    var granted = false
+    var requests = 0
+    var pendingReturn: (() -> Unit)? = null
     compose.setContent {
-      AppsEditor(profile, entries, { profile = it }, PaddingValues(), alwaysAllowed = alwaysAllowed)
+      HaltNowTheme {
+        AppsEditor(
+          profile = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.BLOCKED)),
+          apps = entries,
+          onChange = {},
+          contentPadding = PaddingValues(),
+          hasUsageAccess = { granted },
+          onRequestUsageAccess = { onReturned ->
+            requests++
+            pendingReturn = onReturned
+          },
+        )
+      }
     }
-    compose.onNodeWithText("Phone").assertExists()
-    compose.onNodeWithText("Always allowed").assertExists()
-    compose.onNodeWithText("Phone").assertIsSelected().assertIsNotEnabled()
-    compose.onNodeWithText("Phone").performClick()
-    assertEquals(setOf("com.android.dialer"), profile.apps)
+    compose.onNodeWithText("Instagram").performClick()
+    compose.onNodeWithText("Limited").performClick()
+    assertEquals(1, requests)
+    compose.onNodeWithText("Time a day").assertDoesNotExist()
 
-    // Even when not listed in profile.apps, it still shows checked and disabled.
-    profile = profile.copy(apps = emptySet())
-    compose.waitForIdle()
-    compose.onNodeWithText("Phone").assertIsSelected().assertIsNotEnabled()
+    compose.runOnIdle { pendingReturn!!.invoke() }
+    compose.onNodeWithText("Usage access is off: daily limits can't count").assertExists()
+
+    compose.onNodeWithText("Limited").performClick()
+    assertEquals(2, requests)
+    granted = true
+    compose.runOnIdle { pendingReturn!!.invoke() }
+    compose.onNodeWithText("Time a day").assertExists()
+    compose.onNodeWithText("Usage access is off: daily limits can't count").assertDoesNotExist()
+  }
+
+  @Test fun `usageAccessIntents tries package detail first then falls back to general list`() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val intents = usageAccessIntents(context)
+    assertEquals(2, intents.size)
+    assertEquals(Settings.ACTION_USAGE_ACCESS_SETTINGS, intents[0].action)
+    assertEquals("package:${context.packageName}", intents[0].dataString)
+    assertEquals(Settings.ACTION_USAGE_ACCESS_SETTINGS, intents[1].action)
+    assertNull(intents[1].data)
   }
 }

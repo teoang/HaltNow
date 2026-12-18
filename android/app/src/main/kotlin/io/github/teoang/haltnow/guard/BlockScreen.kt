@@ -217,7 +217,6 @@ fun reasonText(context: Context, r: BlockReason): String {
     Kind.QUICK_BLOCK -> context.getString(R.string.reason_quick_block)
     Kind.LISTED_APP -> context.getString(R.string.reason_listed_app, p)
     Kind.NOT_IN_ALLOWED_APPS -> context.getString(R.string.reason_not_allowed_app, p)
-    Kind.NEW_APP -> context.getString(R.string.reason_new_app, p)
     Kind.LIMIT_APP_TIME -> context.getString(R.string.reason_limit_time, Format.duration(context, amount * 60_000L), p)
     Kind.LIMIT_APP_OPENS -> context.resources.getQuantityString(R.plurals.reason_limit_opens, amount, amount, p)
     Kind.LIMIT_TOTAL_TIME -> context.getString(R.string.reason_limit_total, Format.duration(context, amount * 60_000L), p)

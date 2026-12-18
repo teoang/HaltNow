@@ -23,7 +23,7 @@ object TimeEdges {
       Schedule.windowEnd(p, t)?.let { edges += it.toInstant().toEpochMilli() }
       Schedule.nextStart(p, t)?.let { edges += it.toInstant().toEpochMilli() }
     }
-    if (state.profiles.any { it.enabled && it.limits.isNotEmpty() }) {
+    if (state.profiles.any { it.enabled && it.hasLimits() }) {
       val dayStart = Schedule.dayKey(t, state.settings.dayStartMinute).plusDays(1)
         .atStartOfDay(zone).plusMinutes(state.settings.dayStartMinute.toLong())
       edges += dayStart.toInstant().toEpochMilli()

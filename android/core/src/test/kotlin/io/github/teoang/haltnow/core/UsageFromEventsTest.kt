@@ -13,11 +13,7 @@ class UsageFromEventsTest {
   /** Work (weekdays 9–18) with a 30 minute Instagram limit and a 3 opens one. */
   private val state = strict(
     work().copy(
-      apps = emptySet(),
-      limits = listOf(
-        Limit("m", LimitKind.MINUTES_PER_APP, insta, 30),
-        Limit("o", LimitKind.OPENS_PER_APP, insta, 3),
-      ),
+      appRules = mapOf(insta to AppRule.limited(30, 3)),
     ),
   )
 
@@ -101,7 +97,7 @@ class UsageFromEventsTest {
 
   @Test fun `one open a day allows the first open and blocks the second`() {
     val oneOpen = strict(
-      work().copy(apps = emptySet(), limits = listOf(Limit("o", LimitKind.OPENS_PER_APP, insta, 1))),
+      work().copy(appRules = mapOf(insta to AppRule.limited(null, 1))),
     )
     fun decideAt(events: List<AppEvent>, nowIso: String): BlockReason? {
       val c = cond(nowIso)

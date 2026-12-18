@@ -18,9 +18,8 @@ class EditsTest {
     val old = work()
     val new = old.copy(
       name = "Deep work",
-      apps = old.apps - "com.instagram.android" + "com.reddit.frontpage",
+      appRules = old.appRules - "com.instagram.android" + ("com.reddit.frontpage" to AppRule.BLOCKED) + ("com.whatsapp" to AppRule.limited(null, 5)),
       sites = setOf("reddit.com"),
-      limits = listOf(Limit("l1", LimitKind.OPENS_PER_APP, "com.whatsapp", 5)),
       days = setOf(1, 2, 3),
       startMinute = 8 * 60,
       options = ProfileOptions(doNotDisturb = true),
@@ -33,11 +32,11 @@ class EditsTest {
 
   @Test fun `in strict mode only the loosening parts of a save wait`() {
     val old = work()
-    val new = old.copy(apps = old.apps - "com.instagram.android" + "com.reddit.frontpage")
+    val new = old.copy(appRules = old.appRules - "com.instagram.android" + ("com.reddit.frontpage" to AppRule.BLOCKED))
     val (out, queued) = TimeDelay.submitAll(strict(old), ProfileDiff.changes(old, new), now, newId())
     assertEquals(listOf("p/work/app/com.instagram.android"), queued.map { it.change.field })
-    assertTrue("com.reddit.frontpage" in out.profile("work")!!.apps)
-    assertTrue("com.instagram.android" in out.profile("work")!!.apps)
+    assertTrue("com.reddit.frontpage" in out.profile("work")!!.appRules)
+    assertTrue("com.instagram.android" in out.profile("work")!!.appRules)
   }
 
   @Test fun `new profile from the wizard starts off`() {
@@ -125,27 +124,27 @@ class EditsTest {
   }
 
   @Test fun `an auto-saved loosening edit waits at once and the editor shows it`() {
-    val s = autoSave(strict(work())) { it.copy(apps = it.apps - "com.instagram.android") }
+    val s = autoSave(strict(work())) { it.copy(appRules = it.appRules - "com.instagram.android") }
     assertEquals(listOf("p/work/app/com.instagram.android"), s.pending.map { it.change.field })
-    assertTrue("com.instagram.android" in s.profile("work")!!.apps)
-    assertFalse("com.instagram.android" in TimeDelay.projectedProfile(s, "work")!!.apps)
+    assertTrue("com.instagram.android" in s.profile("work")!!.appRules)
+    assertFalse("com.instagram.android" in TimeDelay.projectedProfile(s, "work")!!.appRules)
   }
 
   @Test fun `an auto-saved tightening edit applies at once`() {
-    val s = autoSave(strict(work())) { it.copy(apps = it.apps + "com.reddit.frontpage") }
+    val s = autoSave(strict(work())) { it.copy(appRules = it.appRules + ("com.reddit.frontpage" to AppRule.BLOCKED)) }
     assertTrue(s.pending.isEmpty())
-    assertTrue("com.reddit.frontpage" in s.profile("work")!!.apps)
+    assertTrue("com.reddit.frontpage" in s.profile("work")!!.appRules)
   }
 
   @Test fun `undoing a waiting edit in the editor cancels it`() {
-    var s = autoSave(strict(work())) { it.copy(apps = it.apps - "com.instagram.android") }
-    s = autoSave(s, now + 1) { it.copy(apps = it.apps + "com.instagram.android") }
+    var s = autoSave(strict(work())) { it.copy(appRules = it.appRules - "com.instagram.android") }
+    s = autoSave(s, now + 1) { it.copy(appRules = it.appRules + ("com.instagram.android" to AppRule.BLOCKED)) }
     assertTrue(s.pending.isEmpty())
     assertEquals(work(), s.profile("work"))
   }
 
   @Test fun `a second edit keeps the first one waiting`() {
-    var s = autoSave(strict(work())) { it.copy(apps = it.apps - "com.instagram.android") }
+    var s = autoSave(strict(work())) { it.copy(appRules = it.appRules - "com.instagram.android") }
     s = autoSave(s, now + 1) { it.copy(days = it.days - 5) }
     assertEquals(
       setOf("p/work/app/com.instagram.android", "p/work/day/5"),
@@ -227,7 +226,7 @@ class EditsTest {
     val b = Backup.of(strict(work(), night(), delaySeconds = 7200))
     s = TimeDelay.submit(s, RestoreBackup(b), now + 60_000, newId()).state
     // Queued after the restore: would apply later, but the restore drops it.
-    s = TimeDelay.submit(s, SetApp("work", "com.instagram.android", false), now + 120_000, newId()).state
+    s = TimeDelay.submit(s, SetAppRule("work", "com.instagram.android", null), now + 120_000, newId()).state
     assertEquals(3, s.pending.size)
 
     val afterFirst = TimeDelay.applyDue(s, now + hour + 1)
@@ -245,8 +244,8 @@ class EditsTest {
     val b = Backup.of(strict(work()))
     s = TimeDelay.submit(s, RestoreBackup(b), now, newId()).state
     // Immediate, tightening: blocks one more app right away.
-    s = TimeDelay.submit(s, SetApp("work", "com.reddit.frontpage", true), now + 1, newId()).state
-    assertTrue("com.reddit.frontpage" in s.profile("work")!!.apps)
+    s = TimeDelay.submit(s, SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), now + 1, newId()).state
+    assertTrue("com.reddit.frontpage" in s.profile("work")!!.appRules)
     val out = TimeDelay.applyDue(s, now + hour)
     assertEquals(listOf(work()), out.profiles)
   }
@@ -280,5 +279,77 @@ class EditsTest {
 
     val renamedBlank = TimeDelay.submit(created, RenameProfile("p", " \t "), now, newId()).state
     assertEquals("Work", renamedBlank.profile("p")?.name)
+  }
+
+  // ---- Profiles saved before app rules ----
+
+  private val insta = "com.instagram.android"
+  private val reddit = "com.reddit.frontpage"
+  private val maps = "com.google.android.apps.maps"
+
+  /** A profile as older versions saved it: a list of apps, separate limits, caught new apps. */
+  private fun legacy(mode: BlockMode) = Profile(
+    id = "work",
+    name = "Work",
+    enabled = true,
+    alwaysOn = true,
+    legacyAppMode = mode,
+    legacyApps = setOf(insta, maps),
+    legacyLimits = listOf(
+      Limit("a", LimitKind.MINUTES_PER_APP, reddit, 30),
+      Limit("b", LimitKind.OPENS_PER_APP, reddit, 5),
+      Limit("c", LimitKind.MINUTES_PER_APP, maps, 20),
+      Limit("d", LimitKind.MINUTES_ALL_APPS, null, 120),
+    ),
+    legacyNewApps = setOf("com.new.game"),
+  )
+
+  private fun decoded(vararg profiles: Profile, pending: List<PendingChange> = emptyList()) =
+    StateCodec.decode(StateCodec.encode(strict(*profiles).copy(pending = pending)))
+
+  @Test fun `an old block list becomes rules that block the same apps`() {
+    val p = decoded(legacy(BlockMode.ONLY_THESE)).profile("work")!!
+    assertEquals(AppAccess.ALLOWED, p.otherApps)
+    assertEquals(
+      mapOf(
+        insta to AppRule.BLOCKED,
+        // Its limit never applied: the app was blocked anyway.
+        maps to AppRule.BLOCKED,
+        reddit to AppRule.limited(30, 5),
+        "com.new.game" to AppRule.BLOCKED,
+      ),
+      p.appRules,
+    )
+    assertEquals(120, p.screenTimeMinutes)
+    assertFalse(LegacyRules.hasLegacy(p))
+  }
+
+  @Test fun `an old allow list becomes Allowed and Limited apps, with other apps blocked`() {
+    val p = decoded(legacy(BlockMode.ALL_EXCEPT)).profile("work")!!
+    assertEquals(AppAccess.BLOCKED, p.otherApps)
+    assertEquals(
+      mapOf(insta to AppRule.ALLOWED, maps to AppRule.limited(20, null), "com.new.game" to AppRule.BLOCKED),
+      p.appRules,
+    )
+    val s = strict(p)
+    val c = cond("2026-12-09T10:00")
+    assertEquals(null, BlockEngine.decideApp(s, insta, c, emptySet()))
+    assertEquals(BlockReason.Kind.NOT_IN_ALLOWED_APPS, BlockEngine.decideApp(s, reddit, c, emptySet())!!.kind)
+  }
+
+  @Test fun `a waiting old change becomes the change it now means, still waiting`() {
+    val unblock = PendingChange("x", SetApp("work", insta, false), now, now + hour)
+    val out = decoded(legacy(BlockMode.ONLY_THESE), pending = listOf(unblock))
+    assertEquals(listOf(SetAppRule("work", insta, null)), out.pending.map { it.change })
+    assertEquals(now + hour, out.pending.single().appliesAt)
+    assertEquals(AppRule.BLOCKED, out.profile("work")!!.appRules[insta])
+    assertEquals(null, TimeDelay.applyDue(out, now + hour).profile("work")!!.appRules[insta])
+  }
+
+  @Test fun `an old backup restores as rules`() {
+    val text = StateCodec.encodeBackup(Backup.of(strict(legacy(BlockMode.ONLY_THESE))))
+    val p = StateCodec.decodeBackup(text).profiles.single()
+    assertEquals(AppRule.limited(30, 5), p.appRules[reddit])
+    assertFalse(LegacyRules.hasLegacy(p))
   }
 }

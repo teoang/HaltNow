@@ -54,11 +54,11 @@ class PlaceStatesTest {
     val newAppsOnly = empty.copy(options = ProfileOptions(blockNewApps = true))
     assertEquals(emptySet<String>(), PlaceStates.wanted(state(newAppsOnly), now, ROME).keys)
     // Once a new app is caught, or any rule/option is added, places are watched.
-    val caught = newAppsOnly.copy(newApps = setOf("com.example.game"))
+    val caught = newAppsOnly.copy(appRules = blocked("com.example.game"))
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(caught), now, ROME).keys)
     val withShorts = empty.copy(options = ProfileOptions(blockShorts = true))
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(withShorts), now, ROME).keys)
-    val allowlistApps = empty.copy(appMode = BlockMode.ALL_EXCEPT)
+    val allowlistApps = empty.copy(otherApps = AppAccess.BLOCKED)
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(allowlistApps), now, ROME).keys)
     val withDnd = empty.copy(options = ProfileOptions(doNotDisturb = true))
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(withDnd), now, ROME).keys)

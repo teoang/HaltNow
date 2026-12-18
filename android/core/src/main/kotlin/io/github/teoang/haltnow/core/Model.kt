@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 const val MINUTES_PER_DAY = 24 * 60
@@ -26,7 +27,7 @@ enum class BlockMode {
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-/** Daily limit kinds. Counters only count use while the profile is on (SPEC §2). */
+/** Daily limit kinds, derived from a profile's rules. Counters only count use while the profile is on (SPEC §2). */
 @Serializable
 enum class LimitKind { MINUTES_PER_APP, OPENS_PER_APP, MINUTES_ALL_APPS }
 
@@ -87,9 +88,35 @@ data class ProfileOptions(
   val dndSettings: Map<DndKey, Int> = emptyMap(),
 )
 
+/** What happens to the apps a profile has no rule for. */
+@Serializable
+enum class AppAccess { ALLOWED, BLOCKED }
+
+/** One app's rule in a profile: blocked, limited to some use a day, or allowed. */
+@Serializable
+data class AppRule(
+  val access: Access,
+  /** For [Access.LIMITED]: minutes a day, null for no time limit. */
+  val minutes: Int? = null,
+  /** For [Access.LIMITED]: opens a day, null for no opens limit. */
+  val opens: Int? = null,
+) {
+  @Serializable
+  enum class Access { BLOCKED, LIMITED, ALLOWED }
+
+  companion object {
+    val BLOCKED = AppRule(Access.BLOCKED)
+    val ALLOWED = AppRule(Access.ALLOWED)
+    fun limited(minutes: Int?, opens: Int?) = AppRule(Access.LIMITED, minutes, opens)
+  }
+}
+
 /**
  * A profile: what to block (apps, websites, limits) and when (always while on, or [days]
  * between [startMinute] and [endMinute], optionally only in or out of its [places]).
+ *
+ * Apps: each app in [appRules] is blocked, limited or allowed; every other app follows
+ * [otherApps]. [screenTimeMinutes] caps the time in all apps together.
  *
  * Days use ISO numbering (1 = Monday … 7 = Sunday). When [endMinute] <= [startMinute] the
  * window crosses midnight and belongs to the day it starts on; equal values mean 24 h.
@@ -99,11 +126,12 @@ data class Profile(
   val id: String,
   val name: String,
   val enabled: Boolean = false,
-  val appMode: BlockMode = BlockMode.ONLY_THESE,
-  val apps: Set<String> = emptySet(),
+  val otherApps: AppAccess = AppAccess.ALLOWED,
+  val appRules: Map<String, AppRule> = emptyMap(),
+  /** Minutes a day in all apps together, null for no limit. */
+  val screenTimeMinutes: Int? = null,
   val siteMode: BlockMode = BlockMode.ONLY_THESE,
   val sites: Set<String> = emptySet(),
-  val limits: List<Limit> = emptyList(),
   val alwaysOn: Boolean = false,
   val days: Set<Int> = (1..5).toSet(),
   val startMinute: Int = 9 * 60,
@@ -112,9 +140,33 @@ data class Profile(
   val places: List<Place> = emptyList(),
   val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
   val options: ProfileOptions = ProfileOptions(),
-  /** Apps installed while [ProfileOptions.blockNewApps] was on; blocked until unblocked. */
-  val newApps: Set<String> = emptySet(),
-)
+  /** Before app rules: blocked (or allowed) apps, read only to convert old states ([LegacyRules]). */
+  @SerialName("appMode") val legacyAppMode: BlockMode = BlockMode.ONLY_THESE,
+  @SerialName("apps") val legacyApps: Set<String> = emptySet(),
+  @SerialName("limits") val legacyLimits: List<Limit> = emptyList(),
+  @SerialName("newApps") val legacyNewApps: Set<String> = emptySet(),
+) {
+  /** The daily limits in force: each limited app's, and the screen time. */
+  fun dailyLimits(): List<Limit> = buildList {
+    for ((pkg, r) in appRules) {
+      if (r.access != AppRule.Access.LIMITED) continue
+      r.minutes?.let { add(Limit("app/$pkg/minutes", LimitKind.MINUTES_PER_APP, pkg, it)) }
+      r.opens?.let { add(Limit("app/$pkg/opens", LimitKind.OPENS_PER_APP, pkg, it)) }
+    }
+    screenTimeMinutes?.let { add(Limit(SCREEN_TIME_LIMIT_ID, LimitKind.MINUTES_ALL_APPS, null, it)) }
+  }
+
+  fun hasLimits(): Boolean =
+    screenTimeMinutes != null || appRules.values.any { it.access == AppRule.Access.LIMITED }
+
+  /** The rule [pkg] follows: its own, or the one for other apps. */
+  fun ruleFor(pkg: String): AppRule =
+    appRules[pkg] ?: if (otherApps == AppAccess.BLOCKED) AppRule.BLOCKED else AppRule.ALLOWED
+
+  companion object {
+    const val SCREEN_TIME_LIMIT_ID = "screen_time"
+  }
+}
 
 /** Dumbphone mode: everything except [allowed] is blocked until [endsAt]. */
 @Serializable

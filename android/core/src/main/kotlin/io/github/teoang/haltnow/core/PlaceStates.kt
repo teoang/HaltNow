@@ -16,12 +16,11 @@ object PlaceStates {
 
   /** Whether [p] has any rule or option that can take effect when active. */
   fun hasRules(p: Profile): Boolean =
-    p.appMode == BlockMode.ALL_EXCEPT ||
-      p.apps.isNotEmpty() ||
-      p.newApps.isNotEmpty() ||
+    p.otherApps == AppAccess.BLOCKED ||
+      p.appRules.values.any { it.access == AppRule.Access.BLOCKED } ||
       p.siteMode == BlockMode.ALL_EXCEPT ||
       p.sites.isNotEmpty() ||
-      p.limits.isNotEmpty() ||
+      p.hasLimits() ||
       ProfileOption.entries.any { it != ProfileOption.BLOCK_NEW_APPS && p.options.get(it) }
 
   /** Whether [p] has an effect that still runs while the screen is off. */

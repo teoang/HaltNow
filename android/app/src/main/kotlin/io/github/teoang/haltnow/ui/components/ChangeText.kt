@@ -12,16 +12,18 @@ import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.FinishOnboarding
-import io.github.teoang.haltnow.core.Limit
-import io.github.teoang.haltnow.core.LimitKind
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.RenameProfile
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetAlwaysOn
-import io.github.teoang.haltnow.core.SetApp
-import io.github.teoang.haltnow.core.SetAppMode
+import io.github.teoang.haltnow.core.SetAppRule
+import io.github.teoang.haltnow.core.SetOtherApps
+import io.github.teoang.haltnow.core.SetScreenTime
+import io.github.teoang.haltnow.core.LegacyAppChange
+import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -29,8 +31,6 @@ import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetEnd
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
-import io.github.teoang.haltnow.core.SetLimit
-import io.github.teoang.haltnow.core.SetNewApp
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetDnd
 import io.github.teoang.haltnow.core.DndKey
@@ -67,14 +67,18 @@ object ChangeText {
       is RenameProfile -> ChangeLine(inProfile(s(R.string.field_name)), change.name)
       is SetEnabled -> ChangeLine(profile, onOff(change.enabled))
       is MoveProfile -> ChangeLine(profile, s(R.string.value_position, change.index + 1))
-      is SetAppMode -> ChangeLine(inProfile(s(R.string.field_apps)), modeText(context, change.mode, apps = true))
-      is SetApp -> ChangeLine(inProfile(appLabel(change.packageName)), listedText(context, state, change.profileId, change.listed, apps = true))
+      is SetOtherApps -> ChangeLine(inProfile(s(R.string.apps_other)), accessText(context, change.access))
+      is SetAppRule -> ChangeLine(
+        inProfile(appLabel(change.packageName)),
+        change.rule?.let { ruleText(context, it) } ?: s(R.string.apps_follows_other),
+      )
+      is SetScreenTime -> ChangeLine(
+        inProfile(s(R.string.screen_time_title)),
+        change.minutes?.let { s(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) } ?: s(R.string.screen_time_none),
+      )
+      is LegacyAppChange -> ChangeLine(inProfile(s(R.string.field_apps)), "")
       is SetSiteMode -> ChangeLine(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
       is SetSite -> ChangeLine(inProfile(change.domain), listedText(context, state, change.profileId, change.listed, apps = false))
-      is SetLimit -> ChangeLine(
-        inProfile(change.limit?.let { limitTitle(context, it, appLabel) } ?: s(R.string.field_limit)),
-        change.limit?.let { limitValue(context, it) } ?: s(R.string.value_removed),
-      )
       is SetAlwaysOn -> ChangeLine(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))
       is SetDay -> ChangeLine(
         inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
@@ -89,7 +93,6 @@ object ChangeText {
         inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))),
         onOff(change.value == 1),
       )
-      is SetNewApp -> ChangeLine(inProfile(appLabel(change.packageName)), s(if (change.blocked) R.string.value_blocked else R.string.value_not_blocked))
       is SetQuickBlockEnd -> ChangeLine(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
       is SetDelay -> ChangeLine(s(R.string.setting_delay), Format.delay(context, change.seconds))
       is FinishOnboarding -> ChangeLine(s(R.string.app_name), s(R.string.value_on))
@@ -116,9 +119,22 @@ object ChangeText {
     }
   }
 
+  fun accessText(context: Context, a: AppAccess): String =
+    context.getString(if (a == AppAccess.BLOCKED) R.string.rule_blocked else R.string.rule_allowed)
+
+  /** "Blocked", "Allowed", or a limited app's limits: "30 min a day · 5 opens a day". */
+  fun ruleText(context: Context, r: AppRule): String = when (r.access) {
+    AppRule.Access.BLOCKED -> context.getString(R.string.rule_blocked)
+    AppRule.Access.ALLOWED -> context.getString(R.string.rule_allowed)
+    AppRule.Access.LIMITED -> listOfNotNull(
+      r.minutes?.let { context.getString(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) },
+      r.opens?.let { context.resources.getQuantityString(R.plurals.limit_opens_value, it, it) },
+    ).joinToString(" · ").ifEmpty { context.getString(R.string.rule_limited) }
+  }
+
   private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean, apps: Boolean): String {
     val p = state.profile(profileId)
-    val mode = if (apps) p?.appMode else p?.siteMode
+    val mode = p?.siteMode
     val blocked = if (mode == BlockMode.ALL_EXCEPT) !listed else listed
     return context.getString(if (blocked) R.string.value_blocked else R.string.value_not_blocked)
   }
@@ -165,15 +181,4 @@ object ChangeText {
       DndKey.DARK_THEME -> R.string.dnd_dark_theme
     },
   )
-
-  fun limitTitle(context: Context, l: Limit, appLabel: (String) -> String): String = when (l.kind) {
-    LimitKind.MINUTES_ALL_APPS -> context.getString(R.string.limit_all_apps)
-    else -> l.packageName?.let(appLabel) ?: ""
-  }
-
-  fun limitValue(context: Context, l: Limit): String = when (l.kind) {
-    LimitKind.MINUTES_PER_APP, LimitKind.MINUTES_ALL_APPS ->
-      context.getString(R.string.limit_minutes_value, Format.duration(context, l.amount * 60_000L))
-    LimitKind.OPENS_PER_APP -> context.resources.getQuantityString(R.plurals.limit_opens_value, l.amount, l.amount)
-  }
 }

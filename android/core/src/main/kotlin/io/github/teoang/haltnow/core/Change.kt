@@ -105,27 +105,62 @@ data class SetEnabled(override val profileId: String, val enabled: Boolean) : Ch
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(enabled = enabled) }
 }
 
+/** What happens to the apps without a rule of their own. Allowing them loosens. */
 @Serializable
-@SerialName("app_mode")
-data class SetAppMode(override val profileId: String, val mode: BlockMode) : Change {
-  override val field get() = "p/$profileId/app_mode"
-
-  /** Switching mode flips the meaning of the whole list, so it always counts as loosening. */
+@SerialName("other_apps")
+data class SetOtherApps(override val profileId: String, val access: AppAccess) : Change {
+  override val field get() = "p/$profileId/other_apps"
   override fun loosens(state: AppState, now: Long) =
-    state.profile(profileId)?.let { it.appMode != mode } ?: false
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(appMode = mode) }
+    access == AppAccess.ALLOWED && state.profile(profileId)?.otherApps == AppAccess.BLOCKED
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(otherApps = access) }
 }
 
+/**
+ * Sets one app's rule, or removes it ([rule] = null) so the app follows the rule for other
+ * apps. Loosens when the app ends up less restricted: Blocked, then Limited, then Allowed; a
+ * Limited app loosens when either of its limits grows or goes.
+ */
 @Serializable
-@SerialName("app")
-data class SetApp(override val profileId: String, val packageName: String, val listed: Boolean) : Change {
+@SerialName("app_rule")
+data class SetAppRule(override val profileId: String, val packageName: String, val rule: AppRule?) : Change {
   override val field get() = "p/$profileId/app/$packageName"
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
-    return listEntryLoosens(p.appMode, packageName in p.apps, listed)
+    val old = p.ruleFor(packageName)
+    val new = rule ?: p.copy(appRules = p.appRules - packageName).ruleFor(packageName)
+    return AppRules.looser(old, new)
   }
   override fun apply(state: AppState) = state.updateProfile(profileId) {
-    it.copy(apps = if (listed) it.apps + packageName else it.apps - packageName)
+    it.copy(appRules = if (rule == null) it.appRules - packageName else it.appRules + (packageName to rule))
+  }
+}
+
+/** The time a day in all apps together, null for none. Raising or removing it loosens. */
+@Serializable
+@SerialName("screen_time")
+data class SetScreenTime(override val profileId: String, val minutes: Int?) : Change {
+  override val field get() = "p/$profileId/screen_time"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val old = state.profile(profileId)?.screenTimeMinutes ?: return false
+    return minutes == null || minutes > old
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(screenTimeMinutes = minutes) }
+}
+
+object AppRules {
+  private fun rank(r: AppRule) = when (r.access) {
+    AppRule.Access.BLOCKED -> 2
+    AppRule.Access.LIMITED -> if (r.minutes == null && r.opens == null) 0 else 1
+    AppRule.Access.ALLOWED -> 0
+  }
+
+  private fun capLooser(old: Int?, new: Int?) = old != null && (new == null || new > old)
+
+  /** Whether an app following [new] instead of [old] is less restricted. */
+  fun looser(old: AppRule, new: AppRule): Boolean {
+    val (o, n) = rank(old) to rank(new)
+    if (o == 1 && n == 1) return capLooser(old.minutes, new.minutes) || capLooser(old.opens, new.opens)
+    return n < o
   }
 }
 
@@ -148,23 +183,6 @@ data class SetSite(override val profileId: String, val domain: String, val liste
   }
   override fun apply(state: AppState) = state.updateProfile(profileId) {
     it.copy(sites = if (listed) it.sites + domain else it.sites - domain)
-  }
-}
-
-/** Adds, changes ([limit] with an existing id) or removes ([limit] = null) a daily limit. */
-@Serializable
-@SerialName("limit")
-data class SetLimit(override val profileId: String, val limitId: String, val limit: Limit?) : Change {
-  override val field get() = "p/$profileId/limit/$limitId"
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    val old = p.limits.firstOrNull { it.id == limitId } ?: return false // adding is tightening
-    val new = limit ?: return true // removing loosens
-    return new.kind != old.kind || new.packageName != old.packageName || new.amount > old.amount
-  }
-  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
-    val others = p.limits.filterNot { it.id == limitId }
-    p.copy(limits = if (limit == null) others else others + limit.copy(id = limitId))
   }
 }
 
@@ -312,16 +330,54 @@ data class SetDnd(override val profileId: String, val key: DndKey, val value: In
   }
 }
 
-/** A newly installed app caught by "Block new apps" ([blocked] = true), or unblocked. */
+// ---- Before app rules ------------------------------------------------------------------------
+
+/**
+ * Changes from before app rules. They only stay so waiting changes saved by older versions
+ * decode: [LegacyRules] turns them into the changes they now mean, on the old profile.
+ */
+@Serializable
+sealed interface LegacyAppChange : Change {
+  override val profileId: String
+
+  fun applyLegacy(p: Profile): Profile
+
+  override fun loosens(state: AppState, now: Long) = false
+
+  override fun apply(state: AppState) = state
+}
+
+@Serializable
+@SerialName("app_mode")
+data class SetAppMode(override val profileId: String, val mode: BlockMode) : LegacyAppChange {
+  override val field get() = "p/$profileId/app_mode"
+  override fun applyLegacy(p: Profile) = p.copy(legacyAppMode = mode)
+}
+
+@Serializable
+@SerialName("app")
+data class SetApp(override val profileId: String, val packageName: String, val listed: Boolean) : LegacyAppChange {
+  override val field get() = "p/$profileId/legacy_app/$packageName"
+  override fun applyLegacy(p: Profile) =
+    p.copy(legacyApps = if (listed) p.legacyApps + packageName else p.legacyApps - packageName)
+}
+
+@Serializable
+@SerialName("limit")
+data class SetLimit(override val profileId: String, val limitId: String, val limit: Limit?) : LegacyAppChange {
+  override val field get() = "p/$profileId/limit/$limitId"
+  override fun applyLegacy(p: Profile): Profile {
+    val others = p.legacyLimits.filterNot { it.id == limitId }
+    return p.copy(legacyLimits = if (limit == null) others else others + limit.copy(id = limitId))
+  }
+}
+
 @Serializable
 @SerialName("new_app")
-data class SetNewApp(override val profileId: String, val packageName: String, val blocked: Boolean) : Change {
+data class SetNewApp(override val profileId: String, val packageName: String, val blocked: Boolean) : LegacyAppChange {
   override val field get() = "p/$profileId/new_app/$packageName"
-  override fun loosens(state: AppState, now: Long) =
-    !blocked && state.profile(profileId)?.newApps?.contains(packageName) == true
-  override fun apply(state: AppState) = state.updateProfile(profileId) {
-    it.copy(newApps = if (blocked) it.newApps + packageName else it.newApps - packageName)
-  }
+  override fun applyLegacy(p: Profile) =
+    p.copy(legacyNewApps = if (blocked) p.legacyNewApps + packageName else p.legacyNewApps - packageName)
 }
 
 // ---- Quick block ----------------------------------------------------------------------------

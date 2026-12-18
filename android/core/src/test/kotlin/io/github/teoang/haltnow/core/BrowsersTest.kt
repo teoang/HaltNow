@@ -10,7 +10,7 @@ class BrowsersTest {
 
   private val browsers = setOf("com.android.chrome", "com.example.oddbrowser")
   private fun sites(mode: BlockMode = BlockMode.ONLY_THESE, vararg d: String) =
-    work().copy(apps = emptySet(), siteMode = mode, sites = d.toSet())
+    work().copy(appRules = emptyMap(), siteMode = mode, sites = d.toSet())
 
   @Test fun `address bar host is read only when the bar isn't being edited`() {
     assertEquals("www.reddit.com", Browsers.hostFromBar("https://www.reddit.com/r/x", focused = false))

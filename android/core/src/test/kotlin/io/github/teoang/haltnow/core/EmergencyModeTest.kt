@@ -75,7 +75,7 @@ class EmergencyModeTest {
       name = "Work",
       enabled = true,
       alwaysOn = true,
-      apps = setOf("com.instagram.android"),
+      appRules = blocked("com.instagram.android"),
       sites = setOf("reddit.com"),
       options = ProfileOptions(blockShorts = true, blockReels = true),
     )
@@ -143,7 +143,7 @@ class EmergencyModeTest {
       days = setOf(3), // Wednesday 2026-12-09
       startMinute = 10 * 60 + 1,
       endMinute = 11 * 60,
-      apps = setOf("com.game.app"),
+      appRules = blocked("com.game.app"),
     )
     var state = ActivateEmergencyMode(emStart).apply(strict(durationSec = 60).copy(profiles = listOf(scheduled)))
 

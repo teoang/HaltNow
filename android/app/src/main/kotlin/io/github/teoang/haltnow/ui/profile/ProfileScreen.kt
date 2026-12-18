@@ -15,7 +15,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.Profile
@@ -62,7 +63,6 @@ private enum class Section(val title: Int, val prefix: String) {
   APPS(R.string.field_apps, "app"),
   SITES(R.string.field_sites, "site"),
   SHORT_VIDEOS(R.string.section_short_videos, "shorts"),
-  LIMITS(R.string.wizard_limits, "limit"),
   WHEN(R.string.field_when, "when"),
   PLACE(R.string.field_place, "place"),
   OPTIONS(R.string.wizard_options, "option"),
@@ -72,9 +72,9 @@ private enum class Section(val title: Int, val prefix: String) {
 private fun Section.owns(field: String, id: String): Boolean {
   val rest = field.removePrefix("p/$id/")
   return when (this) {
-    Section.APPS -> rest.startsWith("app") || rest.startsWith("new_app/") || rest == optionField(ProfileOption.BLOCK_NEW_APPS)
+    Section.APPS -> rest.startsWith("app/") || rest == "other_apps" || rest == "screen_time" ||
+      rest == optionField(ProfileOption.BLOCK_NEW_APPS)
     Section.SITES -> rest.startsWith("site")
-    Section.LIMITS -> rest.startsWith("limit/")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "start" || rest == "end"
     Section.PLACE -> rest == "place"
     Section.SHORT_VIDEOS -> ProfileOption.entries.any { it.group == ProfileOption.Group.SHORT_VIDEOS && rest == optionField(it) }
@@ -179,9 +179,12 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
         page == PAGE_DND_DISPLAY -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
           DndDisplayEditor(draft, edit, status, isPending)
         }
-        section == Section.APPS -> AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending)
+        section == Section.APPS -> {
+          val now by vm.now.collectAsStateWithLifecycle()
+          val usage = remember(now) { vm.todayUsage(id) }
+          AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending, usage = usage)
+        }
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
-        section == Section.LIMITS -> LimitsEditor(draft, apps, vm::label, edit, listPadding, status, waiting = saved)
         section == Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
           WhenEditor(draft, edit, status)
         }
@@ -214,7 +217,6 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
                   Section.APPS -> Icons.Rounded.Apps
                   Section.SITES -> Icons.Rounded.Language
                   Section.SHORT_VIDEOS -> Icons.Rounded.SmartDisplay
-                  Section.LIMITS -> Icons.Rounded.Timer
                   Section.WHEN -> Icons.Rounded.Schedule
                   Section.PLACE -> Icons.Rounded.Place
                   Section.OPTIONS -> Icons.Rounded.Tune
@@ -270,18 +272,12 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
 }
 
 private fun sectionSummary(context: android.content.Context, s: Section, p: Profile, label: (String) -> String): String = when (s) {
-  Section.APPS -> when {
-    p.appMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_apps_except, p.apps.size)
-    p.apps.isEmpty() -> context.getString(R.string.none)
-    else -> p.apps.map(label).sorted().take(4).joinToString(", ") + if (p.apps.size > 4) " +${p.apps.size - 4}" else ""
-  }.let { if (p.appMode == BlockMode.ONLY_THESE && p.options.blockNewApps) context.getString(R.string.summary_new_apps_blocked, it) else it }
+  Section.APPS -> appsSummary(context, p, label)
   Section.SITES -> when {
     p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
     p.sites.isEmpty() -> context.getString(R.string.none)
     else -> p.sites.sorted().take(3).joinToString(", ") + if (p.sites.size > 3) " +${p.sites.size - 3}" else ""
   }
-  Section.LIMITS -> if (p.limits.isEmpty()) context.getString(R.string.none)
-  else context.resources.getQuantityString(R.plurals.summary_limits, p.limits.size, p.limits.size)
   Section.WHEN -> if (p.alwaysOn) context.getString(R.string.when_always_long)
   else context.getString(
     R.string.summary_schedule,
@@ -296,4 +292,18 @@ private fun sectionSummary(context: android.content.Context, s: Section, p: Prof
   Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
     .joinToString(", ") { ChangeText.optionTitle(context, it) }
     .ifEmpty { context.getString(R.string.none) }
+}
+
+/** "Instagram, TikTok, YouTube" (apps with a rule that restricts them), "All apps except 2", and the screen time. */
+fun appsSummary(context: android.content.Context, p: Profile, label: (String) -> String): String {
+  val parts = buildList {
+    if (p.otherApps == AppAccess.BLOCKED) {
+      add(context.getString(R.string.summary_all_apps_except, p.appRules.values.count { it.access != AppRule.Access.BLOCKED }))
+    } else {
+      val restricted = p.appRules.filterValues { it.access != AppRule.Access.ALLOWED }.keys.map(label).sorted()
+      if (restricted.isNotEmpty()) add(restricted.take(4).joinToString(", ") + if (restricted.size > 4) " +${restricted.size - 4}" else "")
+    }
+    p.screenTimeMinutes?.let { add(context.getString(R.string.summary_screen_time, Format.duration(context, it * 60_000L))) }
+  }
+  return parts.joinToString(" · ").ifEmpty { context.getString(R.string.none) }
 }

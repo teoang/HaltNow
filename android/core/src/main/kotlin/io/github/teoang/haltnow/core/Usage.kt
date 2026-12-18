@@ -93,7 +93,7 @@ object UsageCounter {
     val day = Schedule.dayKey(conditions.time, state.settings.dayStartMinute).toString()
     var map = ledger.byProfile
     for (p in state.profiles) {
-      if (p.limits.isEmpty() || !BlockEngine.isActive(p, state, conditions)) continue
+      if (!p.hasLimits() || !BlockEngine.isActive(p, state, conditions)) continue
       map = map + (p.id to f(ledger.usage(p.id, day)))
     }
     return ledger.copy(byProfile = map)
@@ -126,7 +126,7 @@ object UsageFromEvents {
   fun record(log: ActiveLog, state: AppState, c: Conditions): ActiveLog {
     val dayStart = dayStart(state, c.now, c.zone)
     val from = maxOf(log.recordedUntil, dayStart)
-    val withLimits = state.profiles.filter { it.limits.isNotEmpty() }
+    val withLimits = state.profiles.filter { it.hasLimits() }
     val map = withLimits.associate { p ->
       p.id to log.byProfile[p.id].orEmpty().filter { it.end >= dayStart }.toMutableList()
     }
@@ -203,7 +203,7 @@ object UsageFromEvents {
       sessions[i].takeIf { it.isOpen }?.start
     } else null
     val counted = sessions.filter { it.pkg !in excluded }
-    return state.profiles.filter { it.limits.isNotEmpty() }.associate { p ->
+    return state.profiles.filter { it.hasLimits() }.associate { p ->
       val spans = log.byProfile[p.id].orEmpty()
       val ms = HashMap<String, Long>()
       val opens = HashMap<String, Int>()

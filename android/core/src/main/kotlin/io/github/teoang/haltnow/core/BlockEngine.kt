@@ -15,7 +15,6 @@ data class BlockReason(
     QUICK_BLOCK,
     LISTED_APP,
     NOT_IN_ALLOWED_APPS,
-    NEW_APP,
     LIMIT_APP_TIME,
     LIMIT_APP_OPENS,
     LIMIT_TOTAL_TIME,
@@ -88,19 +87,20 @@ object BlockEngine {
     fun reason(kind: BlockReason.Kind, limit: Limit? = null, end: Long? = until) =
       BlockReason(kind, p.id, p.name, end, limit)
 
-    when (p.appMode) {
-      BlockMode.ONLY_THESE -> if (pkg in p.apps) return reason(BlockReason.Kind.LISTED_APP)
-      BlockMode.ALL_EXCEPT -> if (pkg !in p.apps) return reason(BlockReason.Kind.NOT_IN_ALLOWED_APPS)
+    when (p.appRules[pkg]?.access) {
+      null -> if (p.otherApps == AppAccess.BLOCKED) return reason(BlockReason.Kind.NOT_IN_ALLOWED_APPS)
+      AppRule.Access.BLOCKED -> return reason(BlockReason.Kind.LISTED_APP)
+      AppRule.Access.LIMITED, AppRule.Access.ALLOWED -> Unit
     }
-    if (pkg in p.newApps) return reason(BlockReason.Kind.NEW_APP)
-    if (p.limits.isEmpty()) return null
+    val limits = p.dailyLimits()
+    if (limits.isEmpty()) return null
 
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute)
     val usage = c.usage.usage(p.id, day.toString())
     // Limits last until the start of the next day.
     val nextDay = Schedule.dayKey(c.time, state.settings.dayStartMinute).plusDays(1)
       .atStartOfDay(c.zone).plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
-    for (limit in p.limits) {
+    for (limit in limits) {
       val exhausted = when (limit.kind) {
         LimitKind.MINUTES_PER_APP ->
           limit.packageName == pkg && (usage.msByApp[pkg] ?: 0) >= limit.amount * MINUTE_MS
@@ -129,7 +129,7 @@ object BlockEngine {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
     for (p in state.profiles) {
       if (!isActive(p, state, c)) continue
-      for (l in p.limits) if (l.kind == LimitKind.OPENS_PER_APP && l.packageName == pkg) {
+      for (l in p.dailyLimits()) if (l.kind == LimitKind.OPENS_PER_APP && l.packageName == pkg) {
         val n = l.amount - (c.usage.usage(p.id, day).opensByApp[pkg] ?: 0)
         left = minOf(left ?: n, n)
       }

@@ -35,16 +35,16 @@ class TimeDelayTest {
   }
 
   @Test fun `tightening is immediate`() {
-    val r = TimeDelay.submit(strict(work()), SetApp("work", "com.reddit.frontpage", true), now, newId())
+    val r = TimeDelay.submit(strict(work()), SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), now, newId())
     assertNull(r.queued)
-    assertTrue("com.reddit.frontpage" in r.state.profile("work")!!.apps)
+    assertTrue("com.reddit.frontpage" in r.state.profile("work")!!.appRules)
   }
 
   @Test fun `loosening waits for D`() {
-    val r = TimeDelay.submit(strict(work()), SetApp("work", "com.instagram.android", false), now, newId())
+    val r = TimeDelay.submit(strict(work()), SetAppRule("work", "com.instagram.android", null), now, newId())
     assertNotNull(r.queued)
     assertEquals(now + 3600_000, r.queued!!.appliesAt)
-    assertTrue("com.instagram.android" in r.state.profile("work")!!.apps)
+    assertTrue("com.instagram.android" in r.state.profile("work")!!.appRules)
   }
 
   @Test fun `queued change applies on its own after D`() {
@@ -63,7 +63,7 @@ class TimeDelayTest {
   }
 
   @Test fun `a profile that is off can be edited freely`() {
-    val r = TimeDelay.submit(strict(work(enabled = false)), SetApp("work", "com.instagram.android", false), now, newId())
+    val r = TimeDelay.submit(strict(work(enabled = false)), SetAppRule("work", "com.instagram.android", null), now, newId())
     assertNull(r.queued)
   }
 
@@ -121,8 +121,8 @@ class TimeDelayTest {
   }
 
   @Test fun `each app in a list is its own field`() {
-    var s = TimeDelay.submit(strict(work()), SetApp("work", "com.instagram.android", false), now, newId()).state
-    s = TimeDelay.submit(s, SetApp("work", "com.google.android.youtube", false), now, newId()).state
+    var s = TimeDelay.submit(strict(work()), SetAppRule("work", "com.instagram.android", null), now, newId()).state
+    s = TimeDelay.submit(s, SetAppRule("work", "com.google.android.youtube", null), now, newId()).state
     assertEquals(2, s.pending.size)
   }
 
@@ -131,13 +131,6 @@ class TimeDelayTest {
     val s = TimeDelay.cancel(r.state, r.queued!!.id)
     assertTrue(s.pending.isEmpty())
     assertTrue(TimeDelay.applyDue(s, now + 10 * 3600_000).profile("work")!!.enabled)
-  }
-
-  @Test fun `allow-list mode - allowing an app loosens, removing it tightens`() {
-    val add = TimeDelay.submit(strict(night()), SetApp("night", "com.whatsapp", true), now, newId())
-    assertNotNull(add.queued)
-    val remove = TimeDelay.submit(strict(night()), SetApp("night", "com.google.android.apps.maps", false), now, newId())
-    assertNull(remove.queued)
   }
 
   @Test fun `narrowing a site to a link waits, broadening it is immediate`() {
@@ -151,10 +144,6 @@ class TimeDelayTest {
     // Broadening back to the whole site is immediate.
     val narrow = strict(work().copy(sites = setOf("reddit.com/r/popular")))
     assertNull(TimeDelay.submit(narrow, SetSite("work", "reddit.com", true), now, newId()).queued)
-  }
-
-  @Test fun `switching list mode always waits`() {
-    assertNotNull(TimeDelay.submit(strict(work()), SetAppMode("work", BlockMode.ALL_EXCEPT), now, newId()).queued)
   }
 
   @Test fun `shortening hours waits, extending them is immediate (crossing midnight)`() {
@@ -171,12 +160,34 @@ class TimeDelayTest {
   }
 
   @Test fun `limits - adding or lowering is immediate, raising or removing waits`() {
-    val p = work().copy(limits = listOf(Limit("l1", LimitKind.OPENS_PER_APP, "com.reddit.frontpage", 5)))
+    val reddit = "com.reddit.frontpage"
+    val p = work().copy(appRules = mapOf(reddit to AppRule.limited(null, 5)), screenTimeMinutes = 60)
     val s = strict(p)
-    assertNull(TimeDelay.submit(s, SetLimit("work", "l2", Limit("l2", LimitKind.MINUTES_ALL_APPS, null, 60)), now, newId()).queued)
-    assertNull(TimeDelay.submit(s, SetLimit("work", "l1", Limit("l1", LimitKind.OPENS_PER_APP, "com.reddit.frontpage", 3)), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetLimit("work", "l1", Limit("l1", LimitKind.OPENS_PER_APP, "com.reddit.frontpage", 8)), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetLimit("work", "l1", null), now, newId()).queued)
+    fun waits(c: Change) = TimeDelay.submit(s, c, now, newId()).queued != null
+    assertFalse(waits(SetAppRule("work", reddit, AppRule.limited(null, 3))))
+    assertFalse(waits(SetAppRule("work", reddit, AppRule.limited(30, 5))))
+    assertFalse(waits(SetAppRule("work", reddit, AppRule.BLOCKED)))
+    assertTrue(waits(SetAppRule("work", reddit, AppRule.limited(null, 8))))
+    assertTrue(waits(SetAppRule("work", reddit, AppRule.limited(30, null))))
+    assertTrue(waits(SetAppRule("work", reddit, AppRule.ALLOWED)))
+    assertTrue(waits(SetAppRule("work", reddit, null)))
+    assertFalse(waits(SetScreenTime("work", 45)))
+    assertTrue(waits(SetScreenTime("work", 90)))
+    assertTrue(waits(SetScreenTime("work", null)))
+  }
+
+  @Test fun `other apps - blocking them is immediate, allowing them waits, and rules are judged against them`() {
+    val maps = "com.google.android.apps.maps"
+    val s = strict(night())
+    fun waits(st: AppState, c: Change) = TimeDelay.submit(st, c, now, newId()).queued != null
+    assertTrue(waits(s, SetOtherApps("night", AppAccess.ALLOWED)))
+    assertFalse(waits(strict(work()), SetOtherApps("work", AppAccess.BLOCKED)))
+    // Removing an Allowed rule while other apps are blocked blocks the app: immediate.
+    assertFalse(waits(s, SetAppRule("night", maps, null)))
+    // Removing a Blocked rule while other apps are allowed unblocks it: waits.
+    assertTrue(waits(strict(work()), SetAppRule("work", "com.instagram.android", null)))
+    // Adding an Allowed app where other apps are blocked unblocks it: waits.
+    assertTrue(waits(s, SetAppRule("night", "com.whatsapp", AppRule.ALLOWED)))
   }
 
   @Test fun `place - adding one waits, removing is immediate, radius depends on mode`() {
@@ -297,7 +308,7 @@ class TimeDelayTest {
   }
 
   @Test fun `preview splits immediate and waiting changes`() {
-    val changes = listOf(SetApp("work", "com.reddit.frontpage", true), SetStart("work", 10 * 60))
+    val changes = listOf(SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), SetStart("work", 10 * 60))
     val (immediate, queued) = TimeDelay.preview(strict(work()), changes, now)
     assertEquals(listOf(changes[0]), immediate)
     assertEquals(changes[1], queued.single().change)

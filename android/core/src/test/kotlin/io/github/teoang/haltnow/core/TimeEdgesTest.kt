@@ -47,7 +47,7 @@ class TimeEdgesTest {
 
   @Test
   fun `daily limits add the reset of the day`() {
-    val limited = work().copy(alwaysOn = true, limits = listOf(Limit("l", LimitKind.MINUTES_ALL_APPS, amount = 30)))
+    val limited = work().copy(alwaysOn = true, screenTimeMinutes = 30)
     val s = AppState(profiles = listOf(limited))
     // Default day start is 04:00.
     assertEquals(at("2026-03-03T04:00"), next(s, "2026-03-02T23:00"))

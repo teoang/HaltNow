@@ -53,50 +53,10 @@ data class Conditions(
 
 object UsageCounter {
 
-  /**
-   * Adds [durationMs] of foreground use of [packageName], ending at [conditions].now, to every
-   * profile that is active. Long spans should be recorded in small slices (the caller ticks).
-   */
-  fun addTime(
-    state: AppState,
-    ledger: UsageLedger,
-    packageName: String,
-    durationMs: Long,
-    conditions: Conditions,
-  ): UsageLedger = update(state, ledger, conditions) { u ->
-    u.copy(
-      msByApp = u.msByApp + (packageName to (u.msByApp[packageName] ?: 0L) + durationMs),
-      totalMs = u.totalMs + durationMs,
-    )
-  }
-
-  fun addOpen(state: AppState, ledger: UsageLedger, packageName: String, conditions: Conditions): UsageLedger =
-    update(state, ledger, conditions) { u ->
-      u.copy(
-        opensByApp = u.opensByApp + (packageName to (u.opensByApp[packageName] ?: 0) + 1),
-        activeOpen = packageName,
-      )
-    }
-
   /** Marks that the user has left the foreground app, ending any active open. */
   fun clearActiveOpen(ledger: UsageLedger): UsageLedger {
     if (ledger.byProfile.values.none { it.activeOpen != null }) return ledger
     return ledger.copy(byProfile = ledger.byProfile.mapValues { (_, u) -> if (u.activeOpen != null) u.copy(activeOpen = null) else u })
-  }
-
-  private inline fun update(
-    state: AppState,
-    ledger: UsageLedger,
-    conditions: Conditions,
-    f: (ProfileUsage) -> ProfileUsage,
-  ): UsageLedger {
-    val day = Schedule.dayKey(conditions.time, state.settings.dayStartMinute).toString()
-    var map = ledger.byProfile
-    for (p in state.profiles) {
-      if (!p.hasLimits() || !BlockEngine.isActive(p, state, conditions)) continue
-      map = map + (p.id to f(ledger.usage(p.id, day)))
-    }
-    return ledger.copy(byProfile = map)
   }
 }
 

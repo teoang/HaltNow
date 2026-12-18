@@ -13,7 +13,6 @@ import android.content.IntentFilter
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -55,17 +54,14 @@ class Guard(private val service: GuardService) {
   private val handler = Handler(Looper.getMainLooper())
   private val overlay = OverlayHost(service)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
-  private val power = service.getSystemService(PowerManager::class.java)
 
   private var alwaysAllowed: Set<String> = emptySet()
   private var browsers: Set<String> = emptySet()
   private var packagesLoadedAt = 0L
 
-  /** The app in front, and since when (elapsed realtime) its time hasn't been counted. */
+  /** The app in front. */
   private var foreground: String? = null
   private val usageSource = UsageSource(service)
-  private var usageAccess = false
-  private var countedUntil = 0L
 
   private var banner: Banner? = null
   private var lastGlobalAction = 0L
@@ -90,14 +86,13 @@ class Guard(private val service: GuardService) {
       safe {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
-            creditTime()
+            countUsage()
             repo.flushUsage()
             refreshStats(save = true)
             handler.removeCallbacks(ticker)
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
-            countedUntil = SystemClock.elapsedRealtime()
             lastStats = 0L
             handler.removeCallbacks(ticker)
             handler.post(ticker)
@@ -135,7 +130,6 @@ class Guard(private val service: GuardService) {
         addDataScheme("package")
       },
     )
-    countedUntil = SystemClock.elapsedRealtime()
     // Apps installed while HaltNow wasn't running.
     catchNewApps(NewApps.appeared(knownPackages(), installed.launchablePackages()))
     saveKnownPackages()
@@ -147,7 +141,7 @@ class Guard(private val service: GuardService) {
   fun stop() = safe {
     handler.removeCallbacksAndMessages(null)
     runCatching { service.unregisterReceiver(receiver) }
-    creditTime()
+    countUsage()
     repo.flushUsage()
     overlay.destroy()
     anti.stop()
@@ -205,18 +199,10 @@ class Guard(private val service: GuardService) {
   }
 
   private fun switchTo(pkg: String) {
-    creditTime()
+    countUsage()
     foreground = pkg
     siteBacks = 0
     repo.updateUsage(persist = false) { UsageCounter.clearActiveOpen(it) }
-    if (pkg in alwaysAllowed) return
-    val state = repo.state.value
-    val c = conditions()
-    // An open that is refused doesn't count; the one that uses the last open does.
-    // With Usage access, opens come from Android's usage events instead (#59).
-    if (!usageAccess && BlockEngine.decideApp(state, pkg, c, alwaysAllowed) == null) {
-      repo.updateUsage(persist = false) { UsageCounter.addOpen(state, it, pkg, c) }
-    }
   }
 
   private fun checkApp(pkg: String) {
@@ -389,7 +375,7 @@ class Guard(private val service: GuardService) {
       GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
       GlobalAction.NONE -> {}
     }
-    creditTime()
+    countUsage()
   }
 
   fun showBanner(b: Banner) {
@@ -520,7 +506,7 @@ class Guard(private val service: GuardService) {
   private fun tick() {
     repo.tick()
     anti.tick()
-    creditTime()
+    countUsage()
     // Locked, the last app seen in front isn't in use: only one shown on top counts (#57).
     val locked = keyguard.isKeyguardLocked
     LockScreen.appToCheck(locked, foreground, if (locked) topApp(visibleApps()) else null)?.let(::checkApp)
@@ -554,19 +540,12 @@ class Guard(private val service: GuardService) {
     statsDay = day
   }
 
-  /** Adds the time since the last call to the app in front, if the phone is in use. */
-  private fun creditTime() {
-    val now = SystemClock.elapsedRealtime()
-    val ms = now - countedUntil
-    countedUntil = now
-    usageAccess = PermissionCheck.usageAccess(service)
-    if (usageAccess) return countFromEvents()
-    val pkg = foreground ?: return
-    if (ms <= 0 || ms > 5_000 || pkg in alwaysAllowed) return
-    if (!power.isInteractive || keyguard.isKeyguardLocked || overlay.isShown) return
-    val state = repo.state.value
-    val c = conditions()
-    repo.updateUsage(persist = false) { UsageCounter.addTime(state, it, pkg, ms, c) }
+  /**
+   * Brings today's usage up to date. It comes only from Android's usage events: without Usage
+   * access nothing is counted, and the missing permission is shown instead (#59).
+   */
+  private fun countUsage() {
+    if (PermissionCheck.usageAccess(service)) countFromEvents()
   }
 
   /**

@@ -14,7 +14,6 @@ import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.TamperDetector
 import io.github.teoang.haltnow.core.TamperVocab
 import io.github.teoang.haltnow.core.TimeDelay
-import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageLedger
 import io.github.teoang.haltnow.core.WindowSnap
 import io.github.teoang.haltnow.core.cond
@@ -57,10 +56,6 @@ class CorePerfTest {
 
   @Test fun submitChange() = PerfBudget.measure("core.timeDelay.submit.heavy", budgetMicros = 500.0) {
     TimeDelay.submit(heavy, SetApp("p0", "com.example.app1", false), c.now) { "x" }
-  }
-
-  @Test fun usageTick() = PerfBudget.measure("core.usage.addTime.heavy", budgetMicros = 500.0) {
-    UsageCounter.addTime(heavy, UsageLedger(), "com.example.app1", 1000, c)
   }
 
   /** A big Settings page (300 texts) that is not critical: the common case on every event. */

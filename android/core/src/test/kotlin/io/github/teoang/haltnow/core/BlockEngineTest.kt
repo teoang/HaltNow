@@ -121,6 +121,10 @@ class BlockEngineTest {
     assertNotNull(decide(strict(but), insta, cond(t)))
   }
 
+  /** Today's usage of the "work" profile, as counted from Android's usage events. */
+  private fun used(ms: Map<String, Long> = emptyMap(), opens: Map<String, Int> = emptyMap(), activeOpen: String? = null) =
+    UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", ms, opens, ms.values.sum(), activeOpen)))
+
   @Test fun `limits block when used up and reset at the start of the day`() {
     val reddit = "com.reddit.frontpage"
     val p = work().copy(
@@ -128,52 +132,28 @@ class BlockEngineTest {
       appRules = mapOf(reddit to AppRule.limited(30, null), insta to AppRule.limited(null, 2)),
     )
     val s = strict(p)
-    var ledger = UsageLedger()
-    val c1 = cond("2026-12-09T10:00")
-    ledger = UsageCounter.addTime(s, ledger, reddit, 29 * MINUTE_MS, c1)
-    assertNull(decide(s, reddit, cond("2026-12-09T10:00", ledger)))
-    ledger = UsageCounter.addTime(s, ledger, reddit, MINUTE_MS, c1)
-    val r = decide(s, reddit, cond("2026-12-09T10:00", ledger))!!
+    assertNull(decide(s, reddit, cond("2026-12-09T10:00", used(ms = mapOf(reddit to 29 * MINUTE_MS)))))
+    val timeUp = used(ms = mapOf(reddit to 30 * MINUTE_MS))
+    val r = decide(s, reddit, cond("2026-12-09T10:00", timeUp))!!
     assertEquals(BlockReason.Kind.LIMIT_APP_TIME, r.kind)
     assertEquals(at("2026-12-10T04:00"), r.until)
 
-    ledger = UsageCounter.addOpen(s, ledger, insta, c1)
-    assertEquals(1, BlockEngine.opensLeft(s, insta, cond("2026-12-09T10:00", ledger)))
-    assertNull(decide(s, insta, cond("2026-12-09T10:00", ledger)))
-    ledger = UsageCounter.clearActiveOpen(ledger)
-    ledger = UsageCounter.addOpen(s, ledger, insta, c1)
+    val firstOpen = used(opens = mapOf(insta to 1), activeOpen = insta)
+    assertEquals(1, BlockEngine.opensLeft(s, insta, cond("2026-12-09T10:00", firstOpen)))
+    assertNull(decide(s, insta, cond("2026-12-09T10:00", firstOpen)))
     // Staying inside the last allowed open isn't blocked; leaving ends it and blocks the next open.
-    assertNull(decide(s, insta, cond("2026-12-09T10:00", ledger)))
-    ledger = UsageCounter.clearActiveOpen(ledger)
-    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decide(s, insta, cond("2026-12-09T10:00", ledger))!!.kind)
+    assertNull(decide(s, insta, cond("2026-12-09T10:00", used(opens = mapOf(insta to 2), activeOpen = insta))))
+    val opensUp = used(opens = mapOf(insta to 2))
+    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decide(s, insta, cond("2026-12-09T10:00", opensUp))!!.kind)
 
     // Before 04:00 next day it's still the same day; after, counters are fresh.
-    assertNotNull(decide(s, reddit, cond("2026-12-10T03:59", ledger)))
-    assertNull(decide(s, reddit, cond("2026-12-10T04:00", ledger)))
+    assertNotNull(decide(s, reddit, cond("2026-12-10T03:59", timeUp)))
+    assertNull(decide(s, reddit, cond("2026-12-10T04:00", timeUp)))
   }
 
-  @Test fun `one open a day allows the first open and blocks the second`() {
-    val p = work().copy(
-      alwaysOn = true,
-      appRules = mapOf(insta to AppRule.limited(null, 1)),
-    )
-    val s = strict(p)
-    val c = cond("2026-12-09T10:00")
-    // First open: allowed before and while staying inside it.
-    var ledger = UsageCounter.addOpen(s, UsageLedger(), insta, c)
-    assertNull(decide(s, insta, c.copy(usage = ledger)))
-    // Leaving the app ends the first open; trying to open it again is blocked.
-    ledger = UsageCounter.clearActiveOpen(ledger)
-    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decide(s, insta, c.copy(usage = ledger))!!.kind)
-  }
-
-  @Test fun `usage only counts while the profile is active`() {
-    val p = work().copy(appRules = emptyMap(), screenTimeMinutes = 60)
-    val s = strict(p)
-    var ledger = UsageCounter.addTime(s, UsageLedger(), insta, 50 * MINUTE_MS, cond("2026-12-09T08:00"))
-    assertTrue(ledger.byProfile.isEmpty())
-    ledger = UsageCounter.addTime(s, ledger, insta, 60 * MINUTE_MS, cond("2026-12-09T10:00"))
-    assertEquals(BlockReason.Kind.LIMIT_TOTAL_TIME, decide(s, "com.whatsapp", cond("2026-12-09T10:01", ledger))!!.kind)
+  @Test fun `leaving an app ends its active open`() {
+    val ledger = used(opens = mapOf(insta to 1), activeOpen = insta)
+    assertNull(UsageCounter.clearActiveOpen(ledger).byProfile.getValue("work").activeOpen)
   }
 
   @Test fun `apps follow their own rule, the rest follow other apps`() {

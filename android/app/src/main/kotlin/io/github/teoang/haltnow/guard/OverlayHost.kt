@@ -117,7 +117,9 @@ class OverlayHost(private val service: AccessibilityService) {
 
   /**
    * Strong double buzz for bypass attempts (Prevent bypasses mode), clearly stronger than the
-   * standard touch haptic used for regular app/website blocks.
+   * standard touch haptic used for regular app/website blocks. On purpose it ignores the touch
+   * vibration setting and is stronger than the light REJECT that Settings gives for Reset or
+   * Uninstall: there you only pressed a button, here you are trying to get around a block.
    */
   fun strongBypassBuzz() {
     val vibrator = service.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return

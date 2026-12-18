@@ -21,10 +21,12 @@ interface DumbphoneVibrator {
   fun confirmActivation()
 }
 
-/** Strong repeating vibration during countdown, and one single strong pulse on activation (#75). */
+/** Strong repeating vibration during countdown, and a light confirmation on activation (#75). */
 class AndroidDumbphoneVibrator(private val context: Context) : DumbphoneVibrator {
   private val vibrator get() = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
   private val attrs = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_ALARM).build()
+  /** Follows the phone's touch vibration setting, like the vibrations in the app (#37). */
+  private val touch = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build()
 
   override fun startCountdown() {
     runCatching {
@@ -37,11 +39,12 @@ class AndroidDumbphoneVibrator(private val context: Context) : DumbphoneVibrator
     runCatching { vibrator?.cancel() }
   }
 
+  /** The same light confirmation as turning on a profile: starting to block feels the same. */
   override fun confirmActivation() {
     runCatching {
       val v = vibrator ?: return
       v.cancel()
-      v.vibrate(VibrationEffect.createOneShot(500L, 255), attrs)
+      v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK), touch)
     }
   }
 }

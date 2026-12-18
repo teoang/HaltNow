@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.guard
 
 
+import io.github.teoang.haltnow.ui.hapticForChanges
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.ActivityManager
@@ -405,7 +406,10 @@ class Guard(private val service: GuardService) {
         cooldownLeftMs = state.emergencyCooldownLeft(now),
         onActivate = {
           safe {
-            repo.submit(listOf(ActivateEmergencyMode(repo.now())))
+            val changes = listOf(ActivateEmergencyMode(repo.now()))
+            val queued = repo.submit(changes)
+            // Felt like the other changes that matter, before the cover goes away.
+            hapticForChanges(changes, queued, repo.now())?.let { overlay.haptic(it) }
             NotificationGuard.running?.apply()
             closeBanner()
           }

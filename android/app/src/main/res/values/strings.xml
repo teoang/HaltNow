@@ -197,10 +197,10 @@
     <string name="summary_screen_time">%1$s screen time</string>
     <string name="mode_apps_only">Block these apps</string>
     <string name="mode_apps_except">Block all except these</string>
-    <string name="mode_sites_only">Block these sites</string>
+    <string name="mode_sites_only">Block these websites</string>
     <string name="mode_sites_except">Block all except these</string>
     <string name="search_apps">Search apps</string>
-    <string name="sites_hint_only">These websites and their subdomains are blocked. Add a link, like reddit.com/r/popular, to block only that part of a site.</string>
+    <string name="sites_hint_only">These websites and their subdomains are blocked. Add a link, like reddit.com/r/popular, to block only that part of a website.</string>
     <string name="sites_hint_except">Every website is blocked except these.</string>
     <string name="site_invalid">That doesn\'t look like a website</string>
     <string name="sites_browsers_note">Websites are blocked in the browsers HaltNow supports. While a website rule is active, other browsers are blocked.</string>
@@ -328,7 +328,7 @@
     <string name="section_updates">Updates</string>
     <string name="section_privacy">Privacy</string>
     <string name="setting_analytics">Help improve HaltNow</string>
-    <string name="analytics_desc">Send crash reports and anonymous usage stats. Your apps, sites, places, and rules stay private and are never sent.</string>
+    <string name="analytics_desc">Send crash reports and anonymous usage stats. Your apps, websites, places, and rules stay private and are never sent.</string>
     <string name="setting_delay">Time delay</string>
     <string name="missing_title">HaltNow is missing permissions</string>
     <string name="missing_fix">Fix</string>
@@ -523,7 +523,7 @@
     <string name="stats_by_hour_unlocks">Unlocks by hour</string>
     <string name="stats_by_day_screen">Screen time per day</string>
     <string name="stats_by_day_unlocks">Unlocks per day</string>
-    <string name="stats_blocked_split">Apps %1$d · Sites %2$d · Shorts and Reels %3$d</string>
+    <string name="stats_blocked_split">Apps %1$d · Websites %2$d · Shorts and Reels %3$d</string>
     <string name="stats_top_apps">Most used apps</string>
     <string name="stats_no_data">No data yet</string>
     <string name="stats_usage_access_title">Usage access is off</string>

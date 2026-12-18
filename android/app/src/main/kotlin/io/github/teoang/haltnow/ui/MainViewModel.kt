@@ -11,6 +11,7 @@ import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
+import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.RestoreBackup
@@ -133,7 +134,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   /**
    * A confirmation for the changes that matter (Prevent bypasses mode, Vacation Mode,
-   * creating or turning on a profile, extending Dumbphone mode, or restoring a backup right away),
+   * creating or turning on a profile, extending Dumbphone mode, Emergency mode, or restoring a
+   * backup right away),
    * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.
    */
   private fun feel(changes: List<Change>, queued: List<PendingChange>) {
@@ -207,7 +209,7 @@ internal fun hapticForChanges(
   val important = changes.any {
     (it is SetPreventBypasses && it.on) ||
       (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled) ||
-      it is CreateProfile || it is RestoreBackup ||
+      it is CreateProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
       (it is SetQuickBlockEnd && it.endsAt > now)
   }
   return if (important) HapticFeedbackConstants.CONFIRM else null

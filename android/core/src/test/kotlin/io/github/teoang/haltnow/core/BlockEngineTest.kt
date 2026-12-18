@@ -29,6 +29,23 @@ class BlockEngineTest {
     assertEquals("work", r.profileId)
   }
 
+  @Test fun `several profiles blocking at once are all named, and it ends when the last one does`() {
+    // Work until 18:00, Evening 17:00-20:00 and Late 20:00-22:00 hand the block over to each other.
+    val evening = work().copy(id = "evening", name = "Evening", windows = listOf(TimeWindow(17 * 60, 20 * 60)))
+    val late = work().copy(id = "late", name = "Late", windows = listOf(TimeWindow(20 * 60, 22 * 60)))
+    val s = strict(work(), evening, late)
+    val r = decide(s, insta, cond("2026-12-09T17:30"))!!
+    assertEquals(listOf("Work", "Evening"), r.profileNames)
+    assertEquals("work", r.profileId)
+    assertEquals(at("2026-12-09T22:00"), r.until)
+    // A gap before the next block: it ends at the gap.
+    val later = work().copy(id = "later", name = "Later", windows = listOf(TimeWindow(19 * 60, 20 * 60)))
+    assertEquals(at("2026-12-09T18:00"), decide(strict(work(), later), insta, cond("2026-12-09T10:00"))!!.until)
+    // One profile with no planned end: the block has none either.
+    val always = work().copy(id = "always", name = "Always", alwaysOn = true)
+    assertNull(decide(strict(work(), always), insta, cond("2026-12-09T10:00"))!!.until)
+  }
+
   @Test fun `window crossing midnight belongs to the day it starts`() {
     // Night: every day 23:00-07:00, all apps except Maps.
     val s = strict(night().copy(days = setOf(3))) // Wednesday only

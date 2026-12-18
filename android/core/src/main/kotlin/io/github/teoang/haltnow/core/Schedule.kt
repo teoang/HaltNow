@@ -3,48 +3,92 @@ package io.github.teoang.haltnow.core
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.util.BitSet
 
 /** Schedule math. Times follow the phone's local zone, DST included (SPEC §2). */
 object Schedule {
 
   fun inWindow(p: Profile, t: ZonedDateTime): Boolean {
     if (p.alwaysOn) return true
-    val minute = t.hour * 60 + t.minute
-    val day = t.dayOfWeek.value
-    val prevDay = if (day == 1) 7 else day - 1
-    return if (p.startMinute < p.endMinute) {
-      day in p.days && minute >= p.startMinute && minute < p.endMinute
-    } else {
-      // Crosses midnight (or a full day when start == end): the evening part belongs to
-      // today, the morning part to the window that started yesterday.
-      (day in p.days && minute >= p.startMinute) || (prevDay in p.days && minute < p.endMinute)
-    }
+    return p.windows.any { activeEnd(p, it, t) != null }
   }
 
-  /** End of the current window, or null when not in a window or it has no end. */
+  /**
+   * End of the current blocking time, or null when not in a window or it has no end. Windows
+   * that overlap or touch count as one: the block lasts until the last of them ends. A schedule
+   * that never stops (every day 00:00-00:00) has no end either.
+   */
   fun windowEnd(p: Profile, t: ZonedDateTime): ZonedDateTime? {
-    if (p.alwaysOn || !inWindow(p, t)) return null
-    val minute = t.hour * 60 + t.minute
-    val endsTomorrow = p.startMinute >= p.endMinute && minute >= p.startMinute
-    val date = if (endsTomorrow) t.toLocalDate().plusDays(1) else t.toLocalDate()
-    return at(date, p.endMinute, t)
+    if (p.alwaysOn) return null
+    var end = p.windows.mapNotNull { activeEnd(p, it, t) }.maxOrNull() ?: return null
+    val limit = t.plusDays(7)
+    while (end.isBefore(limit)) {
+      end = p.windows.mapNotNull { activeEnd(p, it, end) }.filter { it.isAfter(end) }.maxOrNull() ?: return end
+    }
+    return null
   }
 
   /** Next window start after [t], or null if there is none (always on, or no days). */
   fun nextStart(p: Profile, t: ZonedDateTime): ZonedDateTime? {
     if (p.alwaysOn || p.days.isEmpty()) return null
+    var best: ZonedDateTime? = null
     for (offset in 0..7L) {
       val date = t.toLocalDate().plusDays(offset)
       if (date.dayOfWeek.value !in p.days) continue
-      val start = at(date, p.startMinute, t)
-      if (start.isAfter(t)) return start
+      for (w in p.windows) {
+        val start = at(date, w.startMinute, t)
+        if (start.isAfter(t) && (best == null || start.isBefore(best))) best = start
+      }
+      if (best != null) return best
     }
-    return null
+    return best
+  }
+
+  /** When [w] is active at [t], the time it ends; null when it isn't. */
+  private fun activeEnd(p: Profile, w: TimeWindow, t: ZonedDateTime): ZonedDateTime? {
+    val minute = t.hour * 60 + t.minute
+    val day = t.dayOfWeek.value
+    val prevDay = if (day == 1) 7 else day - 1
+    val date = t.toLocalDate()
+    return if (w.startMinute < w.endMinute) {
+      if (day in p.days && minute >= w.startMinute && minute < w.endMinute) at(date, w.endMinute, t) else null
+    } else {
+      // Crosses midnight (or a full day when start == end): the evening part belongs to
+      // today, the morning part to the window that started yesterday.
+      when {
+        day in p.days && minute >= w.startMinute -> at(date.plusDays(1), w.endMinute, t)
+        prevDay in p.days && minute < w.endMinute -> at(date, w.endMinute, t)
+        else -> null
+      }
+    }
   }
 
   /** The "day" a time belongs to for daily limits, given the start of the day. */
   fun dayKey(t: ZonedDateTime, dayStartMinute: Int): LocalDate =
     t.minusMinutes(dayStartMinute.toLong()).toLocalDate()
+
+  private const val WEEK_MINUTES = 7 * MINUTES_PER_DAY
+
+  /** The minutes of a week (Monday 00:00 = 0) a profile blocks, when on and in its place. */
+  fun weekCoverage(p: Profile): BitSet {
+    val covered = BitSet(WEEK_MINUTES)
+    if (p.alwaysOn) {
+      covered.set(0, WEEK_MINUTES)
+      return covered
+    }
+    for (d in p.days) for (w in p.windows) {
+      val start = (d - 1) * MINUTES_PER_DAY + w.startMinute
+      for (i in 0 until windowLength(w.startMinute, w.endMinute)) covered.set((start + i) % WEEK_MINUTES)
+    }
+    return covered
+  }
+
+  /** Whether some minute [old] blocks isn't blocked by [new] any more. */
+  fun coversLess(old: Profile, new: Profile): Boolean {
+    val lost = weekCoverage(old)
+    lost.andNot(weekCoverage(new))
+    return !lost.isEmpty
+  }
 
   private fun at(date: LocalDate, minuteOfDay: Int, zoneOf: ZonedDateTime): ZonedDateTime =
     ZonedDateTime.of(date, LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60), zoneOf.zone)

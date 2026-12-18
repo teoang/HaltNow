@@ -116,8 +116,7 @@ class Guard(private val service: GuardService) {
   }
 
   fun start() = safe {
-    val theme = repo.state.value.settings.theme
-    overlay.prepare { BannerScreen(Banner.Protected, theme, {}, {}, autoConfirmSeconds = 0) }
+    overlay.prepare { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0) }
     service.registerReceiver(
       receiver,
       IntentFilter().apply {
@@ -400,7 +399,6 @@ class Guard(private val service: GuardService) {
     if (b is Banner.Blocked && b.pinned) handler.postDelayed(pinWatch, PIN_WATCH_MS)
     val state = repo.state.value
     val now = repo.now()
-    val theme = state.settings.theme
     val emergency = if (b is Banner.Blocked && state.settings.emergencyModeEnabled) {
       EmergencyBannerAction(
         durationSeconds = state.settings.emergencyDurationSeconds,
@@ -417,9 +415,9 @@ class Guard(private val service: GuardService) {
     overlay.show(opaque = b is Banner.Blocked && b.pinned) {
       BannerScreen(
         b,
-        theme,
         onClose = { safe { closeBanner() } },
         onOpenProfile = { id -> safe { closeBanner(); openProfile(id) } },
+        onOpenApp = { safe { closeBanner(); openApp() } },
         emergency = emergency,
       )
     }
@@ -496,6 +494,12 @@ class Guard(private val service: GuardService) {
     @Suppress("DiscouragedApi")
     val id = res.getIdentifier("config_navBarInteractionMode", "integer", "android")
     return id != 0 && res.getInteger(id) == NAV_MODE_GESTURAL
+  }
+
+  private fun openApp() {
+    service.startActivity(
+      Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+    )
   }
 
   private fun openProfile(id: String) {

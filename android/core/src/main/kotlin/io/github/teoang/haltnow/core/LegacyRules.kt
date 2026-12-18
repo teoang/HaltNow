@@ -1,7 +1,8 @@
 package io.github.teoang.haltnow.core
 
 /**
- * Converts profiles saved before app rules: a list of apps that was either blocked or the only
+ * Converts profiles saved by older versions. A single start and end time becomes the only time
+ * window. Before app rules: a list of apps that was either blocked or the only
  * ones allowed ([Profile.legacyAppMode]), daily limits kept apart from it, and apps caught by
  * "Block new apps" in a list of their own. Blocking stays exactly the same:
  * - "Block these apps": the listed apps and caught new apps become Blocked, apps with a limit
@@ -16,12 +17,24 @@ package io.github.teoang.haltnow.core
  */
 object LegacyRules {
 
-  fun hasLegacy(p: Profile): Boolean =
+  fun hasLegacy(p: Profile): Boolean = hasLegacyApps(p) || p.legacyStartMinute != null || p.legacyEndMinute != null
+
+  private fun hasLegacyApps(p: Profile): Boolean =
     p.legacyAppMode == BlockMode.ALL_EXCEPT || p.legacyApps.isNotEmpty() ||
       p.legacyLimits.isNotEmpty() || p.legacyNewApps.isNotEmpty()
 
-  fun migrate(p: Profile): Profile {
-    if (!hasLegacy(p)) return p
+  fun migrate(p: Profile): Profile = migrateApps(migrateWindow(p))
+
+  /** The single window of older versions becomes the only time window. */
+  private fun migrateWindow(p: Profile): Profile {
+    if (p.legacyStartMinute == null && p.legacyEndMinute == null) return p
+    val start = p.legacyStartMinute ?: 9 * 60
+    val end = p.legacyEndMinute ?: 18 * 60
+    return p.copy(windows = listOf(TimeWindow(start, end)), legacyStartMinute = null, legacyEndMinute = null)
+  }
+
+  private fun migrateApps(p: Profile): Profile {
+    if (!hasLegacyApps(p)) return p
     val rules = LinkedHashMap(p.appRules)
     val perApp = p.legacyLimits.filter { it.kind != LimitKind.MINUTES_ALL_APPS && it.packageName != null }
       .groupBy { it.packageName!! }

@@ -76,7 +76,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
-  var profile by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(Profile(id = id, name = "")) }
+  var profile by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(Profile(id = id, name = "", emoji = ProfileEmojis.DEFAULT)) }
   var index by rememberSaveable { mutableIntStateOf(0) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
@@ -175,10 +175,14 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
       }
       val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)
       when (s) {
-        WizardStep.NAME -> Column(Modifier.padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        WizardStep.NAME -> Column(
+          Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
           title()
           Text(stringResource(R.string.wizard_name_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
           NameEditor(profile, { profile = it })
+          EmojiPicker(profile.emoji, { profile = profile.copy(emoji = it) })
         }
         WizardStep.APPS -> AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed)
         WizardStep.SITES -> SitesEditor(profile, { profile = it }, listPadding, header = title)

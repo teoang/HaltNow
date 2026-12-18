@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -170,7 +171,7 @@ internal fun WhatsNewDialogContent(
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                      text = linkifyIssues(item, repo, linkColor, onOpenUrl),
+                      text = linkifyIssues(item, repo, linkColor, onOpenUrl, MaterialTheme.colorScheme.surfaceContainerHighest),
                       style = MaterialTheme.typography.bodyMedium,
                       color = MaterialTheme.colorScheme.onSurface,
                       modifier = Modifier.weight(1f),
@@ -281,31 +282,39 @@ internal fun linkifyIssues(
   repo: String,
   linkColor: Color,
   onOpenUrl: (String) -> Unit,
+  codeBackground: Color = Color.Unspecified,
 ): AnnotatedString = buildAnnotatedString {
-  var cursor = 0
-  for (match in ISSUE_REGEX.findAll(text)) {
-    val start = match.range.first
-    val end = match.range.last + 1
-    if (start > cursor) append(text.substring(cursor, start))
-    val issueNumber = match.groupValues[1]
-    val url = "https://github.com/$repo/issues/$issueNumber"
-    withLink(
-      LinkAnnotation.Url(
-        url = url,
-        styles = TextLinkStyles(
-          style = SpanStyle(
-            color = linkColor,
-            textDecoration = TextDecoration.Underline,
-          ),
-        ),
-        linkInteractionListener = { onOpenUrl(url) },
-      ),
-    ) {
-      append(match.value)
+  // `Where`, `Emergency mode`: names from the app, on a tinted background like in the notes on GitHub.
+  text.split('`').forEachIndexed { i, part ->
+    if (i % 2 == 1) {
+      withStyle(SpanStyle(background = codeBackground, fontWeight = FontWeight.Medium)) { append("\u00A0$part\u00A0") }
+      return@forEachIndexed
     }
-    cursor = end
+    var cursor = 0
+    for (match in ISSUE_REGEX.findAll(part)) {
+      val start = match.range.first
+      val end = match.range.last + 1
+      if (start > cursor) append(part.substring(cursor, start))
+      val issueNumber = match.groupValues[1]
+      val url = "https://github.com/$repo/issues/$issueNumber"
+      withLink(
+        LinkAnnotation.Url(
+          url = url,
+          styles = TextLinkStyles(
+            style = SpanStyle(
+              color = linkColor,
+              textDecoration = TextDecoration.Underline,
+            ),
+          ),
+          linkInteractionListener = { onOpenUrl(url) },
+        ),
+      ) {
+        append(match.value)
+      }
+      cursor = end
+    }
+    if (cursor < part.length) append(part.substring(cursor))
   }
-  if (cursor < text.length) append(text.substring(cursor))
 }
 
 private fun sectionIcon(category: ReleaseCategory): ImageVector = when (category) {

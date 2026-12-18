@@ -90,7 +90,7 @@
     <string name="field_days">Days</string>
     <string name="field_start">Start</string>
     <string name="field_end">End</string>
-    <string name="field_place">Place</string>
+    <string name="field_place">Where</string>
 
     <!-- Home -->
     <string name="profiles_title">Profiles</string>
@@ -116,7 +116,8 @@
     <string name="summary_all_apps_except">All apps except %1$d</string>
     <string name="summary_all_sites_except">All websites except %1$d</string>
     <string name="summary_nothing">Nothing blocked yet</string>
-    <string name="summary_schedule">%1$s · %2$s–%3$s</string>
+    <string name="summary_schedule">%1$s · %2$s</string>
+    <string name="time_range">%1$s–%2$s</string>
     <string name="no_delay_title">No time delay</string>
     <string name="no_delay_body">Changes to your profiles and settings take effect right away.\n\nWhen you\'re ready, set a time delay so weakening your rules has to wait.</string>
     <string name="set_time_delay">Set time delay</string>
@@ -151,6 +152,11 @@
     <string name="delete_profile_title">Delete %1$s?</string>
     <string name="delete_profile_body">The profile and its rules will be removed.</string>
     <string name="delete_profile_waits">This profile is on, so deleting it waits %1$s. Until then it keeps working.</string>
+    <string name="emoji_blocking">Blocking</string>
+    <string name="emoji_productivity">Productivity</string>
+    <string name="emoji_wellbeing">Wellbeing</string>
+    <string name="emoji_study">Study</string>
+    <string name="emoji_activities">Activities</string>
     <string name="name_placeholder">Work, Night, Study…</string>
     <string name="apps_rules_title">While this profile is active</string>
     <string name="apps_add">Add an app</string>
@@ -182,12 +188,12 @@
     <string name="rule_minutes">Time a day</string>
     <string name="rule_opens">Opens a day</string>
     <string name="rule_no_limit">No limit</string>
-    <string name="rule_remove">Remove from list (%1$s like all other apps)</string>
+    <string name="rule_remove">Remove from list</string>
     <string name="screen_time_title">Screen time</string>
     <string name="screen_time_row">All apps together</string>
     <string name="screen_time_none">No limit</string>
     <string name="screen_time_a_day">Time a day</string>
-    <string name="screen_time_hint">Time in every app adds up. When it runs out, every app is blocked until tomorrow.</string>
+    <string name="screen_time_hint">Time in every app adds up. When it runs out, every app is blocked for the rest of the day, while this profile is active.</string>
     <string name="summary_screen_time">%1$s screen time</string>
     <string name="mode_apps_only">Block these apps</string>
     <string name="mode_apps_except">Block all except these</string>
@@ -208,6 +214,8 @@
     <string name="when_always_long">Always, while the profile is on</string>
     <string name="when_scheduled_long">On a schedule</string>
     <string name="when_overnight">Ends the next day.</string>
+    <string name="when_add_time">Add a time</string>
+    <string name="field_times">Times</string>
     <string name="place_anywhere">Anywhere</string>
     <string name="place_title">Place</string>
     <string name="place_remove_one">Remove %1$s</string>
@@ -254,11 +262,10 @@
     <string name="wizard_apps">Apps</string>
     <string name="wizard_sites">Websites</string>
     <string name="wizard_when">When</string>
-    <string name="wizard_places">Places</string>
+    <string name="wizard_places">Where</string>
     <string name="wizard_options">Options</string>
     <string name="section_short_videos">Short videos</string>
-    <string name="option_group_while_blocking">While the profile blocks</string>
-    <string name="short_videos_footer">Blocked in the app and on the website while the profile blocks.</string>
+    <string name="short_videos_footer">Blocked in the app and on the website.</string>
     <string name="short_youtube">YouTube Shorts</string>
     <string name="short_instagram">Instagram Reels</string>
     <string name="dnd_footer">HaltNow only sets up the mode\'s display settings. Notifications follow Android\'s Do Not Disturb defaults.</string>
@@ -463,11 +470,18 @@
     <string name="banner_emergency">Emergency mode (%1$d s)</string>
     <string name="banner_emergency_cooldown">Emergency mode · %1$s left</string>
     <string name="banner_open_profile">Open %1$s</string>
+    <string name="banner_open_app">Open HaltNow</string>
+    <string name="reason_blocked_by">Blocked by %1$s</string>
+    <string name="names_and">%1$s and %2$s</string>
+    <plurals name="names_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
     <string name="banner_protected_title">This screen is protected</string>
     <string name="banner_protected_text">I\'m sorry, Dave. I\'m afraid I can\'t do that. It could interfere with HaltNow.\n\nIf you need to change any HaltNow settings, open the app.</string>
-    <string name="reason_quick_block">Everything is blocked for now, except what you chose to keep.</string>
-    <string name="reason_listed_app">It\'s on the block list of %1$s.</string>
-    <string name="reason_not_allowed_app">%1$s only allows the apps on its list.</string>
+    <string name="reason_quick_block">Blocked by Dumbphone mode</string>
+    <string name="reason_listed_app">@string/reason_blocked_by</string>
+    <string name="reason_not_allowed_app">Blocked by %1$s</string>
     <string name="reason_limit_time">You\'ve used your %1$s for today in %2$s.</string>
     <plurals name="reason_limit_opens">
         <item quantity="one">You\'ve used your %1$d open for today in %2$s.</item>
@@ -478,7 +492,7 @@
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
     <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
     <string name="reason_reels">%1$s blocks Instagram Reels.</string>
-    <string name="reason_unsupported_browser">HaltNow can\'t see websites in this browser, so it\'s blocked while %1$s blocks websites.</string>
+    <string name="reason_unsupported_browser">Blocked by %1$s. HaltNow can\'t see websites in this browser.</string>
 
     <!-- Navigation bar -->
     <string name="nav_home">Home</string>

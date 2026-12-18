@@ -28,7 +28,8 @@ import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetEnabled
-import io.github.teoang.haltnow.core.SetEnd
+import io.github.teoang.haltnow.core.SetWindows
+import io.github.teoang.haltnow.core.SetEmoji
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetOption
@@ -46,7 +47,6 @@ import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
-import io.github.teoang.haltnow.core.SetStart
 import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
@@ -84,10 +84,10 @@ object ChangeText {
         inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
         s(if (change.included) R.string.value_included else R.string.value_excluded),
       )
-      is SetStart -> ChangeLine(inProfile(s(R.string.field_start)), Format.minuteOfDay(context, change.minute))
-      is SetEnd -> ChangeLine(inProfile(s(R.string.field_end)), Format.minuteOfDay(context, change.minute))
+      is SetWindows -> ChangeLine(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
+      is SetEmoji -> ChangeLine(profile, change.emoji ?: "")
       is SetPlaces -> ChangeLine(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
-      is RenamePlace -> ChangeLine(s(R.string.field_place), change.label)
+      is RenamePlace -> ChangeLine(s(R.string.place_title), change.label)
       is SetOption -> ChangeLine(inProfile(optionTitle(context, change.option)), onOff(change.on))
       is SetDnd -> ChangeLine(
         inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))),

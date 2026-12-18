@@ -214,6 +214,17 @@ fun SettingsScreen(
     Column(
       Modifier.padding(padding).verticalScroll(scrollState).navigationBarsPadding().padding(bottom = 24.dp),
     ) {
+      @Composable
+      fun PageRow(page: SettingsPage) {
+        val waiting = state.pending.count { it.change.field in page.fields }
+        SettingRow(
+          title = stringResource(page.title),
+          subtitle = pageSummary(vm, page),
+          icon = page.icon,
+          onClick = { navigate(Screen.SettingsSub(page)) },
+          trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
+        )
+      }
       SectionHeader(stringResource(R.string.section_protection))
       Group {
         SettingRow(
@@ -261,20 +272,13 @@ fun SettingsScreen(
           onCheckedChange = { on -> if (on) vacationDialog = true else vm.submit(SetVacation(null)) },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/vacation") }
+        // Emergency mode is a protection too: it sits with them, the other pages below.
+        SettingsPage.entries.filter { it == SettingsPage.EMERGENCY }.forEach { PageRow(it) }
       }
 
       Spacer(Modifier.height(16.dp))
       Group {
-        SettingsPage.entries.forEach { page ->
-          val waiting = state.pending.count { it.change.field in page.fields }
-          SettingRow(
-            title = stringResource(page.title),
-            subtitle = pageSummary(vm, page),
-            icon = page.icon,
-            onClick = { navigate(Screen.SettingsSub(page)) },
-            trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
-          )
-        }
+        SettingsPage.entries.filter { it != SettingsPage.EMERGENCY }.forEach { PageRow(it) }
       }
 
       Spacer(Modifier.height(16.dp))

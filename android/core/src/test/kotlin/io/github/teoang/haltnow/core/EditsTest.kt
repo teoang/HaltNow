@@ -21,7 +21,8 @@ class EditsTest {
       appRules = old.appRules - "com.instagram.android" + ("com.reddit.frontpage" to AppRule.BLOCKED) + ("com.whatsapp" to AppRule.limited(null, 5)),
       sites = setOf("reddit.com"),
       days = setOf(1, 2, 3),
-      startMinute = 8 * 60,
+      windows = listOf(TimeWindow(8 * 60, 18 * 60), TimeWindow(19 * 60, 20 * 60)),
+      emoji = "📚",
       options = ProfileOptions(doNotDisturb = true),
     )
     val s = strict(old, delaySeconds = 0)
@@ -351,5 +352,15 @@ class EditsTest {
     val p = StateCodec.decodeBackup(text).profiles.single()
     assertEquals(AppRule.limited(30, 5), p.appRules[reddit])
     assertFalse(LegacyRules.hasLegacy(p))
+  }
+
+  @Test fun `an old start and end become the only time window, and a waiting old start still waits`() {
+    val old = work().copy(legacyStartMinute = 23 * 60, legacyEndMinute = 7 * 60)
+    val later = PendingChange("x", SetStart("work", 0), now, now + hour)
+    val out = decoded(old, pending = listOf(later))
+    assertEquals(listOf(TimeWindow(23 * 60, 7 * 60)), out.profile("work")!!.windows)
+    assertFalse(LegacyRules.hasLegacy(out.profile("work")!!))
+    assertEquals(listOf(SetWindows("work", listOf(TimeWindow(0, 7 * 60)))), out.pending.map { it.change })
+    assertEquals(now + hour, out.pending.single().appliesAt)
   }
 }

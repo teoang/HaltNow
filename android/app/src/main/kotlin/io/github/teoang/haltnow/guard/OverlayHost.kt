@@ -31,7 +31,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * used while it is shown.
  *
  * The window and its Compose runtime are created ahead of time ([prepare]) and parked at one
- * transparent pixel. Showing is two steps: first a resize of the empty window, whose plain dim
+ * transparent pixel. Showing is two steps: first a resize of the empty window, whose plain black
  * background covers the screen and takes every touch on the very next frame; then, one frame
  * later, the banner itself. The cover never waits for Compose. Parked that small and not
  * touchable, it never sits over other apps (a full-screen window, even an invisible one, would
@@ -83,8 +83,8 @@ class OverlayHost(private val service: AccessibilityService) {
   }
 
   /**
-   * [opaque] hides what is behind completely, for an app that can't be sent away (a pinned
-   * app). It leaves the navigation bar free: with 3-button navigation, holding Back and
+   * [opaque] is for an app that can't be sent away (a pinned app). It leaves the navigation
+   * bar free: with 3-button navigation, holding Back and
    * Overview there is the only way to unpin.
    */
   fun show(opaque: Boolean = false, content: @Composable () -> Unit) {
@@ -97,7 +97,7 @@ class OverlayHost(private val service: AccessibilityService) {
     }
     if (!isShown) this.content = null
     try {
-      v.setBackgroundColor(if (opaque) OPAQUE else SCRIM)
+      v.setBackgroundColor(OPAQUE)
       wm.updateViewLayout(v, if (opaque) aboveNavigationBar() else covering)
       this.opaque = opaque
       if (!isShown) {
@@ -186,8 +186,6 @@ class OverlayHost(private val service: AccessibilityService) {
   }
 
   private companion object {
-    /** Black at 55%: dims what is behind without hiding where you are. */
-    const val SCRIM = 0x8C000000.toInt()
     const val OPAQUE = 0xFF000000.toInt()
   }
 

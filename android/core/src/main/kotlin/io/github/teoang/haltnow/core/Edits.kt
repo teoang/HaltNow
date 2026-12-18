@@ -29,6 +29,7 @@ object ProfileDiff {
     val id = new.id
     return buildList {
       if (old.name != new.name) add(RenameProfile(id, new.name))
+      if (old.emoji != new.emoji) add(SetEmoji(id, new.emoji))
       // Other apps first: rules removed below are then judged against what other apps get.
       if (old.otherApps != new.otherApps) add(SetOtherApps(id, new.otherApps))
       for (pkg in (old.appRules.keys + new.appRules.keys).sorted()) {
@@ -41,8 +42,7 @@ object ProfileDiff {
       if (old.alwaysOn != new.alwaysOn) add(SetAlwaysOn(id, new.alwaysOn))
       (new.days - old.days).sorted().forEach { add(SetDay(id, it, true)) }
       (old.days - new.days).sorted().forEach { add(SetDay(id, it, false)) }
-      if (old.startMinute != new.startMinute) add(SetStart(id, new.startMinute))
-      if (old.endMinute != new.endMinute) add(SetEnd(id, new.endMinute))
+      if (old.windows != new.windows) add(SetWindows(id, new.windows))
       val oldById = old.places.associateBy { it.identity() }
       val renames = mutableListOf<RenamePlace>()
       for (p in new.places) {

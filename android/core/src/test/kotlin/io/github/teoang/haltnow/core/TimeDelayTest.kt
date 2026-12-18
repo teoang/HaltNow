@@ -106,18 +106,32 @@ class TimeDelayTest {
   }
 
   @Test fun `a new change on the same field cancels the waiting one`() {
-    var s = TimeDelay.submit(strict(work()), SetStart("work", 10 * 60), now, newId()).state
+    var s = TimeDelay.submit(strict(work()), SetWindows("work", listOf(TimeWindow(10 * 60, 18 * 60))), now, newId()).state
     assertEquals(1, s.pending.size)
     // Back to 09:00: same value as applied, nothing waits any more.
-    s = TimeDelay.submit(s, SetStart("work", 9 * 60), now + 5000, newId()).state
+    s = TimeDelay.submit(s, SetWindows("work", listOf(TimeWindow(9 * 60, 18 * 60))), now + 5000, newId()).state
     assertTrue(s.pending.isEmpty())
-    assertEquals(9 * 60, s.profile("work")!!.startMinute)
+    assertEquals(listOf(TimeWindow(9 * 60, 18 * 60)), s.profile("work")!!.windows)
   }
 
-  @Test fun `start and end are separate fields`() {
-    var s = TimeDelay.submit(strict(work()), SetStart("work", 10 * 60), now, newId()).state
-    s = TimeDelay.submit(s, SetEnd("work", 17 * 60), now, newId()).state
-    assertEquals(2, s.pending.size)
+  @Test fun `times wait only when some blocked minute is no longer covered`() {
+    fun waits(st: AppState, vararg w: TimeWindow) = TimeDelay.submit(st, SetWindows(st.profiles[0].id, w.toList()), now, newId()).queued != null
+    val work = strict(work())
+    // Bug: 09:00-18:00 to 18:30-18:00 is longer, but leaves Monday morning uncovered.
+    assertTrue(waits(work, TimeWindow(18 * 60 + 30, 18 * 60)))
+    // Splitting the day loses 12:00-13:00: waits.
+    assertTrue(waits(work, TimeWindow(9 * 60, 12 * 60), TimeWindow(13 * 60, 18 * 60)))
+    // Adding a second time, or covering the same hours in two pieces, is immediate.
+    assertFalse(waits(work, TimeWindow(9 * 60, 18 * 60), TimeWindow(20 * 60, 21 * 60)))
+    assertFalse(waits(work, TimeWindow(8 * 60, 13 * 60), TimeWindow(12 * 60, 18 * 60)))
+  }
+
+  @Test fun `overlapping and touching times block until the last one ends`() {
+    val p = work().copy(windows = listOf(TimeWindow(8 * 60, 9 * 60), TimeWindow(9 * 60, 10 * 60), TimeWindow(11 * 60, 12 * 60)))
+    val t = java.time.Instant.ofEpochMilli(at("2026-12-09T08:30")).atZone(ROME)
+    assertEquals(at("2026-12-09T10:00"), Schedule.windowEnd(p, t)!!.toInstant().toEpochMilli())
+    assertFalse(Schedule.inWindow(p, java.time.Instant.ofEpochMilli(at("2026-12-09T10:30")).atZone(ROME)))
+    assertEquals(at("2026-12-09T11:00"), Schedule.nextStart(p, java.time.Instant.ofEpochMilli(at("2026-12-09T10:30")).atZone(ROME))!!.toInstant().toEpochMilli())
   }
 
   @Test fun `each app in a list is its own field`() {
@@ -148,10 +162,11 @@ class TimeDelayTest {
 
   @Test fun `shortening hours waits, extending them is immediate (crossing midnight)`() {
     // Night 23:00-07:00
-    assertNull(TimeDelay.submit(strict(night()), SetStart("night", 22 * 60), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(strict(night()), SetStart("night", 0), now, newId()).queued)
-    assertNull(TimeDelay.submit(strict(night()), SetEnd("night", 8 * 60), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(strict(night()), SetEnd("night", 6 * 60), now, newId()).queued)
+    fun set(start: Int, end: Int) = SetWindows("night", listOf(TimeWindow(start, end)))
+    assertNull(TimeDelay.submit(strict(night()), set(22 * 60, 7 * 60), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(strict(night()), set(0, 7 * 60), now, newId()).queued)
+    assertNull(TimeDelay.submit(strict(night()), set(23 * 60, 8 * 60), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(strict(night()), set(23 * 60, 6 * 60), now, newId()).queued)
   }
 
   @Test fun `removing a day waits, adding one is immediate`() {
@@ -231,7 +246,7 @@ class TimeDelayTest {
   }
 
   @Test fun `deleting an enabled profile waits, and its waiting changes go with it`() {
-    var s = TimeDelay.submit(strict(work()), SetStart("work", 10 * 60), now, newId()).state
+    var s = TimeDelay.submit(strict(work()), SetWindows("work", listOf(TimeWindow(10 * 60, 18 * 60))), now, newId()).state
     s = TimeDelay.submit(s, DeleteProfile("work"), now, newId()).state
     assertEquals(2, s.pending.size)
     s = TimeDelay.applyDue(s, now + 3600_000)
@@ -308,7 +323,7 @@ class TimeDelayTest {
   }
 
   @Test fun `preview splits immediate and waiting changes`() {
-    val changes = listOf(SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), SetStart("work", 10 * 60))
+    val changes = listOf(SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), SetWindows("work", listOf(TimeWindow(10 * 60, 18 * 60))))
     val (immediate, queued) = TimeDelay.preview(strict(work()), changes, now)
     assertEquals(listOf(changes[0]), immediate)
     assertEquals(changes[1], queued.single().change)

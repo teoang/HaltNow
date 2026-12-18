@@ -112,14 +112,20 @@ data class AppRule(
 }
 
 /**
- * A profile: what to block (apps, websites, limits) and when (always while on, or [days]
- * between [startMinute] and [endMinute], optionally only in or out of its [places]).
+ * A time of day the profile blocks, from [startMinute] to [endMinute]. When [endMinute] <=
+ * [startMinute] it crosses midnight and belongs to the day it starts on; equal values mean 24 h.
+ */
+@Serializable
+data class TimeWindow(val startMinute: Int, val endMinute: Int)
+
+/**
+ * A profile: what to block (apps, websites, limits) and when (always while on, or on [days]
+ * during its [windows], optionally only in or out of its [places]).
  *
  * Apps: each app in [appRules] is blocked, limited or allowed; every other app follows
  * [otherApps]. [screenTimeMinutes] caps the time in all apps together.
  *
- * Days use ISO numbering (1 = Monday … 7 = Sunday). When [endMinute] <= [startMinute] the
- * window crosses midnight and belongs to the day it starts on; equal values mean 24 h.
+ * Days use ISO numbering (1 = Monday … 7 = Sunday).
  */
 @Serializable
 data class Profile(
@@ -134,8 +140,10 @@ data class Profile(
   val sites: Set<String> = emptySet(),
   val alwaysOn: Boolean = false,
   val days: Set<Int> = (1..5).toSet(),
-  val startMinute: Int = 9 * 60,
-  val endMinute: Int = 18 * 60,
+  /** At least one; they may overlap. */
+  val windows: List<TimeWindow> = listOf(TimeWindow(9 * 60, 18 * 60)),
+  /** An emoji chosen for the profile, shown next to its name. */
+  val emoji: String? = null,
   /** No places: the profile isn't tied to a place. */
   val places: List<Place> = emptyList(),
   val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
@@ -145,6 +153,9 @@ data class Profile(
   @SerialName("apps") val legacyApps: Set<String> = emptySet(),
   @SerialName("limits") val legacyLimits: List<Limit> = emptyList(),
   @SerialName("newApps") val legacyNewApps: Set<String> = emptySet(),
+  /** Before several time windows: the only one, read only to convert old states ([LegacyRules]). */
+  @SerialName("startMinute") val legacyStartMinute: Int? = null,
+  @SerialName("endMinute") val legacyEndMinute: Int? = null,
 ) {
   /** The daily limits in force: each limited app's, and the screen time. */
   fun dailyLimits(): List<Limit> = buildList {

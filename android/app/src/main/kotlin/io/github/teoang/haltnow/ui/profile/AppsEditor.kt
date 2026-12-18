@@ -513,13 +513,7 @@ private fun RuleSheet(
         },
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Text(
-          stringResource(
-            R.string.rule_remove,
-            stringResource(if (otherApps == AppAccess.BLOCKED) R.string.rule_blocked else R.string.rule_allowed).lowercase(),
-          ),
-          color = MaterialTheme.colorScheme.error,
-        )
+        Text(stringResource(R.string.rule_remove), color = MaterialTheme.colorScheme.error)
       }
     }
   }

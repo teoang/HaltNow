@@ -40,8 +40,7 @@ class CorePerfTest {
         },
         sites = (0 until 50).map { "site$it.com" }.toSet(),
         days = (1..7).toSet(),
-        startMinute = 0,
-        endMinute = 0,
+        windows = listOf(io.github.teoang.haltnow.core.TimeWindow(0, 0)),
       )
     },
   )

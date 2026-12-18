@@ -208,26 +208,32 @@ data class SetDay(override val profileId: String, val day: Int, val included: Bo
   }
 }
 
+/**
+ * Sets the times of day a profile blocks. Loosens when any minute of the week it blocked on
+ * its days isn't blocked any more, whatever the windows' lengths: moving 09:00-18:00 to
+ * 18:30-18:00 leaves the mornings of the first day uncovered, so it waits.
+ */
 @Serializable
-@SerialName("start")
-data class SetStart(override val profileId: String, val minute: Int) : Change {
-  override val field get() = "p/$profileId/start"
+@SerialName("windows")
+data class SetWindows(override val profileId: String, val windows: List<TimeWindow>) : Change {
+  override val field get() = "p/$profileId/windows"
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
-    return !p.alwaysOn && windowLength(minute, p.endMinute) < windowLength(p.startMinute, p.endMinute)
+    return !p.alwaysOn && Schedule.coversLess(p, p.copy(windows = windows))
   }
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(startMinute = minute) }
+  override fun apply(state: AppState): AppState {
+    if (windows.isEmpty()) return state
+    return state.updateProfile(profileId) { it.copy(windows = windows) }
+  }
 }
 
+/** The profile's emoji. Never weakens protection: immediate. */
 @Serializable
-@SerialName("end")
-data class SetEnd(override val profileId: String, val minute: Int) : Change {
-  override val field get() = "p/$profileId/end"
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    return !p.alwaysOn && windowLength(p.startMinute, minute) < windowLength(p.startMinute, p.endMinute)
-  }
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(endMinute = minute) }
+@SerialName("emoji")
+data class SetEmoji(override val profileId: String, val emoji: String?) : Change {
+  override val field get() = "p/$profileId/emoji"
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(emoji = emoji) }
 }
 
 /**
@@ -333,7 +339,7 @@ data class SetDnd(override val profileId: String, val key: DndKey, val value: In
 // ---- Before app rules ------------------------------------------------------------------------
 
 /**
- * Changes from before app rules. They only stay so waiting changes saved by older versions
+ * Changes from before app rules and time windows. They only stay so waiting changes saved by older versions
  * decode: [LegacyRules] turns them into the changes they now mean, on the old profile.
  */
 @Serializable
@@ -378,6 +384,20 @@ data class SetNewApp(override val profileId: String, val packageName: String, va
   override val field get() = "p/$profileId/new_app/$packageName"
   override fun applyLegacy(p: Profile) =
     p.copy(legacyNewApps = if (blocked) p.legacyNewApps + packageName else p.legacyNewApps - packageName)
+}
+
+@Serializable
+@SerialName("start")
+data class SetStart(override val profileId: String, val minute: Int) : LegacyAppChange {
+  override val field get() = "p/$profileId/start"
+  override fun applyLegacy(p: Profile) = p.copy(legacyStartMinute = minute)
+}
+
+@Serializable
+@SerialName("end")
+data class SetEnd(override val profileId: String, val minute: Int) : LegacyAppChange {
+  override val field get() = "p/$profileId/end"
+  override fun applyLegacy(p: Profile) = p.copy(legacyEndMinute = minute)
 }
 
 // ---- Quick block ----------------------------------------------------------------------------

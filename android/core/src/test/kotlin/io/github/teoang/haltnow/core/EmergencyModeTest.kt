@@ -141,8 +141,7 @@ class EmergencyModeTest {
       enabled = true,
       alwaysOn = false,
       days = setOf(3), // Wednesday 2026-12-09
-      startMinute = 10 * 60 + 1,
-      endMinute = 11 * 60,
+      windows = listOf(TimeWindow(10 * 60 + 1, 11 * 60)),
       appRules = blocked("com.game.app"),
     )
     var state = ActivateEmergencyMode(emStart).apply(strict(durationSec = 60).copy(profiles = listOf(scheduled)))

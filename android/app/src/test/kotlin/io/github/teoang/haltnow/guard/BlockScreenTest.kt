@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.teoang.haltnow.core.BlockReason
-import io.github.teoang.haltnow.core.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +22,7 @@ class BlockScreenTest {
     var closed = 0
     compose.mainClock.autoAdvance = false
     compose.setContent {
-      BannerScreen(Banner.Protected, ThemeMode.LIGHT, onClose = { closed++ }, onOpenProfile = {})
+      BannerScreen(Banner.Protected, onClose = { closed++ }, onOpenProfile = {})
     }
     compose.mainClock.advanceTimeByFrame()
     compose.onNodeWithText("I'm sorry, Dave. I'm afraid I can't do that. It could interfere with HaltNow.\n\nIf you need to change any HaltNow settings, open the app.")
@@ -43,7 +42,7 @@ class BlockScreenTest {
     val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"))
     compose.mainClock.autoAdvance = false
     compose.setContent {
-      BannerScreen(b, ThemeMode.LIGHT, onClose = { closed++ }, onOpenProfile = {})
+      BannerScreen(b, onClose = { closed++ }, onOpenProfile = {})
     }
     compose.mainClock.advanceTimeByFrame()
     compose.onNodeWithText("OK (5)").assertExists()
@@ -56,7 +55,7 @@ class BlockScreenTest {
     val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"), pinned = true)
     compose.mainClock.autoAdvance = false
     compose.setContent {
-      BannerScreen(b, ThemeMode.LIGHT, onClose = { closed++ }, onOpenProfile = {})
+      BannerScreen(b, onClose = { closed++ }, onOpenProfile = {})
     }
     compose.mainClock.advanceTimeByFrame()
     compose.onNodeWithText("OK (5)").assertDoesNotExist()
@@ -70,7 +69,6 @@ class BlockScreenTest {
     compose.setContent {
       BannerScreen(
         b,
-        ThemeMode.LIGHT,
         onClose = {},
         onOpenProfile = {},
         autoConfirmSeconds = 0,
@@ -87,7 +85,6 @@ class BlockScreenTest {
     compose.setContent {
       BannerScreen(
         b,
-        ThemeMode.LIGHT,
         onClose = {},
         onOpenProfile = {},
         autoConfirmSeconds = 0,

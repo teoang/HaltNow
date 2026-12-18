@@ -277,7 +277,7 @@ private fun ProfileCard(
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(profile.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+          Text(io.github.teoang.haltnow.ui.profile.displayName(profile.emoji, profile.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusChip(status, paused)
             if (pendingCount > 0) {
@@ -330,8 +330,7 @@ private fun summary(context: android.content.Context, p: Profile): String {
   else context.getString(
     R.string.summary_schedule,
     Format.days(context, p.days),
-    Format.minuteOfDay(context, p.startMinute),
-    Format.minuteOfDay(context, p.endMinute),
+    Format.windows(context, p.windows),
   )
   val place = if (p.places.isEmpty()) "" else " · " + ChangeText.placesText(context, p.places, p.placeMode)
   return "$what\n$whenText$place"

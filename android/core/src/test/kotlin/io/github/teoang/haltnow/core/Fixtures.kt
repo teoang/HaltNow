@@ -22,8 +22,7 @@ fun work(enabled: Boolean = true) = Profile(
   enabled = enabled,
   appRules = blocked("com.instagram.android", "com.google.android.youtube"),
   days = (1..5).toSet(),
-  startMinute = 9 * 60,
-  endMinute = 18 * 60,
+  windows = listOf(TimeWindow(9 * 60, 18 * 60)),
 )
 
 fun night(enabled: Boolean = true) = Profile(
@@ -33,8 +32,7 @@ fun night(enabled: Boolean = true) = Profile(
   otherApps = AppAccess.BLOCKED,
   appRules = mapOf("com.google.android.apps.maps" to AppRule.ALLOWED),
   days = (1..7).toSet(),
-  startMinute = 23 * 60,
-  endMinute = 7 * 60,
+  windows = listOf(TimeWindow(23 * 60, 7 * 60)),
 )
 
 fun blocked(vararg pkgs: String): Map<String, AppRule> = pkgs.associateWith { AppRule.BLOCKED }

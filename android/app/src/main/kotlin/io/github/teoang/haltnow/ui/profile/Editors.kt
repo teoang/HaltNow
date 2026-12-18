@@ -69,6 +69,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.guard.PermissionCheck
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.guard.NotificationGuard
@@ -76,7 +77,9 @@ import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Limit
 import io.github.teoang.haltnow.core.LimitKind
 import io.github.teoang.haltnow.core.Permission
+import io.github.teoang.haltnow.core.MINUTES_PER_DAY
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.TimeWindow
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.core.ProfileOption
@@ -217,7 +220,8 @@ fun SitesEditor(
 fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val dayNames = context.resources.getStringArray(R.array.days_short)
-  var picking by remember { mutableStateOf<Boolean?>(null) } // true = start, false = end
+  // The window being edited, and true for its start, false for its end.
+  var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
   Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     listOf(true to R.string.when_always_long, false to R.string.when_scheduled_long).forEach { (always, label) ->
       Row(
@@ -233,33 +237,56 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
     status("p/${profile.id}/always")
     if (!profile.alwaysOn) {
       Text(stringResource(R.string.field_days), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      // One row, every day the same width.
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         (1..7).forEach { d ->
-          FilterChip(
-            selected = d in profile.days,
-            onClick = { onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d)) },
-            label = { Text(dayNames[d - 1]) },
-          )
+          DayToggle(dayNames[d - 1], d in profile.days, Modifier.weight(1f)) {
+            onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d))
+          }
         }
       }
       (1..7).forEach { d -> status("p/${profile.id}/day/$d") }
-      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-        TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, profile.startMinute), Modifier.weight(1f)) { picking = true }
-        TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, profile.endMinute), Modifier.weight(1f)) { picking = false }
+      Text(stringResource(R.string.field_times), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+      profile.windows.forEachIndexed { i, w ->
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), Modifier.weight(1f)) {
+            picking = i to true
+          }
+          TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), Modifier.weight(1f)) {
+            picking = i to false
+          }
+          if (profile.windows.size > 1) {
+            IconButton(onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) }) {
+              Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+            }
+          }
+        }
+        if (w.endMinute <= w.startMinute) {
+          Text(
+            stringResource(R.string.when_overnight),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
-      if (profile.endMinute <= profile.startMinute) {
-        Text(
-          stringResource(R.string.when_overnight),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      OutlinedButton(onClick = {
+        // The new time starts an hour after the last one ends.
+        val last = profile.windows.last()
+        val start = (last.endMinute + 60) % MINUTES_PER_DAY
+        onChange(profile.copy(windows = profile.windows + TimeWindow(start, (start + 60) % MINUTES_PER_DAY)))
+      }) {
+        Icon(Icons.Rounded.Add, null)
+        Text(stringResource(R.string.when_add_time), Modifier.padding(start = 8.dp))
       }
-      status("p/${profile.id}/start")
-      status("p/${profile.id}/end")
+      status("p/${profile.id}/windows")
     }
   }
-  picking?.let { start ->
-    val initial = if (start) profile.startMinute else profile.endMinute
+  picking?.let { (index, start) ->
+    val w = profile.windows.getOrNull(index) ?: return@let
+    val initial = if (start) w.startMinute else w.endMinute
     val tp = rememberTimePickerState(initial / 60, initial % 60, android.text.format.DateFormat.is24HourFormat(context))
     AlertDialog(
       onDismissRequest = { picking = null },
@@ -268,12 +295,32 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
       confirmButton = {
         TextButton(onClick = {
           val m = tp.hour * 60 + tp.minute
-          onChange(if (start) profile.copy(startMinute = m) else profile.copy(endMinute = m))
+          val edited = if (start) w.copy(startMinute = m) else w.copy(endMinute = m)
+          onChange(profile.copy(windows = profile.windows.mapIndexed { j, old -> if (j == index) edited else old }))
           picking = null
         }) { Text(stringResource(R.string.done)) }
       },
       dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.cancel)) } },
     )
+  }
+}
+
+/** A day in the week row: no inner padding, so "Wed" fits even on narrow screens. */
+@Composable
+private fun DayToggle(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+  androidx.compose.material3.Surface(
+    selected = selected,
+    onClick = onClick,
+    shape = shape,
+    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+    contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    modifier = modifier.height(40.dp),
+  ) {
+    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+      Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+    }
   }
 }
 
@@ -316,10 +363,6 @@ fun OptionsEditor(
         onFixed = { resumeTick++ },
       )
     }
-    io.github.teoang.haltnow.ui.components.SectionHeader(
-      stringResource(R.string.option_group_while_blocking),
-      Modifier.padding(top = 0.dp),
-    )
     io.github.teoang.haltnow.ui.components.Group {
       listOf(ProfileOption.HIDE_NOTIFICATIONS, ProfileOption.PAUSE_PLAYBACK, ProfileOption.DO_NOT_DISTURB).forEach { o ->
         val field = "p/${profile.id}/option/${o.name}"

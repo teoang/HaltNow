@@ -64,6 +64,12 @@ object Format {
     return DateTimeFormatter.ofPattern(pattern).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
   }
 
+  /** "08:00–09:00, 09:30–10:00". */
+  fun windows(context: Context, windows: List<io.github.teoang.haltnow.core.TimeWindow>): String =
+    windows.joinToString(", ") {
+      context.getString(io.github.teoang.haltnow.R.string.time_range, minuteOfDay(context, it.startMinute), minuteOfDay(context, it.endMinute))
+    }
+
   fun minuteOfDay(context: Context, minute: Int): String {
     val h = minute / 60 % 24
     val m = minute % 60

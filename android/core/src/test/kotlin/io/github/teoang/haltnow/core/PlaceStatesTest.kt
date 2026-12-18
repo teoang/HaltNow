@@ -13,7 +13,7 @@ class PlaceStatesTest {
   private fun state(vararg p: Profile) = AppState(profiles = p.toList())
 
   @Test fun `only the places of profiles that are on and in their schedule are watched`() {
-    val on = work().copy(enabled = true, startMinute = 10 * 60, endMinute = 13 * 60, places = listOf(duomo))
+    val on = work().copy(enabled = true, windows = listOf(TimeWindow(10 * 60, 13 * 60)), places = listOf(duomo))
     val off = work().copy(id = "off", enabled = false, alwaysOn = true, places = listOf(east))
     val s = state(on, off)
     // Monday inside 10:00-13:00.

@@ -208,7 +208,6 @@ fun PlacesEditor(
     Box {
       OutlinedButton(
         onClick = { if (reusable.isEmpty()) withLocation { picking = Picking(null) } else menu = true },
-        modifier = Modifier.fillMaxWidth(),
       ) {
         Icon(Icons.Rounded.Add, null)
         Text(stringResource(R.string.place_add), modifier = Modifier.padding(start = 8.dp))

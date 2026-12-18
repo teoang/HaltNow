@@ -1,6 +1,10 @@
 package io.github.teoang.haltnow.core
 
-/** Why something is blocked. [until] is null when the block has no planned end. */
+/**
+ * Why something is blocked. [kind], [profileId] and [limit] come from the first profile that
+ * blocks it; [profileNames] lists every profile blocking it right now. [until] is when nothing
+ * blocks it any more, all profiles together: null when that has no planned end.
+ */
 data class BlockReason(
   val kind: Kind,
   val profileId: String? = null,
@@ -10,6 +14,7 @@ data class BlockReason(
   val limit: Limit? = null,
   /** For a site blocked by a link entry, that entry ("reddit.com/r/popular"), to name it (#62). */
   val link: String? = null,
+  val profileNames: List<String> = listOfNotNull(profileName),
 ) {
   enum class Kind {
     QUICK_BLOCK,
@@ -70,20 +75,49 @@ object BlockEngine {
     alwaysAllowed: Set<String>,
   ): BlockReason? {
     if (packageName in alwaysAllowed) return null
-    if (!state.inEmergency(c.now)) {
-      state.activeQuickBlock(c.now)?.let { q ->
-        if (packageName !in q.allowed) return BlockReason(BlockReason.Kind.QUICK_BLOCK, until = q.endsAt)
+    return combined(c) { at ->
+      buildList {
+        if (!state.inEmergency(at.now)) {
+          state.activeQuickBlock(at.now)?.let { q ->
+            if (packageName !in q.allowed) add(BlockReason(BlockReason.Kind.QUICK_BLOCK, until = q.endsAt))
+          }
+        }
+        for (p in state.profiles) {
+          if (isActive(p, state, at)) appReason(p, state, packageName, at)?.let(::add)
+        }
       }
     }
-    for (p in state.profiles) {
-      if (!isActive(p, state, c)) continue
-      appReason(p, state, packageName, c)?.let { return it }
+  }
+
+  /** At most this many blocks handing over to the next one are followed to find the real end. */
+  private const val MAX_HANDOVERS = 32
+
+  /**
+   * The first of the reasons [reasonsAt] gives now, naming every profile and ending when nothing
+   * blocks any more. Each block lasts without a gap until its own end, so the latest end among
+   * them is checked next: a profile starting right then (Work until 18:00, Night from 18:00)
+   * carries the block on.
+   */
+  private fun combined(c: Conditions, reasonsAt: (Conditions) -> List<BlockReason>): BlockReason? {
+    val now = reasonsAt(c)
+    val first = now.firstOrNull() ?: return null
+    var reasons = now
+    var until: Long? = null
+    for (i in 0 until MAX_HANDOVERS) {
+      if (reasons.any { it.until == null }) break
+      val end = reasons.maxOf { it.until!! }
+      reasons = reasonsAt(c.copy(now = end))
+      if (reasons.isEmpty()) {
+        until = end
+        break
+      }
     }
-    return null
+    return first.copy(profileNames = now.mapNotNull { it.profileName }.distinct(), until = until)
   }
 
   private fun appReason(p: Profile, state: AppState, pkg: String, c: Conditions): BlockReason? {
-    val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
+    // Only worked out for a profile that blocks.
+    val until by lazy { windowEnd(p, c) }
     fun reason(kind: BlockReason.Kind, limit: Limit? = null, end: Long? = until) =
       BlockReason(kind, p.id, p.name, end, limit)
 
@@ -147,12 +181,14 @@ object BlockEngine {
    */
   fun decideBrowser(state: AppState, pkg: String, browsers: Set<String>, c: Conditions): BlockReason? {
     if (pkg !in browsers || Browsers.isSupported(pkg)) return null
-    val p = state.profiles.firstOrNull {
-      isActive(it, state, c) && (it.sites.isNotEmpty() || it.siteMode == BlockMode.ALL_EXCEPT)
-    } ?: return null
-    val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
-    return BlockReason(BlockReason.Kind.UNSUPPORTED_BROWSER, p.id, p.name, until)
+    return combined(c) { at ->
+      state.profiles
+        .filter { isActive(it, state, at) && (it.sites.isNotEmpty() || it.siteMode == BlockMode.ALL_EXCEPT) }
+        .map { BlockReason(BlockReason.Kind.UNSUPPORTED_BROWSER, it.id, it.name, windowEnd(it, at)) }
+    }
   }
+
+  private fun windowEnd(p: Profile, c: Conditions): Long? = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
 
   /** YouTube Shorts, while an active profile blocks them (#27). */
   fun decideShorts(state: AppState, c: Conditions): BlockReason? =
@@ -163,28 +199,28 @@ object BlockEngine {
     decideOption(state, c, ProfileOption.BLOCK_REELS, BlockReason.Kind.REELS)
 
   private fun decideOption(state: AppState, c: Conditions, o: ProfileOption, kind: BlockReason.Kind): BlockReason? {
-    val p = state.profiles.firstOrNull { isActive(it, state, c) && it.options.get(o) } ?: return null
-    return BlockReason(kind, p.id, p.name, Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli())
+    return combined(c) { at ->
+      state.profiles.filter { isActive(it, state, at) && it.options.get(o) }.map { BlockReason(kind, it.id, it.name, windowEnd(it, at)) }
+    }
   }
 
   /** [address] is what the address bar shows: a host, or a full link (#62). */
   fun decideSite(state: AppState, address: String, c: Conditions): BlockReason? {
     val a = Sites.parse(address) ?: return null
-    for (p in state.profiles) {
-      if (!isActive(p, state, c)) continue
-      val covering = p.sites.filter { Sites.covers(it, a) }
-      // The broadest: a whole site wins over a link.
-      val entry = covering.firstOrNull { '/' !in it } ?: covering.minByOrNull { it.length }
-      val listed = entry != null
-      val until = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
-      when (p.siteMode) {
-        BlockMode.ONLY_THESE -> if (listed) {
-          val link = entry?.takeIf { '/' in it }
-          return BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until, link = link)
-        }
-        BlockMode.ALL_EXCEPT -> if (!listed) return BlockReason(BlockReason.Kind.NOT_IN_ALLOWED_SITES, p.id, p.name, until)
-      }
+    return combined(c) { at -> state.profiles.filter { isActive(it, state, at) }.mapNotNull { siteReason(it, a, at) } }
+  }
+
+  private fun siteReason(p: Profile, a: Sites.Address, c: Conditions): BlockReason? {
+    val covering = p.sites.filter { Sites.covers(it, a) }
+    // The broadest: a whole site wins over a link.
+    val entry = covering.firstOrNull { '/' !in it } ?: covering.minByOrNull { it.length }
+    val listed = entry != null
+    val until = windowEnd(p, c)
+    return when (p.siteMode) {
+      BlockMode.ONLY_THESE -> if (listed) {
+        BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until, link = entry.takeIf { '/' in it })
+      } else null
+      BlockMode.ALL_EXCEPT -> if (!listed) BlockReason(BlockReason.Kind.NOT_IN_ALLOWED_SITES, p.id, p.name, until) else null
     }
-    return null
   }
 }

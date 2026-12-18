@@ -141,7 +141,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           title = when {
             page == PAGE_DND_DISPLAY -> stringResource(R.string.option_dnd)
             section != null -> stringResource(section!!.title)
-            else -> draft.name
+            else -> displayName(draft.emoji, draft.name)
           },
           onBack = goBack,
           scroll = scroll,
@@ -257,12 +257,18 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   }
   if (renaming) {
     var name by remember { mutableStateOf(draft.name) }
+    var emoji by remember { mutableStateOf(draft.emoji) }
     AlertDialog(
       onDismissRequest = { renaming = false },
       title = { Text(stringResource(R.string.rename)) },
-      text = { NameEditor(draft.copy(name = name), { name = it.name }) },
+      text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+          NameEditor(draft.copy(name = name), { name = it.name })
+          EmojiPicker(emoji, { emoji = it })
+        }
+      },
       confirmButton = {
-        TextButton(enabled = name.isNotBlank(), onClick = { edit(draft.copy(name = name.trim())); renaming = false }) {
+        TextButton(enabled = name.isNotBlank(), onClick = { edit(draft.copy(name = name.trim(), emoji = emoji)); renaming = false }) {
           Text(stringResource(R.string.done))
         }
       },
@@ -282,8 +288,7 @@ private fun sectionSummary(context: android.content.Context, s: Section, p: Prof
   else context.getString(
     R.string.summary_schedule,
     Format.days(context, p.days),
-    Format.minuteOfDay(context, p.startMinute),
-    Format.minuteOfDay(context, p.endMinute),
+    Format.windows(context, p.windows),
   )
   Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
   Section.SHORT_VIDEOS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS && p.options.get(it) }

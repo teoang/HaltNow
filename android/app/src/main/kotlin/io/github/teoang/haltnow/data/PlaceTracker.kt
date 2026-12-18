@@ -229,8 +229,9 @@ class PlaceTracker(private val context: Context) {
   private fun currentLocation() {
     if (running != Source.GOOGLE || !hasPermission() || !locationOn()) return
     currentLocationRequests++
+    // High accuracy: a coarse indoor location can miss a small place by 100 m or more.
     val request = CurrentLocationRequest.Builder()
-      .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+      .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
       .setDurationMillis(10_000)
       .build()
     val client = LocationServices.getFusedLocationProviderClient(context)
@@ -247,13 +248,7 @@ class PlaceTracker(private val context: Context) {
       client.getCurrentLocation(request, null).addOnSuccessListener { l ->
         if (running != Source.GOOGLE) return@addOnSuccessListener
         Log.d(TAG, "Current location: ${if (l == null) "none" else "found"}")
-        if (l != null) return@addOnSuccessListener use(l)
-        // None without GPS (no network location, for example): ask once with GPS.
-        val precise = CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY).build()
-        client.getCurrentLocation(precise, null).addOnSuccessListener { p ->
-          Log.d(TAG, "Precise location: ${if (p == null) "none" else "found"}")
-          p?.let(::use)
-        }
+        l?.let(::use)
       }
     }
   }
@@ -289,11 +284,12 @@ class PlaceTracker(private val context: Context) {
     runCatching { context.getSystemService(LocationManager::class.java).removeUpdates(systemListener) }
   }
 
+  /** Periodic system updates, high accuracy so small places are still told apart. */
   @SuppressLint("MissingPermission")
   private fun startSystem() {
     val lm = context.getSystemService(LocationManager::class.java)
     val request = SystemLocationRequest.Builder(INTERVAL_MS)
-      .setQuality(SystemLocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+      .setQuality(SystemLocationRequest.QUALITY_HIGH_ACCURACY)
       .setMinUpdateIntervalMillis(MIN_INTERVAL_MS)
       .build()
     runCatching {

@@ -531,9 +531,6 @@
     <string name="stats_blocked_split">Apps %1$d · Websites %2$d · Shorts and Reels %3$d</string>
     <string name="stats_top_apps">Most used apps</string>
     <string name="stats_no_data">No data yet</string>
-    <string name="stats_usage_access_title">Usage access is off</string>
-    <string name="stats_usage_access_body">HaltNow needs it to show your screen time and unlocks. They stay on your phone.</string>
-    <string name="stats_usage_access_button">Turn on</string>
     <string name="stats_private">Statistics stay on your phone and are never sent.</string>
 
     <!-- Ongoing notification with today\'s screen time -->

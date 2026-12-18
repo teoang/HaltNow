@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui.profile
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,18 +55,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.data.AppEntry
+import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SectionHeader
+import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 
 private const val MINUTE_MS = 60_000L
@@ -91,7 +97,12 @@ fun AppsEditor(
   alwaysAllowed: Set<String> = emptySet(),
   isPending: (field: String) -> Boolean = { false },
   usage: ProfileUsage? = null,
+  hasUsageAccess: (Context) -> Boolean = PermissionCheck::usageAccess,
 ) {
+  val context = LocalContext.current
+  // Limits count only with Usage access: shown missing here as on Home, like location for places.
+  var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { usageAccess = hasUsageAccess(context) }
   val labels = remember(apps) { apps.associate { it.packageName to it.label } }
   fun label(pkg: String) = labels[pkg] ?: pkg
   // Rules removed but still in force while the removal waits keep their row.
@@ -111,6 +122,12 @@ fun AppsEditor(
   LazyColumn(contentPadding = contentPadding) {
     item {
       Column(Modifier.padding(horizontal = 16.dp)) { header() }
+      if (profile.hasLimits() && !usageAccess) {
+        MissingPermissionsCard(
+          missing = listOf(Permission.USAGE_ACCESS),
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+      }
       SectionHeader(stringResource(R.string.apps_rules_title))
     }
     item {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,12 +46,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockGroup
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Stats
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.Format
-import io.github.teoang.haltnow.ui.profile.openUsageAccess
+import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -134,7 +134,7 @@ fun StatsScreen(vm: MainViewModel) {
           }
         }
       }
-      if (!access) item("access") { UsageAccessCard { openUsageAccess(context) } }
+      if (!access) item("access") { MissingPermissionsCard(listOf(Permission.USAGE_ACCESS)) }
       item("numbers") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Number(
@@ -314,23 +314,5 @@ private fun AppRow(pkg: String, label: String, fraction: Float, time: String) {
       )
     }
     Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp), textAlign = TextAlign.End)
-  }
-}
-
-@Composable
-private fun UsageAccessCard(onTurnOn: () -> Unit) {
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    colors = CardDefaults.cardColors(
-      containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-      contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-    ),
-    shape = MaterialTheme.shapes.extraLarge,
-  ) {
-    Column(Modifier.padding(20.dp)) {
-      Text(stringResource(R.string.stats_usage_access_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-      Text(stringResource(R.string.stats_usage_access_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-      Button(onClick = onTurnOn, modifier = Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.stats_usage_access_button)) }
-    }
   }
 }

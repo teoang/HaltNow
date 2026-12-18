@@ -41,6 +41,17 @@ class AppsEditorTest {
     assertEquals(mapOf(insta to AppRule.BLOCKED), profile.appRules)
   }
 
+  /** Like location for places: the missing permission shows where it's needed, only with a limit. */
+  @Test fun `missing usage access shows in the editor only when the profile has a limit`() {
+    var profile by mutableStateOf(Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.BLOCKED)))
+    compose.setContent {
+      HaltNowTheme { AppsEditor(profile, entries, {}, PaddingValues(), hasUsageAccess = { false }) }
+    }
+    compose.onNodeWithText("Usage access is off: daily limits can't count").assertDoesNotExist()
+    profile = profile.copy(appRules = mapOf(insta to AppRule.limited(30, null)))
+    compose.onNodeWithText("Usage access is off: daily limits can't count").assertExists()
+  }
+
   @Test fun `usageAccessIntents tries package detail first then falls back to general list`() {
     val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     val intents = usageAccessIntents(context)

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -466,12 +467,19 @@ private fun RuleSheet(
   // offered (Remove does that), unless it's the rule the app already has.
   val asOthers = if (otherApps == AppAccess.BLOCKED) AppRule.Access.BLOCKED else AppRule.Access.ALLOWED
   fun offered(a: AppRule.Access) = a != asOthers || initial.access == a
-  // Saved when the sheet closes, so stepping through amounts makes one change.
-  val close = {
+  // Saves and closes: one change however many amounts were stepped through.
+  val save = {
     if (rule != initial) onSave(rule)
     onDismiss()
   }
-  ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  // Blocked and Allowed have nothing more to set: picking one saves and closes, like the
+  // choice for other apps. Limited stays open for its amounts, saved with Save. Closing the
+  // sheet any other way (outside tap, swipe, back) drops the edit.
+  fun pick(r: AppRule) {
+    rule = r
+    save()
+  }
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         AppIcon(pkg)
@@ -481,7 +489,7 @@ private fun RuleSheet(
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (offered(AppRule.Access.BLOCKED)) {
           OptionCard(AppRule.Access.BLOCKED, stringResource(R.string.rule_blocked_desc), rule.access == AppRule.Access.BLOCKED, enabled) {
-            rule = AppRule.BLOCKED
+            pick(AppRule.BLOCKED)
           }
         }
         OptionCard(AppRule.Access.LIMITED, stringResource(R.string.rule_limited_desc), rule.access == AppRule.Access.LIMITED, enabled) {
@@ -489,7 +497,7 @@ private fun RuleSheet(
         }
         if (offered(AppRule.Access.ALLOWED)) {
           OptionCard(AppRule.Access.ALLOWED, stringResource(R.string.rule_allowed_desc), rule.access == AppRule.Access.ALLOWED, enabled) {
-            rule = AppRule.ALLOWED
+            pick(AppRule.ALLOWED)
           }
         }
       }
@@ -512,6 +520,10 @@ private fun RuleSheet(
           step = 1,
           max = 999,
         )
+        // Saves and closes, as picking Blocked or Allowed does.
+        Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+          Text(stringResource(R.string.save))
+        }
       }
       Spacer(Modifier.height(8.dp))
       TextButton(
@@ -592,11 +604,12 @@ private fun ChoiceSheet(
 private fun ScreenTimeSheet(initial: Int?, withUsageAccess: (() -> Unit) -> Unit, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
   val context = LocalContext.current
   var minutes by remember { mutableStateOf(initial) }
-  val close = {
+  // Like an app's rule: Save keeps the amount, closing the sheet any other way drops it.
+  val save = {
     if (minutes != initial) onSave(minutes)
     onDismiss()
   }
-  ModalBottomSheet(onDismissRequest = close) {
+  ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.screen_time_row), style = MaterialTheme.typography.titleLarge)
       Text(
@@ -615,6 +628,9 @@ private fun ScreenTimeSheet(initial: Int?, withUsageAccess: (() -> Unit) -> Unit
         step = 15,
         max = 24 * 60,
       )
+      Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(stringResource(R.string.save))
+      }
     }
   }
 }

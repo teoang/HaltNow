@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SPEC §1: newly installed apps stay blocked until unblocked through the Time Delay. */
+/** Newly installed apps stay blocked until unblocked through the Time Delay. */
 class NewAppsTest {
 
   private val tiktok = "com.zhiliaoapp.musically"

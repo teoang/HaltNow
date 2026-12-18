@@ -1,7 +1,7 @@
 package io.github.teoang.haltnow.core
 
 /**
- * The Time Delay rules (SPEC §3). Pure functions: the caller passes the time.
+ * The Time Delay rules. Pure functions: the caller passes the time.
  *
  * - When the Time Delay is 0, every change is immediate.
  * - Changes to a profile whose switch is off are immediate (turning a profile off is not

@@ -63,7 +63,7 @@ class HaltNowApp : Application() {
   override fun onCreate() {
     super.onCreate()
     instance = this
-    // Firebase stays uninitialized unless the user opted in (SPEC §6). It needs credential-encrypted
+    // Firebase stays uninitialized unless the user opted in. It needs credential-encrypted
     // storage, so it waits for the first unlock after a reboot.
     UnlockGate({ getSystemService(UserManager::class.java).isUserUnlocked }, ::onUserUnlocked).run {
       scope.launch {

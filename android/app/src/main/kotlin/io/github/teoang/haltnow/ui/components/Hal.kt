@@ -21,7 +21,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Hal, the mascot: a soft padlock with the icon's wavy shape (SPEC §6). */
+/** Hal, the mascot: a soft padlock with the icon's wavy shape. */
 enum class HalMood { NEUTRAL, WAITING, PROUD }
 
 private val Purple = Color(0xFF4F378A)

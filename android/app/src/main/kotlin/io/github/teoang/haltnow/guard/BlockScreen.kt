@@ -64,7 +64,7 @@ sealed interface Banner {
 }
 
 /**
- * The full-screen banner (SPEC §6): it covers the whole screen and explains why. It never needs
+ * The full-screen banner: it covers the whole screen and explains why. It never needs
  * to protect anything by itself: whatever was behind it is already closed. Always dark, whatever
  * the app's theme: a block should feel like the screen went off, not like another app.
  */

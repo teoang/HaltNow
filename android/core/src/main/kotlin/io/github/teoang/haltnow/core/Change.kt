@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * A single, granular edit. Each change targets one [field]; a newer change on the same field
- * replaces the change still waiting on it (SPEC §3.6).
+ * replaces the change still waiting on it.
  */
 @Serializable
 sealed interface Change {
@@ -51,7 +51,7 @@ data class CreateProfile(val profile: Profile) : Change {
   override val profileId get() = profile.id
   override fun loosens(state: AppState, now: Long) = false
 
-  /** New profiles always start off (SPEC §6) and require a non-blank name. */
+  /** New profiles always start off and require a non-blank name. */
   override fun apply(state: AppState): AppState {
     val clean = profile.name.trim()
     if (clean.isEmpty() || state.profile(profile.id) != null) return state
@@ -502,7 +502,7 @@ data class SetVacation(val vacation: Vacation?) : Change {
   override fun apply(state: AppState) = state.updateSettings { it.copy(vacation = vacation) }
 }
 
-/** "Help improve HaltNow" doesn't touch protection: always immediate (SPEC §6). */
+/** "Help improve HaltNow" doesn't touch protection: always immediate. */
 @Serializable
 @SerialName("analytics")
 data class SetAnalytics(val on: Boolean) : Change {

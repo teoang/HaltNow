@@ -1,7 +1,7 @@
 package io.github.teoang.haltnow.core
 
 /**
- * Browsers whose address bar HaltNow can read (SPEC §1). While a website rule is active,
+ * Browsers whose address bar HaltNow can read. While a website rule is active,
  * every other browser is blocked as a whole.
  */
 object Browsers {

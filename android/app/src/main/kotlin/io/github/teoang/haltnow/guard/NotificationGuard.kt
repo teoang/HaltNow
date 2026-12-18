@@ -15,7 +15,7 @@ import io.github.teoang.haltnow.guard.Guard.Companion.safe
 import java.time.ZoneId
 
 /**
- * Profile options that need notification access (SPEC §6, Profiles), applied while a profile
+ * Profile options that need notification access, applied while a profile
  * with the option is blocking:
  * - hide notifications of the apps it blocks (snoozed, so they come back afterwards);
  * - Do Not Disturb (priority only), restored when no such profile blocks any more;

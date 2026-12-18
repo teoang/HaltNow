@@ -54,7 +54,7 @@ object PlaceStates {
       .associateBy(::key)
   }
 
-  /** Inside or outside each of [places], from a [fix]. Only its center counts (SPEC §1). */
+  /** Inside or outside each of [places], from a [fix]. Only its center counts. */
   fun fromFix(places: Collection<Place>, fix: Fix): Map<String, Boolean> =
     places.associate { key(it) to (Geo.distanceMeters(it.latitude, it.longitude, fix.latitude, fix.longitude) <= it.radiusMeters) }
 

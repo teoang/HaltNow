@@ -35,7 +35,7 @@ import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.StatusCard
 
-/** Every change waiting for the Time Delay: what, how long is left, Cancel (SPEC §6). */
+/** Every change waiting for the Time Delay: what, how long is left, Cancel. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WaitingChangesScreen(vm: MainViewModel, onBack: () -> Unit) {

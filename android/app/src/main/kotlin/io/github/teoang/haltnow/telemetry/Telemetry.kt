@@ -16,7 +16,7 @@ import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetVacation
 
 /**
- * "Help improve HaltNow" (SPEC §6): crash reports and which features are used, through
+ * "Help improve HaltNow": crash reports and which features are used, through
  * Firebase. Opt-in and off by default.
  *
  * While off, Firebase isn't even initialized (its auto-start provider is removed from the

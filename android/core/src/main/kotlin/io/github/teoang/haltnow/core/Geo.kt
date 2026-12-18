@@ -25,8 +25,8 @@ object Geo {
   }
 
   /**
-   * Whether the phone is in [place]. Only the center of the estimate counts, not its accuracy
-   * (SPEC §1). No fix, or a stale one, is [PlaceStatus.UNKNOWN], which blocks.
+   * Whether the phone is in [place]. Only the center of the estimate counts, not its accuracy.
+   * No fix, or a stale one, is [PlaceStatus.UNKNOWN], which blocks.
    */
   fun status(place: Place, fix: Fix?, now: Long): PlaceStatus {
     if (fix == null || now - fix.time > MAX_FIX_AGE_MS) return PlaceStatus.UNKNOWN

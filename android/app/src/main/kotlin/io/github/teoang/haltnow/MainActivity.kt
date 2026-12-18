@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
           OnboardingScreen(vm)
           return@HaltNowTheme
         }
-        // Without Accessibility nothing can be blocked: HaltNow doesn't start (SPEC §6).
+        // Without Accessibility nothing can be blocked: HaltNow doesn't start.
         if (!guardOn) {
           AccessibilityRequiredScreen()
           return@HaltNowTheme

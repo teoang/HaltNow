@@ -5,7 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** SPEC §1: place blocks; unknown location blocks. */
+/** Place blocks; unknown location blocks. */
 class GeoTest {
 
   // Piazza del Duomo, Milan, and a point about 300 m east of it.

@@ -23,7 +23,7 @@ import io.github.teoang.haltnow.update.SelfUpdate
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * "Prevent bypasses mode" (SPEC §4, local-only/ANTI-TAMPERING.md).
+ * "Prevent bypasses mode" (local-only/ANTI-TAMPERING.md).
  *
  * Detecting a critical point opens a *threat*, persisted in device-protected storage. The
  * threat stays open until the page is verified closed: Settings pages by resetting the

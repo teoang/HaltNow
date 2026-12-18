@@ -32,7 +32,7 @@ import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Where the phone is relative to each profile's places (SPEC §0-1).
+ * Where the phone is relative to each profile's places.
  *
  * With Google Play services, each place of an active (enabled, non-empty, in-schedule,
  * non-vacation) profile is a geofence (#56): entering or leaving it updates that place right away,

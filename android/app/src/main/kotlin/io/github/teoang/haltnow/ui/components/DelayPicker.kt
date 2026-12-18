@@ -20,7 +20,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.TimeDelay
 
 /**
- * The one control used to pick `D` everywhere (SPEC §6): the big value on top, buttons that add
+ * The one control used to pick `D` everywhere: the big value on top, buttons that add
  * time, and Reset back to zero.
  */
 @Composable

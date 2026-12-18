@@ -32,7 +32,7 @@ data class BlockReason(
 }
 
 /**
- * Decides what is blocked right now (SPEC §1-2). Conflicts between profiles: blocking wins,
+ * Decides what is blocked right now. Conflicts between profiles: blocking wins,
  * a single rule that blocks is enough.
  */
 object BlockEngine {

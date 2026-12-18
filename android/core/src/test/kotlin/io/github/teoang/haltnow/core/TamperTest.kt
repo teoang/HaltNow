@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** SPEC §4: critical points are detected; innocent lookalikes are not. */
+/** Critical points are detected; innocent lookalikes are not. */
 class TamperTest {
 
   private val v = TamperVocab(label = "HaltNow")

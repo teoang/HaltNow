@@ -42,7 +42,7 @@ private val DarkStatus = StatusColors(
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 
-/** Brand colors from the icon (SPEC §6). */
+/** Brand colors from the icon. */
 object Brand {
   val Purple = Color(0xFF4F378A)
   val Lilac = Color(0xFFE9DDFF)

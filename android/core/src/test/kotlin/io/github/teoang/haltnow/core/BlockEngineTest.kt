@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SPEC §1-2: what is blocked and when. */
+/** What is blocked and when. */
 class BlockEngineTest {
 
   private val allowed = setOf("io.github.teoang.haltnow", "com.android.systemui", "com.google.android.dialer")

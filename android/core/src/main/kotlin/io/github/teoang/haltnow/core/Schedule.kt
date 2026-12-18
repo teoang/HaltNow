@@ -5,7 +5,7 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.util.BitSet
 
-/** Schedule math. Times follow the phone's local zone, DST included (SPEC §2). */
+/** Schedule math. Times follow the phone's local zone, DST included. */
 object Schedule {
 
   fun inWindow(p: Profile, t: ZonedDateTime): Boolean {

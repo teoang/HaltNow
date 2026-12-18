@@ -2,7 +2,8 @@ package io.github.teoang.haltnow.core
 
 /**
  * Critical points: system screens from which HaltNow could be switched off or weakened
- * without waiting for the Time Delay (SPEC §4). Ids match local-only/ANTI-TAMPERING.md.
+ * without waiting for the Time Delay. This enum is the catalogue; local-only/ANTI-TAMPERING.md
+ * has the threat model and what to test.
  */
 enum class CriticalPoint {
   CP01_APP_PAGE, // Accessibility → HaltNow and any other page titled after HaltNow

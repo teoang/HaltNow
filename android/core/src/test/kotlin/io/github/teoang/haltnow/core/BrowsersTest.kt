@@ -5,7 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** SPEC §1: websites in supported browsers; other browsers blocked while a site rule is on. */
+/** Websites in supported browsers; other browsers blocked while a site rule is on. */
 class BrowsersTest {
 
   private val browsers = setOf("com.android.chrome", "com.example.oddbrowser")

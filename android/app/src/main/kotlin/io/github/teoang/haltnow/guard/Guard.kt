@@ -39,7 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Blocking (SPEC §1-2). Runs on the main thread of the accessibility service:
+ * Blocking. Runs on the main thread of the accessibility service:
  * - finds the app in front on every window change and blocks it if a rule says so;
  * - reads the address bar of supported browsers and blocks listed websites;
  * - counts time and opens for limits, and re-checks every second, so a limit that runs out
@@ -136,7 +136,7 @@ class Guard(private val service: GuardService) {
       },
     )
     countedUntil = SystemClock.elapsedRealtime()
-    // Apps installed while HaltNow wasn't running (SPEC §1).
+    // Apps installed while HaltNow wasn't running.
     catchNewApps(NewApps.appeared(knownPackages(), installed.launchablePackages()))
     saveKnownPackages()
     handler.post(ticker)

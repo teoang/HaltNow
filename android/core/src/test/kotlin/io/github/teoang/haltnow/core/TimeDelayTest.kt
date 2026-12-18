@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SPEC §3: Time Delay. */
+/** Time Delay. */
 class TimeDelayTest {
 
   private val now = at("2026-12-09T10:00")

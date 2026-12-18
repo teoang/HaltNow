@@ -44,7 +44,7 @@ sealed interface UpdateState {
 }
 
 /**
- * In-app updates from GitHub Releases (SPEC §6, Updates). Checks the latest release, notifies
+ * In-app updates from GitHub Releases. Checks the latest release, notifies
  * once per new version, and installs it with PackageInstaller. Debug builds ("HaltNow Dev")
  * never update themselves: they're installed from Android Studio.
  *

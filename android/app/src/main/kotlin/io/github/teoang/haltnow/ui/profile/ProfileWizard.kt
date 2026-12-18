@@ -68,7 +68,7 @@ private val ProfileSaver = Saver<Profile, String>(
   restore = { ProfileJson.decodeFromString(Profile.serializer(), it) },
 )
 
-/** New profile, one screen per step (SPEC §6). The profile is created off. */
+/** New profile, one screen per step. The profile is created off. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> Unit) {

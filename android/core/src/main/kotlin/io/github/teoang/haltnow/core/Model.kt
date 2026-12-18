@@ -27,7 +27,7 @@ enum class BlockMode {
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-/** Daily limit kinds, derived from a profile's rules. Counters only count use while the profile is on (SPEC §2). */
+/** Daily limit kinds, derived from a profile's rules. Counters only count use while the profile is on. */
 @Serializable
 enum class LimitKind { MINUTES_PER_APP, OPENS_PER_APP, MINUTES_ALL_APPS }
 
@@ -72,7 +72,7 @@ data class Place(
   fun matchesName(other: String): Boolean = label.trim().equals(other.trim(), ignoreCase = true)
 }
 
-/** Options that apply while the profile blocks (SPEC §6, Profiles). */
+/** Options that apply while the profile blocks. */
 @Serializable
 data class ProfileOptions(
   val blockNewApps: Boolean = false,

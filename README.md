@@ -28,7 +28,7 @@ No passwords. No workarounds. Just time.
 
 Most blockers fail the same way: when an urge hits, you open the app and switch them off. HaltNow removes that shortcut.
 
-Pick a **time delay** (from 1 minute to several days, or 0 while you experiment) and set up your profiles:
+Pick a **time delay** (from 1 minute up to 7 days, or 0 while you experiment) and set up your profiles:
 
 | You want to…                                                              | What happens                                           |
 | ------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -41,12 +41,13 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 
 ## Features
 
-- **Apps & allowlists** — block specific apps, or block everything except a few essentials.
+- **Apps & allowlists** — set each app to Blocked, Limited, or Allowed, and choose what happens to all the others.
 - **Websites, Shorts & Reels** — block full domains, specific paths, YouTube Shorts, or Instagram Reels.
-- **Schedules & places** — activate profiles by day, time window, or location (e.g. *Only at Home*).
+- **Schedules & places** — activate profiles by day, one or more time windows, or location (e.g. *Only at Home*).
 - **Daily limits** — cap minutes per app, daily opens, or total screen time.
 - **Dumbphone mode** — lock your phone down for 15 min to 3 h in one tap, keeping calls, messages, and maps.
 - **Block new apps** — newly installed apps stay blocked automatically until you allow them.
+- **Statistics** — screen time, unlocks, and blocked attempts by day, week, and month. They never leave your phone.
 
 ---
 
@@ -59,7 +60,7 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 
 - **Prevent bypasses mode** guards Android settings that could stop, reset, or uninstall HaltNow.
 - **Vacation mode** pauses every profile between two dates without lowering your anti-bypass guard.
-- **Emergency mode** *(optional, in Advanced)* lets you briefly pause all blocks from the block banner, protected by a long cooldown.
+- **Emergency mode** *(optional, off by default)* lets you briefly pause all blocks from the block banner, protected by a long cooldown.
 - **1:1 JSON backups** save all your profiles and settings.
 
 ---
@@ -68,15 +69,15 @@ Every waiting change shows a live countdown and can be cancelled in one tap. If 
 
 Download and open [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) *(allow your browser to install apps if Android asks)*, then follow the in-app setup.
 
-Updates are available inside the app under **Settings → Check for updates**.
+Updates are available inside the app under **Settings → Updates**.
 
 ---
 
 ## Privacy
 
 - **100% on-device** — no account, no sign-in, no servers of ours.
-- **Opt-in analytics (off by default)** — if you enable **Settings → Help improve HaltNow**, only crash reports and feature usage are sent via Firebase. Never your app names, websites, places, or rules.
-- **Location only for Places** — requested only if you add a place rule; you can switch from Google Play services to Android's built-in location in **Advanced Mode**.
+- **Opt-in analytics (off by default)** — if you enable **Settings → Privacy → Help improve HaltNow**, only crash reports and feature usage are sent via Firebase. Never your app names, websites, places, or rules.
+- **Location only for places** — requested only if you add a place to a profile; you can switch from Google Play services to Android's built-in location with **Settings → Privacy → Privacy-preserving location**.
 
 ---
 

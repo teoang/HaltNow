@@ -37,7 +37,7 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 
 /**
- * The status card under an element with a waiting change (SPEC §6): orange "Locked for …"
+ * The status card under an element with a waiting change: orange "Locked for …"
  * with Cancel while it waits. It goes away when the change applies (#16).
  */
 @Composable

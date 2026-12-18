@@ -1,0 +1,31 @@
+name: Sync changelog
+
+# CHANGELOG.md is the source of truth for release notes: every `## X.Y.Z` section is copied
+# to the notes of GitHub release vX.Y.Z, which the app shows in What's new.
+# It never builds a beta: release.yml only runs for changes under android/.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'CHANGELOG.md'
+      - '.github/scripts/sync_changelog.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Its own group: sharing "release" could make a queued sync replace a queued beta build.
+concurrency:
+  group: changelog
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Copy CHANGELOG.md to the release notes
+        run: python3 .github/scripts/sync_changelog.py CHANGELOG.md

@@ -71,6 +71,7 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.NumberedSteps
+import io.github.teoang.haltnow.ui.profile.openUsageAccess
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
 
@@ -82,6 +83,7 @@ internal enum class OnboardingStep {
   ACCESSIBILITY,
   NOTIFICATIONS,
   BATTERY,
+  USAGE_ACCESS,
   DELAY,
   RECAP,
   BYPASSES,
@@ -104,6 +106,7 @@ internal data class OnboardingStatus(
   val accessibilityOn: Boolean,
   val notificationsOn: Boolean,
   val batteryExcluded: Boolean,
+  val usageAccessOn: Boolean,
   val adminOn: Boolean,
   val resumeTick: Int = 0,
 )
@@ -120,6 +123,7 @@ internal data class OnboardingActions(
   val openAccessibility: () -> Unit,
   val requestNotifications: () -> Unit,
   val requestBattery: () -> Unit,
+  val requestUsageAccess: () -> Unit,
   val requestAdmin: () -> Unit,
   val onFinish: (delaySeconds: Long, preventBypasses: Boolean) -> Unit,
 )
@@ -129,7 +133,7 @@ internal data class OnboardingActions(
  * 1. Welcome, 2. Feature overview, 3. Language gate (only if non-English),
  * 4. Permissions overview, 5. Accessibility (with reactive Allow restricted settings when Android
  * blocks a sideloaded app), 6. Notifications (POST_NOTIFICATIONS only), 7. Battery optimization,
- * 8. Time Delay, 9. Final recap with Fix buttons, 10. Prevent bypasses mode.
+ * 8. Usage access (#59), 9. Time Delay, 10. Final recap with Fix buttons, 11. Prevent bypasses mode.
  */
 @Composable
 fun OnboardingScreen(vm: MainViewModel) {
@@ -153,6 +157,7 @@ fun OnboardingScreen(vm: MainViewModel) {
       accessibilityOn = guardOn || GuardService.isEnabled(context),
       notificationsOn = PermissionCheck.notifications(context),
       batteryExcluded = PermissionCheck.battery(context),
+      usageAccessOn = PermissionCheck.usageAccess(context),
       adminOn = adminOn || AdminReceiver.isActive(context),
       resumeTick = refresh,
     )
@@ -165,6 +170,7 @@ fun OnboardingScreen(vm: MainViewModel) {
       openAccessibility = { openAccessibility(context) },
       requestNotifications = requestNotifications,
       requestBattery = { openBatteryOptimization(context) },
+      requestUsageAccess = { openUsageAccess(context) },
       requestAdmin = { adminLauncher.launch(AdminReceiver.requestIntent(context)) },
       onFinish = { delay, preventBypasses ->
         vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses), FinishOnboarding)
@@ -410,6 +416,17 @@ internal fun OnboardingContent(
             doneText = if (status.batteryExcluded) stringResource(R.string.onb_battery_on) else null,
           )
 
+          OnboardingStep.USAGE_ACCESS -> Page(
+            mood = if (status.usageAccessOn) HalMood.PROUD else HalMood.NEUTRAL,
+            title = stringResource(R.string.onb_usage_title),
+            body = stringResource(R.string.onb_usage_body),
+            primary = stringResource(if (status.usageAccessOn) R.string.next else R.string.onb_usage_open),
+            onPrimary = if (status.usageAccessOn) ::nextStep else actions.requestUsageAccess,
+            secondary = stringResource(R.string.back),
+            onSecondary = ::prevStep,
+            doneText = if (status.usageAccessOn) stringResource(R.string.onb_usage_on) else null,
+          )
+
           OnboardingStep.DELAY -> Page(
             mood = HalMood.WAITING,
             title = stringResource(R.string.onb_delay_title),
@@ -430,7 +447,7 @@ internal fun OnboardingContent(
           }
 
           OnboardingStep.RECAP -> {
-            val allComplete = status.accessibilityOn && status.notificationsOn && status.batteryExcluded
+            val allComplete = status.accessibilityOn && status.notificationsOn && status.batteryExcluded && status.usageAccessOn
             Page(
               mood = if (allComplete) HalMood.PROUD else HalMood.WAITING,
               title = stringResource(R.string.onb_recap_title),
@@ -457,6 +474,11 @@ internal fun OnboardingContent(
                   label = stringResource(R.string.onb_recap_battery),
                   complete = status.batteryExcluded,
                   onFix = actions.requestBattery,
+                )
+                RecapRow(
+                  label = stringResource(R.string.onb_recap_usage),
+                  complete = status.usageAccessOn,
+                  onFix = actions.requestUsageAccess,
                 )
                 RecapRow(
                   label = stringResource(R.string.onb_recap_delay, Format.delay(context, delay)),

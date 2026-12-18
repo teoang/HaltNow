@@ -33,6 +33,7 @@ class OnboardingScreenTest {
         accessibilityOn = false,
         notificationsOn = false,
         batteryExcluded = false,
+        usageAccessOn = false,
         adminOn = false,
         resumeTick = 1,
       ),
@@ -50,6 +51,7 @@ class OnboardingScreenTest {
             openAccessibility = { calls += "a11y" },
             requestNotifications = { calls += "notif" },
             requestBattery = { calls += "battery" },
+            requestUsageAccess = { calls += "usage" },
             requestAdmin = { calls += "admin" },
             onFinish = { d, b -> finished = d to b },
           ),
@@ -134,11 +136,20 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Excluded from battery optimization").assertExists()
     compose.onNodeWithText("Next").performClick()
 
-    // 8. Time Delay (clearly states it is NOT a timer)
+    // 8. Usage access: no Skip for now; must grant to advance.
+    compose.onNodeWithText("Allow usage access").assertExists()
+    compose.onNodeWithText("Skip for now").assertDoesNotExist()
+    compose.onNodeWithText("Open usage access").performClick()
+    assertTrue("usage" in calls)
+    status = status.copy(usageAccessOn = true)
+    compose.onNodeWithText("Usage access is allowed").assertExists()
+    compose.onNodeWithText("Next").performClick()
+
+    // 9. Time Delay (clearly states it is NOT a timer)
     compose.onNodeWithText("the delay is not a timer!", substring = true).assertExists()
     compose.onNodeWithText("Next").performClick()
 
-    // 9. Recap: if a permission was revoked before recap, Fix still works and updates live.
+    // 10. Recap: if a permission was revoked before recap, Fix still works and updates live.
     status = status.copy(batteryExcluded = false)
     compose.onNodeWithText("Setup summary").assertExists()
     compose.onAllNodesWithText("Fix").assertCountEquals(1)
@@ -147,7 +158,7 @@ class OnboardingScreenTest {
     compose.onAllNodesWithText("Fix").assertCountEquals(0)
     compose.onNodeWithText("Next").performClick()
 
-    // 10. Prevent bypasses mode
+    // 11. Prevent bypasses mode
     compose.onNodeWithText("When on, Prevent bypasses mode stops you from trying to bypass HaltNow's protections.").assertExists()
     compose.onNodeWithText("Finish").performClick()
     assertEquals(60L to false, finished)
@@ -161,6 +172,7 @@ class OnboardingScreenTest {
         accessibilityOn = false,
         notificationsOn = false,
         batteryExcluded = false,
+        usageAccessOn = false,
         adminOn = false,
       ),
     )
@@ -175,6 +187,7 @@ class OnboardingScreenTest {
             openAccessibility = {},
             requestNotifications = {},
             requestBattery = {},
+            requestUsageAccess = {},
             requestAdmin = {},
             onFinish = { _, _ -> },
           ),
@@ -202,6 +215,7 @@ class OnboardingScreenTest {
         accessibilityOn = false,
         notificationsOn = false,
         batteryExcluded = false,
+        usageAccessOn = false,
         adminOn = false,
       ),
     )
@@ -217,6 +231,7 @@ class OnboardingScreenTest {
             openAccessibility = {},
             requestNotifications = {},
             requestBattery = {},
+            requestUsageAccess = {},
             requestAdmin = {},
             onFinish = { _, _ -> },
           ),
@@ -256,6 +271,7 @@ class OnboardingScreenTest {
         accessibilityOn = true,
         notificationsOn = true,
         batteryExcluded = true,
+        usageAccessOn = true,
         adminOn = false,
       ),
     )
@@ -270,6 +286,7 @@ class OnboardingScreenTest {
             openAccessibility = {},
             requestNotifications = {},
             requestBattery = {},
+            requestUsageAccess = {},
             requestAdmin = {},
             onFinish = { _, _ -> },
           ),
@@ -277,9 +294,9 @@ class OnboardingScreenTest {
       }
     }
 
-    // Advance Welcome -> Features -> Permissions -> Accessibility -> Notifications -> Battery -> Delay -> Recap.
+    // Advance Welcome -> Features -> Permissions -> Accessibility -> Notifications -> Battery -> Usage access -> Delay -> Recap.
     compose.onNodeWithText("Get started").performClick()
-    repeat(6) { compose.onNodeWithText("Next").performClick() }
+    repeat(7) { compose.onNodeWithText("Next").performClick() }
     compose.onNodeWithText("Setup summary").assertExists()
     compose.onNodeWithText("Next").assertIsEnabled()
 
@@ -290,6 +307,12 @@ class OnboardingScreenTest {
 
     // Re-granting enables Next again.
     status = status.copy(batteryExcluded = true)
+    compose.onNodeWithText("Next").assertIsEnabled()
+
+    // Usage access is required too.
+    status = status.copy(usageAccessOn = false)
+    compose.onNodeWithText("Next").assertIsNotEnabled()
+    status = status.copy(usageAccessOn = true)
     compose.onNodeWithText("Next").assertIsEnabled()
   }
 }

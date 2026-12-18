@@ -303,6 +303,10 @@
     <string name="onb_battery_body">Android may limit background apps to save battery. Excluding HaltNow from battery optimization helps your blocks and timers keep working.</string>
     <string name="onb_battery_open">Exclude from battery optimization</string>
     <string name="onb_battery_on">Excluded from battery optimization</string>
+    <string name="onb_usage_title">Allow usage access</string>
+    <string name="onb_usage_body">Daily limits and screen time count the time you spend in each app from Android\'s usage statistics. Allow usage access so HaltNow can measure it.</string>
+    <string name="onb_usage_open">Open usage access</string>
+    <string name="onb_usage_on">Usage access is allowed</string>
     <string name="onb_delay_title">Choose your time delay</string>
     <string name="onb_delay_body">Choose your time delay, HaltNow\'s most important protection. Remember: the delay is not a timer! It\'s the waiting period before changes that weaken your protections take effect. Keep it short while you learn how it works.</string>
     <string name="onb_delay_hint">It does not determine how long a block lasts. You can adjust it anytime later.</string>
@@ -312,6 +316,7 @@
     <string name="onb_recap_accessibility">Accessibility</string>
     <string name="onb_recap_notifications">Notifications</string>
     <string name="onb_recap_battery">Battery optimization exclusion</string>
+    <string name="onb_recap_usage">Usage access</string>
     <string name="onb_recap_delay">Time delay: %1$s</string>
     <string name="onb_recap_done">Complete</string>
     <string name="onb_recap_missing">Missing</string>

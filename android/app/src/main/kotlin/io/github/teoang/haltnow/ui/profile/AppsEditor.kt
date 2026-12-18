@@ -1,8 +1,5 @@
 package io.github.teoang.haltnow.ui.profile
 
-import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,23 +54,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
-import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.data.AppEntry
-import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SectionHeader
-import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 
 private const val MINUTE_MS = 60_000L
@@ -99,11 +91,7 @@ fun AppsEditor(
   alwaysAllowed: Set<String> = emptySet(),
   isPending: (field: String) -> Boolean = { false },
   usage: ProfileUsage? = null,
-  hasUsageAccess: (Context) -> Boolean = PermissionCheck::usageAccess,
-  onRequestUsageAccess: ((onReturned: () -> Unit) -> Unit)? = null,
 ) {
-  val context = LocalContext.current
-  val access = rememberUsageAccess(hasUsageAccess, onRequestUsageAccess)
   val labels = remember(apps) { apps.associate { it.packageName to it.label } }
   fun label(pkg: String) = labels[pkg] ?: pkg
   // Rules removed but still in force while the removal waits keep their row.
@@ -123,13 +111,6 @@ fun AppsEditor(
   LazyColumn(contentPadding = contentPadding) {
     item {
       Column(Modifier.padding(horizontal = 16.dp)) { header() }
-      if (access.denied || (profile.hasLimits() && !access.granted)) {
-        MissingPermissionsCard(
-          missing = listOf(Permission.USAGE_ACCESS),
-          onFix = { access.request() },
-          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-      }
       SectionHeader(stringResource(R.string.apps_rules_title))
     }
     item {
@@ -211,7 +192,6 @@ fun AppsEditor(
       initial = profile.appRules[pkg] ?: profile.ruleFor(pkg),
       otherApps = profile.otherApps,
       enabled = true,
-      withUsageAccess = access.withAccess,
       onSave = { onChange(profile.copy(appRules = profile.appRules + (pkg to it))) },
       onRemove = { onChange(profile.copy(appRules = profile.appRules - pkg)) },
       onDismiss = { editing = null },
@@ -256,7 +236,6 @@ fun AppsEditor(
   if (screenSheet) {
     ScreenTimeSheet(
       initial = profile.screenTimeMinutes,
-      withUsageAccess = access.withAccess,
       onSave = { onChange(profile.copy(screenTimeMinutes = it)) },
       onDismiss = { screenSheet = false },
     )
@@ -456,7 +435,6 @@ private fun RuleSheet(
   initial: AppRule,
   otherApps: AppAccess,
   enabled: Boolean,
-  withUsageAccess: (() -> Unit) -> Unit,
   onSave: (AppRule) -> Unit,
   onRemove: () -> Unit,
   onDismiss: () -> Unit,
@@ -493,7 +471,7 @@ private fun RuleSheet(
           }
         }
         OptionCard(AppRule.Access.LIMITED, stringResource(R.string.rule_limited_desc), rule.access == AppRule.Access.LIMITED, enabled) {
-          if (rule.access != AppRule.Access.LIMITED) withUsageAccess { rule = AppRule.limited(DEFAULT_MINUTES, null) }
+          if (rule.access != AppRule.Access.LIMITED) rule = AppRule.limited(DEFAULT_MINUTES, null)
         }
         if (offered(AppRule.Access.ALLOWED)) {
           OptionCard(AppRule.Access.ALLOWED, stringResource(R.string.rule_allowed_desc), rule.access == AppRule.Access.ALLOWED, enabled) {
@@ -601,7 +579,7 @@ private fun ChoiceSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScreenTimeSheet(initial: Int?, withUsageAccess: (() -> Unit) -> Unit, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
+private fun ScreenTimeSheet(initial: Int?, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
   val context = LocalContext.current
   var minutes by remember { mutableStateOf(initial) }
   // Like an app's rule: Save keeps the amount, closing the sheet any other way drops it.
@@ -622,9 +600,7 @@ private fun ScreenTimeSheet(initial: Int?, withUsageAccess: (() -> Unit) -> Unit
         title = stringResource(R.string.screen_time_a_day),
         value = minutes,
         text = { Format.duration(context, it * MINUTE_MS) },
-        onChange = { v ->
-          if (minutes == null && v != null) withUsageAccess { minutes = DEFAULT_SCREEN_TIME } else minutes = v
-        },
+        onChange = { v -> minutes = if (minutes == null && v != null) DEFAULT_SCREEN_TIME else v },
         step = 15,
         max = 24 * 60,
       )
@@ -633,60 +609,4 @@ private fun ScreenTimeSheet(initial: Int?, withUsageAccess: (() -> Unit) -> Unit
       }
     }
   }
-}
-
-/** Usage access, asked for before a limit is set: limits count from Android's usage statistics (#59). */
-private class UsageAccess(val granted: Boolean, val denied: Boolean, val request: () -> Unit, val withAccess: (() -> Unit) -> Unit)
-
-@Composable
-private fun rememberUsageAccess(
-  hasUsageAccess: (Context) -> Boolean,
-  onRequestUsageAccess: ((onReturned: () -> Unit) -> Unit)?,
-): UsageAccess {
-  val context = LocalContext.current
-  var granted by remember { mutableStateOf(hasUsageAccess(context)) }
-  var denied by remember { mutableStateOf(false) }
-  // Runs once access is granted after coming back from Settings.
-  var after by remember { mutableStateOf<(() -> Unit)?>(null) }
-  fun returned() {
-    val ok = hasUsageAccess(context)
-    granted = ok
-    denied = !ok
-    if (ok) after?.invoke()
-    after = null
-  }
-  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-    granted = hasUsageAccess(context)
-    if (granted) denied = false
-  }
-  val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { returned() }
-  fun request() {
-    if (onRequestUsageAccess != null) {
-      onRequestUsageAccess(::returned)
-      return
-    }
-    for (intent in usageAccessIntents(context)) {
-      if (runCatching { launcher.launch(intent) }.isSuccess) return
-    }
-    denied = true
-    after = null
-  }
-  return UsageAccess(
-    granted = granted,
-    denied = denied,
-    request = {
-      after = null
-      request()
-    },
-    withAccess = { action ->
-      if (hasUsageAccess(context)) {
-        granted = true
-        denied = false
-        action()
-      } else {
-        after = action
-        request()
-      }
-    },
-  )
 }

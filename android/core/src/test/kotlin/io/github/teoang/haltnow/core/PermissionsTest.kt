@@ -67,9 +67,9 @@ class PermissionsTest {
     assertEquals(setOf(CriticalPoint.CP02_LOCATION_PERMISSION), free)
   }
 
-  @Test fun `usage access is needed only with a limit, and its page is free only while missing`() {
+  @Test fun `usage access is always required, and its page is free only while missing`() {
     val noAccess = ok.copy(usageAccess = false)
-    assertEquals(emptyList<Permission>(), Permissions.missing(noAccess, state()))
+    assertEquals(listOf(Permission.USAGE_ACCESS), Permissions.missing(noAccess, state()))
     val limited = strict(work().copy(screenTimeMinutes = 60))
     assertEquals(listOf(Permission.USAGE_ACCESS), Permissions.missing(noAccess, limited))
     val page = listOf(WindowSnap(TamperDetector.SETTINGS, listOf("Usage access", "HaltNow", "Permit usage access")))

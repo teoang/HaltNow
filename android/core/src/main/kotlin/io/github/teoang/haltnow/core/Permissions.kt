@@ -9,7 +9,7 @@ enum class Permission {
   NOTIFICATIONS,
   /** Excluded from battery optimization, so other phones don't stop HaltNow in the background. */
   BATTERY,
-  /** Usage access: daily limits count from Android's usage statistics (#59). */
+  /** Usage access: daily limits count from Android's usage statistics (#59). Always required. */
   USAGE_ACCESS,
 }
 
@@ -43,7 +43,7 @@ object Permissions {
     if (needsLocation && granted.location != LocationAccess.ALWAYS) add(Permission.LOCATION)
     if (!granted.notifications) add(Permission.NOTIFICATIONS)
     if (!granted.battery) add(Permission.BATTERY)
-    if (state.profiles.any { it.hasLimits() } && !granted.usageAccess) add(Permission.USAGE_ACCESS)
+    if (!granted.usageAccess) add(Permission.USAGE_ACCESS)
   }
 
   /**

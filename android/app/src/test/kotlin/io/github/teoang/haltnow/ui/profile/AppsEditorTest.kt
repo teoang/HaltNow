@@ -41,41 +41,6 @@ class AppsEditorTest {
     assertEquals(mapOf(insta to AppRule.BLOCKED), profile.appRules)
   }
 
-  @Test fun `choosing Limited asks for usage access first, shows the banner when denied, and goes on once granted`() {
-    var granted = false
-    var requests = 0
-    var pendingReturn: (() -> Unit)? = null
-    compose.setContent {
-      HaltNowTheme {
-        AppsEditor(
-          profile = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.BLOCKED)),
-          apps = entries,
-          onChange = {},
-          contentPadding = PaddingValues(),
-          hasUsageAccess = { granted },
-          onRequestUsageAccess = { onReturned ->
-            requests++
-            pendingReturn = onReturned
-          },
-        )
-      }
-    }
-    compose.onNodeWithText("Instagram").performClick()
-    compose.onNodeWithText("Limited").performClick()
-    assertEquals(1, requests)
-    compose.onNodeWithText("Time a day").assertDoesNotExist()
-
-    compose.runOnIdle { pendingReturn!!.invoke() }
-    compose.onNodeWithText("Usage access is off: daily limits can't count").assertExists()
-
-    compose.onNodeWithText("Limited").performClick()
-    assertEquals(2, requests)
-    granted = true
-    compose.runOnIdle { pendingReturn!!.invoke() }
-    compose.onNodeWithText("Time a day").assertExists()
-    compose.onNodeWithText("Usage access is off: daily limits can't count").assertDoesNotExist()
-  }
-
   @Test fun `usageAccessIntents tries package detail first then falls back to general list`() {
     val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     val intents = usageAccessIntents(context)

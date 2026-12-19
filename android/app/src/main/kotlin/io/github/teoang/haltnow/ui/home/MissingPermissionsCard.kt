@@ -1,7 +1,9 @@
 package io.github.teoang.haltnow.ui.home
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -10,6 +12,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,9 +40,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.core.app.ActivityOptionsCompat
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationServices
+import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.LocationAccess
 import io.github.teoang.haltnow.core.Permission
+import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.PermissionCheck
@@ -79,6 +87,10 @@ fun MissingPermissionsCard(
   }
   val requestNotifications = rememberNotificationPermissionLauncher { onFixed() }
   val admin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onFixed() }
+  val resolve = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+    (context.applicationContext as? HaltNowApp)?.places?.checkSettings(force = true)
+    onFixed()
+  }
   MissingPermissionsList(missing, modifier) { p ->
     if (onFix != null) {
       onFix(p)
@@ -105,6 +117,15 @@ fun MissingPermissionsCard(
         locationRequestedAt = SystemClock.elapsedRealtime()
         AntiTamper.allowGrantDialog()
         grant.launch(perm)
+      }
+      // Google's own dialog turns on what's missing, location or its accuracy; Settings if it can't.
+      Permission.LOCATION_SETTINGS -> fixLocationSettings(context) { request ->
+        // Started while HaltNow is on screen: the dialog belongs to Google Play services. The
+        // compat annotation predates ALLOW_IF_VISIBLE, the mode the docs recommend here.
+        @SuppressLint("WrongConstant")
+        val options = ActivityOptionsCompat.makeBasic()
+          .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
+        resolve.launch(request, options)
       }
       // Android's own dialog: it can only grant. The App battery page stays protected.
       Permission.BATTERY -> open(
@@ -177,6 +198,7 @@ private fun label(p: Permission) = when (p) {
   Permission.DEVICE_ADMIN -> R.string.missing_device_admin
   Permission.NOTIFICATION_ACCESS -> R.string.missing_notification_access
   Permission.LOCATION -> R.string.missing_location
+  Permission.LOCATION_SETTINGS -> R.string.missing_location_settings
   Permission.NOTIFICATIONS -> R.string.missing_notifications
   Permission.BATTERY -> R.string.missing_battery
   Permission.USAGE_ACCESS -> R.string.missing_usage_access
@@ -253,6 +275,20 @@ internal fun rememberNotificationPermissionLauncher(
 }
 
 internal fun locationSettingsIntent(): Intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+
+/**
+ * Asks Google what the location settings lack for geofences and shows its dialog to turn it on
+ * ([resolve]), or opens Settings -> Location when the dialog can't fix it.
+ */
+private fun fixLocationSettings(context: Context, resolve: (IntentSenderRequest) -> Unit) {
+  val places = (context.applicationContext as? HaltNowApp)?.places
+  LocationServices.getSettingsClient(context).checkLocationSettings(PlaceTracker.settingsRequest())
+    .addOnSuccessListener { places?.checkSettings(force = true) }
+    .addOnFailureListener { e ->
+      if (e is ResolvableApiException) resolve(IntentSenderRequest.Builder(e.resolution).build())
+      else openLocationSettings(context)
+    }
+}
 
 /** Opens Settings -> Location (safe even with Prevent bypasses mode on; reaches App location permissions). */
 fun openLocationSettings(context: Context) {

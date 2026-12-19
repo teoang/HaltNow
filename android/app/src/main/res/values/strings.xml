@@ -339,6 +339,7 @@
     <string name="missing_device_admin">Device admin is off</string>
     <string name="missing_notification_access">Notification access is off</string>
     <string name="missing_location">Location isn\'t set to Allow all the time</string>
+    <string name="missing_location_settings">Location or its accuracy is off: places can\'t be detected</string>
     <string name="missing_notifications">Notifications are off</string>
     <string name="missing_battery">Battery optimization can stop HaltNow</string>
     <string name="dnd_rule_trigger">While this HaltNow profile is blocking</string>

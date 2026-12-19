@@ -6,6 +6,11 @@ enum class Permission {
   DEVICE_ADMIN,
   NOTIFICATION_ACCESS,
   LOCATION,
+  /**
+   * Location settings good enough for geofences, as Google's settings check says: location on,
+   * Google Location Accuracy on. Without them places are unknown, so they block.
+   */
+  LOCATION_SETTINGS,
   NOTIFICATIONS,
   /** Excluded from battery optimization, so other phones don't stop HaltNow in the background. */
   BATTERY,
@@ -24,6 +29,7 @@ data class Granted(
   val notifications: Boolean,
   val battery: Boolean = true,
   val usageAccess: Boolean = true,
+  val locationSettings: Boolean = true,
 )
 
 object Permissions {
@@ -41,6 +47,12 @@ object Permissions {
     if (needsListener && !granted.notificationAccess) add(Permission.NOTIFICATION_ACCESS)
     val needsLocation = state.profiles.any { it.places.isNotEmpty() }
     if (needsLocation && granted.location != LocationAccess.ALWAYS) add(Permission.LOCATION)
+    // Geofences only, not "Less precise location". One fix at a time: the permission first.
+    if (needsLocation && granted.location == LocationAccess.ALWAYS && !state.settings.lessPreciseLocation &&
+      !granted.locationSettings
+    ) {
+      add(Permission.LOCATION_SETTINGS)
+    }
     if (!granted.notifications) add(Permission.NOTIFICATIONS)
     if (!granted.battery) add(Permission.BATTERY)
     if (!granted.usageAccess) add(Permission.USAGE_ACCESS)

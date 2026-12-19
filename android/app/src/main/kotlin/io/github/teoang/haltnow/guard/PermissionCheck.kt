@@ -22,6 +22,7 @@ object PermissionCheck {
       notifications = notifications(context),
       battery = battery(context),
       usageAccess = usageAccess(context),
+      locationSettings = (context.applicationContext as? HaltNowApp)?.places?.settingsOk ?: true,
     )
   }
 

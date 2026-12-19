@@ -14,11 +14,15 @@ import android.location.LocationRequest as SystemLocationRequest
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.LocationSettingsStatusCodes
 import com.google.android.gms.location.Priority
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
@@ -42,7 +46,8 @@ import java.util.concurrent.ConcurrentHashMap
  * asked every 3 minutes while a profile with places is in its window (paused with the screen off
  * unless an active profile with places uses DND, hidden notifications, or pause playback).
  *
- * No permission, location off, geofences not available or no report yet: the status is
+ * No permission, location off, location settings Google says geofences can't work with (Google
+ * Location Accuracy off, for one), geofences not available or no report yet: the status is
  * unknown, and unknown blocks.
  */
 class PlaceTracker(private val context: Context) {
@@ -63,11 +68,16 @@ class PlaceTracker(private val context: Context) {
   internal var currentLocationRequests: Int = 0
     private set
 
+  /** Whether the phone's location settings let geofences work, as Google's settings check says. */
+  @Volatile var settingsOk = true
+    private set
+  private var lastSettingsCheck = 0L
+
   private enum class Source { GOOGLE, SYSTEM }
 
   fun status(): Map<String, PlaceStatus> {
     val state = (context.applicationContext as? HaltNowApp)?.repository?.state?.value ?: return emptyMap()
-    val available = hasPermission() && locationOn()
+    val available = hasPermission() && locationOn() && (running != Source.GOOGLE || settingsOk)
     val now = System.currentTimeMillis()
     return when (running) {
       Source.GOOGLE -> PlaceStates.statuses(
@@ -111,6 +121,7 @@ class PlaceTracker(private val context: Context) {
       if (wanted == Source.SYSTEM) startSystem()
       running = wanted
     }
+    if (!useSystem && hasPermission() && state.profiles.any { it.places.isNotEmpty() }) checkSettings()
     if (running == Source.GOOGLE) {
       val needsFallbackNow = screenOn ||
         PlaceStates.wanted(state, now, zone, screenOn = false, onlyScreenOffEffects = true).isNotEmpty()
@@ -140,6 +151,37 @@ class PlaceTracker(private val context: Context) {
   }
 
   // ---- Google: geofences ----
+
+  /** Asks Google whether the location settings let geofences work, at most once in a while unless [force]. */
+  fun checkSettings(force: Boolean = false) {
+    val now = SystemClock.elapsedRealtime()
+    if (!force && lastSettingsCheck != 0L && now - lastSettingsCheck < SETTINGS_CHECK_MS) return
+    lastSettingsCheck = now
+    runCatching {
+      LocationServices.getSettingsClient(context).checkLocationSettings(settingsRequest())
+        .addOnSuccessListener { onSettings(true) }
+        .addOnFailureListener { e ->
+          // Other failures say nothing about the settings: geofences report their own errors.
+          val code = (e as? ApiException)?.statusCode
+          if (code == LocationSettingsStatusCodes.RESOLUTION_REQUIRED || code == LocationSettingsStatusCodes.SETTINGS_CHANGE_UNAVAILABLE) {
+            onSettings(false)
+          }
+        }
+    }
+  }
+
+  private fun onSettings(ok: Boolean) {
+    if (ok == settingsOk) return
+    Log.d(TAG, "Location settings ${if (ok) "fine" else "not enough"} for geofences")
+    settingsOk = ok
+    if (ok) {
+      // Crossings may have been missed meanwhile: register again for fresh initial reports.
+      watched = emptySet()
+      inside.clear()
+      lastRegister = 0L
+    }
+    changed()
+  }
 
   /**
    * Registers the circles to watch when they change, and again when location comes back on
@@ -299,6 +341,12 @@ class PlaceTracker(private val context: Context) {
     private const val INTERVAL_MS = 3 * 60_000L
     private const val MIN_INTERVAL_MS = 60_000L
     private const val REGISTER_RETRY_MS = 60_000L
+    private const val SETTINGS_CHECK_MS = 30_000L
+
+    /** What geofences need: mostly network location (Wi-Fi and mobile networks). */
+    fun settingsRequest(): LocationSettingsRequest = LocationSettingsRequest.Builder()
+      .addLocationRequest(LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L).build())
+      .build()
 
     // Mutable: Play services adds the transition details to it.
     private fun geofenceIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(

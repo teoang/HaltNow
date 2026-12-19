@@ -31,6 +31,15 @@ class PermissionsTest {
     assertEquals(emptyList<Permission>(), Permissions.missing(whileInUse, state(placeProfile = false)))
   }
 
+  @Test fun `location settings are missing only for geofences, once the permission is there`() {
+    val off = ok.copy(locationSettings = false)
+    assertEquals(listOf(Permission.LOCATION_SETTINGS), Permissions.missing(off, state()))
+    assertEquals(emptyList<Permission>(), Permissions.missing(off, state(placeProfile = false)))
+    val lessPrecise = state().let { it.copy(settings = it.settings.copy(lessPreciseLocation = true)) }
+    assertEquals(emptyList<Permission>(), Permissions.missing(off, lessPrecise))
+    assertEquals(listOf(Permission.LOCATION), Permissions.missing(off.copy(location = LocationAccess.WHILE_IN_USE), state()))
+  }
+
   @Test fun `device admin is missing only with Prevent bypasses on`() {
     val noAdmin = ok.copy(deviceAdmin = false)
     assertEquals(listOf(Permission.DEVICE_ADMIN), Permissions.missing(noAdmin, state()))

@@ -5,9 +5,8 @@ import android.content.SharedPreferences
 import android.os.UserManager
 
 /**
- * What the effects remember (Dumbphone start, Do Not Disturb set by HaltNow), in device-protected
- * storage: GuardService and NotificationGuard run before the first unlock too, when the default
- * storage isn't available yet.
+ * What the effects remember (the Dumbphone start), in device-protected storage: GuardService runs
+ * before the first unlock too, when the default storage isn't available yet.
  */
 object EffectsPrefs {
 

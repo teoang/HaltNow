@@ -18,7 +18,7 @@ import java.time.ZoneId
  * Profile options that need notification access, applied while a profile
  * with the option is blocking:
  * - hide notifications of the apps it blocks (snoozed, so they come back afterwards);
- * - Do Not Disturb (priority only), restored when no such profile blocks any more;
+ * - Do Not Disturb, through one Android rule per profile ([ZenRules]);
  * - pause media playing in the background in the apps it blocks.
  *
  * The guard calls [apply] every couple of seconds; new notifications are checked as they come.
@@ -85,25 +85,8 @@ class NotificationGuard : NotificationListenerService() {
 
   fun apply() {
     val c = conditions()
-    // Do Not Disturb.
-    val dnd = activeWith(c) { it.options.doNotDisturb }.isNotEmpty()
-    val prefs = EffectsPrefs.get(this)
-    val ours = prefs.getBoolean("dnd_set", false)
-    if (ZenRules.available(this)) {
-      // One rule per profile (#52). Undo once what the older way turned on.
-      if (ours) {
-        if (currentInterruptionFilter == INTERRUPTION_FILTER_PRIORITY) requestInterruptionFilter(INTERRUPTION_FILTER_ALL)
-        prefs.edit().putBoolean("dnd_set", false).apply()
-      }
-      ZenRules.sync(this, app.repository.state.value, c)
-    } else if (dnd && currentInterruptionFilter == INTERRUPTION_FILTER_ALL) {
-      requestInterruptionFilter(INTERRUPTION_FILTER_PRIORITY)
-      prefs.edit().putBoolean("dnd_set", true).apply()
-    } else if (!dnd && ours) {
-      // Only undo what HaltNow did: if the user changed it meanwhile, leave it.
-      if (currentInterruptionFilter == INTERRUPTION_FILTER_PRIORITY) requestInterruptionFilter(INTERRUPTION_FILTER_ALL)
-      prefs.edit().putBoolean("dnd_set", false).apply()
-    }
+    // Do Not Disturb: one rule per profile (#52). Notification access grants managing them.
+    if (ZenRules.available(this)) ZenRules.sync(this, app.repository.state.value, c)
 
     // Hide notifications that were already there when the block started.
     if (activeWith(c) { it.options.hideNotifications }.isNotEmpty()) {

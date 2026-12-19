@@ -4,6 +4,26 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.8 — 2026-12-19
+
+### New features
+
+### Improvements
+- Places are detected more reliably: HaltNow follows Android's location reports and asks for precise locations. Places now have a minimum size of 100 m
+- If the phone's location settings can't detect places, profiles with `Where` block anyway, and the missing permissions card shows a `Fix`
+- Daily limits count app time only from Android's usage data, so they're more accurate
+- `Usage access` is asked during setup, and a missing one is shown with the usual card in the apps editor and in `Statistics`
+- In the apps sheets, tap to choose and confirm with `Save`; closing the sheet discards the changes
+- The apps editor no longer offers a choice that's the same as `All other apps`
+- Changes waiting for the time delay are grayed out until you tap `Cancel`, in profiles, in Settings and on the `Dumbphone mode` `Stop` button
+- The `Dumbphone mode` bar in notifications empties as time runs out
+- Gentler vibration when turning on `Dumbphone mode` and `Emergency mode`
+- "Websites" is used everywhere instead of "sites"
+
+### Bug fixes
+- Dragging a profile far enough to scroll the list no longer crashes HaltNow or turns off its accessibility permission
+- `Dumbphone mode` and Do Not Disturb keep working after a restart, even before the phone is unlocked for the first time
+
 ## 0.2.6 — 2026-12-18
 
 ### New features

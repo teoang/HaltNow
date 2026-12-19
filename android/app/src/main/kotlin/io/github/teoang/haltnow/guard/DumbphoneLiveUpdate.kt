@@ -42,7 +42,7 @@ object DumbphoneLiveUpdate {
       return
     }
     // The model keeps only the end: remember when the session started for the progress bar.
-    // An extension keeps the start, so the bar grows instead of starting over.
+    // An extension keeps the start, so the bar fills up by the added time instead of starting over.
     var start = prefs.getLong("dumbphone_start", 0L)
     if (start == 0L || start > now || start >= end) {
       start = now
@@ -63,11 +63,12 @@ object DumbphoneLiveUpdate {
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     val totalMinutes = ((end - start + 59_999) / 60_000).toInt().coerceAtLeast(1)
-    val doneMinutes = ((now - start) / 60_000).toInt().coerceIn(0, totalMinutes)
+    // Full at the start, empty at the end: the bar shows the time left, like the text and the chip.
+    val leftMinutes = minutesLeft.toInt().coerceIn(0, totalMinutes)
     val progress = Notification.ProgressStyle()
       .setStyledByProgress(true)
       .setProgressSegments(listOf(Notification.ProgressStyle.Segment(totalMinutes)))
-      .setProgress(doneMinutes)
+      .setProgress(leftMinutes)
     val n = Notification.Builder(context, HaltNowApp.CHANNEL_DUMBPHONE)
       .setSmallIcon(R.drawable.ic_stat_haltnow)
       .setContentTitle(context.getString(R.string.quick_block_title))

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.DeleteProfile
@@ -73,7 +74,7 @@ private enum class Section(val title: Int, val prefix: String) {
 private fun Section.owns(field: String, id: String): Boolean {
   val rest = field.removePrefix("p/$id/")
   return when (this) {
-    Section.APPS -> rest.startsWith("app/") || rest == "other_apps" || rest == "screen_time" ||
+    Section.APPS -> rest.startsWith("app/") || rest.startsWith("cat/") || rest == "other_apps" || rest == "screen_time" ||
       rest == optionField(ProfileOption.BLOCK_NEW_APPS)
     Section.SITES -> rest.startsWith("site")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "windows"
@@ -183,7 +184,17 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
         section == Section.APPS -> {
           val now by vm.now.collectAsStateWithLifecycle()
           val usage = remember(now) { vm.todayUsage(id) }
-          AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending, usage = usage)
+          val stats by vm.stats.collectAsStateWithLifecycle()
+          val usageToday = stats.days[vm.statsToday().toString()]?.msByApp.orEmpty()
+          AppsEditor(
+            draft, apps, edit, listPadding, status,
+            waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending, usage = usage, usageToday = usageToday,
+            lockedFor = { field ->
+              state.pendingOn(field)?.let {
+                stringResource(R.string.locked_for, Format.countdown(LocalContext.current, Format.remaining(it.appliesAt, it.createdAt, now)))
+              }
+            },
+          )
         }
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved, isPending = isPending)
         section == Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
@@ -304,9 +315,14 @@ private fun sectionSummary(context: Context, s: Section, p: Profile, label: (Str
 fun appsSummary(context: Context, p: Profile, label: (String) -> String): String {
   val parts = buildList {
     if (p.otherApps == AppAccess.BLOCKED) {
-      add(context.getString(R.string.summary_all_apps_except, p.appRules.values.count { it.access != AppRule.Access.BLOCKED }))
+      val except = p.appRules.values.count { it.access != AppRule.Access.BLOCKED } +
+        p.categoryRules.values.count { it.rule.access != AppRule.Access.BLOCKED }
+      add(context.getString(R.string.summary_all_apps_except, except))
     } else {
-      val restricted = p.appRules.filterValues { it.access != AppRule.Access.ALLOWED }.keys.map(label).sorted()
+      // Categories first, in their order, then apps by name.
+      val restricted = AppCategory.entries.filter { c -> p.categoryRules[c.id]?.rule?.access.let { it != null && it != AppRule.Access.ALLOWED } }
+        .map { context.getString(it.title()) } +
+        p.appRules.filterValues { it.access != AppRule.Access.ALLOWED }.keys.map(label).sorted()
       if (restricted.isNotEmpty()) add(restricted.take(4).joinToString(", ") + if (restricted.size > 4) " +${restricted.size - 4}" else "")
     }
     p.screenTimeMinutes?.let { add(context.getString(R.string.summary_screen_time, Format.duration(context, it * 60_000L))) }

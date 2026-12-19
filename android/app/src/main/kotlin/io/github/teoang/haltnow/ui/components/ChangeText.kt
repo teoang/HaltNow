@@ -18,6 +18,9 @@ import io.github.teoang.haltnow.core.RenameProfile
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAlwaysOn
 import io.github.teoang.haltnow.core.SetAppRule
+import io.github.teoang.haltnow.core.SetCategoryRule
+import io.github.teoang.haltnow.core.AppCategory
+import io.github.teoang.haltnow.ui.profile.title
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.AppAccess
@@ -68,7 +71,20 @@ object ChangeText {
       is SetOtherApps -> ChangeLine(inProfile(s(R.string.apps_other)), accessText(context, change.access))
       is SetAppRule -> ChangeLine(
         inProfile(appLabel(change.packageName)),
-        change.rule?.let { ruleText(context, it) } ?: s(R.string.apps_follows_other),
+        // A rule removed: what the app gets then (its category's, or the one for other apps).
+        ruleText(
+          context,
+          change.rule ?: state.profile(change.profileId)?.let { it.copy(appRules = it.appRules - change.packageName).ruleFor(change.packageName) }
+            ?: AppRule.ALLOWED,
+        ),
+      )
+      is SetCategoryRule -> ChangeLine(
+        inProfile(AppCategory.of(change.category)?.let { s(it.title()) } ?: change.category),
+        change.rule?.let { c ->
+          val rule = ruleText(context, c.rule)
+          if (c.except.isEmpty()) rule
+          else s(R.string.category_all_but, rule, c.except.map(appLabel).sorted().joinToString(s(R.string.apps_list_separator)))
+        } ?: ruleText(context, state.profile(change.profileId)?.otherRule ?: AppRule.ALLOWED),
       )
       is SetScreenTime -> ChangeLine(
         inProfile(s(R.string.screen_time_title)),

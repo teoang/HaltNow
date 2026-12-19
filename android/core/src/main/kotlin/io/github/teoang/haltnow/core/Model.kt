@@ -29,7 +29,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** Daily limit kinds, derived from a profile's rules. Counters only count use while the profile is on. */
 @Serializable
-enum class LimitKind { MINUTES_PER_APP, OPENS_PER_APP, MINUTES_ALL_APPS }
+enum class LimitKind { MINUTES_PER_APP, OPENS_PER_APP, MINUTES_ALL_APPS, MINUTES_PER_CATEGORY, OPENS_PER_CATEGORY }
 
 @Serializable
 data class Limit(
@@ -39,6 +39,8 @@ data class Limit(
   val packageName: String? = null,
   /** Minutes or opens per day. */
   val amount: Int,
+  /** Category id for per-category limits: the category's apps share them. */
+  val category: String? = null,
 )
 
 /** How a profile's places restrict it. */
@@ -122,8 +124,9 @@ data class TimeWindow(val startMinute: Int, val endMinute: Int)
  * A profile: what to block (apps, websites, limits) and when (always while on, or on [days]
  * during its [windows], optionally only in or out of its [places]).
  *
- * Apps: each app in [appRules] is blocked, limited or allowed; every other app follows
- * [otherApps]. [screenTimeMinutes] caps the time in all apps together.
+ * Apps: each app in [appRules] is blocked, limited or allowed; an app without a rule follows
+ * its category's rule in [categoryRules], and every other app follows [otherApps]. The more
+ * specific rule always wins. [screenTimeMinutes] caps the time in all apps together.
  *
  * Days use ISO numbering (1 = Monday … 7 = Sunday).
  */
@@ -134,6 +137,8 @@ data class Profile(
   val enabled: Boolean = false,
   val otherApps: AppAccess = AppAccess.ALLOWED,
   val appRules: Map<String, AppRule> = emptyMap(),
+  /** Per category id (see [AppCategory]). */
+  val categoryRules: Map<String, CategoryRule> = emptyMap(),
   /** Minutes a day in all apps together, null for no limit. */
   val screenTimeMinutes: Int? = null,
   val siteMode: BlockMode = BlockMode.ONLY_THESE,
@@ -156,15 +161,32 @@ data class Profile(
       r.minutes?.let { add(Limit("app/$pkg/minutes", LimitKind.MINUTES_PER_APP, pkg, it)) }
       r.opens?.let { add(Limit("app/$pkg/opens", LimitKind.OPENS_PER_APP, pkg, it)) }
     }
+    for ((cat, c) in categoryRules) {
+      if (c.rule.access != AppRule.Access.LIMITED) continue
+      c.rule.minutes?.let { add(Limit("cat/$cat/minutes", LimitKind.MINUTES_PER_CATEGORY, amount = it, category = cat)) }
+      c.rule.opens?.let { add(Limit("cat/$cat/opens", LimitKind.OPENS_PER_CATEGORY, amount = it, category = cat)) }
+    }
     screenTimeMinutes?.let { add(Limit(SCREEN_TIME_LIMIT_ID, LimitKind.MINUTES_ALL_APPS, null, it)) }
   }
 
   fun hasLimits(): Boolean =
-    screenTimeMinutes != null || appRules.values.any { it.access == AppRule.Access.LIMITED }
+    screenTimeMinutes != null || appRules.values.any { it.access == AppRule.Access.LIMITED } ||
+      categoryRules.values.any { it.rule.access == AppRule.Access.LIMITED }
 
-  /** The rule [pkg] follows: its own, or the one for other apps. */
+  /** The rule for apps with no rule of their own and no category rule. */
+  val otherRule: AppRule get() = if (otherApps == AppAccess.BLOCKED) AppRule.BLOCKED else AppRule.ALLOWED
+
+  /** The category whose rule [pkg] follows, null when it has its own rule or none applies. */
+  fun categoryFor(pkg: String): String? {
+    if (pkg in appRules || categoryRules.isEmpty()) return null
+    val cat = Categories.of(pkg) ?: return null
+    val c = categoryRules[cat] ?: return null
+    return cat.takeIf { pkg !in c.except }
+  }
+
+  /** The rule [pkg] follows: its own, its category's, or the one for other apps. */
   fun ruleFor(pkg: String): AppRule =
-    appRules[pkg] ?: if (otherApps == AppAccess.BLOCKED) AppRule.BLOCKED else AppRule.ALLOWED
+    appRules[pkg] ?: categoryFor(pkg)?.let { categoryRules.getValue(it).rule } ?: otherRule
 
   companion object {
     const val SCREEN_TIME_LIMIT_ID = "screen_time"

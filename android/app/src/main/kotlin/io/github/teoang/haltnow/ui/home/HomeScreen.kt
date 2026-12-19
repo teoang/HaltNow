@@ -321,11 +321,15 @@ private fun ProfileCard(
 private fun summary(context: Context, p: Profile): String {
   val parts = buildList {
     val blocked = p.appRules.values.count { it.access == AppRule.Access.BLOCKED }
+    val blockedCats = p.categoryRules.values.count { it.rule.access == AppRule.Access.BLOCKED }
     val apps = when {
       p.otherApps == AppAccess.BLOCKED ->
-        context.getString(R.string.summary_all_apps_except, p.appRules.size - blocked)
+        context.getString(R.string.summary_all_apps_except, p.appRules.size - blocked + p.categoryRules.size - blockedCats)
       blocked > 0 -> context.resources.getQuantityString(R.plurals.summary_apps, blocked, blocked)
       else -> null
+    }
+    if (p.otherApps != AppAccess.BLOCKED && blockedCats > 0) {
+      add(context.resources.getQuantityString(R.plurals.summary_categories, blockedCats, blockedCats))
     }
     apps?.let(::add)
     val sites = when {
@@ -334,7 +338,8 @@ private fun summary(context: Context, p: Profile): String {
       else -> null
     }
     sites?.let(::add)
-    val limits = p.appRules.values.count { it.access == AppRule.Access.LIMITED } + if (p.screenTimeMinutes != null) 1 else 0
+    val limits = p.appRules.values.count { it.access == AppRule.Access.LIMITED } +
+      p.categoryRules.values.count { it.rule.access == AppRule.Access.LIMITED } + if (p.screenTimeMinutes != null) 1 else 0
     if (limits > 0) add(context.resources.getQuantityString(R.plurals.summary_limits, limits, limits))
   }
   val what = parts.joinToString(" · ").ifEmpty { context.getString(R.string.summary_nothing) }

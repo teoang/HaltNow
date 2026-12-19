@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.os.UserManager
 import android.util.Log
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.data.AppCategoryCatalog
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
@@ -41,6 +42,7 @@ class HaltNowApp : Application() {
 
   val repository by lazy { StateRepository(this) }
   val installedApps by lazy { InstalledApps(this) }
+  val categories by lazy { AppCategoryCatalog(this) }
   val updater by lazy { Updater(this) }
   val places by lazy { PlaceTracker(this) }
   val stats by lazy { StatsRepository(this, repository, installedApps) }
@@ -83,6 +85,7 @@ class HaltNowApp : Application() {
           if (shouldRemove) AdminReceiver.sync(this@HaltNowApp, repository.state.value)
         }
     }
+    scope.launch(Dispatchers.IO) { categories.refresh() }
     // Saves the past days Android still has usage events for (Statistics).
     scope.launch(Dispatchers.IO) { stats.backfill() }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)

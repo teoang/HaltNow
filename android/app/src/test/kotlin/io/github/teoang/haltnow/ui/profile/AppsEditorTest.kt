@@ -8,22 +8,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppCategory
+import io.github.teoang.haltnow.core.Categories
+import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+// Tall enough for the picker to show every app of these tests.
+@Config(qualifiers = "w411dp-h915dp")
 class AppsEditorTest {
 
   @get:Rule val compose = createComposeRule()
@@ -32,32 +41,90 @@ class AppsEditorTest {
   private val entries = listOf(AppEntry("com.android.dialer", "Phone"), AppEntry(insta, "Instagram"))
   private val alwaysAllowed = setOf("com.android.dialer")
 
-  /** #78: apps that can never be blocked aren't offered; a picked app is added as Blocked. */
-  @Test fun `adding an app offers only apps that can be blocked and adds it as Blocked`() {
-    var profile by mutableStateOf(Profile(id = "p", name = "Work"))
-    compose.setContent {
-      HaltNowTheme { AppsEditor(profile, entries, { profile = it }, PaddingValues(), alwaysAllowed = alwaysAllowed) }
-    }
-    compose.onNodeWithText("Add an app").performClick()
-    compose.onNodeWithText("Phone").assertDoesNotExist()
-    compose.onNodeWithText("Instagram").performClick()
-    compose.onNodeWithText("Remove from list").assertDoesNotExist()
-    assertEquals(emptyMap<String, AppRule>(), profile.appRules)
-    compose.onNodeWithText("Save").performClick()
-    assertEquals(mapOf(insta to AppRule.BLOCKED), profile.appRules)
+  private val tiktok = "com.zhiliaoapp.musically"
+  private val social = AppCategory.SOCIAL.id
+
+  @After fun resetCategories() {
+    Categories.byPackage = emptyMap()
   }
 
-  /** A tap on a choice only selects it: nothing changes until Save. */
-  @Test fun `choices for other apps are kept only with Save`() {
-    var profile by mutableStateOf(Profile(id = "p", name = "Work"))
+  private fun editor(initial: Profile, apps: List<AppEntry> = entries): () -> Profile {
+    var profile by mutableStateOf(initial)
     compose.setContent {
-      HaltNowTheme { AppsEditor(profile, entries, { profile = it }, PaddingValues()) }
+      HaltNowTheme { AppsEditor(profile, apps, { profile = it }, PaddingValues(), alwaysAllowed = alwaysAllowed) }
     }
-    compose.onNodeWithText("All other apps").performClick()
-    compose.onNodeWithText("Blocked").performClick()
-    assertEquals(AppAccess.ALLOWED, profile.otherApps)
+    return { profile }
+  }
+
+  private fun add(section: Int) = compose.onAllNodesWithText("Add apps or categories")[section].performClick()
+
+  /** #78: apps that can never be blocked aren't offered; nothing changes until the picker's button. */
+  @Test fun `the picker offers only apps that can be blocked and blocks what's checked`() {
+    val profile = editor(Profile(id = "p", name = "Work"))
+    add(0)
+    compose.onNodeWithText("Phone").assertDoesNotExist()
+    compose.onNodeWithText("Instagram").performClick()
+    assertEquals(emptyMap<String, AppRule>(), profile().appRules)
     compose.onNodeWithText("Save").performClick()
-    assertEquals(AppAccess.BLOCKED, profile.otherApps)
+    assertEquals(mapOf(insta to AppRule.BLOCKED), profile().appRules)
+  }
+
+  @Test fun `select all blocks all apps as one rule, listing what isn't blocked`() {
+    val profile = editor(Profile(id = "p", name = "Work"), entries + AppEntry(tiktok, "TikTok"))
+    add(0)
+    compose.onNodeWithText("Select all").performClick()
+    compose.onAllNodesWithText("TikTok")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(AppAccess.BLOCKED, profile().otherApps)
+    assertEquals(mapOf(tiktok to AppRule.ALLOWED), profile().appRules)
+    compose.onNodeWithText("Except TikTok").assertExists()
+  }
+
+  @Test fun `a checked category blocks its apps, and an app unchecked in it is taken out`() {
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val profile = editor(Profile(id = "p", name = "Work"), entries + AppEntry(tiktok, "TikTok"))
+    add(0)
+    compose.onNodeWithText("Social media").performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(mapOf(social to CategoryRule(AppRule.BLOCKED)), profile().categoryRules)
+    assertEquals(emptyMap<String, AppRule>(), profile().appRules)
+    add(0)
+    compose.onNodeWithContentDescription("Show apps").performClick()
+    compose.onAllNodesWithText("TikTok")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(mapOf(social to CategoryRule(AppRule.BLOCKED, except = setOf(tiktok))), profile().categoryRules)
+  }
+
+  @Test fun `apps picked to limit get the amount chosen next`() {
+    val profile = editor(Profile(id = "p", name = "Work"))
+    add(1)
+    compose.onNodeWithText("Instagram").performClick()
+    compose.onNodeWithText("Next").performClick()
+    assertEquals(emptyMap<String, AppRule>(), profile().appRules)
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(mapOf(insta to AppRule.limited(30, null)), profile().appRules)
+  }
+
+  @Test fun `a blocked category opens the picker on it, open, to take single apps out`() {
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val profile = editor(
+      Profile(id = "p", name = "Work", categoryRules = mapOf(social to CategoryRule(AppRule.BLOCKED))),
+      entries + AppEntry(tiktok, "TikTok"),
+    )
+    compose.onNodeWithText("Social media").performClick()
+    compose.onNodeWithText("Choose apps to block").assertExists()
+    compose.onNodeWithContentDescription("Hide apps").assertExists()
+    compose.onAllNodesWithText("TikTok")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(mapOf(social to CategoryRule(AppRule.BLOCKED, except = setOf(tiktok))), profile().categoryRules)
+  }
+
+  @Test fun `a limited app opens its limit, which can be removed`() {
+    val profile = editor(Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null))))
+    compose.onNodeWithText("Instagram").performClick()
+    compose.onNodeWithText("Choose apps to block").assertDoesNotExist()
+    compose.onNodeWithText("Remove from list").performClick()
+    assertEquals(emptyMap<String, AppRule>(), profile().appRules)
   }
 
   /** A waiting change grays its row: only Cancel under it changes it. */
@@ -67,7 +134,47 @@ class AppsEditorTest {
       HaltNowTheme { AppsEditor(profile, entries, {}, PaddingValues(), isPending = { it == "p/p/app/$insta" }) }
     }
     compose.onNodeWithText("Instagram").assertIsNotEnabled()
-    compose.onNodeWithText("All other apps").assertIsEnabled()
+    compose.onAllNodesWithText("Add apps or categories")[0].assertIsEnabled()
+  }
+
+  /** A category's change covers many apps: while one waits, more can be taken out, and those waiting stay checked. */
+  @Test fun `a category with a waiting change opens, showing the apps still blocked`() {
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val saved = Profile(id = "p", name = "Work", categoryRules = mapOf(social to CategoryRule(AppRule.BLOCKED)))
+    var profile by mutableStateOf(saved.copy(categoryRules = mapOf(social to CategoryRule(AppRule.BLOCKED, except = setOf(tiktok)))))
+    compose.setContent {
+      HaltNowTheme {
+        AppsEditor(
+          profile, entries + AppEntry(tiktok, "TikTok"), { profile = it }, PaddingValues(),
+          waiting = saved, isPending = { it == "p/p/cat/$social" }, lockedFor = { "Locked for 58 s" },
+        )
+      }
+    }
+    compose.onNodeWithText("Social media").performClick()
+    compose.onAllNodesWithText("Locked for 58 s")[0].assertExists()
+    compose.onAllNodesWithText("TikTok")[0].assertIsNotEnabled()
+    compose.onAllNodesWithText("Instagram")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(setOf(tiktok, insta), profile.categoryRules.getValue(social).except)
+  }
+
+  /** Cancel under one app checks it again: blocked right away, the others keep waiting. */
+  @Test fun `cancel in the picker checks one waiting app again`() {
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val saved = Profile(id = "p", name = "Work", categoryRules = mapOf(social to CategoryRule(AppRule.BLOCKED)))
+    var profile by mutableStateOf(saved.copy(categoryRules = mapOf(social to CategoryRule(AppRule.BLOCKED, except = setOf(tiktok, insta)))))
+    compose.setContent {
+      HaltNowTheme {
+        AppsEditor(
+          profile, entries + AppEntry(tiktok, "TikTok"), { profile = it }, PaddingValues(),
+          waiting = saved, isPending = { it == "p/p/cat/$social" }, lockedFor = { "Locked for 58 s" },
+        )
+      }
+    }
+    compose.onNodeWithText("Social media").performClick()
+    compose.onAllNodesWithText("Cancel")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(1, profile.categoryRules.getValue(social).except.size)
   }
 
   /** Like location for places: the missing permission shows where it's needed, only with a limit. */

@@ -32,6 +32,10 @@ object ProfileDiff {
       if (old.emoji != new.emoji) add(SetEmoji(id, new.emoji))
       // Other apps first: rules removed below are then judged against what other apps get.
       if (old.otherApps != new.otherApps) add(SetOtherApps(id, new.otherApps))
+      // Then categories, so an app's own rule removed below is judged against its category.
+      for (cat in (old.categoryRules.keys + new.categoryRules.keys).sorted()) {
+        if (old.categoryRules[cat] != new.categoryRules[cat]) add(SetCategoryRule(id, cat, new.categoryRules[cat]))
+      }
       for (pkg in (old.appRules.keys + new.appRules.keys).sorted()) {
         if (old.appRules[pkg] != new.appRules[pkg]) add(SetAppRule(id, pkg, new.appRules[pkg]))
       }

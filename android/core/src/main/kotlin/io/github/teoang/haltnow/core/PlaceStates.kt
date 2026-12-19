@@ -18,6 +18,7 @@ object PlaceStates {
   fun hasRules(p: Profile): Boolean =
     p.otherApps == AppAccess.BLOCKED ||
       p.appRules.values.any { it.access == AppRule.Access.BLOCKED } ||
+      p.categoryRules.values.any { it.rule.access == AppRule.Access.BLOCKED } ||
       p.siteMode == BlockMode.ALL_EXCEPT ||
       p.sites.isNotEmpty() ||
       p.hasLimits() ||

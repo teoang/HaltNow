@@ -101,6 +101,8 @@ class Guard(private val service: GuardService) {
           }
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
             packagesLoadedAt = 0
+            // Before catching the new app: one in a category with a rule follows its category.
+            app.categories.refresh()
             if (intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
               intent.data?.schemeSpecificPart?.let { catchNewApps(setOf(it)) }
             }

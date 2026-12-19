@@ -1,0 +1,144 @@
+package io.github.teoang.haltnow.core
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Category rules: the apps of a category follow it, the more specific rule always wins. */
+class CategoriesTest {
+
+  private val instagram = "com.instagram.android"
+  private val tiktok = "com.zhiliaoapp.musically"
+  private val whatsapp = "com.whatsapp"
+  private val chess = "com.chess"
+  private val candy = "com.king.candycrushsaga"
+  private val maps = "com.google.android.apps.maps"
+  private val social = AppCategory.SOCIAL.id
+  private val games = AppCategory.GAMES.id
+  private val now = "2026-12-09T10:00"
+
+  @Before fun categories() {
+    Categories.byPackage = mapOf(
+      instagram to social, tiktok to social, whatsapp to social, chess to games, candy to games,
+    )
+  }
+
+  @After fun reset() {
+    Categories.byPackage = emptyMap()
+  }
+
+  private fun profile(
+    categoryRules: Map<String, CategoryRule> = mapOf(social to CategoryRule(AppRule.BLOCKED)),
+    appRules: Map<String, AppRule> = emptyMap(),
+    otherApps: AppAccess = AppAccess.ALLOWED,
+  ) = work().copy(appRules = appRules, categoryRules = categoryRules, otherApps = otherApps)
+
+  private fun decide(s: AppState, pkg: String, c: Conditions = cond(now)) = BlockEngine.decideApp(s, pkg, c, emptySet())
+
+  @Test fun `a blocked category blocks its apps, also ones it didn't know when it was set`() {
+    val s = strict(profile())
+    assertEquals(BlockReason.Kind.LISTED_APP, decide(s, instagram)?.kind)
+    assertNotNull(decide(s, tiktok))
+    assertNull(decide(s, maps))
+    assertNull(decide(s, chess))
+  }
+
+  @Test fun `an app taken out of its category follows other apps`() {
+    val s = strict(profile(mapOf(social to CategoryRule(AppRule.BLOCKED, except = setOf(whatsapp)))))
+    assertNull(decide(s, whatsapp))
+    assertNotNull(decide(s, instagram))
+    val allExcept = strict(profile(mapOf(social to CategoryRule(AppRule.ALLOWED, except = setOf(whatsapp))), otherApps = AppAccess.BLOCKED))
+    assertEquals(BlockReason.Kind.NOT_IN_ALLOWED_APPS, decide(allExcept, whatsapp)?.kind)
+    assertNull(decide(allExcept, instagram))
+  }
+
+  @Test fun `an app's own rule beats its category, and the category beats other apps`() {
+    val own = strict(profile(appRules = mapOf(instagram to AppRule.ALLOWED)))
+    assertNull(decide(own, instagram))
+    assertNotNull(decide(own, tiktok))
+    val allowedCategory = strict(profile(mapOf(social to CategoryRule(AppRule.ALLOWED)), otherApps = AppAccess.BLOCKED))
+    assertNull(decide(allowedCategory, instagram))
+    assertNotNull(decide(allowedCategory, maps))
+  }
+
+  @Test fun `a limited category shares its minutes among its apps`() {
+    val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(minutes = 30, opens = null)))))
+    fun usage(vararg ms: Pair<String, Long>) =
+      UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", msByApp = mapOf(*ms))))
+    assertNull(decide(s, candy, cond(now, usage(chess to 20 * MINUTE_MS))))
+    val spent = usage(chess to 20 * MINUTE_MS, candy to 10 * MINUTE_MS, maps to 60 * MINUTE_MS)
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, decide(s, candy, cond(now, spent))?.kind)
+    assertNotNull(decide(s, chess, cond(now, spent)))
+    assertNull(decide(s, maps, cond(now, spent)))
+  }
+
+  @Test fun `a limited category shares its opens among its apps`() {
+    val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(minutes = null, opens = 3)))))
+    val usage = UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", opensByApp = mapOf(chess to 2, candy to 1))))
+    assertNotNull(decide(s, candy, cond(now, usage)))
+    assertEquals(0, BlockEngine.opensLeft(s, chess, cond(now, usage)))
+    // An app with its own rule doesn't count toward the category, nor is limited by it.
+    val own = strict(profile(mapOf(games to CategoryRule(AppRule.limited(null, 3))), appRules = mapOf(chess to AppRule.ALLOWED)))
+    assertNull(decide(own, candy, cond(now, usage)))
+    assertNull(decide(own, chess, cond(now, usage)))
+  }
+
+  private fun loosens(p: Profile, c: Change) = c.loosens(strict(p), at(now))
+
+  @Test fun `taking an app out of a blocked category waits, putting it back doesn't`() {
+    val p = profile()
+    assertTrue(loosens(p, SetCategoryRule("work", social, CategoryRule(AppRule.BLOCKED, setOf(whatsapp)))))
+    val out = profile(mapOf(social to CategoryRule(AppRule.BLOCKED, setOf(whatsapp))))
+    assertFalse(loosens(out, SetCategoryRule("work", social, CategoryRule(AppRule.BLOCKED))))
+  }
+
+  @Test fun `removing or softening a category waits, adding or hardening it doesn't`() {
+    val p = profile()
+    assertTrue(loosens(p, SetCategoryRule("work", social, null)))
+    assertTrue(loosens(p, SetCategoryRule("work", social, CategoryRule(AppRule.limited(30, null)))))
+    assertFalse(loosens(p, SetCategoryRule("work", games, CategoryRule(AppRule.BLOCKED))))
+    val limited = profile(mapOf(games to CategoryRule(AppRule.limited(30, null))))
+    assertFalse(loosens(limited, SetCategoryRule("work", games, CategoryRule(AppRule.limited(15, null)))))
+    assertTrue(loosens(limited, SetCategoryRule("work", games, CategoryRule(AppRule.limited(45, null)))))
+  }
+
+  @Test fun `in all except mode allowing a category waits, and an app taken out of an allowed category doesn't`() {
+    val p = profile(emptyMap(), otherApps = AppAccess.BLOCKED)
+    assertTrue(loosens(p, SetCategoryRule("work", social, CategoryRule(AppRule.ALLOWED))))
+    val allowed = profile(mapOf(social to CategoryRule(AppRule.ALLOWED)), otherApps = AppAccess.BLOCKED)
+    assertFalse(loosens(allowed, SetCategoryRule("work", social, CategoryRule(AppRule.ALLOWED, setOf(whatsapp)))))
+  }
+
+  @Test fun `an app's own rule is judged against its category`() {
+    val p = profile()
+    assertTrue(loosens(p, SetAppRule("work", instagram, AppRule.ALLOWED)))
+    val own = profile(appRules = blocked(instagram))
+    assertFalse(loosens(own, SetAppRule("work", instagram, null)))
+  }
+
+  @Test fun `the profile diff sets categories before apps`() {
+    val old = profile(emptyMap(), appRules = blocked(instagram))
+    val new = profile(appRules = emptyMap())
+    val changes = ProfileDiff.changes(old, new)
+    assertEquals(listOf(SetCategoryRule("work", social, CategoryRule(AppRule.BLOCKED)), SetAppRule("work", instagram, null)), changes)
+    val (next, queued) = TimeDelay.submitAll(strict(old), changes, at(now), newId())
+    assertTrue(queued.isEmpty())
+    assertEquals(new, next.profile("work"))
+  }
+
+  @Test fun `new apps of a category with a rule follow it`() {
+    val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(30, null)))).copy(options = ProfileOptions(blockNewApps = true)))
+    assertEquals(listOf(SetAppRule("work", maps, AppRule.BLOCKED)), NewApps.catch(s, listOf(candy, maps)))
+  }
+
+  @Test fun `category rules survive a backup`() {
+    val p = profile(mapOf(social to CategoryRule(AppRule.BLOCKED, setOf(whatsapp))))
+    val json = kotlinx.serialization.json.Json.encodeToString(Backup.serializer(), Backup.of(strict(p)))
+    assertEquals(p, kotlinx.serialization.json.Json.decodeFromString(Backup.serializer(), json).profiles.single())
+  }
+}

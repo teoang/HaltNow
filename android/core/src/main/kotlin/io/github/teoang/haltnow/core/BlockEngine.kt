@@ -121,7 +121,9 @@ object BlockEngine {
     fun reason(kind: BlockReason.Kind, limit: Limit? = null, end: Long? = until) =
       BlockReason(kind, p.id, p.name, end, limit)
 
-    when (p.appRules[pkg]?.access) {
+    val category = p.categoryFor(pkg)
+    val own = p.appRules[pkg] ?: category?.let { p.categoryRules.getValue(it).rule }
+    when (own?.access) {
       null -> if (p.otherApps == AppAccess.BLOCKED) return reason(BlockReason.Kind.NOT_IN_ALLOWED_APPS)
       AppRule.Access.BLOCKED -> return reason(BlockReason.Kind.LISTED_APP)
       AppRule.Access.LIMITED, AppRule.Access.ALLOWED -> Unit
@@ -144,11 +146,20 @@ object BlockEngine {
             if (usage.activeOpen == pkg) opens > limit.amount else opens >= limit.amount
           }
         LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
+        LimitKind.MINUTES_PER_CATEGORY ->
+          limit.category == category &&
+            usage.msByApp.entries.sumOf { (k, ms) -> if (p.categoryFor(k) == category) ms else 0L } >= limit.amount * MINUTE_MS
+        LimitKind.OPENS_PER_CATEGORY ->
+          limit.category == category && run {
+            val opens = usage.opensByApp.entries.sumOf { (k, n) -> if (p.categoryFor(k) == category) n else 0 }
+            val inOpen = usage.activeOpen?.let { p.categoryFor(it) == category } == true
+            if (inOpen) opens > limit.amount else opens >= limit.amount
+          }
       }
       if (exhausted) {
         val kind = when (limit.kind) {
-          LimitKind.MINUTES_PER_APP -> BlockReason.Kind.LIMIT_APP_TIME
-          LimitKind.OPENS_PER_APP -> BlockReason.Kind.LIMIT_APP_OPENS
+          LimitKind.MINUTES_PER_APP, LimitKind.MINUTES_PER_CATEGORY -> BlockReason.Kind.LIMIT_APP_TIME
+          LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> BlockReason.Kind.LIMIT_APP_OPENS
           LimitKind.MINUTES_ALL_APPS -> BlockReason.Kind.LIMIT_TOTAL_TIME
         }
         return reason(kind, limit, minOf(nextDay, until ?: Long.MAX_VALUE))
@@ -163,8 +174,16 @@ object BlockEngine {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
     for (p in state.profiles) {
       if (!isActive(p, state, c)) continue
-      for (l in p.dailyLimits()) if (l.kind == LimitKind.OPENS_PER_APP && l.packageName == pkg) {
-        val n = l.amount - (c.usage.usage(p.id, day).opensByApp[pkg] ?: 0)
+      val usage = c.usage.usage(p.id, day)
+      val category = p.categoryFor(pkg)
+      for (l in p.dailyLimits()) {
+        val used = when {
+          l.kind == LimitKind.OPENS_PER_APP && l.packageName == pkg -> usage.opensByApp[pkg] ?: 0
+          l.kind == LimitKind.OPENS_PER_CATEGORY && category != null && l.category == category ->
+            usage.opensByApp.entries.sumOf { (k, n) -> if (p.categoryFor(k) == category) n else 0 }
+          else -> continue
+        }
+        val n = l.amount - used
         left = minOf(left ?: n, n)
       }
     }

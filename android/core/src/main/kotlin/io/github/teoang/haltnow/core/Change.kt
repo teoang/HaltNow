@@ -135,6 +135,32 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
   }
 }
 
+/**
+ * Sets a category's rule, or removes it ([rule] = null) so its apps follow the rule for other
+ * apps. Loosens when the category's apps end up less restricted, or when an app leaves a
+ * category that restricts it more than other apps are.
+ */
+@Serializable
+@SerialName("category_rule")
+data class SetCategoryRule(override val profileId: String, val category: String, val rule: CategoryRule?) : Change {
+  override val field get() = "p/$profileId/cat/$category"
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val other = p.otherRule
+    val old = p.categoryRules[category]
+    val oldRule = old?.rule ?: other
+    val newRule = rule?.rule ?: other
+    if (AppRules.looser(oldRule, newRule)) return true
+    if (rule == null || old == null) return false
+    // Apps leaving the category get the rule for other apps; apps coming back get the category's.
+    if ((rule.except - old.except).isNotEmpty() && AppRules.looser(newRule, other)) return true
+    return (old.except - rule.except).isNotEmpty() && AppRules.looser(other, newRule)
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) {
+    it.copy(categoryRules = if (rule == null) it.categoryRules - category else it.categoryRules + (category to rule))
+  }
+}
+
 /** The time a day in all apps together, null for none. Raising or removing it loosens. */
 @Serializable
 @SerialName("screen_time")

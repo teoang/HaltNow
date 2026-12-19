@@ -4,10 +4,10 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Where the phone is, place by place, as geofences report it (#56). A geofence entry or exit
- * updates its place; a single initial location on registration fills in places the phone starts
- * outside of. The last report stays true until the next one: geofences report every crossing,
- * so it doesn't age. A place with no report yet is unknown, and unknown blocks.
+ * Where the phone is, place by place, as geofences report it (#56): inside or outside right after
+ * registration, then every entry and exit. The last report stays true until the next one:
+ * geofences report every crossing, so it doesn't age. A place with no report yet is unknown, and
+ * unknown blocks.
  */
 object PlaceStates {
 
@@ -53,10 +53,6 @@ object PlaceStates {
       .flatMap { it.places }
       .associateBy(::key)
   }
-
-  /** Inside or outside each of [places], from a [fix]. Only its center counts. */
-  fun fromFix(places: Collection<Place>, fix: Fix): Map<String, Boolean> =
-    places.associate { key(it) to (Geo.distanceMeters(it.latitude, it.longitude, fix.latitude, fix.longitude) <= it.radiusMeters) }
 
   /**
    * Each profile with places: inside if inside any of them, outside if outside all, unknown

@@ -8,7 +8,6 @@ class PlaceStatesTest {
 
   private val duomo = Place("Duomo", 45.46420, 9.18998, radiusMeters = 200)
   private val east = Place("East", 45.46420, 9.19380, radiusMeters = 50)
-  private val near = Fix(45.46425, 9.19100, time = 0)
 
   private fun state(vararg p: Profile) = AppState(profiles = p.toList())
 
@@ -93,13 +92,6 @@ class PlaceStatesTest {
     assertEquals(
       setOf(PlaceStates.key(duomo)),
       PlaceStates.wanted(state(appsOnly), now, ROME, screenOn = false, onlyScreenOffEffects = false).keys,
-    )
-  }
-
-  @Test fun `a fix tells inside or outside for every place`() {
-    assertEquals(
-      mapOf(PlaceStates.key(duomo) to true, PlaceStates.key(east) to false),
-      PlaceStates.fromFix(listOf(duomo, east), near),
     )
   }
 

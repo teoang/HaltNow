@@ -35,9 +35,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Where the phone is relative to each profile's places.
  *
  * With Google Play services, each place of an active (enabled, non-empty, in-schedule,
- * non-vacation) profile is a geofence (#56): entering or leaving it updates that place right away,
- * with a single initial location check on registration so outside places don't stay unknown, and
- * no polling in between.
+ * non-vacation) profile is a geofence (#56). Google alone tells inside or outside: right after
+ * registration for each place, then on every entry and exit. No polling in between.
  *
  * "Use a less precise location function" works without Google: Android's own fused provider,
  * asked every 3 minutes while a profile with places is in its window (paused with the screen off
@@ -170,7 +169,8 @@ class PlaceTracker(private val context: Context) {
         .build()
     }
     val request = GeofencingRequest.Builder()
-      .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
+      // Google reports at once, place by place, whether the phone starts inside or outside.
+      .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER or GeofencingRequest.INITIAL_TRIGGER_EXIT)
       .addGeofences(fences)
       .build()
     runCatching {
@@ -184,8 +184,6 @@ class PlaceTracker(private val context: Context) {
             watched = places.keys
             inside.keys.retainAll(places.keys)
             lastRegister = 0L
-            // Places the phone is outside of get no initial report: a location fills them in.
-            currentLocation()
           }
           .addOnFailureListener {
             if (running != Source.GOOGLE) return@addOnFailureListener
@@ -225,6 +223,7 @@ class PlaceTracker(private val context: Context) {
     changed()
   }
 
+  /** One location for the system fallback, so places aren't unknown until its first update. */
   @SuppressLint("MissingPermission")
   private fun currentLocation() {
     if (running != Source.GOOGLE || !hasPermission() || !locationOn()) return
@@ -237,11 +236,8 @@ class PlaceTracker(private val context: Context) {
     val client = LocationServices.getFusedLocationProviderClient(context)
     fun use(l: Location) {
       if (running != Source.GOOGLE) return
-      val repo = (context.applicationContext as? HaltNowApp)?.repository ?: return
-      val now = repo.now()
-      val fresh = Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: now)
-      fix = fresh
-      inside.putAll(PlaceStates.fromFix(PlaceStates.wanted(repo.state.value, now, ZoneId.systemDefault()).values, fresh))
+      // Only the fallback reads it: inside or outside a geofence comes from Google alone.
+      fix = Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: System.currentTimeMillis())
       changed()
     }
     runCatching {

@@ -317,6 +317,9 @@ private fun initMap(context: Context) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** Google's recommended minimum for geofences: indoors, Wi-Fi locations are off by about 50 m. */
+private const val MIN_RADIUS_M = 100
+
 @Composable
 private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () -> Unit, onSave: (Place) -> Unit) {
   val context = LocalContext.current
@@ -324,7 +327,7 @@ private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () ->
   initMap(context)
   val defaultName = stringResource(R.string.place_default_name)
   var center by remember { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
-  var radius by remember { mutableIntStateOf(initial?.radiusMeters ?: 150) }
+  var radius by remember { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
   var label by remember { mutableStateOf(initial?.label ?: "") }
   var radiusPx by remember { mutableFloatStateOf(0f) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -418,7 +421,7 @@ private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () ->
           Slider(
             value = radius.toFloat(),
             onValueChange = { radius = (it / 10).toInt() * 10; updateRadius() },
-            valueRange = 50f..2000f,
+            valueRange = MIN_RADIUS_M.toFloat()..2000f,
           )
           OutlinedTextField(
             value = label,

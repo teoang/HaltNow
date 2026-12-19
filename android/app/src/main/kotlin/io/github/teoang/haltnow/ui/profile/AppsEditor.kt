@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,6 +78,7 @@ import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
 private const val DEFAULT_SCREEN_TIME = 120
+private const val DISABLED_ALPHA = 0.38f
 
 /**
  * A profile's apps: each app in the list is Blocked, Limited or Allowed, every other app follows
@@ -119,6 +121,8 @@ fun AppsEditor(
   var screenSheet by remember { mutableStateOf(false) }
   val otherCount = apps.count { it.packageName !in profile.appRules && it.packageName !in alwaysAllowed }
   val newAppsField = "p/${profile.id}/option/${ProfileOption.BLOCK_NEW_APPS.name}"
+  val otherField = "p/${profile.id}/other_apps"
+  val screenField = "p/${profile.id}/screen_time"
   val laterBlocked = profile.otherApps == AppAccess.BLOCKED || profile.options.blockNewApps
 
   LazyColumn(contentPadding = contentPadding) {
@@ -142,6 +146,8 @@ fun AppsEditor(
             rule = own ?: profile.ruleFor(pkg),
             follows = own == null,
             usage = usage,
+            // Like every waiting change: grayed until it applies or is canceled.
+            enabled = !isPending(ruleField(profile.id, pkg)),
             onClick = { editing = pkg },
           )
           Column(Modifier.padding(horizontal = 16.dp)) { status(ruleField(profile.id, pkg)) }
@@ -162,9 +168,10 @@ fun AppsEditor(
           title = stringResource(R.string.apps_other),
           subtitle = pluralStringResource(R.plurals.apps_other_count, otherCount, otherCount),
           onClick = { otherSheet = true },
+          enabled = !isPending(otherField),
           trailing = { AccessLabel(if (profile.otherApps == AppAccess.BLOCKED) AppRule.Access.BLOCKED else AppRule.Access.ALLOWED) },
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/other_apps") }
+        Column(Modifier.padding(horizontal = 16.dp)) { status(otherField) }
         IconRow(
           icon = Icons.Rounded.Download,
           title = stringResource(R.string.apps_later),
@@ -176,6 +183,7 @@ fun AppsEditor(
             },
           ),
           onClick = if (profile.otherApps == AppAccess.ALLOWED) ({ laterSheet = true }) else null,
+          enabled = !isPending(newAppsField),
           trailing = { AccessLabel(if (laterBlocked) AppRule.Access.BLOCKED else AppRule.Access.ALLOWED) },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { status(newAppsField) }
@@ -190,10 +198,11 @@ fun AppsEditor(
           title = stringResource(R.string.screen_time_row),
           subtitle = if (total == null) stringResource(R.string.screen_time_none) else null,
           onClick = { screenSheet = true },
+          enabled = !isPending(screenField),
           below = if (total != null) ({ UsedLine(used = usage?.totalMs, limitMs = total * MINUTE_MS) }) else null,
           trailing = if (total != null) ({ AccessLabel(AppRule.Access.LIMITED) }) else null,
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { status("p/${profile.id}/screen_time") }
+        Column(Modifier.padding(horizontal = 16.dp)) { status(screenField) }
       }
       Text(
         stringResource(R.string.screen_time_hint),
@@ -274,10 +283,21 @@ fun AppsEditor(
 private fun ruleField(profileId: String, pkg: String) = "p/$profileId/app/$pkg"
 
 @Composable
-private fun RuleRow(pkg: String, label: String, rule: AppRule, follows: Boolean, usage: ProfileUsage?, onClick: () -> Unit) {
+private fun RuleRow(
+  pkg: String,
+  label: String,
+  rule: AppRule,
+  follows: Boolean,
+  usage: ProfileUsage?,
+  enabled: Boolean,
+  onClick: () -> Unit,
+) {
   val context = LocalContext.current
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+    Modifier.fillMaxWidth()
+      .clickable(enabled = enabled, onClick = onClick)
+      .alpha(if (enabled) 1f else DISABLED_ALPHA)
+      .padding(horizontal = 16.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
@@ -381,12 +401,14 @@ private fun IconRow(
   subtitle: String? = null,
   tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
   onClick: (() -> Unit)? = null,
+  enabled: Boolean = true,
   below: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
 ) {
   Row(
     Modifier.fillMaxWidth()
-      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+      .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+      .alpha(if (enabled) 1f else DISABLED_ALPHA)
       .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp),

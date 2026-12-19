@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -56,6 +58,16 @@ class AppsEditorTest {
     assertEquals(AppAccess.ALLOWED, profile.otherApps)
     compose.onNodeWithText("Save").performClick()
     assertEquals(AppAccess.BLOCKED, profile.otherApps)
+  }
+
+  /** A waiting change grays its row: only Cancel under it changes it. */
+  @Test fun `a rule with a waiting change is grayed`() {
+    val profile = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null)))
+    compose.setContent {
+      HaltNowTheme { AppsEditor(profile, entries, {}, PaddingValues(), isPending = { it == "p/p/app/$insta" }) }
+    }
+    compose.onNodeWithText("Instagram").assertIsNotEnabled()
+    compose.onNodeWithText("All other apps").assertIsEnabled()
   }
 
   /** Like location for places: the missing permission shows where it's needed, only with a limit. */

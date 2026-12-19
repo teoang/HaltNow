@@ -61,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,13 +100,14 @@ val NoStatus: StatusSlot = {}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModeSelector(mode: BlockMode, apps: Boolean, onChange: (BlockMode) -> Unit) {
+private fun ModeSelector(mode: BlockMode, apps: Boolean, enabled: Boolean, onChange: (BlockMode) -> Unit) {
   val context = LocalContext.current
   SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
     BlockMode.entries.forEachIndexed { i, m ->
       SegmentedButton(
         selected = mode == m,
         onClick = { onChange(m) },
+        enabled = enabled,
         shape = SegmentedButtonDefaults.itemShape(i, BlockMode.entries.size),
       ) { Text(ChangeText.modeText(context, m, apps), maxLines = 1) }
     }
@@ -147,6 +149,7 @@ fun SitesEditor(
   status: StatusSlot = NoStatus,
   header: @Composable () -> Unit = {},
   waiting: Profile? = null,
+  isPending: (field: String) -> Boolean = { false },
 ) {
   var input by remember { mutableStateOf("") }
   var error by remember { mutableStateOf(false) }
@@ -160,7 +163,9 @@ fun SitesEditor(
     item {
       Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         header()
-        ModeSelector(profile.siteMode, apps = false) { onChange(profile.copy(siteMode = it)) }
+        ModeSelector(profile.siteMode, apps = false, enabled = !isPending("p/${profile.id}/site_mode")) {
+          onChange(profile.copy(siteMode = it))
+        }
         status("p/${profile.id}/site_mode")
         Text(
           stringResource(if (profile.siteMode == BlockMode.ONLY_THESE) R.string.sites_hint_only else R.string.sites_hint_except),
@@ -193,7 +198,10 @@ fun SitesEditor(
       Column(Modifier.padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-          IconButton(onClick = { onChange(profile.copy(sites = profile.sites - site)) }) {
+          IconButton(
+            onClick = { onChange(profile.copy(sites = profile.sites - site)) },
+            enabled = !isPending("p/${profile.id}/site/$site"),
+          ) {
             Icon(Icons.Rounded.Close, stringResource(R.string.remove))
           }
         }
@@ -217,21 +225,35 @@ fun SitesEditor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot = NoStatus, modifier: Modifier = Modifier) {
+fun WhenEditor(
+  profile: Profile,
+  onChange: (Profile) -> Unit,
+  status: StatusSlot = NoStatus,
+  modifier: Modifier = Modifier,
+  isPending: (field: String) -> Boolean = { false },
+) {
   val context = LocalContext.current
+  // Like every waiting change: its controls are grayed until it applies or is canceled.
+  val alwaysLocked = isPending("p/${profile.id}/always")
+  val windowsLocked = isPending("p/${profile.id}/windows")
   val dayNames = context.resources.getStringArray(R.array.days_short)
   // The window being edited, and true for its start, false for its end.
   var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
   Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     listOf(true to R.string.when_always_long, false to R.string.when_scheduled_long).forEach { (always, label) ->
       Row(
-        Modifier.fillMaxWidth().selectable(profile.alwaysOn == always, role = Role.RadioButton) {
+        Modifier.fillMaxWidth().selectable(profile.alwaysOn == always, enabled = !alwaysLocked, role = Role.RadioButton) {
           onChange(profile.copy(alwaysOn = always))
         }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        RadioButton(selected = profile.alwaysOn == always, onClick = null)
-        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+        RadioButton(selected = profile.alwaysOn == always, onClick = null, enabled = !alwaysLocked)
+        Text(
+          stringResource(label),
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (alwaysLocked) 0.38f else 1f),
+          modifier = Modifier.padding(start = 12.dp),
+        )
       }
     }
     status("p/${profile.id}/always")
@@ -240,7 +262,7 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
       // One row, every day the same width.
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         (1..7).forEach { d ->
-          DayToggle(dayNames[d - 1], d in profile.days, Modifier.weight(1f)) {
+          DayToggle(dayNames[d - 1], d in profile.days, !isPending("p/${profile.id}/day/$d"), Modifier.weight(1f)) {
             onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d))
           }
         }
@@ -252,14 +274,17 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
           horizontalArrangement = Arrangement.spacedBy(12.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), Modifier.weight(1f)) {
+          TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), !windowsLocked, Modifier.weight(1f)) {
             picking = i to true
           }
-          TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), Modifier.weight(1f)) {
+          TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), !windowsLocked, Modifier.weight(1f)) {
             picking = i to false
           }
           if (profile.windows.size > 1) {
-            IconButton(onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) }) {
+            IconButton(
+              onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) },
+              enabled = !windowsLocked,
+            ) {
               Icon(Icons.Rounded.Close, stringResource(R.string.remove))
             }
           }
@@ -272,7 +297,7 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
           )
         }
       }
-      OutlinedButton(onClick = {
+      OutlinedButton(enabled = !windowsLocked, onClick = {
         // The new time starts an hour after the last one ends.
         val last = profile.windows.last()
         val start = (last.endMinute + 60) % MINUTES_PER_DAY
@@ -298,7 +323,7 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
           val edited = if (start) w.copy(startMinute = m) else w.copy(endMinute = m)
           onChange(profile.copy(windows = profile.windows.mapIndexed { j, old -> if (j == index) edited else old }))
           picking = null
-        }) { Text(stringResource(R.string.done)) }
+        }) { Text(stringResource(R.string.save)) }
       },
       dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.cancel)) } },
     )
@@ -307,16 +332,17 @@ fun WhenEditor(profile: Profile, onChange: (Profile) -> Unit, status: StatusSlot
 
 /** A day in the week row: no inner padding, so "Wed" fits even on narrow screens. */
 @Composable
-private fun DayToggle(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
   val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
   androidx.compose.material3.Surface(
     selected = selected,
     onClick = onClick,
+    enabled = enabled,
     shape = shape,
     color = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
     contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
     border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    modifier = modifier.height(40.dp),
+    modifier = modifier.height(40.dp).alpha(if (enabled) 1f else 0.38f),
   ) {
     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
       Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
@@ -325,8 +351,8 @@ private fun DayToggle(label: String, selected: Boolean, modifier: Modifier, onCl
 }
 
 @Composable
-private fun TimeButton(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
-  OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(16.dp)) {
+private fun TimeButton(label: String, value: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier, contentPadding = PaddingValues(16.dp)) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       Text(label, style = MaterialTheme.typography.labelMedium)
       Text(value, style = MaterialTheme.typography.headlineSmall)

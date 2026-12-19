@@ -75,7 +75,8 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.APPS -> rest.startsWith("app/") || rest == "other_apps" || rest == "screen_time" ||
       rest == optionField(ProfileOption.BLOCK_NEW_APPS)
     Section.SITES -> rest.startsWith("site")
-    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "start" || rest == "end"
+    // "start" and "end" are times saved by older versions, still waiting.
+    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "windows" || rest == "start" || rest == "end"
     Section.PLACE -> rest == "place"
     Section.SHORT_VIDEOS -> ProfileOption.entries.any { it.group == ProfileOption.Group.SHORT_VIDEOS && rest == optionField(it) }
     Section.OPTIONS -> rest.startsWith("dnd/") ||
@@ -184,12 +185,12 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           val usage = remember(now) { vm.todayUsage(id) }
           AppsEditor(draft, apps, edit, listPadding, status, waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending, usage = usage)
         }
-        section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved)
+        section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved, isPending = isPending)
         section == Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          WhenEditor(draft, edit, status)
+          WhenEditor(draft, edit, status, isPending = isPending)
         }
         section == Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp))
+          PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp), isPending = isPending)
         }
         section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
           OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)
@@ -269,7 +270,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
       },
       confirmButton = {
         TextButton(enabled = name.isNotBlank(), onClick = { edit(draft.copy(name = name.trim(), emoji = emoji)); renaming = false }) {
-          Text(stringResource(R.string.done))
+          Text(stringResource(R.string.save))
         }
       },
       dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.cancel)) } },

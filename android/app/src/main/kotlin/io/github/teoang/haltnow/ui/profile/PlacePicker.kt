@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -108,9 +109,13 @@ fun PlacesEditor(
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
   hasLocationAccess: (Context) -> LocationAccess = ::locationAccessOf,
+  isPending: (field: String) -> Boolean = { false },
 ) {
   val context = LocalContext.current
   val places = profile.places
+  // Places and their mode are one change: while it waits, all of it is grayed until it
+  // applies or is canceled.
+  val locked = isPending("p/${profile.id}/place")
   var picking by remember { mutableStateOf<Picking?>(null) }
   var denied by remember { mutableStateOf(false) }
   var locationAccess by remember { mutableStateOf(hasLocationAccess(context)) }
@@ -175,6 +180,7 @@ fun PlacesEditor(
           SegmentedButton(
             selected = profile.placeMode == m,
             onClick = { onChange(profile.copy(placeMode = m)) },
+            enabled = !locked,
             shape = SegmentedButtonDefaults.itemShape(i, 2),
           ) { Text(stringResource(text)) }
         }
@@ -189,7 +195,10 @@ fun PlacesEditor(
     places.forEachIndexed { i, place ->
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { withLocation { picking = Picking(i) } }.padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth()
+          .clickable(enabled = !locked) { withLocation { picking = Picking(i) } }
+          .alpha(if (locked) 0.38f else 1f)
+          .padding(vertical = 4.dp),
       ) {
         Icon(Icons.Rounded.Place, null)
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
@@ -200,7 +209,7 @@ fun PlacesEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        IconButton(onClick = { set(places.filterNot { it.identity() == place.identity() }) }) {
+        IconButton(onClick = { set(places.filterNot { it.identity() == place.identity() }) }, enabled = !locked) {
           Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
         }
       }
@@ -208,6 +217,7 @@ fun PlacesEditor(
     Box {
       OutlinedButton(
         onClick = { if (reusable.isEmpty()) withLocation { picking = Picking(null) } else menu = true },
+        enabled = !locked,
       ) {
         Icon(Icons.Rounded.Add, null)
         Text(stringResource(R.string.place_add), modifier = Modifier.padding(start = 8.dp))
@@ -427,7 +437,7 @@ private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () ->
             },
             enabled = center != null && !duplicateName,
             modifier = Modifier.fillMaxWidth(),
-          ) { Text(stringResource(R.string.done)) }
+          ) { Text(stringResource(R.string.save)) }
         }
       }
     }

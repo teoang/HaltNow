@@ -37,7 +37,7 @@ class GuardService : AccessibilityService() {
     guard?.stop()
     guard = null
     markStopped()
-    ProtectionService.stop(this)
+    ProtectionService.stop()
     return super.onUnbind(intent)
   }
 

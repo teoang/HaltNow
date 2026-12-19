@@ -23,11 +23,30 @@ class ProtectionService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
+  override fun onCreate() {
+    super.onCreate()
+    instance = this
+  }
+
+  override fun onDestroy() {
+    if (instance === this) instance = null
+    foreground = false
+    super.onDestroy()
+  }
+
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     runCatching {
       startForeground(ID, notification(this, shownMs), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+      foreground = true
     }.onFailure { Log.w("HaltNow", "Protection service not started", it) }
+    // Stopped while this start was on its way: it had to go foreground first, now it can go.
+    if (stopWanted) stopNow()
     return START_STICKY
+  }
+
+  private fun stopNow() {
+    stopForeground(STOP_FOREGROUND_REMOVE)
+    stopSelf()
   }
 
   companion object {
@@ -35,6 +54,11 @@ class ProtectionService : Service() {
 
     /** Today's screen time in the notification, null without usage access. */
     @Volatile private var shownMs: Long? = null
+
+    // Main thread only: the accessibility service and this service both run there.
+    private var instance: ProtectionService? = null
+    private var foreground = false
+    private var stopWanted = false
 
     /**
      * Shows today's screen time in the ongoing notification, in whole minutes: nothing is posted
@@ -50,12 +74,20 @@ class ProtectionService : Service() {
 
     /** Called by the accessibility service, which may start a foreground service from the background. */
     fun start(context: Context) {
+      stopWanted = false
       runCatching { context.startForegroundService(Intent(context, ProtectionService::class.java)) }
         .onFailure { Log.w("HaltNow", "Protection service not started", it) }
     }
 
-    fun stop(context: Context) {
-      context.stopService(Intent(context, ProtectionService::class.java))
+    /**
+     * Stopping a service started with startForegroundService before it called startForeground
+     * crashes the whole app, accessibility service included. That happens when Accessibility
+     * is turned off right after it was turned on: the stop then waits for the start.
+     */
+    fun stop() {
+      stopWanted = true
+      val s = instance
+      if (s != null && foreground) s.stopNow()
     }
 
     private fun notification(context: Context, screenMs: Long?): Notification {

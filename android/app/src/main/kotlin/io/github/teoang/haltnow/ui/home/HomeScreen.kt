@@ -413,7 +413,8 @@ internal fun QuickBlockCardContent(
           Spacer(Modifier.height(12.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onExtend) { Text(stringResource(R.string.quick_block_extend)) }
-            if (!stopPending) QuickBlockCancelButton(stringResource(R.string.quick_block_stop), onStop)
+            // Like every waiting change: grayed until it applies or is canceled below.
+            QuickBlockCancelButton(stringResource(R.string.quick_block_stop), onStop, enabled = !stopPending)
           }
           fieldStatus()
         }
@@ -429,12 +430,13 @@ internal fun QuickBlockCardContent(
 
 /** Shared button styling for cancelling the countdown and stopping an active session (#75). */
 @Composable
-private fun QuickBlockCancelButton(text: String, onClick: () -> Unit) {
+private fun QuickBlockCancelButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
   val contentColor = LocalContentColor.current
   OutlinedButton(
     onClick = onClick,
-    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
-    border = BorderStroke(1.dp, contentColor.copy(alpha = 0.5f)),
+    enabled = enabled,
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor, disabledContentColor = contentColor.copy(alpha = 0.38f)),
+    border = BorderStroke(1.dp, contentColor.copy(alpha = if (enabled) 0.5f else 0.12f)),
   ) { Text(text) }
 }
 

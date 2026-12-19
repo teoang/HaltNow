@@ -236,6 +236,8 @@ fun SettingsScreen(
           },
           icon = Icons.Rounded.HourglassTop,
           onClick = { delayDialog = true },
+          // Like every waiting change: grayed until it applies or is canceled.
+          enabled = state.pendingOn("settings/delay") == null,
           modifier = Modifier
             .bringIntoViewRequester(delayBringIntoView)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = delayHighlight.value)),
@@ -692,6 +694,7 @@ private fun EmergencyPage(vm: MainViewModel) {
           subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
           icon = Icons.Rounded.Timer,
           onClick = { durationDialog = true },
+          enabled = state.pendingOn("settings/emergency_duration") == null,
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
         SettingRow(
@@ -699,6 +702,7 @@ private fun EmergencyPage(vm: MainViewModel) {
           subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
           icon = Icons.Rounded.AcUnit,
           onClick = { cooldownDialog = true },
+          enabled = state.pendingOn("settings/emergency_cooldown") == null,
         )
         Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
       }
@@ -784,6 +788,7 @@ private fun GeneralPage(vm: MainViewModel) {
       subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
       icon = Icons.Rounded.WbTwilight,
       onClick = { dayStartDialog = true },
+      enabled = state.pendingOn("settings/day_start") == null,
     )
     Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
   }

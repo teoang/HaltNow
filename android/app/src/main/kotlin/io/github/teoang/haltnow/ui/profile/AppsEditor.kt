@@ -112,6 +112,8 @@ fun AppsEditor(
   }
   var editing by remember { mutableStateOf<String?>(null) }
   var adding by remember { mutableStateOf(false) }
+  // An app picked from the list, not added until its sheet is saved.
+  var picked by remember { mutableStateOf<String?>(null) }
   var otherSheet by remember { mutableStateOf(false) }
   var laterSheet by remember { mutableStateOf(false) }
   var screenSheet by remember { mutableStateOf(false) }
@@ -214,16 +216,26 @@ fun AppsEditor(
       onDismiss = { editing = null },
     )
   }
+  picked?.let { pkg ->
+    RuleSheet(
+      pkg = pkg,
+      label = label(pkg),
+      // An app is added to do something other than what other apps get.
+      initial = if (profile.otherApps == AppAccess.BLOCKED) AppRule.ALLOWED else AppRule.BLOCKED,
+      otherApps = profile.otherApps,
+      enabled = true,
+      onSave = { onChange(profile.copy(appRules = profile.appRules + (pkg to it))) },
+      onRemove = null,
+      onDismiss = { picked = null },
+    )
+  }
   if (adding) {
     AddAppSheet(
       apps = apps.filter { it.packageName !in profile.appRules && it.packageName !in alwaysAllowed },
       otherApps = profile.otherApps,
       onPick = { pkg ->
         adding = false
-        // An app is added to do something other than what other apps get.
-        val rule = if (profile.otherApps == AppAccess.BLOCKED) AppRule.ALLOWED else AppRule.BLOCKED
-        onChange(profile.copy(appRules = profile.appRules + (pkg to rule)))
-        editing = pkg
+        picked = pkg
       },
       onDismiss = { adding = false },
     )
@@ -453,7 +465,8 @@ private fun RuleSheet(
   otherApps: AppAccess,
   enabled: Boolean,
   onSave: (AppRule) -> Unit,
-  onRemove: () -> Unit,
+  /** Null for an app just picked: it isn't in the list yet. */
+  onRemove: (() -> Unit)?,
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -462,17 +475,13 @@ private fun RuleSheet(
   // offered (Remove does that), unless it's the rule the app already has.
   val asOthers = if (otherApps == AppAccess.BLOCKED) AppRule.Access.BLOCKED else AppRule.Access.ALLOWED
   fun offered(a: AppRule.Access) = a != asOthers || initial.access == a
-  // Saves and closes: one change however many amounts were stepped through.
+  // Picking a choice only selects it; Save keeps it and closes, as one change however many
+  // amounts were stepped through. Closing the sheet any other way (outside tap, swipe, back)
+  // drops the edit, and for an app just picked doesn't add it. A new app is saved even
+  // unchanged: saving is what adds it.
   val save = {
-    if (rule != initial) onSave(rule)
+    if (rule != initial || onRemove == null) onSave(rule)
     onDismiss()
-  }
-  // Blocked and Allowed have nothing more to set: picking one saves and closes, like the
-  // choice for other apps. Limited stays open for its amounts, saved with Save. Closing the
-  // sheet any other way (outside tap, swipe, back) drops the edit.
-  fun pick(r: AppRule) {
-    rule = r
-    save()
   }
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
@@ -484,7 +493,7 @@ private fun RuleSheet(
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (offered(AppRule.Access.BLOCKED)) {
           OptionCard(AppRule.Access.BLOCKED, stringResource(R.string.rule_blocked_desc), rule.access == AppRule.Access.BLOCKED, enabled) {
-            pick(AppRule.BLOCKED)
+            rule = AppRule.BLOCKED
           }
         }
         OptionCard(AppRule.Access.LIMITED, stringResource(R.string.rule_limited_desc), rule.access == AppRule.Access.LIMITED, enabled) {
@@ -492,7 +501,7 @@ private fun RuleSheet(
         }
         if (offered(AppRule.Access.ALLOWED)) {
           OptionCard(AppRule.Access.ALLOWED, stringResource(R.string.rule_allowed_desc), rule.access == AppRule.Access.ALLOWED, enabled) {
-            pick(AppRule.ALLOWED)
+            rule = AppRule.ALLOWED
           }
         }
       }
@@ -515,20 +524,21 @@ private fun RuleSheet(
           step = 1,
           max = 999,
         )
-        // Saves and closes, as picking Blocked or Allowed does.
-        Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-          Text(stringResource(R.string.save))
-        }
       }
-      Spacer(Modifier.height(8.dp))
-      TextButton(
-        onClick = {
-          onRemove()
-          onDismiss()
-        },
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Text(stringResource(R.string.rule_remove), color = MaterialTheme.colorScheme.error)
+      Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text(stringResource(R.string.save))
+      }
+      if (onRemove != null) {
+        Spacer(Modifier.height(8.dp))
+        TextButton(
+          onClick = {
+            onRemove()
+            onDismiss()
+          },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(stringResource(R.string.rule_remove), color = MaterialTheme.colorScheme.error)
+        }
       }
     }
   }
@@ -579,6 +589,8 @@ private fun ChoiceSheet(
   onSelect: (blocked: Boolean) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  // Like an app's rule: a tap selects, Save keeps it, closing the sheet any other way drops it.
+  var blocked by remember { mutableStateOf(selected) }
   ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
       Text(title, style = MaterialTheme.typography.titleLarge)
@@ -587,8 +599,17 @@ private fun ChoiceSheet(
       }
       Spacer(Modifier.height(16.dp))
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OptionCard(AppRule.Access.ALLOWED, allowedDesc, !selected) { onSelect(false); onDismiss() }
-        OptionCard(AppRule.Access.BLOCKED, blockedDesc, selected) { onSelect(true); onDismiss() }
+        OptionCard(AppRule.Access.ALLOWED, allowedDesc, !blocked) { blocked = false }
+        OptionCard(AppRule.Access.BLOCKED, blockedDesc, blocked) { blocked = true }
+      }
+      Button(
+        onClick = {
+          if (blocked != selected) onSelect(blocked)
+          onDismiss()
+        },
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+      ) {
+        Text(stringResource(R.string.save))
       }
     }
   }

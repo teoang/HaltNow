@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.data.AppEntry
@@ -38,7 +39,23 @@ class AppsEditorTest {
     compose.onNodeWithText("Add an app").performClick()
     compose.onNodeWithText("Phone").assertDoesNotExist()
     compose.onNodeWithText("Instagram").performClick()
+    compose.onNodeWithText("Remove from list").assertDoesNotExist()
+    assertEquals(emptyMap<String, AppRule>(), profile.appRules)
+    compose.onNodeWithText("Save").performClick()
     assertEquals(mapOf(insta to AppRule.BLOCKED), profile.appRules)
+  }
+
+  /** A tap on a choice only selects it: nothing changes until Save. */
+  @Test fun `choices for other apps are kept only with Save`() {
+    var profile by mutableStateOf(Profile(id = "p", name = "Work"))
+    compose.setContent {
+      HaltNowTheme { AppsEditor(profile, entries, { profile = it }, PaddingValues()) }
+    }
+    compose.onNodeWithText("All other apps").performClick()
+    compose.onNodeWithText("Blocked").performClick()
+    assertEquals(AppAccess.ALLOWED, profile.otherApps)
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(AppAccess.BLOCKED, profile.otherApps)
   }
 
   /** Like location for places: the missing permission shows where it's needed, only with a limit. */

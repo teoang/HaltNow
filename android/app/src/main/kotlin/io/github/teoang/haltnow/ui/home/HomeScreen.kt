@@ -209,18 +209,15 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
               togglePending = state.pendingOn("p/${p.id}/enabled") != null,
               dragging = dragging,
               onClick = { navigate(Screen.Profile(p.id)) },
-              modifier = Modifier
-                .longPressDraggableHandle(
-                  onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                  onDragStopped = { saveOrder(p.id) },
-                )
-                // Dragging isn't available to screen readers: offer moves as actions.
-                .semantics {
-                  customActions = buildList {
-                    if (i > 0) add(CustomAccessibilityAction(moveUp) { vm.submit(MoveProfile(p.id, i - 1)); true })
-                    if (i < order.lastIndex) add(CustomAccessibilityAction(moveDown) { vm.submit(MoveProfile(p.id, i + 1)); true })
-                  }
-                },
+              // Dragging isn't available to screen readers: offer moves as actions.
+              moveActions = buildList {
+                if (i > 0) add(CustomAccessibilityAction(moveUp) { vm.submit(MoveProfile(p.id, i - 1)); true })
+                if (i < order.lastIndex) add(CustomAccessibilityAction(moveDown) { vm.submit(MoveProfile(p.id, i + 1)); true })
+              },
+              modifier = Modifier.longPressDraggableHandle(
+                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                onDragStopped = { saveOrder(p.id) },
+              ),
             )
           }
         }
@@ -251,6 +248,7 @@ private fun ProfileCard(
   togglePending: Boolean,
   dragging: Boolean,
   onClick: () -> Unit,
+  moveActions: List<CustomAccessibilityAction>,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -259,9 +257,13 @@ private fun ProfileCard(
   val colors = MaterialTheme.colorScheme
   // Three looks beyond the switch (#28): blocking now, on (tonal), off (outlined and muted).
   // During Vacation Mode an enabled profile keeps its look, faded: it stays on, just paused.
+  // Not Card(onClick): its clickable Surface adds Material3's internal childSemantics node,
+  // which throws "visitAncestors called on an unattached node" when the item is detached while
+  // dragging with auto-scroll. Semantics run whenever an accessibility service is on, and
+  // GuardService always is, so the crash also took GuardService down. The click goes on the
+  // content instead, which the Card already clips to its shape.
   Card(
     modifier = modifier.fillMaxWidth().alpha(if (paused && profile.enabled) 0.5f else 1f),
-    onClick = onClick,
     elevation = CardDefaults.cardElevation(defaultElevation = if (dragging) 8.dp else 0.dp),
     colors = CardDefaults.cardColors(
       containerColor = when {
@@ -278,7 +280,13 @@ private fun ProfileCard(
     border = if (profile.enabled) null else BorderStroke(1.dp, colors.outlineVariant),
     shape = MaterialTheme.shapes.extraLarge,
   ) {
-    Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
+    Column(
+      Modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick)
+        .semantics { customActions = moveActions }
+        .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+    ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(displayName(profile.emoji, profile.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

@@ -457,18 +457,6 @@ data class SetTheme(val theme: ThemeMode) : Change {
   override fun apply(state: AppState) = state.updateSettings { it.copy(theme = theme) }
 }
 
-/**
- * Showed or hid the advanced settings. Settings now keeps them in subpages, so this changes
- * nothing; it stays so saved states and change history from older versions still decode.
- */
-@Serializable
-@SerialName("advanced")
-data class SetAdvancedMode(val on: Boolean) : Change {
-  override val field get() = "settings/advanced"
-  override fun loosens(state: AppState, now: Long) = false
-  override fun apply(state: AppState) = state
-}
-
 /** Moving the start of the day earlier gives more time today, so it loosens. */
 @Serializable
 @SerialName("day_start")

@@ -357,7 +357,6 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="setting_advanced">Advanced mode</string>
     <string name="settings_general">General</string>
     <string name="settings_backup_restore">Backup and restore</string>
     <string name="section_appearance">Appearance</string>

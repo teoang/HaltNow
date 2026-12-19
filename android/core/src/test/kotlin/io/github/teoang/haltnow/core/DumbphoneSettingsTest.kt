@@ -9,7 +9,7 @@ import org.junit.Test
 class DumbphoneSettingsTest {
 
   private fun strict() = AppState(
-    settings = Settings(delaySeconds = 3600, advancedMode = true),
+    settings = Settings(delaySeconds = 3600),
   )
 
   @Test fun `toggling skipDumbphoneCountdown is immediate in both directions even in strict mode`() {

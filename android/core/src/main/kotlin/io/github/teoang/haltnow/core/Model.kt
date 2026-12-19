@@ -207,8 +207,6 @@ data class Settings(
   val onboardingDone: Boolean = false,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
-  /** No longer used (Settings keeps advanced options in subpages): kept so old states decode. */
-  val advancedMode: Boolean = false,
   /** Daily counters reset at this minute of the day (default 04:00). */
   val dayStartMinute: Int = 4 * 60,
   val lessPreciseLocation: Boolean = false,

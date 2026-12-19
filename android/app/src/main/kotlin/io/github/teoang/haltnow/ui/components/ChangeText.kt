@@ -16,7 +16,6 @@ import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.RenameProfile
 import io.github.teoang.haltnow.core.RestoreBackup
-import io.github.teoang.haltnow.core.SetAdvancedMode
 import io.github.teoang.haltnow.core.SetAlwaysOn
 import io.github.teoang.haltnow.core.SetAppRule
 import io.github.teoang.haltnow.core.SetOtherApps
@@ -99,7 +98,6 @@ object ChangeText {
       is SetPreventBypasses -> ChangeLine(s(R.string.setting_prevent_bypasses), onOff(change.on))
       is SetTheme -> ChangeLine(s(R.string.setting_theme), themeText(context, change.theme))
       is RestoreBackup -> ChangeLine(s(R.string.change_restore), s(R.string.change_restore_value))
-      is SetAdvancedMode -> ChangeLine(s(R.string.setting_advanced), onOff(change.on))
       is SetDayStart -> ChangeLine(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
       is SetLessPreciseLocation -> ChangeLine(s(R.string.setting_less_precise), onOff(change.on))
       is SetAnalytics -> ChangeLine(s(R.string.setting_analytics), onOff(change.on))

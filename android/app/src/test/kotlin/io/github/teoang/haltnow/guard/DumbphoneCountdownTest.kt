@@ -110,7 +110,7 @@ class DumbphoneCountdownTest {
     }
   }
 
-  @Test fun `skipping countdown in Advanced Mode starts immediately with only confirmation vibration`() {
+  @Test fun `skipping countdown starts immediately with only confirmation vibration`() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     try {
       val vibrator = FakeVibrator()

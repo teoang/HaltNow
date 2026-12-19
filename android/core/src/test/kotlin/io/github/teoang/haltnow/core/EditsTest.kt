@@ -363,4 +363,11 @@ class EditsTest {
     assertEquals(listOf(SetWindows("work", listOf(TimeWindow(0, 7 * 60)))), out.pending.map { it.change })
     assertEquals(now + hour, out.pending.single().appliesAt)
   }
+
+  @Test fun `states and backups that still have Advanced mode decode`() {
+    val state = StateCodec.decode("""{"settings":{"delaySeconds":120,"advancedMode":true}}""")
+    assertEquals(120L, state.settings.delaySeconds)
+    val backup = StateCodec.decodeBackup("""{"profiles":[],"delaySeconds":300,"advancedMode":true}""")
+    assertEquals(300L, backup.delaySeconds)
+  }
 }

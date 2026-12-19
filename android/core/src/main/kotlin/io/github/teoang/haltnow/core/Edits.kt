@@ -106,8 +106,6 @@ data class Backup(
   val delaySeconds: Long = Settings().delaySeconds,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
-  /** No longer used: kept so backups from older versions still decode. */
-  val advancedMode: Boolean = false,
   val dayStartMinute: Int = Settings().dayStartMinute,
   val lessPreciseLocation: Boolean = false,
   val vacation: Vacation? = null,

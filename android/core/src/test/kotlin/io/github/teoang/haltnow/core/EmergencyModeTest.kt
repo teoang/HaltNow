@@ -23,7 +23,6 @@ class EmergencyModeTest {
   ) = AppState(
     settings = Settings(
       delaySeconds = 300,
-      advancedMode = true,
       emergencyModeEnabled = emergencyEnabled,
       emergencyDurationSeconds = durationSec,
       emergencyCooldownHours = cooldownHours,

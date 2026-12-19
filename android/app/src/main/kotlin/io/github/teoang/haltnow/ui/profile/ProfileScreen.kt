@@ -76,8 +76,7 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.APPS -> rest.startsWith("app/") || rest == "other_apps" || rest == "screen_time" ||
       rest == optionField(ProfileOption.BLOCK_NEW_APPS)
     Section.SITES -> rest.startsWith("site")
-    // "start" and "end" are times saved by older versions, still waiting.
-    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "windows" || rest == "start" || rest == "end"
+    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "windows"
     Section.PLACE -> rest == "place"
     Section.SHORT_VIDEOS -> ProfileOption.entries.any { it.group == ProfileOption.Group.SHORT_VIDEOS && rest == optionField(it) }
     Section.OPTIONS -> rest.startsWith("dnd/") ||

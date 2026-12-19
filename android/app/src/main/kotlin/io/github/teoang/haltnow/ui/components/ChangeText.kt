@@ -20,7 +20,6 @@ import io.github.teoang.haltnow.core.SetAlwaysOn
 import io.github.teoang.haltnow.core.SetAppRule
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetScreenTime
-import io.github.teoang.haltnow.core.LegacyAppChange
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.SetDay
@@ -75,7 +74,6 @@ object ChangeText {
         inProfile(s(R.string.screen_time_title)),
         change.minutes?.let { s(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) } ?: s(R.string.screen_time_none),
       )
-      is LegacyAppChange -> ChangeLine(inProfile(s(R.string.field_apps)), "")
       is SetSiteMode -> ChangeLine(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
       is SetSite -> ChangeLine(inProfile(change.domain), listedText(context, state, change.profileId, change.listed, apps = false))
       is SetAlwaysOn -> ChangeLine(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))

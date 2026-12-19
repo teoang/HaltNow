@@ -4,11 +4,8 @@ import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
-import io.github.teoang.haltnow.core.BlockMode
-import io.github.teoang.haltnow.core.Limit
-import io.github.teoang.haltnow.core.LimitKind
 import io.github.teoang.haltnow.core.Profile
-import io.github.teoang.haltnow.core.SetApp
+import io.github.teoang.haltnow.core.SetAppRule
 import io.github.teoang.haltnow.core.Settings
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.TamperDetector
@@ -55,7 +52,7 @@ class CorePerfTest {
   }
 
   @Test fun submitChange() = PerfBudget.measure("core.timeDelay.submit.heavy", budgetMicros = 500.0) {
-    TimeDelay.submit(heavy, SetApp("p0", "com.example.app1", false), c.now) { "x" }
+    TimeDelay.submit(heavy, SetAppRule("p0", "com.example.app1", null), c.now) { "x" }
   }
 
   /** A big Settings page (300 texts) that is not critical: the common case on every event. */

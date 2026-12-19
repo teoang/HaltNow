@@ -80,8 +80,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.CriticalPoint
-import io.github.teoang.haltnow.core.Limit
-import io.github.teoang.haltnow.core.LimitKind
 import io.github.teoang.haltnow.core.MINUTES_PER_DAY
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile

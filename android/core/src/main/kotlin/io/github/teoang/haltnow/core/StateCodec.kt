@@ -11,7 +11,7 @@ object StateCodec {
   }
 
   fun encode(state: AppState): String = json.encodeToString(AppState.serializer(), state)
-  fun decode(text: String): AppState = LegacyRules.migrate(json.decodeFromString(AppState.serializer(), text))
+  fun decode(text: String): AppState = json.decodeFromString(AppState.serializer(), text)
 
   fun encodeUsage(ledger: UsageLedger): String = json.encodeToString(UsageLedger.serializer(), ledger)
   fun decodeUsage(text: String): UsageLedger = json.decodeFromString(UsageLedger.serializer(), text)
@@ -21,5 +21,5 @@ object StateCodec {
 
   private val pretty = Json(json) { prettyPrint = true }
   fun encodeBackup(backup: Backup): String = pretty.encodeToString(Backup.serializer(), backup)
-  fun decodeBackup(text: String): Backup = LegacyRules.migrate(json.decodeFromString(Backup.serializer(), text))
+  fun decodeBackup(text: String): Backup = json.decodeFromString(Backup.serializer(), text)
 }

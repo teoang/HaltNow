@@ -148,14 +148,6 @@ data class Profile(
   val places: List<Place> = emptyList(),
   val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
   val options: ProfileOptions = ProfileOptions(),
-  /** Before app rules: blocked (or allowed) apps, read only to convert old states ([LegacyRules]). */
-  @SerialName("appMode") val legacyAppMode: BlockMode = BlockMode.ONLY_THESE,
-  @SerialName("apps") val legacyApps: Set<String> = emptySet(),
-  @SerialName("limits") val legacyLimits: List<Limit> = emptyList(),
-  @SerialName("newApps") val legacyNewApps: Set<String> = emptySet(),
-  /** Before several time windows: the only one, read only to convert old states ([LegacyRules]). */
-  @SerialName("startMinute") val legacyStartMinute: Int? = null,
-  @SerialName("endMinute") val legacyEndMinute: Int? = null,
 ) {
   /** The daily limits in force: each limited app's, and the screen time. */
   fun dailyLimits(): List<Limit> = buildList {

@@ -4,6 +4,18 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.9 — 2026-12-19
+
+### New features
+- App categories: block or limit whole groups of apps, like `Social media`, `Video` or `AI`, in one tap
+- A new full-screen picker to choose apps, with search and `Select all`
+
+### Improvements
+- Clearer `Apps` section in profiles: `Blocked`, `Limited` and `Screen time`
+
+### Bug fixes
+- Fixed a crash when `Accessibility` was turned off right after being turned on
+
 ## 0.2.8 — 2026-12-19
 
 ### New features

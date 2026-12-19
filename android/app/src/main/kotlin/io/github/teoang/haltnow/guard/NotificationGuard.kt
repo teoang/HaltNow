@@ -87,7 +87,7 @@ class NotificationGuard : NotificationListenerService() {
     val c = conditions()
     // Do Not Disturb.
     val dnd = activeWith(c) { it.options.doNotDisturb }.isNotEmpty()
-    val prefs = getSharedPreferences("effects", Context.MODE_PRIVATE)
+    val prefs = EffectsPrefs.get(this)
     val ours = prefs.getBoolean("dnd_set", false)
     if (ZenRules.available(this)) {
       // One rule per profile (#52). Undo once what the older way turned on.

@@ -32,7 +32,7 @@ object DumbphoneLiveUpdate {
 
   fun sync(context: Context, state: AppState, now: Long) {
     val nm = context.getSystemService(NotificationManager::class.java)
-    val prefs = context.getSharedPreferences("effects", Context.MODE_PRIVATE)
+    val prefs = EffectsPrefs.get(context)
     val end = state.activeQuickBlock(now)?.endsAt
     if (end == null || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
       if (shownEnd != 0L) nm.cancel(ID)

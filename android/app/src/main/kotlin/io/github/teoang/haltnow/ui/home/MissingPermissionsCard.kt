@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,7 +109,7 @@ fun MissingPermissionsCard(
       // Android's own dialog: it can only grant. The App battery page stays protected.
       Permission.BATTERY -> open(
         context,
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
       )
       // HaltNow's own Usage access page: free while access is missing (#59).
       Permission.USAGE_ACCESS -> openUsageAccess(context)

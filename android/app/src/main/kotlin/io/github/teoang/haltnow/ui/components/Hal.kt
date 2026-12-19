@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -60,7 +61,7 @@ private fun DrawScope.drawHal(body: Path, mood: HalMood) {
   // Shackle
   val shackle = Path().apply {
     moveTo(70f, 92f); lineTo(70f, 66f)
-    arcTo(androidx.compose.ui.geometry.Rect(70f, 36f, 130f, 96f), 180f, 180f, false)
+    arcTo(Rect(70f, 36f, 130f, 96f), 180f, 180f, false)
     lineTo(130f, 92f)
   }
   drawPath(shackle, Purple, style = Stroke(14f, cap = StrokeCap.Round))

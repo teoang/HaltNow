@@ -1,16 +1,10 @@
 package io.github.teoang.haltnow.ui.settings
 
+import android.content.Context
 import android.content.Intent
-import io.github.teoang.haltnow.ui.theme.LocalStatusColors
-import io.github.teoang.haltnow.ui.components.CountBadge
-import io.github.teoang.haltnow.ui.SettingsPage
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import android.net.Uri
+import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -39,11 +35,14 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
@@ -55,14 +54,15 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -82,6 +82,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -92,6 +93,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
+import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_SECONDS
@@ -100,33 +102,31 @@ import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_SECONDS
 import io.github.teoang.haltnow.core.RestoreBackup
+import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
 import io.github.teoang.haltnow.core.SetEmergencyDuration
 import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
-import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
-import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
-import io.github.teoang.haltnow.core.SetUpdatesWait
-import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.core.SetPreventBypasses
+import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.Vacation
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AppReset
 import io.github.teoang.haltnow.guard.PermissionCheck
-import io.github.teoang.haltnow.update.UpdateState
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
-import io.github.teoang.haltnow.ui.startActivitySafely
+import io.github.teoang.haltnow.ui.SettingsPage
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.CountBadge
 import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.DumbphoneIcon
-import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -135,6 +135,11 @@ import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
+import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
+import io.github.teoang.haltnow.ui.startActivitySafely
+import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import io.github.teoang.haltnow.update.UPDATE_FIELD
+import io.github.teoang.haltnow.update.UpdateState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -394,10 +399,10 @@ fun SettingsScreen(
   }
 }
 
-private fun openUninstall(context: android.content.Context) {
+private fun openUninstall(context: Context) {
   context.startActivitySafely(
     Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)),
-    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
   )
 }
 
@@ -415,7 +420,7 @@ private fun UpdatesSection(vm: MainViewModel) {
     notifGranted = PermissionCheck.updateNotifications(context)
   }
   val requestNotifications = rememberNotificationPermissionLauncher(
-    preferredChannelId = io.github.teoang.haltnow.HaltNowApp.CHANNEL_UPDATES,
+    preferredChannelId = HaltNowApp.CHANNEL_UPDATES,
   ) {
     notifGranted = PermissionCheck.updateNotifications(context)
   }
@@ -563,7 +568,7 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
       dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     ) { DatePicker(ds) }
   } else {
-    val tp = rememberTimePickerState(local.hour, local.minute, android.text.format.DateFormat.is24HourFormat(context))
+    val tp = rememberTimePickerState(local.hour, local.minute, DateFormat.is24HourFormat(context))
     AlertDialog(
       onDismissRequest = onDismiss,
       text = { TimePicker(tp) },
@@ -769,7 +774,7 @@ private fun GeneralPage(vm: MainViewModel) {
   SectionHeader(stringResource(R.string.section_appearance))
   Group {
     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-      androidx.compose.material3.Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
       SingleChoiceSegmentedButtonRow(Modifier.padding(start = 16.dp).fillMaxWidth()) {
         ThemeMode.entries.forEachIndexed { i, t ->
           SegmentedButton(
@@ -803,7 +808,7 @@ private fun GeneralPage(vm: MainViewModel) {
     )
   }
   if (dayStartDialog) {
-    val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, android.text.format.DateFormat.is24HourFormat(context))
+    val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, DateFormat.is24HourFormat(context))
     AlertDialog(
       onDismissRequest = { dayStartDialog = false },
       title = { Text(stringResource(R.string.setting_day_start)) },

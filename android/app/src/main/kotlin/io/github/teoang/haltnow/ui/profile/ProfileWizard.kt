@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -49,16 +50,16 @@ import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.SubpageStack
-import kotlinx.serialization.json.Json
 import java.util.UUID
+import kotlinx.serialization.json.Json
 
 private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
   NAME(R.string.wizard_name),
-  APPS(R.string.wizard_apps, true),
-  SITES(R.string.wizard_sites, true),
+  APPS(R.string.field_apps, true),
+  SITES(R.string.field_sites, true),
   SHORT_VIDEOS(R.string.section_short_videos, true),
-  WHEN(R.string.wizard_when),
-  PLACES(R.string.wizard_places, true),
+  WHEN(R.string.field_when),
+  PLACES(R.string.field_place, true),
   OPTIONS(R.string.wizard_options),
 }
 
@@ -120,11 +121,11 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           if (dndDisplay) {
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             Button(onClick = { dndDisplay = false }) { Text(stringResource(R.string.done)) }
           } else {
             TextButton(onClick = back) { Text(stringResource(if (index == 0) R.string.cancel else R.string.back)) }
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
             // Next once something is.
             val empty = step.skippable && when (step) {

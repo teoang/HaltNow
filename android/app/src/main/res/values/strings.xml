@@ -259,10 +259,6 @@
     <!-- Wizard -->
     <string name="wizard_name">Name your profile</string>
     <string name="wizard_name_hint">Pick something that tells you what it\'s for.</string>
-    <string name="wizard_apps">Apps</string>
-    <string name="wizard_sites">Websites</string>
-    <string name="wizard_when">When</string>
-    <string name="wizard_places">Where</string>
     <string name="wizard_options">Options</string>
     <string name="section_short_videos">Short videos</string>
     <string name="short_videos_footer">Blocked in the app and on the website.</string>

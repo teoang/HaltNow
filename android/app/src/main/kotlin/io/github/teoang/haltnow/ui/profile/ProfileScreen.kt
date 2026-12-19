@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui.profile
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -278,7 +279,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   }
 }
 
-private fun sectionSummary(context: android.content.Context, s: Section, p: Profile, label: (String) -> String): String = when (s) {
+private fun sectionSummary(context: Context, s: Section, p: Profile, label: (String) -> String): String = when (s) {
   Section.APPS -> appsSummary(context, p, label)
   Section.SITES -> when {
     p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
@@ -301,7 +302,7 @@ private fun sectionSummary(context: android.content.Context, s: Section, p: Prof
 }
 
 /** "Instagram, TikTok, YouTube" (apps with a rule that restricts them), "All apps except 2", and the screen time. */
-fun appsSummary(context: android.content.Context, p: Profile, label: (String) -> String): String {
+fun appsSummary(context: Context, p: Profile, label: (String) -> String): String {
   val parts = buildList {
     if (p.otherApps == AppAccess.BLOCKED) {
       add(context.getString(R.string.summary_all_apps_except, p.appRules.values.count { it.access != AppRule.Access.BLOCKED }))

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.os.LocaleList
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -71,6 +72,7 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.NumberedSteps
+import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
 import io.github.teoang.haltnow.ui.profile.openUsageAccess
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
@@ -143,7 +145,7 @@ fun OnboardingScreen(vm: MainViewModel) {
   var refresh by remember { mutableIntStateOf(0) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
 
-  val requestNotifications = io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher {
+  val requestNotifications = rememberNotificationPermissionLauncher {
     refresh++
   }
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -691,7 +693,7 @@ private fun openAccessibility(context: Context) {
   val key = GuardService.component(context).flattenToString()
   val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
     .putExtra(":settings:fragment_args_key", key)
-    .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
+    .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", key) })
   context.startActivitySafely(
     intent,
     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),

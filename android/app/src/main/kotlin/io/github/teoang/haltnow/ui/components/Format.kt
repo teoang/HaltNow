@@ -3,6 +3,7 @@ package io.github.teoang.haltnow.ui.components
 import android.content.Context
 import android.text.format.DateFormat
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.TimeWindow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -65,7 +66,7 @@ object Format {
   }
 
   /** "08:00–09:00, 09:30–10:00". */
-  fun windows(context: Context, windows: List<io.github.teoang.haltnow.core.TimeWindow>): String =
+  fun windows(context: Context, windows: List<TimeWindow>): String =
     windows.joinToString(", ") {
       context.getString(io.github.teoang.haltnow.R.string.time_range, minuteOfDay(context, it.startMinute), minuteOfDay(context, it.endMinute))
     }

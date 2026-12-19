@@ -1,23 +1,27 @@
 package io.github.teoang.haltnow.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
-import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.PendingChange
+import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.core.RestoreBackup
+import io.github.teoang.haltnow.core.Schedule
 import io.github.teoang.haltnow.core.SetEnabled
-import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetPreventBypasses
+import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.StatsLog
@@ -28,6 +32,7 @@ import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.PendingDumbphone
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Release
+import io.github.teoang.haltnow.update.UPDATE_FIELD
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +40,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -81,11 +86,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     if (!updater.canInstall()) {
       getApplication<Application>().startActivitySafely(
         updater.installPermissionIntent(),
-        android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
       )
     } else if (state.value.settings.updatesWaitForDelay) {
       // Waits for the Time Delay; ApprovedUpdate installs the latest version when it ends (#5).
-      if (state.value.pendingOn(io.github.teoang.haltnow.update.UPDATE_FIELD) == null) submit(ApproveUpdate)
+      if (state.value.pendingOn(UPDATE_FIELD) == null) submit(ApproveUpdate)
     } else viewModelScope.launch { updater.downloadAndInstall(release) }
   }
 
@@ -112,9 +117,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   /** Today's usage counted for [profileId]'s limits. */
-  fun todayUsage(profileId: String): io.github.teoang.haltnow.core.ProfileUsage {
+  fun todayUsage(profileId: String): ProfileUsage {
     val c = conditions()
-    val day = io.github.teoang.haltnow.core.Schedule.dayKey(c.time, state.value.settings.dayStartMinute).toString()
+    val day = Schedule.dayKey(c.time, state.value.settings.dayStartMinute).toString()
     return c.usage.usage(profileId, day)
   }
 

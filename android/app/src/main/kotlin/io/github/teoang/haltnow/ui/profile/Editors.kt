@@ -4,21 +4,25 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -42,17 +46,13 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,33 +62,44 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import io.github.teoang.haltnow.guard.PermissionCheck
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.CriticalPoint
 import io.github.teoang.haltnow.core.Limit
 import io.github.teoang.haltnow.core.LimitKind
-import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.MINUTES_PER_DAY
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.TimeWindow
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
-import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.data.AppEntry
+import io.github.teoang.haltnow.guard.AntiTamper
+import io.github.teoang.haltnow.guard.NotificationGuard
+import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
+import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.UUID
@@ -312,7 +323,7 @@ fun WhenEditor(
   picking?.let { (index, start) ->
     val w = profile.windows.getOrNull(index) ?: return@let
     val initial = if (start) w.startMinute else w.endMinute
-    val tp = rememberTimePickerState(initial / 60, initial % 60, android.text.format.DateFormat.is24HourFormat(context))
+    val tp = rememberTimePickerState(initial / 60, initial % 60, DateFormat.is24HourFormat(context))
     AlertDialog(
       onDismissRequest = { picking = null },
       title = { Text(stringResource(if (start) R.string.field_start else R.string.field_end)) },
@@ -333,18 +344,18 @@ fun WhenEditor(
 /** A day in the week row: no inner padding, so "Wed" fits even on narrow screens. */
 @Composable
 private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-  val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-  androidx.compose.material3.Surface(
+  val shape = RoundedCornerShape(8.dp)
+  Surface(
     selected = selected,
     onClick = onClick,
     enabled = enabled,
     shape = shape,
-    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
     contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     modifier = modifier.height(40.dp).alpha(if (enabled) 1f else 0.38f),
   ) {
-    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+    Box(contentAlignment = Alignment.Center) {
       Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
   }
@@ -389,7 +400,7 @@ fun OptionsEditor(
         onFixed = { resumeTick++ },
       )
     }
-    io.github.teoang.haltnow.ui.components.Group {
+    Group {
       listOf(ProfileOption.HIDE_NOTIFICATIONS, ProfileOption.PAUSE_PLAYBACK, ProfileOption.DO_NOT_DISTURB).forEach { o ->
         val field = "p/${profile.id}/option/${o.name}"
         val on = profile.options.get(o)
@@ -397,7 +408,7 @@ fun OptionsEditor(
         val set: (Boolean) -> Unit = { onChange(profile.copy(options = profile.options.with(o, it))) }
         if (o == ProfileOption.DO_NOT_DISTURB && onOpenDnd != null) {
           // Tapping the text opens Do Not Disturb's page with its display settings (#66).
-          io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow(
+          SplitSwitchSettingRow(
             title = ChangeText.optionTitle(context, o),
             subtitle = if (on) dndEffects(context, profile) else stringResource(R.string.option_dnd_desc),
             checked = on,
@@ -406,7 +417,7 @@ fun OptionsEditor(
             onClick = onOpenDnd,
           )
         } else {
-          io.github.teoang.haltnow.ui.components.SwitchSettingRow(
+          SwitchSettingRow(
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(
               when (o) {
@@ -437,10 +448,10 @@ fun ShortVideosEditor(
 ) {
   val context = LocalContext.current
   Column(modifier) {
-    io.github.teoang.haltnow.ui.components.Group {
+    Group {
       ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS }.forEach { o ->
         val field = "p/${profile.id}/option/${o.name}"
-        io.github.teoang.haltnow.ui.components.SwitchSettingRow(
+        SwitchSettingRow(
           title = ChangeText.optionTitle(context, o),
           subtitle = stringResource(if (o == ProfileOption.BLOCK_SHORTS) R.string.option_block_shorts_desc else R.string.option_block_reels_desc),
           checked = profile.options.get(o),
@@ -461,7 +472,7 @@ fun ShortVideosEditor(
 
 /** Opens HaltNow's notification access page. Anti-tampering lets it through while access is missing. */
 fun openNotificationAccess(context: Context) {
-  io.github.teoang.haltnow.guard.AntiTamper.allow(io.github.teoang.haltnow.core.CriticalPoint.CP07_SPECIAL_ACCESS, 3 * 60_000L)
+  AntiTamper.allow(CriticalPoint.CP07_SPECIAL_ACCESS, 3 * 60_000L)
   val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationGuard.component(context).flattenToString())
   context.startActivitySafely(

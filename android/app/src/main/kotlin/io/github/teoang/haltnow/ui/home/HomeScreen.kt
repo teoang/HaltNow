@@ -1,13 +1,8 @@
 package io.github.teoang.haltnow.ui.home
 
-import io.github.teoang.haltnow.guard.PermissionCheck
-import io.github.teoang.haltnow.core.Permissions
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.Lifecycle
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
@@ -47,40 +43,42 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.AppState
-import io.github.teoang.haltnow.core.BlockEngine
-import io.github.teoang.haltnow.core.AppAccess
-import io.github.teoang.haltnow.core.AppRule
-import io.github.teoang.haltnow.core.BlockMode
-import io.github.teoang.haltnow.core.Profile
-import io.github.teoang.haltnow.core.QuickBlock
-import io.github.teoang.haltnow.core.SetEnabled
-import io.github.teoang.haltnow.core.MoveProfile
-import io.github.teoang.haltnow.guard.PendingDumbphone
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
-import io.github.teoang.haltnow.update.Release
-import io.github.teoang.haltnow.update.UPDATE_FIELD
-import io.github.teoang.haltnow.update.UpdateState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.BlockEngine
+import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.MoveProfile
+import io.github.teoang.haltnow.core.Permissions
+import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.QuickBlock
+import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.guard.GuardService
+import io.github.teoang.haltnow.guard.PendingDumbphone
+import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.components.ChangeText
@@ -92,7 +90,13 @@ import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.StatusChip
 import io.github.teoang.haltnow.ui.components.WhatsNewBanner
 import io.github.teoang.haltnow.ui.components.WhatsNewDialog
+import io.github.teoang.haltnow.ui.profile.displayName
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import io.github.teoang.haltnow.update.Release
+import io.github.teoang.haltnow.update.UPDATE_FIELD
+import io.github.teoang.haltnow.update.UpdateState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +111,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
   // Checked again when the user comes back from a Settings page, right when GuardService
   // reconnects (#63), every second while it is disconnected, and every few seconds otherwise.
   val context = LocalContext.current
-  val guardRunning by io.github.teoang.haltnow.guard.GuardService.isRunning.collectAsStateWithLifecycle()
+  val guardRunning by GuardService.isRunning.collectAsStateWithLifecycle()
   var permissionsChecked by remember { mutableIntStateOf(0) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissionsChecked++ }
   val permissionTick = if (guardRunning) now / 5000 else now / 1000
@@ -277,7 +281,7 @@ private fun ProfileCard(
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(io.github.teoang.haltnow.ui.profile.displayName(profile.emoji, profile.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+          Text(displayName(profile.emoji, profile.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusChip(status, paused)
             if (pendingCount > 0) {
@@ -306,7 +310,7 @@ private fun ProfileCard(
   }
 }
 
-private fun summary(context: android.content.Context, p: Profile): String {
+private fun summary(context: Context, p: Profile): String {
   val parts = buildList {
     val blocked = p.appRules.values.count { it.access == AppRule.Access.BLOCKED }
     val apps = when {
@@ -523,7 +527,7 @@ private fun EmergencyCard(state: AppState, now: Long) {
     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Rounded.Warning, null)
       Column(Modifier.padding(start = 12.dp)) {
-        Text(stringResource(R.string.emergency_active), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.emergency_active), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.emergency_remaining, Format.duration(context, left)), style = MaterialTheme.typography.bodyMedium)
       }
     }
@@ -534,12 +538,11 @@ private fun EmergencyCard(state: AppState, now: Long) {
 private fun VacationCard(state: AppState) {
   val context = LocalContext.current
   val v = state.settings.vacation ?: return
-  Card(
-    modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.extraLarge) {
+  Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Rounded.BeachAccess, null)
       Column(Modifier.padding(start = 12.dp)) {
-        Text(stringResource(R.string.vacation_active), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.vacation_active), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.vacation_until, Format.dateTime(context, v.endsAt)), style = MaterialTheme.typography.bodyMedium)
       }
     }
@@ -572,7 +575,7 @@ private fun UpdateCard(
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.SystemUpdate, null)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-          Text(stringResource(R.string.update_available_home), style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(R.string.update_available_home), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
           when (update) {
             is UpdateState.Downloading -> Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodyMedium)
             is UpdateState.Installing -> Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyMedium)
@@ -614,7 +617,7 @@ private fun EmptyProfiles() {
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
-      textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+      textAlign = TextAlign.Center,
     )
   }
 }

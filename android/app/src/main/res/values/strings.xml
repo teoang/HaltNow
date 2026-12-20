@@ -349,7 +349,6 @@
     <string name="onb_recap_missing">Missing</string>
     <string name="onb_bypasses_title">Prevent bypasses mode</string>
     <string name="onb_bypasses_body">When on, Prevent bypasses mode stops you from trying to bypass HaltNow\'s protections.</string>
-    <string name="onb_bypasses_switch_hint">Needs device admin, so HaltNow can\'t be uninstalled while it\'s on.</string>
     <string name="onb_finish">Finish</string>
     <string name="a11y_required_title">HaltNow is off</string>
     <string name="a11y_required_body">Accessibility for HaltNow was turned off, so nothing can be blocked. Turn it back on to continue.</string>

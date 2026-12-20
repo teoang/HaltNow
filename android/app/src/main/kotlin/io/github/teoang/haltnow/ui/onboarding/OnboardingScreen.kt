@@ -542,7 +542,7 @@ internal fun OnboardingContent(
                 Column(Modifier.weight(1f)) {
                   Text(stringResource(R.string.setting_prevent_bypasses), style = MaterialTheme.typography.titleMedium)
                   Text(
-                    stringResource(R.string.onb_bypasses_switch_hint),
+                    stringResource(R.string.prevent_bypasses_desc),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )

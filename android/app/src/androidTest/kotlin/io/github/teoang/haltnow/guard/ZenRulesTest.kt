@@ -90,4 +90,32 @@ class ZenRulesTest {
     ZenRules.sync(context, state, conditions)
     assertEquals(secondId, ours().key)
   }
+
+  @Test fun allowAllNotificationsUsesFilterAllAndStaysActive() {
+    val allowAll = state.copy(
+      profiles = state.profiles.map {
+        it.copy(options = it.options.withDnd(DndKey.ALLOW_ALL_NOTIFICATIONS, 1))
+      },
+    )
+    ZenRules.sync(context, allowAll, conditions)
+    val (firstId, first) = ours()
+    assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, first.interruptionFilter)
+    assertTrue(first.deviceEffects!!.shouldDisplayGrayscale())
+    assertEquals(android.service.notification.Condition.STATE_TRUE, nm.getAutomaticZenRuleState(firstId))
+
+    // Syncing again keeps the same active rule without recreating or toggling it.
+    ZenRules.sync(context, allowAll, conditions)
+    assertEquals(firstId, ours().key)
+    assertEquals(android.service.notification.Condition.STATE_TRUE, nm.getAutomaticZenRuleState(firstId))
+
+    // Changing interruption filter outside HaltNow replaces the rule once.
+    nm.updateAutomaticZenRule(
+      firstId,
+      AutomaticZenRule.Builder(first).setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY).build(),
+    )
+    ZenRules.sync(context, allowAll, conditions)
+    val (secondId, second) = ours()
+    assertNotEquals(firstId, secondId)
+    assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, second.interruptionFilter)
+  }
 }

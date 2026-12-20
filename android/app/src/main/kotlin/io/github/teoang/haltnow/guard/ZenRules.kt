@@ -17,8 +17,8 @@ import io.github.teoang.haltnow.core.DndRules
 /**
  * Do Not Disturb through one AutomaticZenRule per profile (#52): Android's Do Not Disturb
  * settings list each one under the profile's name, and tapping it opens the profile. The rule
- * carries the profile's display effects (#64, #66) and leaves the notification policy to
- * Android's defaults.
+ * carries the profile's display effects and whether all notifications are allowed (#64, #66);
+ * when notifications are filtered, Android's defaults apply.
  */
 object ZenRules {
 
@@ -69,8 +69,8 @@ object ZenRules {
         }
       }
       val rule = nm.getAutomaticZenRule(id) ?: continue
-      val dndOn = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
-      for (on in DndRules.toSend(w, sent[id], dndOn)) {
+      val ruleOn = nm.getAutomaticZenRuleState(id) == Condition.STATE_TRUE
+      for (on in DndRules.toSend(w, sent[id], ruleOn)) {
         val summary = context.getString(if (on) R.string.dnd_rule_on else R.string.dnd_rule_off)
         nm.setAutomaticZenRuleState(id, Condition(rule.conditionId, summary, if (on) Condition.STATE_TRUE else Condition.STATE_FALSE))
         sent[id] = on
@@ -82,7 +82,10 @@ object ZenRules {
     AutomaticZenRule.Builder(w.name, conditionId(w.profileId, System.currentTimeMillis()))
       .setType(AutomaticZenRule.TYPE_OTHER)
       .setConfigurationActivity(ComponentName(context, MainActivity::class.java))
-      .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+      .setInterruptionFilter(
+        if (on(w.settings, DndKey.ALLOW_ALL_NOTIFICATIONS)) NotificationManager.INTERRUPTION_FILTER_ALL
+        else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+      )
       .setTriggerDescription(context.getString(R.string.dnd_rule_trigger))
       .setIconResId(R.drawable.ic_stat_haltnow)
       .setDeviceEffects(effects(w.settings))
@@ -102,6 +105,7 @@ object ZenRules {
     val e = rule.deviceEffects
     fun b(v: Boolean) = if (v) 1 else 0
     return mapOf(
+      DndKey.ALLOW_ALL_NOTIFICATIONS to b(rule.interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL),
       DndKey.GRAYSCALE to b(e?.shouldDisplayGrayscale() == true),
       DndKey.KEEP_SCREEN_DARK to b(e?.shouldSuppressAmbientDisplay() == true),
       DndKey.DIM_WALLPAPER to b(e?.shouldDimWallpaper() == true),

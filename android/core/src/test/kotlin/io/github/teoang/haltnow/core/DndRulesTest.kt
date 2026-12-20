@@ -20,15 +20,15 @@ class DndRulesTest {
 
   @Test fun `Do Not Disturb turned off by hand while the profile blocks is turned back on`() {
     val on = DndRules.Wanted("work", "Work", true)
-    assertEquals(listOf(false, true), DndRules.toSend(on, lastSent = true, dndOn = false))
-    assertEquals(emptyList<Boolean>(), DndRules.toSend(on, lastSent = true, dndOn = true))
+    assertEquals(listOf(false, true), DndRules.toSend(on, lastSent = true, ruleOn = false))
+    assertEquals(emptyList<Boolean>(), DndRules.toSend(on, lastSent = true, ruleOn = true))
   }
 
   @Test fun `state changes are sent once`() {
     val off = DndRules.Wanted("work", "Work", false)
-    assertEquals(listOf(false), DndRules.toSend(off, lastSent = true, dndOn = true))
-    assertEquals(emptyList<Boolean>(), DndRules.toSend(off, lastSent = false, dndOn = false))
-    assertEquals(listOf(false, true), DndRules.toSend(off.copy(active = true), lastSent = false, dndOn = false))
+    assertEquals(listOf(false), DndRules.toSend(off, lastSent = true, ruleOn = true))
+    assertEquals(emptyList<Boolean>(), DndRules.toSend(off, lastSent = false, ruleOn = false))
+    assertEquals(listOf(false, true), DndRules.toSend(off.copy(active = true), lastSent = false, ruleOn = false))
   }
 
   @Test fun `rules of deleted profiles, or with the option off, are removed`() {

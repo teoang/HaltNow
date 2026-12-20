@@ -9,20 +9,24 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Display settings of a profile's Do Not Disturb mode (#64, #66). Every value is an Int
- * (0 = off, 1 = on). HaltNow only controls display effects and leaves the notification policy
- * to Android's defaults.
+ * Settings of a profile's Do Not Disturb mode (#64, #66). Every value is an Int
+ * (0 = off, 1 = on). HaltNow controls whether notifications are allowed at all and the mode's
+ * display effects; when notifications are filtered, Android's defaults apply.
  */
 @Serializable
-enum class DndKey(val default: Int = 0) {
+enum class DndKey(val default: Int = 0, private val allows: Boolean = false) {
+  ALLOW_ALL_NOTIFICATIONS(allows = true),
   GRAYSCALE,
   KEEP_SCREEN_DARK,
   DIM_WALLPAPER,
   DARK_THEME,
   ;
 
-  /** How much [value] restricts: turning an effect off (1 -> 0) loosens and waits for the delay. */
-  fun strictness(value: Int): Int = value
+  /**
+   * How much [value] restricts: turning a display effect off (1 -> 0) or allowing all
+   * notifications (0 -> 1) loosens and waits for the delay.
+   */
+  fun strictness(value: Int): Int = if (allows) 1 - value else value
 }
 
 /**

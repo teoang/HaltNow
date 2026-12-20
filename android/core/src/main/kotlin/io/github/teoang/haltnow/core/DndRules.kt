@@ -28,12 +28,12 @@ object DndRules {
   fun needsNewRule(current: Map<DndKey, Int>, w: Wanted): Boolean = current != w.settings
 
   /**
-   * The states to send Android for a rule, given the one sent last and whether Do Not Disturb
-   * is on. Turning Do Not Disturb off by hand pauses the rule until it goes off and on again:
-   * while the profile blocks, off then on puts it back (#52).
+   * The states to send Android for a rule, given the one sent last and whether the rule is
+   * currently active on Android. Turning a mode off by hand pauses the rule until it goes off
+   * and on again: while the profile blocks, off then on puts it back (#52).
    */
-  fun toSend(w: Wanted, lastSent: Boolean?, dndOn: Boolean): List<Boolean> = when {
-    w.active && !dndOn -> listOf(false, true)
+  fun toSend(w: Wanted, lastSent: Boolean?, ruleOn: Boolean): List<Boolean> = when {
+    w.active && !ruleOn -> listOf(false, true)
     lastSent == w.active -> emptyList()
     else -> listOf(w.active)
   }

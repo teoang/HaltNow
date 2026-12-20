@@ -23,7 +23,7 @@ import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 
-/** What a profile's Do Not Disturb changes on the display, for its row in Options (#66). */
+/** What a profile's Do Not Disturb changes, for its row in Options (#66). */
 fun dndEffects(context: Context, profile: Profile): String {
   val effects = DndKey.entries.filter { profile.options.dnd(it) == 1 }
   return if (effects.isEmpty()) context.getString(R.string.dnd_display_none)
@@ -31,8 +31,8 @@ fun dndEffects(context: Context, profile: Profile): String {
 }
 
 /**
- * Do Not Disturb's own page (#66): the option, then the display settings it applies. HaltNow
- * only controls display settings and leaves the notification policy to Android's defaults.
+ * Do Not Disturb's own page (#66): the option, whether all notifications are allowed, and the
+ * display settings it applies. When notifications are filtered, Android's defaults apply.
  */
 @Composable
 fun DndDisplayEditor(
@@ -71,9 +71,13 @@ fun DndDisplayEditor(
       )
       Column(Modifier.padding(horizontal = 16.dp)) { status(dndField) }
     }
-    // Display settings only exist while the option is on: they go with it.
+    // Mode settings only exist while the option is on: they go with it.
     AnimatedVisibility(visible = o.doNotDisturb) {
       Column {
+        SectionHeader(stringResource(R.string.dnd_notifications))
+        Group {
+          Toggle(DndKey.ALLOW_ALL_NOTIFICATIONS, R.string.dnd_allow_all_notifications_desc)
+        }
         SectionHeader(stringResource(R.string.dnd_display))
         Group {
           Toggle(DndKey.GRAYSCALE, R.string.dnd_grayscale_desc)

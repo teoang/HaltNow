@@ -235,6 +235,7 @@ class PendingSwitchesTest {
     compose.onNodeWithText("Do Not Disturb").performScrollTo().performClick()
     compose.waitForIdle()
 
+    compose.onNodeWithText("Enable dark theme").performScrollTo()
     switchForRow("Enable dark theme").assertIsOn().assertIsEnabled()
     switchForRow("Enable dark theme").performClick()
     compose.waitForIdle()
@@ -245,18 +246,30 @@ class PendingSwitchesTest {
     )
     switchForRow("Enable dark theme").assertIsOn().assertIsNotEnabled()
     // Tapping the row text while pending must not cancel or re-trigger the change.
-    compose.onNodeWithText("Enable dark theme").performClick()
+    compose.onNodeWithText("Enable dark theme").performScrollTo().performClick()
     compose.waitForIdle()
     assertEquals(
       SetDnd("work", DndKey.DARK_THEME, 0),
       app.repository.state.value.pendingOn("p/work/dnd/DARK_THEME")?.change,
     )
 
-    // Cancelling via the Cancel button re-enables Enable dark theme.
+    // Cancelling via the Cancel button re-enables Enable dark theme (scroll footer first so the Done FAB doesn't cover Cancel).
+    compose.onNodeWithText("Unless all notifications", substring = true).performScrollTo()
     compose.onNodeWithText("Cancel").performClick()
     compose.waitForIdle()
     assertNull(app.repository.state.value.pendingOn("p/work/dnd/DARK_THEME"))
     switchForRow("Enable dark theme").assertIsOn().assertIsEnabled()
+
+    // Turning on Allow all notifications loosens and waits for the delay.
+    compose.onNodeWithText("Allow all notifications").performScrollTo()
+    switchForRow("Allow all notifications").assertIsOff().assertIsEnabled()
+    switchForRow("Allow all notifications").performClick()
+    compose.waitForIdle()
+    assertEquals(
+      SetDnd("work", DndKey.ALLOW_ALL_NOTIFICATIONS, 1),
+      app.repository.state.value.pendingOn("p/work/dnd/ALLOW_ALL_NOTIFICATIONS")?.change,
+    )
+    switchForRow("Allow all notifications").assertIsOff().assertIsNotEnabled()
   }
 
   @Test fun `DndDisplayEditor disables row click and switch when field is pending`() {

@@ -267,6 +267,9 @@
     <string name="option_dnd">Do Not Disturb</string>
     <string name="option_dnd_desc">Turns on while the profile blocks</string>
     <string name="change_in_dnd">Do Not Disturb: %1$s</string>
+    <string name="dnd_notifications">Notifications</string>
+    <string name="dnd_allow_all_notifications">Allow all notifications</string>
+    <string name="dnd_allow_all_notifications_desc">People, apps and sounds can interrupt</string>
     <string name="dnd_display">Display settings</string>
     <string name="dnd_display_none">No display changes</string>
     <string name="dnd_grayscale">Grayscale</string>
@@ -303,7 +306,7 @@
     <string name="app_sections_footer">The rest of each app stays usable.</string>
     <string name="short_youtube">YouTube Shorts</string>
     <string name="short_instagram">Instagram Reels</string>
-    <string name="dnd_footer">HaltNow only sets up the mode\'s display settings. Notifications follow Android\'s Do Not Disturb defaults.</string>
+    <string name="dnd_footer">Unless all notifications are allowed, notifications follow Android\'s Do Not Disturb defaults.</string>
     <string name="create_profile">Create profile</string>
 
     <!-- Onboarding -->

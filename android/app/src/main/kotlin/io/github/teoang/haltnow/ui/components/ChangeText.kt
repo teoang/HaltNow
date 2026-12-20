@@ -196,6 +196,7 @@ object ChangeText {
 
   fun dndTitle(context: Context, k: DndKey) = context.getString(
     when (k) {
+      DndKey.ALLOW_ALL_NOTIFICATIONS -> R.string.dnd_allow_all_notifications
       DndKey.GRAYSCALE -> R.string.dnd_grayscale
       DndKey.KEEP_SCREEN_DARK -> R.string.dnd_dark_screen
       DndKey.DIM_WALLPAPER -> R.string.dnd_dim_wallpaper

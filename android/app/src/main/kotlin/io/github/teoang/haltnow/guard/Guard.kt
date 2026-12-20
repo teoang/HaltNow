@@ -254,11 +254,21 @@ class Guard(private val service: GuardService) {
   private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); foreground?.let(::checkSite) } }
 
   private fun checkSite(pkg: String) {
-    if (pkg == Shorts.YOUTUBE) { checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts); return }
-    if (pkg == Reels.INSTAGRAM) { checkPlayerApp(pkg, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels); return }
+    if (pkg == Shorts.YOUTUBE) {
+      checkSections(
+        { checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts) },
+      )
+      return
+    }
+    if (pkg == Reels.INSTAGRAM) {
+      checkSections({ checkPlayerApp(pkg, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels) })
+      return
+    }
     if (pkg == WhatsApp.PACKAGE) {
-      if (checkPlayerApp(pkg, WhatsApp.updatesIds, R.string.whatsapp_updates_label, BlockEngine::decideWhatsAppUpdates)) return
-      checkPlayerApp(pkg, WhatsApp.communitiesIds, R.string.whatsapp_communities_label, BlockEngine::decideWhatsAppCommunities)
+      checkSections(
+        { checkPlayerApp(pkg, WhatsApp.updatesIds, R.string.whatsapp_updates_label, BlockEngine::decideWhatsAppUpdates) },
+        { checkPlayerApp(pkg, WhatsApp.communitiesIds, R.string.whatsapp_communities_label, BlockEngine::decideWhatsAppCommunities) },
+      )
       return
     }
     val bar = readBar(pkg) ?: return
@@ -296,17 +306,30 @@ class Guard(private val service: GuardService) {
   }
 
   /**
-   * A section inside an app (YouTube Shorts #27, Instagram Reels, WhatsApp's Updates and
-   * Communities): Back leaves it, the rest of the app stays usable. Returns whether it blocked.
+   * The sections of one app, checked in turn until one blocks. Back is counted across them, so
+   * after a few tries in any of them the app is left: it is reset only when none is shown.
    */
-  private fun checkPlayerApp(pkg: String, playerIds: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?): Boolean {
+  private fun checkSections(vararg checks: () -> Boolean) {
+    if (checks.none { it() }) siteBacks = 0
+  }
+
+  private fun checkPlayerApp(pkg: String, ids: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?): Boolean =
+    checkPlayerApp(pkg, { root -> ids.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } } }, label, decide)
+
+  /**
+   * A section inside an app (YouTube Shorts #27, Instagram Reels, WhatsApp's
+   * Updates and Communities), told by [shown]: Back leaves it, the rest of the app stays usable.
+   * Returns whether it blocked.
+   */
+  private fun checkPlayerApp(
+    pkg: String,
+    shown: (AccessibilityNodeInfo) -> Boolean,
+    label: Int,
+    decide: (AppState, Conditions) -> BlockReason?,
+  ): Boolean {
     val reason = decide(repo.state.value, conditions()) ?: return false
     val root = rootOf(pkg) ?: return false
-    val playing = playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } }
-    if (!playing) {
-      siteBacks = 0
-      return false
-    }
+    if (!shown(root)) return false
     siteBacks++
     val action = if (siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
     block(Banner.Blocked(service.getString(label), reason), action)

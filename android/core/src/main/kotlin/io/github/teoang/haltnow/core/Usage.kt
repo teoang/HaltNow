@@ -60,8 +60,24 @@ object UsageCounter {
   }
 }
 
-/** An activity of [pkg] coming to the front ([resumed]) or leaving it. */
-data class AppEvent(val time: Long, val pkg: String, val className: String, val resumed: Boolean)
+/** What the phone itself did: the screen, the lock screen, shutting down and starting up. */
+enum class DeviceEvent { SCREEN_ON, SCREEN_OFF, LOCKED, UNLOCKED, SHUTDOWN, STARTUP }
+
+/**
+ * An activity of [pkg] coming to the front ([resumed]) or leaving it, or, with [device], the
+ * phone changing state.
+ */
+data class AppEvent(
+  val time: Long,
+  val pkg: String,
+  val className: String,
+  val resumed: Boolean,
+  val device: DeviceEvent? = null,
+) {
+  companion object {
+    fun device(time: Long, event: DeviceEvent) = AppEvent(time, "", "", false, event)
+  }
+}
 
 /** A stretch of time [pkg] was in front. [isOpen]: the user came to it from another app. */
 data class Session(val pkg: String, val start: Long, val end: Long, val isOpen: Boolean)
@@ -118,43 +134,83 @@ object UsageFromEvents {
    * Foreground sessions from [events] (sorted or not), between [from] and [now]. Activities of
    * the same app one after another make one open; coming back to the same app (after the lock
    * screen) isn't a new open, coming back from another app (the launcher too) is.
+   *
+   * Only time with the screen on and the phone unlocked counts, like Digital Wellbeing: an app
+   * in front with the screen off or over the lock screen (an alarm, an app locker) isn't being
+   * used. Before the first screen event the screen counts as on and unlocked.
+   *
+   * [events] may start before [from]: a session already going at [from] counts from there,
+   * without being an open.
    */
   fun sessions(events: List<AppEvent>, from: Long, now: Long): List<Session> {
     val out = ArrayList<Session>()
-    var cur: String? = null
-    var curStart = 0L
-    var curOpen = false
+    var cur: String? = null // The app in front, by its activities.
     val resumed = HashSet<String>()
-    var last: String? = null
-    fun close(t: Long) {
-      val pkg = cur ?: return
-      if (t > curStart) out += Session(pkg, curStart, t, curOpen)
-      else if (curOpen) out += Session(pkg, curStart, curStart, true)
-      cur = null
-      resumed.clear()
+    var last: String? = null // The last app that came to the front.
+    var open = false // [cur] came from another app, and that open isn't in [out] yet.
+    var screenOn = true
+    var locked = false
+    var since = 0L // Start of the stretch being counted.
+    fun counting() = cur != null && screenOn && !locked
+    fun stop(t: Long) {
+      if (!counting()) return
+      if (t > since || open) out += Session(cur!!, since, t, open)
+      open = false
     }
-    for (e in events.sortedBy { it.time }) {
-      if (e.resumed) {
+    fun start(t: Long) { if (counting()) since = t }
+    // After a reboot Android writes the screen events of the boot all at the same time, in any
+    // order. Turning off goes first, so a tie ends with the phone on and unlocked: an app then
+    // counts only once it comes to the front.
+    val sorted = events.sortedWith(compareBy({ it.time }, { rank(it) }))
+    for (e in sorted) {
+      val t = e.time
+      val device = e.device
+      if (device != null) {
+        stop(t)
+        when (device) {
+          DeviceEvent.SCREEN_ON -> screenOn = true
+          DeviceEvent.SCREEN_OFF -> screenOn = false
+          DeviceEvent.LOCKED -> locked = true
+          DeviceEvent.UNLOCKED -> locked = false
+          // Nothing stays in front across a reboot.
+          DeviceEvent.SHUTDOWN -> { cur = null; resumed.clear() }
+          DeviceEvent.STARTUP -> { cur = null; resumed.clear(); screenOn = true; locked = false }
+        }
+        start(t)
+      } else if (e.resumed) {
         if (cur == e.pkg) { resumed += e.className; continue }
-        close(e.time)
+        stop(t)
         cur = e.pkg
-        curStart = e.time
-        curOpen = last != e.pkg
+        resumed.clear()
         resumed += e.className
+        open = last != e.pkg
         last = e.pkg
-      } else {
-        if (cur == e.pkg) {
-          resumed -= e.className
-          if (resumed.isEmpty()) close(e.time)
-        } else if (cur == null && last == null) {
-          // In front since before [from]: count from there, not as an open.
-          out += Session(e.pkg, from, e.time, false)
-          last = e.pkg
+        start(t)
+      } else if (cur == e.pkg) {
+        // An app leaving the front without being seen coming to it isn't counted: since when it
+        // was there is unknown, and counting from [from] turned seconds into hours.
+        resumed -= e.className
+        if (resumed.isEmpty()) {
+          stop(t)
+          cur = null
+          open = false
         }
       }
     }
-    close(now)
-    return out.filter { it.end >= from }.map { if (it.start < from) it.copy(start = from) else it }
+    stop(now)
+    return out.filter { it.end >= from }.map { if (it.start < from) it.copy(start = from, isOpen = false) else it }
+  }
+
+  /**
+   * Order of events at the same time: shutting down and starting up, the screen turning off or
+   * locking, apps, then the screen turning on or unlocking.
+   */
+  private fun rank(e: AppEvent): Int = when (e.device) {
+    DeviceEvent.SHUTDOWN -> 0
+    DeviceEvent.STARTUP -> 1
+    DeviceEvent.SCREEN_OFF, DeviceEvent.LOCKED -> 2
+    null -> 3
+    DeviceEvent.SCREEN_ON, DeviceEvent.UNLOCKED -> 4
   }
 
   /**

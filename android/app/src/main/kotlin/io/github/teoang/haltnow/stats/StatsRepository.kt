@@ -113,7 +113,7 @@ class StatsRepository(
       synchronized(lock) {
         val old = _log.value.days[key]
         // Nothing left in Android for that day: keep what was saved, if anything.
-        if (events.isEmpty() && source.unlocks.isEmpty()) {
+        if (events.none { it.time >= start } && source.unlocks.isEmpty()) {
           if (old != null) _log.value = _log.value.copy(final = _log.value.final + key)
           return@synchronized
         }

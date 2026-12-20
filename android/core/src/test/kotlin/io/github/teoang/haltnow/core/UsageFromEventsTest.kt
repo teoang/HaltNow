@@ -78,6 +78,82 @@ class UsageFromEventsTest {
     assertNull(usage(events, "2026-12-09T12:00").opensByApp[insta])
   }
 
+  @Test fun `an app seen only leaving the front isn't counted from the day start`() {
+    // Regression: events read from 9:13:31 saw Andoff leave at 9:13:36 but not come at 9:13:30,
+    // and Statistics showed 5 h 13 min (4:00 to 9:13) for a few seconds of use.
+    val andoff = "app.plucky.dpc"
+    val events = listOf(off("2026-12-09T09:13:36", andoff), on("2026-12-09T09:13:58", launcher))
+    val sessions = UsageFromEvents.sessions(events, at("2026-12-09T04:00"), at("2026-12-09T09:15"))
+    assertEquals(listOf(Session(launcher, at("2026-12-09T09:13:58"), at("2026-12-09T09:15"), true)), sessions)
+  }
+
+  @Test fun `an app already in front at the day start counts from there, without an open`() {
+    val events = listOf(on("2026-12-09T03:50", insta), off("2026-12-09T04:10", insta))
+    val sessions = UsageFromEvents.sessions(events, at("2026-12-09T04:00"), at("2026-12-09T05:00"))
+    assertEquals(listOf(Session(insta, at("2026-12-09T04:00"), at("2026-12-09T04:10"), false)), sessions)
+  }
+
+  private fun device(iso: String, event: DeviceEvent) = AppEvent.device(at(iso), event)
+
+  @Test fun `the phone shutting down ends the app in front`() {
+    val events = listOf(
+      // No pause from Instagram: the phone shut down at 10:05 and was off until 10:30.
+      on("2026-12-09T10:00", insta), device("2026-12-09T10:05", DeviceEvent.SHUTDOWN),
+      device("2026-12-09T10:30", DeviceEvent.STARTUP),
+      on("2026-12-09T10:30", insta), off("2026-12-09T10:31", insta),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(6 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(1, u.opensByApp[insta])
+  }
+
+  @Test fun `an app left in front with the screen off counts again only once the screen is on`() {
+    val events = listOf(
+      // Instagram never paused: the screen was off from 10:05 to 10:30.
+      on("2026-12-09T10:00", insta), device("2026-12-09T10:05", DeviceEvent.SCREEN_OFF),
+      device("2026-12-09T10:30", DeviceEvent.SCREEN_ON), off("2026-12-09T10:31", insta),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(6 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(1, u.opensByApp[insta])
+  }
+
+  @Test fun `an app coming to the front with the screen off isn't counted until the screen is on`() {
+    // An app locker or an alarm opening at night, over the lock screen, until the morning unlock.
+    val locker = "app.plucky.dpc"
+    val events = listOf(
+      device("2026-12-09T01:00", DeviceEvent.SCREEN_OFF), device("2026-12-09T01:00", DeviceEvent.LOCKED),
+      on("2026-12-09T02:00", locker),
+      device("2026-12-09T09:00", DeviceEvent.SCREEN_ON), device("2026-12-09T09:00:30", DeviceEvent.UNLOCKED),
+      off("2026-12-09T09:01", locker),
+    )
+    val sessions = UsageFromEvents.sessions(events, at("2026-12-09T04:00"), at("2026-12-09T10:00"))
+    assertEquals(listOf(Session(locker, at("2026-12-09T09:00:30"), at("2026-12-09T09:01"), true)), sessions)
+  }
+
+  @Test fun `time on the lock screen doesn't count, unlocking back into the same app isn't an open`() {
+    val events = listOf(
+      on("2026-12-09T10:00", insta),
+      device("2026-12-09T10:05", DeviceEvent.LOCKED),
+      device("2026-12-09T10:20", DeviceEvent.UNLOCKED), off("2026-12-09T10:25", insta),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(10 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(1, u.opensByApp[insta])
+  }
+
+  @Test fun `after a reboot the screen events of the boot, in any order, leave the phone on and unlocked`() {
+    // Seen on a Pixel 9: everything written at the same millisecond after the first unlock.
+    val boot = listOf(
+      device("2026-12-09T10:00", DeviceEvent.UNLOCKED), device("2026-12-09T10:00", DeviceEvent.LOCKED),
+      device("2026-12-09T10:00", DeviceEvent.SCREEN_ON), device("2026-12-09T10:00", DeviceEvent.SCREEN_OFF),
+      device("2026-12-09T10:00", DeviceEvent.STARTUP),
+    )
+    val events = listOf(device("2026-12-09T09:59", DeviceEvent.SHUTDOWN)) + boot +
+      listOf(on("2026-12-09T10:01", insta), off("2026-12-09T10:04", insta))
+    assertEquals(3 * MINUTE_MS, usage(events, "2026-12-09T12:00").msByApp[insta])
+  }
+
   @Test fun `a gap in the record is filled from the rules, so a stopped HaltNow loses nothing`() {
     // Last recorded at 9:30, HaltNow stopped until 11:00.
     val log = ActiveLog(mapOf("work" to listOf(Span(at("2026-12-09T09:00"), at("2026-12-09T09:30")))), at("2026-12-09T09:30"))

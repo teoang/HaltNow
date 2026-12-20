@@ -27,9 +27,9 @@ object Format {
     return if (parts.isEmpty()) context.getString(R.string.unit_seconds, 0L) else parts.joinToString(" ")
   }
 
-  /** Screen time: "2 h 14 min", "3 h", "45 min", "0 min" (seconds dropped). */
+  /** Screen time: "2 h 14 min", "3 h", "45 min", "0 min" (rounded to the nearest minute). */
   fun hoursMinutes(context: Context, ms: Long): String {
-    val minutes = ms.coerceAtLeast(0) / 60_000
+    val minutes = (ms.coerceAtLeast(0) + 30_000) / 60_000
     val h = minutes / 60
     val m = minutes % 60
     val parts = buildList {

@@ -59,8 +59,8 @@ object Stats {
 
   /**
    * Screen time and unlocks of the day [dayStart, dayEnd) from Android's usage events.
-   * [excluded] (launcher, System UI, HaltNow) doesn't count as screen time. Blocked attempts
-   * are kept from [old].
+   * [excluded] (launcher, System UI) doesn't count as screen time. Blocked attempts are kept from
+   * [old].
    */
   fun usage(old: DayStats, sessions: List<Session>, unlocks: List<Long>, excluded: Set<String>, dayStart: Long, dayEnd: Long): DayStats {
     val byHour = LongArray(24)

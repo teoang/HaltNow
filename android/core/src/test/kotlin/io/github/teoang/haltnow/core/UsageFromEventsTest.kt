@@ -199,4 +199,60 @@ class UsageFromEventsTest {
     val second = left + listOf(off("2026-12-09T10:14", launcher), on("2026-12-09T10:14", insta))
     assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, decideAt(second, "2026-12-09T10:14")?.kind)
   }
+
+  @Test fun `a cancelled gesture swipe keeps counting the app underneath without adding an open`() {
+    // Regression: starting a swipe to Home/Recents and cancelling emits RESUMED + PAUSED for the
+    // launcher while the app stays resumed. Previously that cleared the app and dropped the rest
+    // of the session.
+    val events = listOf(
+      on("2026-12-09T10:00", insta),
+      on("2026-12-09T10:01", launcher),
+      off("2026-12-09T10:01", launcher),
+      off("2026-12-09T10:05", insta),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(5 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(1, u.opensByApp[insta])
+  }
+
+  @Test fun `a cancelled gesture swipe keeps the active open allowed under a 1-open limit`() {
+    val oneOpen = strict(work().copy(appRules = mapOf(insta to AppRule.limited(null, 1))))
+    val events = listOf(
+      on("2026-12-09T10:00", insta),
+      on("2026-12-09T10:01", launcher),
+      off("2026-12-09T10:01", launcher),
+    )
+    val c = cond("2026-12-09T10:03")
+    val log = UsageFromEvents.record(ActiveLog(), oneOpen, c)
+    val sessions = UsageFromEvents.sessions(events, UsageFromEvents.dayStart(oneOpen, c.now, c.zone), c.now)
+    val ledger = UsageLedger(UsageFromEvents.usage(oneOpen, log, sessions, setOf(launcher), c), log)
+    assertNull(BlockEngine.decideApp(oneOpen, insta, c.copy(usage = ledger), setOf(launcher)))
+  }
+
+  @Test fun `a delayed stop from a previous instance of the same class does not cut off the new one`() {
+    // Seen in Settings (SubSettings -> SubSettings): instance 1 pauses, instance 2 resumes, then
+    // instance 1 emits ACTIVITY_STOPPED with the same class name.
+    val events = listOf(
+      on("2026-12-09T10:00", insta, "Sub"),
+      off("2026-12-09T10:01", insta, "Sub"),
+      on("2026-12-09T10:01", insta, "Sub"),
+      AppEvent(at("2026-12-09T10:01"), insta, "Sub", false, stopped = true),
+      off("2026-12-09T10:05", insta, "Sub"),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(5 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(1, u.opensByApp[insta])
+  }
+
+  @Test fun `stopping a background activity without a pause removes it from the stack cleanly`() {
+    // Android sometimes emits ACTIVITY_STOPPED without ACTIVITY_PAUSED when another app takes over.
+    val events = listOf(
+      on("2026-12-09T10:00", insta, "Main"),
+      on("2026-12-09T10:01", launcher, "Home"),
+      AppEvent(at("2026-12-09T10:01"), insta, "Main", false, stopped = true),
+      off("2026-12-09T10:02", launcher, "Home"),
+    )
+    val u = usage(events, "2026-12-09T10:10")
+    assertEquals(1 * MINUTE_MS, u.msByApp[insta])
+  }
 }

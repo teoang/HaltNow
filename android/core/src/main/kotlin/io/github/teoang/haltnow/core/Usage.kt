@@ -73,6 +73,8 @@ data class AppEvent(
   val className: String,
   val resumed: Boolean,
   val device: DeviceEvent? = null,
+  /** True for ACTIVITY_STOPPED: only clears a non-top activity so a previous instance's delayed stop cannot end a newly resumed instance of the same class. */
+  val stopped: Boolean = false,
 ) {
   companion object {
     fun device(time: Long, event: DeviceEvent) = AppEvent(time, "", "", false, event)
@@ -142,19 +144,24 @@ object UsageFromEvents {
    * [events] may start before [from]: a session already going at [from] counts from there,
    * without being an open.
    */
+  private data class ActivityKey(val pkg: String, val className: String)
+
   fun sessions(events: List<AppEvent>, from: Long, now: Long): List<Session> {
     val out = ArrayList<Session>()
-    var cur: String? = null // The app in front, by its activities.
-    val resumed = HashSet<String>()
+    // Stack of currently resumed activities (top = last). Multiple activities can be resumed at
+    // once — e.g. the launcher during a cancelled gesture swipe or split-screen — so pausing the
+    // top one resumes counting what is still open underneath.
+    val stack = ArrayList<ActivityKey>()
     var last: String? = null // The last app that came to the front.
-    var open = false // [cur] came from another app, and that open isn't in [out] yet.
+    var open = false // Top app came from another app, and that open isn't in [out] yet.
     var screenOn = true
     var locked = false
     var since = 0L // Start of the stretch being counted.
-    fun counting() = cur != null && screenOn && !locked
+    fun cur(): String? = stack.lastOrNull()?.pkg
+    fun counting() = cur() != null && screenOn && !locked
     fun stop(t: Long) {
       if (!counting()) return
-      if (t > since || open) out += Session(cur!!, since, t, open)
+      if (t > since || open) out += Session(cur()!!, since, t, open)
       open = false
     }
     fun start(t: Long) { if (counting()) since = t }
@@ -173,27 +180,49 @@ object UsageFromEvents {
           DeviceEvent.LOCKED -> locked = true
           DeviceEvent.UNLOCKED -> locked = false
           // Nothing stays in front across a reboot.
-          DeviceEvent.SHUTDOWN -> { cur = null; resumed.clear() }
-          DeviceEvent.STARTUP -> { cur = null; resumed.clear(); screenOn = true; locked = false }
+          DeviceEvent.SHUTDOWN -> stack.clear()
+          DeviceEvent.STARTUP -> { stack.clear(); screenOn = true; locked = false }
         }
         start(t)
       } else if (e.resumed) {
-        if (cur == e.pkg) { resumed += e.className; continue }
+        val key = ActivityKey(e.pkg, e.className)
+        val prev = cur()
+        if (prev == e.pkg) {
+          stack.remove(key)
+          stack += key
+          continue
+        }
         stop(t)
-        cur = e.pkg
-        resumed.clear()
-        resumed += e.className
+        stack.remove(key)
+        stack += key
         open = last != e.pkg
         last = e.pkg
         start(t)
-      } else if (cur == e.pkg) {
+      } else if (e.stopped) {
+        // Android occasionally emits ACTIVITY_STOPPED without ACTIVITY_PAUSED when another
+        // activity takes over. Only remove non-top entries so a previous instance's delayed
+        // ACTIVITY_STOPPED cannot cut off a newly resumed instance of the same class.
+        val idx = stack.indexOf(ActivityKey(e.pkg, e.className))
+        if (idx in 0 until stack.lastIndex) stack.removeAt(idx)
+      } else {
         // An app leaving the front without being seen coming to it isn't counted: since when it
         // was there is unknown, and counting from [from] turned seconds into hours.
-        resumed -= e.className
-        if (resumed.isEmpty()) {
+        val key = ActivityKey(e.pkg, e.className)
+        val idx = stack.indexOf(key)
+        if (idx < 0) continue
+        val wasTop = idx == stack.lastIndex
+        val nextPkg = if (wasTop) stack.getOrNull(idx - 1)?.pkg else cur()
+        if (wasTop && nextPkg != e.pkg) {
           stop(t)
-          cur = null
+          stack.removeAt(idx)
           open = false
+          if (nextPkg != null) {
+            // Returning to an already-resumed activity underneath isn't a new open.
+            last = nextPkg
+            start(t)
+          }
+        } else {
+          stack.removeAt(idx)
         }
       }
     }
@@ -220,12 +249,8 @@ object UsageFromEvents {
   fun usage(state: AppState, log: ActiveLog, sessions: List<Session>, excluded: Set<String>, c: Conditions): Map<String, ProfileUsage> {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
     val lastPkg = sessions.lastOrNull()?.pkg?.takeIf { it !in excluded }
-    val lastRunStart = if (lastPkg != null) {
-      var i = sessions.lastIndex
-      while (i > 0 && sessions[i - 1].pkg == lastPkg) i--
-      sessions[i].takeIf { it.isOpen }?.start
-    } else null
     val counted = sessions.filter { it.pkg !in excluded }
+    val lastRunStart = if (lastPkg != null) counted.lastOrNull { it.pkg == lastPkg && it.isOpen }?.start else null
     return state.profiles.filter { it.hasLimits() }.associate { p ->
       val spans = log.byProfile[p.id].orEmpty()
       val ms = HashMap<String, Long>()

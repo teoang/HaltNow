@@ -61,16 +61,18 @@ class ProtectionService : Service() {
     private var stopWanted = false
 
     /**
-     * Shows today's screen time in the ongoing notification, in whole minutes: nothing is posted
-     * while the minutes stay the same.
+     * Shows today's screen time in the ongoing notification, in rounded minutes: nothing is
+     * posted while the displayed minute stays the same.
      */
     fun showScreenTime(context: Context, ms: Long?) {
-      if (ms?.div(60_000) == shownMs?.div(60_000)) return
+      if (roundedMinutes(ms) == roundedMinutes(shownMs)) return
       shownMs = ms
       if (!GuardService.isEnabled(context)) return
       runCatching { context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, ms)) }
         .onFailure { Log.w("HaltNow", "Protection notification not updated", it) }
     }
+
+    private fun roundedMinutes(ms: Long?): Long? = ms?.let { (it.coerceAtLeast(0) + 30_000) / 60_000 }
 
     /** Called by the accessibility service, which may start a foreground service from the background. */
     fun start(context: Context) {
@@ -107,7 +109,7 @@ class ProtectionService : Service() {
 
     /** Notification text: "2 h 14 min of screen time today", "Less than 1 min of screen time today". */
     private fun screenTimeText(context: Context, ms: Long): String =
-      if (ms < 60_000) context.getString(R.string.screen_time_today_none)
+      if (ms < 30_000) context.getString(R.string.screen_time_today_none)
       else context.getString(R.string.screen_time_today, Format.hoursMinutes(context, ms))
   }
 }

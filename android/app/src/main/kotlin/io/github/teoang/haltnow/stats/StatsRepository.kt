@@ -62,12 +62,12 @@ class StatsRepository(
 
   fun hasUsageAccess(): Boolean = PermissionCheck.usageAccess(context)
 
-  /** Screen time doesn't count the launcher, System UI and HaltNow itself. */
+  /** Screen time doesn't count the launcher and System UI. */
   private fun excluded(): Set<String> {
     val now = System.currentTimeMillis()
     if (excludedAt == 0L || now - excludedAt > 5 * 60_000) {
       excludedAt = now
-      excluded = setOfNotNull(installed.defaultLauncher(), context.packageName, "com.android.systemui")
+      excluded = setOfNotNull(installed.defaultLauncher(), "com.android.systemui")
     }
     return excluded
   }

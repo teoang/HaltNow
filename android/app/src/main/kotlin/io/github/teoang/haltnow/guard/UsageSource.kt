@@ -49,6 +49,7 @@ class UsageSource(context: Context) {
       val ev = when (e.eventType) {
         UsageEvents.Event.ACTIVITY_RESUMED -> AppEvent(e.timeStamp, e.packageName, e.className.orEmpty(), true)
         UsageEvents.Event.ACTIVITY_PAUSED -> AppEvent(e.timeStamp, e.packageName, e.className.orEmpty(), false)
+        UsageEvents.Event.ACTIVITY_STOPPED -> AppEvent(e.timeStamp, e.packageName, e.className.orEmpty(), false, stopped = true)
         UsageEvents.Event.SCREEN_INTERACTIVE -> AppEvent.device(e.timeStamp, DeviceEvent.SCREEN_ON)
         UsageEvents.Event.SCREEN_NON_INTERACTIVE -> AppEvent.device(e.timeStamp, DeviceEvent.SCREEN_OFF)
         UsageEvents.Event.KEYGUARD_SHOWN -> AppEvent.device(e.timeStamp, DeviceEvent.LOCKED)
@@ -60,7 +61,7 @@ class UsageSource(context: Context) {
         }
         else -> continue
       }
-      if (ev !in seen) events += ev
+      if (seen.add(ev)) events += ev
     }
     // Only up to the last event Android gave: what an empty or late answer missed is asked again
     // next time instead of being skipped for good.

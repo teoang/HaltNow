@@ -45,6 +45,7 @@ fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Mo
       FilledTonalButton(onClick = { add(3_600) }, enabled = !full) { Text(stringResource(R.string.delay_add_hour)) }
       FilledTonalButton(onClick = { add(600) }, enabled = !full) { Text(stringResource(R.string.delay_add_10min)) }
       FilledTonalButton(onClick = { add(60) }, enabled = !full) { Text(stringResource(R.string.delay_add_min)) }
+      FilledTonalButton(onClick = { add(1) }, enabled = !full) { Text(stringResource(R.string.delay_add_sec)) }
       OutlinedButton(onClick = { tick(); onChange(0) }, enabled = seconds > 0) { Text(stringResource(R.string.delay_reset)) }
     }
   }

@@ -58,7 +58,17 @@ object Format {
     (appliesAt - maxOf(now, createdAt)).coerceAtLeast(0)
 
   /** Delay value as shown big in the picker: "1 min", "1 h 30 min", "0 s". */
-  fun delay(context: Context, seconds: Long): String = duration(context, seconds * 1000)
+  /** The Time Delay to the second, every unit shown: "1 d 2 h 5 s". */
+  fun delay(context: Context, seconds: Long): String {
+    val total = seconds.coerceAtLeast(0)
+    val parts = buildList {
+      if (total >= 86_400) add(context.getString(R.string.unit_days, total / 86_400))
+      if (total % 86_400 >= 3600) add(context.getString(R.string.unit_hours, total % 86_400 / 3600))
+      if (total % 3600 >= 60) add(context.getString(R.string.unit_minutes, total % 3600 / 60))
+      if (total % 60 > 0) add(context.getString(R.string.unit_seconds, total % 60))
+    }
+    return if (parts.isEmpty()) context.getString(R.string.unit_seconds, 0L) else parts.joinToString(" ")
+  }
 
   fun time(context: Context, epochMs: Long): String {
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"

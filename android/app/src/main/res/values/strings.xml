@@ -54,6 +54,7 @@
     <string name="delay_add_hour">+1 h</string>
     <string name="delay_add_10min">+10 m</string>
     <string name="delay_add_min">+1 m</string>
+    <string name="delay_add_sec">+1 s</string>
     <string name="delay_reset">Reset</string>
     <string name="delay_desc">Changes that weaken your rules wait %1$s before taking effect. Making rules stricter is always immediate.</string>
     <string name="delay_desc_zero">Changes take effect right away. Set a time delay so weakening your rules has to wait.</string>

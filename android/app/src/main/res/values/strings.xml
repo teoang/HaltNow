@@ -290,8 +290,8 @@
     <string name="wizard_name">Name your profile</string>
     <string name="wizard_name_hint">Pick something that tells you what it\'s for.</string>
     <string name="wizard_options">Options</string>
-    <string name="section_short_videos">Short videos</string>
-    <string name="short_videos_footer">Blocked in the app and on the website.</string>
+    <string name="section_app_sections">App sections</string>
+    <string name="app_sections_footer">The rest of each app stays usable. Shorts and Reels are also blocked on the website.</string>
     <string name="short_youtube">YouTube Shorts</string>
     <string name="short_instagram">Instagram Reels</string>
     <string name="dnd_footer">HaltNow only sets up the mode\'s display settings. Notifications follow Android\'s Do Not Disturb defaults.</string>
@@ -562,7 +562,7 @@
     <string name="stats_by_hour_unlocks">Unlocks by hour</string>
     <string name="stats_by_day_screen">Screen time per day</string>
     <string name="stats_by_day_unlocks">Unlocks per day</string>
-    <string name="stats_blocked_split">Apps %1$d · Websites %2$d · Shorts and Reels %3$d</string>
+    <string name="stats_blocked_split">Apps %1$d · Websites %2$d · App sections %3$d</string>
     <string name="stats_top_apps">Most used apps</string>
     <string name="stats_no_data">No data yet</string>
     <string name="stats_private">Statistics stay on your phone and are never sent.</string>

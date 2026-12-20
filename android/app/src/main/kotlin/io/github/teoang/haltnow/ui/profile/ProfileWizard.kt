@@ -48,6 +48,8 @@ import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
+import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.SubpageStack
 import java.util.UUID
@@ -57,7 +59,7 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false) {
   NAME(R.string.wizard_name),
   APPS(R.string.field_apps, true),
   SITES(R.string.field_sites, true),
-  SHORT_VIDEOS(R.string.section_short_videos, true),
+  APP_SECTIONS(R.string.section_app_sections, true),
   WHEN(R.string.field_when),
   PLACES(R.string.field_place, true),
   OPTIONS(R.string.wizard_options),
@@ -132,7 +134,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
               WizardStep.APPS -> profile.appRules.isEmpty() && profile.otherApps == AppAccess.ALLOWED &&
                 profile.screenTimeMinutes == null
               WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
-              WizardStep.SHORT_VIDEOS -> !profile.options.blockShorts && !profile.options.blockReels
+              WizardStep.APP_SECTIONS -> ProfileOption.entries.none { it.group == ProfileOption.Group.APP_SECTIONS && profile.options.get(it) }
               WizardStep.PLACES -> profile.places.isEmpty()
               else -> false
             }
@@ -187,9 +189,9 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         }
         WizardStep.APPS -> AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed)
         WizardStep.SITES -> SitesEditor(profile, { profile = it }, listPadding, header = title)
-        WizardStep.SHORT_VIDEOS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+        WizardStep.APP_SECTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
-          ShortVideosEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
+          AppSectionsEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
         }
         WizardStep.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }

@@ -340,12 +340,12 @@ enum class ProfileOption(val group: Group) {
   PAUSE_PLAYBACK(Group.WHILE_BLOCKING),
   HIDE_NOTIFICATIONS(Group.WHILE_BLOCKING),
   DO_NOT_DISTURB(Group.WHILE_BLOCKING),
-  BLOCK_SHORTS(Group.SHORT_VIDEOS),
-  BLOCK_REELS(Group.SHORT_VIDEOS),
+  BLOCK_SHORTS(Group.APP_SECTIONS),
+  BLOCK_REELS(Group.APP_SECTIONS),
   ;
 
-  /** Where the option is set in a profile: its Apps page, Options, or Short videos. */
-  enum class Group { APPS, WHILE_BLOCKING, SHORT_VIDEOS }
+  /** Where the option is set in a profile: its Apps page, Options, or App sections. */
+  enum class Group { APPS, WHILE_BLOCKING, APP_SECTIONS }
 }
 
 @Serializable

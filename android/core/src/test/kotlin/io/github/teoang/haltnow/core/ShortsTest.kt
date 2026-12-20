@@ -66,10 +66,10 @@ class ShortsTest {
     assertTrue(add.state.profile("work")!!.options.blockReels)
   }
 
-  @Test fun `Shorts and Reels are the short videos options`() {
+  @Test fun `Shorts and Reels are the App sections options`() {
     assertEquals(
       listOf(ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_REELS),
-      ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS },
+      ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS },
     )
   }
 }

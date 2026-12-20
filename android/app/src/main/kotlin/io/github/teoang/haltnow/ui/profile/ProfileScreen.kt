@@ -64,7 +64,7 @@ import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 private enum class Section(val title: Int, val prefix: String) {
   APPS(R.string.field_apps, "app"),
   SITES(R.string.field_sites, "site"),
-  SHORT_VIDEOS(R.string.section_short_videos, "shorts"),
+  APP_SECTIONS(R.string.section_app_sections, "shorts"),
   WHEN(R.string.field_when, "when"),
   PLACE(R.string.field_place, "place"),
   OPTIONS(R.string.wizard_options, "option"),
@@ -79,7 +79,7 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.SITES -> rest.startsWith("site")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "windows"
     Section.PLACE -> rest == "place"
-    Section.SHORT_VIDEOS -> ProfileOption.entries.any { it.group == ProfileOption.Group.SHORT_VIDEOS && rest == optionField(it) }
+    Section.APP_SECTIONS -> ProfileOption.entries.any { it.group == ProfileOption.Group.APP_SECTIONS && rest == optionField(it) }
     Section.OPTIONS -> rest.startsWith("dnd/") ||
       ProfileOption.entries.any { it.group == ProfileOption.Group.WHILE_BLOCKING && rest == optionField(it) }
   }
@@ -206,8 +206,8 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
         section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
           OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)
         }
-        section == Section.SHORT_VIDEOS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          ShortVideosEditor(draft, edit, status, Modifier.padding(top = 8.dp), isPending = isPending)
+        section == Section.APP_SECTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+          AppSectionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), isPending = isPending)
         }
         else -> Column(
           Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),
@@ -228,7 +228,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
                 icon = when (s) {
                   Section.APPS -> Icons.Rounded.Apps
                   Section.SITES -> Icons.Rounded.Language
-                  Section.SHORT_VIDEOS -> Icons.Rounded.SmartDisplay
+                  Section.APP_SECTIONS -> Icons.Rounded.SmartDisplay
                   Section.WHEN -> Icons.Rounded.Schedule
                   Section.PLACE -> Icons.Rounded.Place
                   Section.OPTIONS -> Icons.Rounded.Tune
@@ -303,8 +303,8 @@ private fun sectionSummary(context: Context, s: Section, p: Profile, label: (Str
     Format.windows(context, p.windows),
   )
   Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
-  Section.SHORT_VIDEOS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS && p.options.get(it) }
-    .joinToString(", ") { context.getString(if (it == ProfileOption.BLOCK_SHORTS) R.string.short_youtube else R.string.short_instagram) }
+  Section.APP_SECTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS && p.options.get(it) }
+    .joinToString(", ") { context.getString(appSectionShort(it)) }
     .ifEmpty { context.getString(R.string.none) }
   Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
     .joinToString(", ") { ChangeText.optionTitle(context, it) }
@@ -328,4 +328,10 @@ fun appsSummary(context: Context, p: Profile, label: (String) -> String): String
     p.screenTimeMinutes?.let { add(context.getString(R.string.summary_screen_time, Format.duration(context, it * 60_000L))) }
   }
   return parts.joinToString(" · ").ifEmpty { context.getString(R.string.none) }
+}
+
+/** The short name of an App section, for the profile's summary. */
+private fun appSectionShort(o: ProfileOption): Int = when (o) {
+  ProfileOption.BLOCK_SHORTS -> R.string.short_youtube
+  else -> R.string.short_instagram
 }

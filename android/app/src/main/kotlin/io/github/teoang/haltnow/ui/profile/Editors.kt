@@ -96,6 +96,7 @@ import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
@@ -450,7 +451,7 @@ fun OptionsEditor(
 
 /** The parts of apps a profile blocks: YouTube Shorts and Instagram Reels for now (#27). */
 @Composable
-fun ShortVideosEditor(
+fun AppSectionsEditor(
   profile: Profile,
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
@@ -459,26 +460,41 @@ fun ShortVideosEditor(
 ) {
   val context = LocalContext.current
   Column(modifier) {
-    Group {
-      ProfileOption.entries.filter { it.group == ProfileOption.Group.SHORT_VIDEOS }.forEach { o ->
-        val field = "p/${profile.id}/option/${o.name}"
-        SwitchSettingRow(
-          title = ChangeText.optionTitle(context, o),
-          subtitle = stringResource(if (o == ProfileOption.BLOCK_SHORTS) R.string.option_block_shorts_desc else R.string.option_block_reels_desc),
-          checked = profile.options.get(o),
-          enabled = !isPending(field),
-          onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
-        )
-        Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+    // One group per app, under its name, like the sections of Settings.
+    ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS }.groupBy(::appOf).forEach { (app, options) ->
+      SectionHeader(app)
+      Group {
+        options.forEach { o ->
+          val field = "p/${profile.id}/option/${o.name}"
+          SwitchSettingRow(
+            title = ChangeText.optionTitle(context, o),
+            subtitle = stringResource(
+              when (o) {
+                ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
+                else -> R.string.option_block_reels_desc
+              },
+            ),
+            checked = profile.options.get(o),
+            enabled = !isPending(field),
+            onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
+          )
+          Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+        }
       }
     }
     Text(
-      stringResource(R.string.short_videos_footer),
+      stringResource(R.string.app_sections_footer),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
     )
   }
+}
+
+/** The app an App section belongs to, as its title. Brand names: not translated. */
+private fun appOf(o: ProfileOption): String = when (o) {
+  ProfileOption.BLOCK_SHORTS -> "YouTube"
+  else -> "Instagram"
 }
 
 /** Opens HaltNow's notification access page. Anti-tampering lets it through while access is missing. */

@@ -4,6 +4,17 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.10 — 2026-12-20
+
+### New features
+- A new `Browsers` category
+
+### Improvements
+- Many more apps sorted into the category lists. Missing an app or found one in the wrong category? Write to us!
+
+### Bug fixes
+- Fixed apps put in the wrong category: HaltNow trusted the category each app declares for itself, and many apps declare the wrong one. Now it only trusts it for games
+
 ## 0.2.9 — 2026-12-19
 
 ### New features

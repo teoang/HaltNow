@@ -216,8 +216,8 @@ data class EmergencySession(
 
 @Serializable
 data class Settings(
-  /** The Time Delay `D`, in seconds. Default 1 min, minimum 0. */
-  val delaySeconds: Long = 60,
+  /** The Time Delay `D`, in seconds. Default 30 s, minimum 0. */
+  val delaySeconds: Long = 30,
   val onboardingDone: Boolean = false,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,

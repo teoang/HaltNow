@@ -161,7 +161,7 @@ class OnboardingScreenTest {
     // 11. Prevent bypasses mode
     compose.onNodeWithText("When on, Prevent bypasses mode stops you from trying to bypass HaltNow's protections.").assertExists()
     compose.onNodeWithText("Finish").performClick()
-    assertEquals(60L to false, finished)
+    assertEquals(30L to false, finished)
   }
 
   @Test fun `direct AppOps denied and allowed transitions still drive restricted sub-step`() {

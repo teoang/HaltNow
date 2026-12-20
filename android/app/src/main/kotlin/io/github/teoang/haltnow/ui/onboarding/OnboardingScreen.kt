@@ -193,7 +193,7 @@ internal fun OnboardingContent(
 ) {
   val context = LocalContext.current
   var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
-  var delay by rememberSaveable { mutableLongStateOf(60L) }
+  var delay by rememberSaveable { mutableLongStateOf(io.github.teoang.haltnow.core.Settings().delaySeconds) }
   var wantsBypasses by rememberSaveable { mutableStateOf(false) }
   var showRestricted by rememberSaveable { mutableStateOf(false) }
   var returnedFromAppInfo by rememberSaveable { mutableStateOf(false) }

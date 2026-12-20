@@ -281,6 +281,9 @@
     <string name="option_block_shorts">Block YouTube Shorts</string>
     <string name="option_block_shorts_desc">The rest of YouTube stays usable</string>
     <string name="shorts_label">YouTube Shorts</string>
+    <string name="option_block_youtube_subscriptions">Block YouTube Subscriptions</string>
+    <string name="option_block_youtube_subscriptions_desc">The Subscriptions tab and page</string>
+    <string name="youtube_subscriptions_label">YouTube Subscriptions</string>
     <string name="option_block_reels">Block Instagram Reels</string>
     <string name="option_block_reels_desc">The rest of Instagram stays usable</string>
     <string name="reels_label">Instagram Reels</string>
@@ -297,7 +300,7 @@
     <string name="wizard_name_hint">Pick something that tells you what it\'s for.</string>
     <string name="wizard_options">Options</string>
     <string name="section_app_sections">App sections</string>
-    <string name="app_sections_footer">The rest of each app stays usable. Shorts and Reels are also blocked on the website.</string>
+    <string name="app_sections_footer">The rest of each app stays usable. Shorts, Subscriptions and Reels are also blocked on the website.</string>
     <string name="short_youtube">YouTube Shorts</string>
     <string name="short_instagram">Instagram Reels</string>
     <string name="dnd_footer">HaltNow only sets up the mode\'s display settings. Notifications follow Android\'s Do Not Disturb defaults.</string>
@@ -536,6 +539,7 @@
     <string name="reason_listed_site">It\'s on the website block list of %1$s.</string>
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
     <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
+    <string name="reason_youtube_subscriptions">%1$s blocks YouTube Subscriptions.</string>
     <string name="reason_reels">%1$s blocks Instagram Reels.</string>
     <string name="reason_whatsapp_updates">%1$s blocks WhatsApp Updates.</string>
     <string name="reason_whatsapp_communities">%1$s blocks WhatsApp Communities.</string>

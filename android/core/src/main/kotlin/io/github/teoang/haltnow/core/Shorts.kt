@@ -1,12 +1,29 @@
 package io.github.teoang.haltnow.core
 
-/** Where YouTube Shorts are shown (#27). */
+/** Where YouTube Shorts and Subscriptions are shown (#27). */
 object Shorts {
   const val YOUTUBE = "com.google.android.youtube"
 
   /** View ids of the Shorts player in the YouTube app ("pkg:id/name"). */
   val playerIds: List<String> =
     listOf("reel_player_page_container", "reel_watch_player").map { "$YOUTUBE:id/$it" }
+
+  /**
+   * The YouTube app's bottom bar: one button per tab, named by its label, the open one selected.
+   * The tabs have no ids of their own, so Subscriptions is told by its label: English only.
+   */
+  val tabBarId: String = "$YOUTUBE:id/pivot_bar"
+  val subscriptionsTabs: Set<String> = setOf("Subscriptions")
+
+  /** Whether the open tab, by its label ([selected]: the labels of the selected buttons), is Subscriptions. */
+  fun isSubscriptionsTab(selected: List<String>): Boolean = selected.any { it in subscriptionsTabs }
+
+  /** Whether an address bar shows the Subscriptions page: youtube.com/feed/subscriptions on any YouTube host. */
+  fun isSubscriptionsUrl(bar: CharSequence?): Boolean {
+    val a = Sites.parse(bar?.toString() ?: return false) ?: return false
+    if (!Sites.matches(a.host, "youtube.com")) return false
+    return a.path.trimEnd('/') == "/feed/subscriptions"
+  }
 
   /** Whether an address bar shows a Shorts page: youtube.com/shorts… on any YouTube host. */
   fun isShortsUrl(bar: CharSequence?): Boolean {

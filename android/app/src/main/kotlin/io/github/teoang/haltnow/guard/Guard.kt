@@ -235,7 +235,7 @@ class Guard(private val service: GuardService) {
 
   /**
    * Apps whose content is read: browsers for the address, YouTube and Instagram for their players,
-   * WhatsApp for its Updates and Communities.
+   * YouTube also for its Subscriptions tab, WhatsApp for its Updates and Communities.
    */
   private fun watchesContent(pkg: String) =
     Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE || pkg == Reels.INSTAGRAM || pkg == WhatsApp.PACKAGE
@@ -257,6 +257,7 @@ class Guard(private val service: GuardService) {
     if (pkg == Shorts.YOUTUBE) {
       checkSections(
         { checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts) },
+        { checkPlayerApp(pkg, ::onSubscriptionsTab, R.string.youtube_subscriptions_label, BlockEngine::decideYouTubeSubscriptions) },
       )
       return
     }
@@ -278,6 +279,7 @@ class Guard(private val service: GuardService) {
     val reason = when {
       bar.isFocused -> null
       Shorts.isShortsUrl(bar.text) -> BlockEngine.decideShorts(state, c)
+      Shorts.isSubscriptionsUrl(bar.text) -> BlockEngine.decideYouTubeSubscriptions(state, c)
       Reels.isReelsUrl(bar.text) -> BlockEngine.decideReels(state, c)
       else -> null
     } ?: BlockEngine.decideSite(state, bar.text.toString(), c)
@@ -287,6 +289,7 @@ class Guard(private val service: GuardService) {
     }
     val what = when (reason.kind) {
       BlockReason.Kind.SHORTS -> service.getString(R.string.shorts_label)
+      BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS -> service.getString(R.string.youtube_subscriptions_label)
       BlockReason.Kind.REELS -> service.getString(R.string.reels_label)
       else -> reason.link ?: host.removePrefix("www.")
     }
@@ -316,8 +319,20 @@ class Guard(private val service: GuardService) {
   private fun checkPlayerApp(pkg: String, ids: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?): Boolean =
     checkPlayerApp(pkg, { root -> ids.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } } }, label, decide)
 
+  /** YouTube's Subscriptions tab is open: the selected button of the bottom bar is named so. */
+  private fun onSubscriptionsTab(root: AccessibilityNodeInfo): Boolean {
+    val bar = root.findAccessibilityNodeInfosByViewId(Shorts.tabBarId).firstOrNull { it.isVisibleToUser } ?: return false
+    val selected = ArrayList<String>()
+    fun visit(n: AccessibilityNodeInfo, depth: Int) {
+      if (n.isSelected) n.contentDescription?.let { selected += it.toString() }
+      if (depth < 4) for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, depth + 1) }
+    }
+    visit(bar, 0)
+    return Shorts.isSubscriptionsTab(selected)
+  }
+
   /**
-   * A section inside an app (YouTube Shorts #27, Instagram Reels, WhatsApp's
+   * A section inside an app (YouTube Shorts #27 and Subscriptions, Instagram Reels, WhatsApp's
    * Updates and Communities), told by [shown]: Back leaves it, the rest of the app stays usable.
    * Returns whether it blocked.
    */

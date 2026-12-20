@@ -27,6 +27,7 @@ data class BlockReason(
     NOT_IN_ALLOWED_SITES,
     UNSUPPORTED_BROWSER,
     SHORTS,
+    YOUTUBE_SUBSCRIPTIONS,
     REELS,
     WHATSAPP_UPDATES,
     WHATSAPP_COMMUNITIES,
@@ -214,6 +215,10 @@ object BlockEngine {
   /** YouTube Shorts, while an active profile blocks them (#27). */
   fun decideShorts(state: AppState, c: Conditions): BlockReason? =
     decideOption(state, c, ProfileOption.BLOCK_SHORTS, BlockReason.Kind.SHORTS)
+
+  /** YouTube Subscriptions, while an active profile blocks them. */
+  fun decideYouTubeSubscriptions(state: AppState, c: Conditions): BlockReason? =
+    decideOption(state, c, ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS, BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS)
 
   /** Instagram Reels, while an active profile blocks them. */
   fun decideReels(state: AppState, c: Conditions): BlockReason? =

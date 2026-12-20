@@ -83,6 +83,8 @@ data class ProfileOptions(
   val pausePlayback: Boolean = false,
   /** Blocks YouTube Shorts, in the app and on youtube.com (#27). */
   val blockShorts: Boolean = false,
+  /** Blocks YouTube Subscriptions: the tab in the app and the page on youtube.com. */
+  val blockYouTubeSubscriptions: Boolean = false,
   /** Blocks Instagram Reels, in the app and on instagram.com. */
   val blockReels: Boolean = false,
   /** Blocks WhatsApp's Updates tab, statuses wherever they open, and channels. */

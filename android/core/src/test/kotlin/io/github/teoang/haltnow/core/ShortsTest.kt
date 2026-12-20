@@ -66,10 +66,10 @@ class ShortsTest {
     assertTrue(add.state.profile("work")!!.options.blockReels)
   }
 
-  @Test fun `the App sections are Shorts, Reels, then WhatsApp's Updates and Communities`() {
+  @Test fun `the App sections are YouTube's Shorts and Subscriptions, Reels, then WhatsApp's Updates and Communities`() {
     assertEquals(
       listOf(
-        ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_REELS,
+        ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS, ProfileOption.BLOCK_REELS,
         ProfileOption.BLOCK_WHATSAPP_UPDATES, ProfileOption.BLOCK_WHATSAPP_COMMUNITIES,
       ),
       ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS },
@@ -96,5 +96,31 @@ class ShortsTest {
       assertNull(add.queued)
       assertTrue(add.state.profile("work")!!.options.get(o))
     }
+  }
+
+  @Test fun `the Subscriptions tab is told by the selected button of YouTube's bottom bar`() {
+    assertTrue(Shorts.isSubscriptionsTab(listOf("Subscriptions")))
+    assertFalse(Shorts.isSubscriptionsTab(listOf("Home")))
+    assertFalse(Shorts.isSubscriptionsTab(emptyList()))
+  }
+
+  @Test fun `the Subscriptions page on the website`() {
+    assertTrue(Shorts.isSubscriptionsUrl("youtube.com/feed/subscriptions"))
+    assertTrue(Shorts.isSubscriptionsUrl("https://m.youtube.com/feed/subscriptions/"))
+    assertFalse(Shorts.isSubscriptionsUrl("youtube.com/feed/history"))
+    assertFalse(Shorts.isSubscriptionsUrl("youtube.com"))
+    assertFalse(Shorts.isSubscriptionsUrl("example.com/feed/subscriptions"))
+    assertFalse(Shorts.isSubscriptionsUrl(null))
+  }
+
+  @Test fun `YouTube Subscriptions are blocked by their own option, and turning it off waits`() {
+    val now = cond("2026-12-09T10:00")
+    val on = strict(work().copy(options = ProfileOptions(blockYouTubeSubscriptions = true)))
+    assertEquals(BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS, BlockEngine.decideYouTubeSubscriptions(on, now)?.kind)
+    assertNull(BlockEngine.decideShorts(on, now))
+    assertNull(BlockEngine.decideYouTubeSubscriptions(strict(work().copy(options = ProfileOptions(blockShorts = true))), now))
+    val o = ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS
+    assertNotNull(TimeDelay.submit(on, SetOption("work", o, false), at("2026-12-09T10:00"), newId()).queued)
+    assertNull(TimeDelay.submit(strict(work()), SetOption("work", o, true), at("2026-12-09T10:00"), newId()).queued)
   }
 }

@@ -449,7 +449,7 @@ fun OptionsEditor(
   }
 }
 
-/** The parts of apps a profile blocks: YouTube Shorts, Instagram Reels, WhatsApp's Updates and Communities (#27). */
+/** The parts of apps a profile blocks: YouTube Shorts and Subscriptions, Instagram Reels, WhatsApp's Updates and Communities (#27). */
 @Composable
 fun AppSectionsEditor(
   profile: Profile,
@@ -471,6 +471,7 @@ fun AppSectionsEditor(
             subtitle = stringResource(
               when (o) {
                 ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
+                ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> R.string.option_block_youtube_subscriptions_desc
                 ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
                 ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.option_block_whatsapp_updates_desc
                 else -> R.string.option_block_whatsapp_communities_desc
@@ -495,7 +496,7 @@ fun AppSectionsEditor(
 
 /** The app an App section belongs to, as its title. Brand names: not translated. */
 private fun appOf(o: ProfileOption): String = when (o) {
-  ProfileOption.BLOCK_SHORTS -> "YouTube"
+  ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> "YouTube"
   ProfileOption.BLOCK_REELS -> "Instagram"
   else -> "WhatsApp"
 }

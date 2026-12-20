@@ -12,6 +12,7 @@ enum class AppCategory(val id: String) {
   MUSIC("music"),
   MESSAGING("messaging"),
   FORUMS("forums"),
+  BROWSERS("browsers"),
   NEWS("news"),
   GAMES("games"),
   SHOPPING("shopping"),

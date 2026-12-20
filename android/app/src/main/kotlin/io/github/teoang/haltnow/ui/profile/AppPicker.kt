@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.WorkOutline
@@ -100,6 +101,7 @@ fun AppCategory.title(): Int = when (this) {
   AppCategory.MUSIC -> R.string.category_music
   AppCategory.MESSAGING -> R.string.category_messaging
   AppCategory.FORUMS -> R.string.category_forums
+  AppCategory.BROWSERS -> R.string.category_browsers
   AppCategory.NEWS -> R.string.category_news
   AppCategory.GAMES -> R.string.category_games
   AppCategory.SHOPPING -> R.string.category_shopping
@@ -116,6 +118,7 @@ fun AppCategory.icon(): ImageVector = when (this) {
   AppCategory.MUSIC -> Icons.Rounded.Headphones
   AppCategory.MESSAGING -> Icons.AutoMirrored.Rounded.Chat
   AppCategory.FORUMS -> Icons.Rounded.Forum
+  AppCategory.BROWSERS -> Icons.Rounded.Language
   AppCategory.NEWS -> Icons.Rounded.Newspaper
   AppCategory.GAMES -> Icons.Rounded.SportsEsports
   AppCategory.SHOPPING -> Icons.Rounded.ShoppingBag

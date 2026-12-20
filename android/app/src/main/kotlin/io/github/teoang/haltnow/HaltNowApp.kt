@@ -7,9 +7,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.TamperVocab
 import io.github.teoang.haltnow.data.AppCategoryCatalog
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
@@ -19,6 +21,7 @@ import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
 import io.github.teoang.haltnow.guard.DumbphoneCountdown
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.EdgeAlarm
+import io.github.teoang.haltnow.guard.Vocabulary
 import io.github.teoang.haltnow.stats.StatsRepository
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
@@ -26,6 +29,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -46,6 +50,8 @@ class HaltNowApp : Application() {
   val updater by lazy { Updater(this) }
   val places by lazy { PlaceTracker(this) }
   val stats by lazy { StatsRepository(this, repository, installedApps) }
+  val tamperVocab: TamperVocab by lazy { Vocabulary.load(this) }
+  @Volatile var preloadedPackages: GuardPackages? = null
   val dumbphoneCountdown by lazy {
     DumbphoneCountdown(
       scope = scope,
@@ -65,11 +71,16 @@ class HaltNowApp : Application() {
   override fun onCreate() {
     super.onCreate()
     instance = this
-    // Firebase stays uninitialized unless the user opted in. It needs credential-encrypted
-    // storage, so it waits for the first unlock after a reboot.
+    // Firebase and Statistics backfill need credential-encrypted storage (and aren't needed on
+    // the lock screen), so both wait for the first unlock after a reboot.
     UnlockGate({ getSystemService(UserManager::class.java).isUserUnlocked }, ::onUserUnlocked).run {
       scope.launch {
         repository.state.map { it.settings.analytics }.distinctUntilChanged().collect { Telemetry.apply(this@HaltNowApp, it) }
+      }
+      // Saves the past days Android still has usage events for (Statistics).
+      scope.launch(Dispatchers.IO) {
+        delay(2_000L)
+        stats.backfill()
       }
     }
     // Every state change can move the next time edge (#41).
@@ -85,9 +96,22 @@ class HaltNowApp : Application() {
           if (shouldRemove) AdminReceiver.sync(this@HaltNowApp, repository.state.value)
         }
     }
-    scope.launch(Dispatchers.IO) { categories.refresh() }
-    // Saves the past days Android still has usage events for (Statistics).
-    scope.launch(Dispatchers.IO) { stats.backfill() }
+    // Pre-load anti-tampering vocabulary and system/browser package lists off the main thread so
+    // GuardService and the first CP scan don't stall waiting for PackageManager / Resources IPC.
+    scope.launch(Dispatchers.IO) { tamperVocab }
+    scope.launch(Dispatchers.IO) {
+      preloadedPackages = GuardPackages(
+        alwaysAllowed = installedApps.alwaysAllowed(),
+        browsers = installedApps.browsers(),
+        loadedAt = SystemClock.elapsedRealtime(),
+      )
+    }
+    // Let GuardService arm first before scanning all installed apps for categories; still finishes
+    // well before the user unlocks the phone.
+    scope.launch(Dispatchers.IO) {
+      delay(1_000L)
+      categories.refresh()
+    }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
@@ -122,4 +146,10 @@ class HaltNowApp : Application() {
     lateinit var instance: HaltNowApp
       private set
   }
+
+  data class GuardPackages(
+    val alwaysAllowed: Set<String>,
+    val browsers: Set<String>,
+    val loadedAt: Long,
+  )
 }

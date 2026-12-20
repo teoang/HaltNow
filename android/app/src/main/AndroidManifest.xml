@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Dumbphone mode's countdown as a Live Update (#40). -->
@@ -78,6 +79,14 @@
             android:name=".guard.EdgeReceiver"
             android:directBootAware="true"
             android:exported="false" />
+        <receiver
+            android:name=".guard.BootReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter android:priority="999">
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Geofence entries and exits for place-based profiles (#56). -->
         <receiver
             android:name=".data.GeofenceReceiver"
@@ -120,6 +129,7 @@
         </service>
         <service
             android:name=".guard.NotificationGuard"
+            android:directBootAware="true"
             android:exported="true"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">

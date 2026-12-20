@@ -36,7 +36,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private val handler = Handler(Looper.getMainLooper())
   private val store = service.createDeviceProtectedStorageContext().getSharedPreferences("threat", Context.MODE_PRIVATE)
 
-  private val vocab: TamperVocab by lazy { Vocabulary.load(service) }
+  private val vocab: TamperVocab get() = app.tamperVocab
 
   private var threat: TamperHit? = null
   private var resets = 0

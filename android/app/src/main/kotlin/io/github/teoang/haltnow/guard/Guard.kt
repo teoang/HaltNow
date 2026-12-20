@@ -101,6 +101,7 @@ class Guard(private val service: GuardService) {
           }
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
             packagesLoadedAt = 0
+            app.preloadedPackages = null
             // Before catching the new app: one in a category with a rule follows its category.
             app.categories.refresh()
             if (intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
@@ -114,7 +115,7 @@ class Guard(private val service: GuardService) {
   }
 
   fun start() = safe {
-    overlay.prepare { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0) }
+    overlay.prepare()
     service.registerReceiver(
       receiver,
       IntentFilter().apply {
@@ -132,12 +133,23 @@ class Guard(private val service: GuardService) {
         addDataScheme("package")
       },
     )
-    // Apps installed while HaltNow wasn't running.
-    catchNewApps(NewApps.appeared(knownPackages(), installed.launchablePackages()))
-    saveKnownPackages()
     handler.post(ticker)
     anti.start()
     evaluate()
+    handler.postDelayed(
+      { safe { overlay.warmUp { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0) } } },
+      400,
+    )
+    // Apps installed while HaltNow wasn't running: off the synchronous boot path.
+    handler.postDelayed(
+      {
+        safe {
+          catchNewApps(NewApps.appeared(knownPackages(), installed.launchablePackages()))
+          saveKnownPackages()
+        }
+      },
+      2_000,
+    )
   }
 
   fun stop() = safe {
@@ -569,6 +581,14 @@ class Guard(private val service: GuardService) {
   private fun refreshPackages() {
     val now = SystemClock.elapsedRealtime()
     if (packagesLoadedAt != 0L && now - packagesLoadedAt < 5 * 60_000) return
+    val preloaded = if (packagesLoadedAt == 0L) app.preloadedPackages else null
+    if (preloaded != null && now - preloaded.loadedAt < 5 * 60_000) {
+      alwaysAllowed = preloaded.alwaysAllowed
+      browsers = preloaded.browsers
+      packagesLoadedAt = preloaded.loadedAt
+      app.preloadedPackages = null
+      return
+    }
     packagesLoadedAt = now
     alwaysAllowed = installed.alwaysAllowed()
     browsers = installed.browsers()

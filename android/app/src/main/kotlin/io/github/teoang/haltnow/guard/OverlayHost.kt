@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,17 +31,18 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * status and navigation bars included, and takes every touch, so nothing behind it can be
  * used while it is shown.
  *
- * The window and its Compose runtime are created ahead of time ([prepare]) and parked at one
- * transparent pixel. Showing is two steps: first a resize of the empty window, whose plain black
- * background covers the screen and takes every touch on the very next frame; then, one frame
- * later, the banner itself. The cover never waits for Compose. Parked that small and not
- * touchable, it never sits over other apps (a full-screen window, even an invisible one, would
- * mark their touches as obscured).
+ * A lightweight [FrameLayout] window is attached ahead of time ([prepare]) and parked at one
+ * transparent pixel, without paying for Compose initialization during boot. Showing is two steps:
+ * first a resize of the empty window, whose plain black background covers the screen and takes
+ * every touch on the very next frame; then, one frame later, the Compose banner itself. The cover
+ * never waits for Compose. [warmUp] attaches Compose after startup settles so the first real
+ * banner doesn't pay for loading classes, fonts and vectors.
  */
 class OverlayHost(private val service: AccessibilityService) {
 
   private val wm = service.getSystemService(WindowManager::class.java)
-  private var view: ComposeView? = null
+  private var host: FrameLayout? = null
+  private var compose: ComposeView? = null
   private var owner: Owner? = null
   private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
   /** The banner to put in once the cover is on screen; the latest request wins. */
@@ -49,35 +51,63 @@ class OverlayHost(private val service: AccessibilityService) {
   var isShown = false
     private set
 
+  internal val rootView: FrameLayout? get() = host
+
   // 1 px, not 0: a window brought back from zero size is never drawn again.
   private val parked = params(1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
   private val covering = params(WindowManager.LayoutParams.MATCH_PARENT, 0)
   private var opaque = false
 
   /**
-   * Attaches the parked window. Safe to call again: it only acts when there is no window.
-   * [warmUp] is composed once while parked, so the first real banner doesn't pay for loading
-   * classes, fonts and vectors.
+   * Attaches the lightweight parked window. Safe to call again: it only acts when there is no
+   * window yet.
    */
-  fun prepare(warmUp: (@Composable () -> Unit)? = null) {
-    if (view != null) return
+  fun prepare() {
+    if (host != null) return
+    val h = FrameLayout(service)
+    try {
+      wm.addView(h, parked)
+      host = h
+    } catch (_: Exception) {
+      // The service is going away; the next show() will try again.
+    }
+  }
+
+  /**
+   * Attaches the Compose runtime inside the parked window and composes [warmUp] once while parked,
+   * so the first real banner doesn't pay for loading classes, fonts and vectors.
+   */
+  fun warmUp(warmUp: @Composable () -> Unit) {
+    prepare()
+    val h = host ?: return
+    if (compose != null) return
+    ensureCompose(h)
+    if (!isShown) {
+      content = warmUp
+      h.postDelayed({ if (!isShown) content = null }, 500)
+    }
+  }
+
+  private fun ensureCompose(h: FrameLayout) {
+    if (compose != null) return
     val o = Owner()
+    h.setViewTreeLifecycleOwner(o)
+    h.setViewTreeSavedStateRegistryOwner(o)
     val v = ComposeView(service).apply {
-      setViewTreeLifecycleOwner(o)
-      setViewTreeSavedStateRegistryOwner(o)
       setContent { content?.invoke() }
     }
     try {
-      wm.addView(v, parked)
-      view = v
+      h.addView(
+        v,
+        FrameLayout.LayoutParams(
+          FrameLayout.LayoutParams.MATCH_PARENT,
+          FrameLayout.LayoutParams.MATCH_PARENT,
+        ),
+      )
+      compose = v
       owner = o
       o.resume()
-      if (warmUp != null && !isShown) {
-        content = warmUp
-        v.postDelayed({ if (!isShown) content = null }, 500)
-      }
     } catch (_: Exception) {
-      // The service is going away; the next show() will try again.
       o.destroy()
     }
   }
@@ -89,22 +119,31 @@ class OverlayHost(private val service: AccessibilityService) {
    */
   fun show(opaque: Boolean = false, content: @Composable () -> Unit) {
     prepare()
-    val v = view ?: return
+    val h = host ?: return
     next = content
     if (isShown && opaque == this.opaque) {
-      if (this.content != null) this.content = content
+      if (this.content != null) {
+        ensureCompose(h)
+        this.content = content
+      }
       return
     }
     if (!isShown) this.content = null
     try {
-      v.setBackgroundColor(OPAQUE)
-      wm.updateViewLayout(v, if (opaque) aboveNavigationBar() else covering)
+      h.setBackgroundColor(OPAQUE)
+      wm.updateViewLayout(h, if (opaque) aboveNavigationBar() else covering)
       this.opaque = opaque
       if (!isShown) {
         isShown = true
-        Choreographer.getInstance().postFrameCallback { if (isShown) this.content = next }
+        Choreographer.getInstance().postFrameCallback {
+          if (isShown) {
+            ensureCompose(h)
+            this.content = next
+          }
+        }
       } else if (this.content != null) {
         // Already on screen, only the cover changed (a pinned app was let go): swap the banner too.
+        ensureCompose(h)
         this.content = content
       }
     } catch (_: Exception) {}
@@ -112,7 +151,7 @@ class OverlayHost(private val service: AccessibilityService) {
 
   /** A vibration from the cover, following the phone's touch vibration setting (#37). */
   fun haptic(feedback: Int) {
-    view?.performHapticFeedback(feedback)
+    host?.performHapticFeedback(feedback)
   }
 
   /**
@@ -146,10 +185,10 @@ class OverlayHost(private val service: AccessibilityService) {
     if (!isShown) return
     isShown = false
     opaque = false
-    val v = view ?: return
+    val h = host ?: return
     try {
-      v.setBackgroundColor(0)
-      wm.updateViewLayout(v, parked)
+      h.setBackgroundColor(0)
+      wm.updateViewLayout(h, parked)
     } catch (_: Exception) {}
   }
 
@@ -158,10 +197,11 @@ class OverlayHost(private val service: AccessibilityService) {
     content = null
     next = null
     isShown = false
-    val v = view ?: return
-    view = null
+    val h = host ?: return
+    host = null
+    compose = null
     try {
-      wm.removeViewImmediate(v)
+      wm.removeViewImmediate(h)
     } catch (_: Exception) {}
     owner?.destroy()
     owner = null

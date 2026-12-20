@@ -9,8 +9,11 @@ import io.github.teoang.haltnow.core.Categories
 import kotlinx.serialization.json.Json
 
 /**
- * Sorts apps into categories: the hand-made list in `assets/app_categories.json` first, then the
- * category an installed app declares to Android. Fills [Categories.byPackage].
+ * Sorts apps into categories: the hand-made list in `assets/app_categories.json` first, then
+ * games as declared to Android. Fills [Categories.byPackage].
+ *
+ * Other declared categories aren't used: apps pick them freely and often wrongly (Chrome,
+ * Firefox and Meet declare Social), and a wrong one blocks apps the user never chose.
  */
 class AppCategoryCatalog(private val context: Context) {
 
@@ -38,15 +41,8 @@ class AppCategoryCatalog(private val context: Context) {
     Categories.byPackage = declared + listed
   }
 
-  private fun declared(category: Int): AppCategory? = when (category) {
-    ApplicationInfo.CATEGORY_GAME -> AppCategory.GAMES
-    ApplicationInfo.CATEGORY_SOCIAL -> AppCategory.SOCIAL
-    ApplicationInfo.CATEGORY_NEWS -> AppCategory.NEWS
-    ApplicationInfo.CATEGORY_VIDEO -> AppCategory.VIDEO
-    ApplicationInfo.CATEGORY_AUDIO -> AppCategory.MUSIC
-    ApplicationInfo.CATEGORY_PRODUCTIVITY -> AppCategory.PRODUCTIVITY
-    else -> null
-  }
+  private fun declared(category: Int): AppCategory? =
+    if (category == ApplicationInfo.CATEGORY_GAME) AppCategory.GAMES else null
 
   private companion object {
     const val FILE = "app_categories.json"

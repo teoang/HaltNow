@@ -334,7 +334,8 @@
     <string name="onb_usage_open">Open usage access</string>
     <string name="onb_usage_on">Usage access is allowed</string>
     <string name="onb_delay_title">Choose your time delay</string>
-    <string name="onb_delay_body">Choose your time delay, HaltNow\'s most important protection. Remember: the delay is not a timer! It\'s the waiting period before changes that weaken your protections take effect. Keep it short while you learn how it works.</string>
+    <string name="onb_delay_body">Choose your time delay, HaltNow\'s most important protection.</string>
+    <string name="onb_delay_warning">Remember: the delay is not a timer! It\'s the waiting period before changes that weaken your protections take effect. Keep it short while you learn how it works.</string>
     <string name="onb_delay_hint">It does not determine how long a block lasts. You can adjust it anytime later.</string>
     <string name="onb_recap_title">Setup summary</string>
     <string name="onb_recap_body_complete">Everything required is ready. You\'re almost set.</string>

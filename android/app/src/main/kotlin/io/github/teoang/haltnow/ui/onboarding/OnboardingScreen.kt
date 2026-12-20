@@ -79,6 +79,9 @@ import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import android.view.HapticFeedbackConstants
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.Warning
 
 internal enum class OnboardingStep {
   WELCOME,
@@ -451,6 +454,23 @@ internal fun OnboardingContent(
             secondary = stringResource(R.string.back),
             onSecondary = ::prevStep,
           ) {
+            Card(
+              modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+              colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+              ),
+              shape = MaterialTheme.shapes.large,
+            ) {
+              Row(Modifier.padding(16.dp)) {
+                Icon(Icons.Rounded.Warning, null)
+                Text(
+                  stringResource(R.string.onb_delay_warning),
+                  style = MaterialTheme.typography.bodyLarge,
+                  modifier = Modifier.padding(start = 12.dp),
+                )
+              }
+            }
             DelayPicker(delay, { delay = it }, Modifier.padding(top = 8.dp))
             Text(
               stringResource(R.string.onb_delay_hint),

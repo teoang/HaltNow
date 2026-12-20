@@ -85,6 +85,8 @@ fun ProfileOptions.get(o: ProfileOption): Boolean = when (o) {
   ProfileOption.PAUSE_PLAYBACK -> pausePlayback
   ProfileOption.BLOCK_SHORTS -> blockShorts
   ProfileOption.BLOCK_REELS -> blockReels
+  ProfileOption.BLOCK_WHATSAPP_UPDATES -> blockWhatsAppUpdates
+  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> blockWhatsAppCommunities
 }
 
 fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o) {
@@ -95,6 +97,8 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
   ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
   ProfileOption.BLOCK_SHORTS -> copy(blockShorts = on)
   ProfileOption.BLOCK_REELS -> copy(blockReels = on)
+  ProfileOption.BLOCK_WHATSAPP_UPDATES -> copy(blockWhatsAppUpdates = on)
+  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> copy(blockWhatsAppCommunities = on)
 }
 
 /**

@@ -342,6 +342,8 @@ enum class ProfileOption(val group: Group) {
   DO_NOT_DISTURB(Group.WHILE_BLOCKING),
   BLOCK_SHORTS(Group.APP_SECTIONS),
   BLOCK_REELS(Group.APP_SECTIONS),
+  BLOCK_WHATSAPP_UPDATES(Group.APP_SECTIONS),
+  BLOCK_WHATSAPP_COMMUNITIES(Group.APP_SECTIONS),
   ;
 
   /** Where the option is set in a profile: its Apps page, Options, or App sections. */

@@ -241,5 +241,7 @@ fun reasonText(context: Context, r: BlockReason): String {
     Kind.UNSUPPORTED_BROWSER -> context.getString(R.string.reason_unsupported_browser, p)
     Kind.SHORTS -> context.getString(R.string.reason_shorts, p)
     Kind.REELS -> context.getString(R.string.reason_reels, p)
+    Kind.WHATSAPP_UPDATES -> context.getString(R.string.reason_whatsapp_updates, p)
+    Kind.WHATSAPP_COMMUNITIES -> context.getString(R.string.reason_whatsapp_communities, p)
   }
 }

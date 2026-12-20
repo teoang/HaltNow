@@ -13,7 +13,8 @@ enum class BlockGroup {
     fun of(kind: BlockReason.Kind): BlockGroup = when (kind) {
       BlockReason.Kind.LISTED_SITE, BlockReason.Kind.NOT_IN_ALLOWED_SITES, BlockReason.Kind.UNSUPPORTED_BROWSER -> SITE
       // The App sections of a profile (the name is kept for saved statistics).
-      BlockReason.Kind.SHORTS, BlockReason.Kind.REELS -> SHORT_VIDEO
+      BlockReason.Kind.SHORTS, BlockReason.Kind.REELS,
+      BlockReason.Kind.WHATSAPP_UPDATES, BlockReason.Kind.WHATSAPP_COMMUNITIES -> SHORT_VIDEO
       else -> APP
     }
   }

@@ -66,10 +66,35 @@ class ShortsTest {
     assertTrue(add.state.profile("work")!!.options.blockReels)
   }
 
-  @Test fun `Shorts and Reels are the App sections options`() {
+  @Test fun `the App sections are Shorts, Reels, then WhatsApp's Updates and Communities`() {
     assertEquals(
-      listOf(ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_REELS),
+      listOf(
+        ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_REELS,
+        ProfileOption.BLOCK_WHATSAPP_UPDATES, ProfileOption.BLOCK_WHATSAPP_COMMUNITIES,
+      ),
       ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS },
     )
+  }
+
+  @Test fun `WhatsApp's Updates and Communities are blocked each by its own option, while the profile is active`() {
+    val now = cond("2026-12-09T10:00")
+    val updates = strict(work().copy(options = ProfileOptions(blockWhatsAppUpdates = true)))
+    assertEquals(BlockReason.Kind.WHATSAPP_UPDATES, BlockEngine.decideWhatsAppUpdates(updates, now)?.kind)
+    assertNull(BlockEngine.decideWhatsAppCommunities(updates, now))
+    assertNull(BlockEngine.decideWhatsAppUpdates(updates, cond("2026-12-09T20:00")))
+    val communities = strict(work().copy(options = ProfileOptions(blockWhatsAppCommunities = true)))
+    assertEquals(BlockReason.Kind.WHATSAPP_COMMUNITIES, BlockEngine.decideWhatsAppCommunities(communities, now)?.kind)
+    assertNull(BlockEngine.decideWhatsAppUpdates(communities, now))
+    assertEquals(BlockGroup.SHORT_VIDEO, BlockGroup.of(BlockReason.Kind.WHATSAPP_UPDATES))
+  }
+
+  @Test fun `turning a WhatsApp option off waits for the delay, on is immediate`() {
+    for (o in listOf(ProfileOption.BLOCK_WHATSAPP_UPDATES, ProfileOption.BLOCK_WHATSAPP_COMMUNITIES)) {
+      val on = strict(work().copy(options = ProfileOptions().with(o, true)))
+      assertNotNull(TimeDelay.submit(on, SetOption("work", o, false), at("2026-12-09T10:00"), newId()).queued)
+      val add = TimeDelay.submit(strict(work()), SetOption("work", o, true), at("2026-12-09T10:00"), newId())
+      assertNull(add.queued)
+      assertTrue(add.state.profile("work")!!.options.get(o))
+    }
   }
 }

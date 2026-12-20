@@ -18,6 +18,30 @@ object Shorts {
   }
 }
 
+/**
+ * WhatsApp's Updates and Communities tabs. View ids ("pkg:id/name") seen in WhatsApp 2.26.49 on
+ * a Pixel 9; not documented: a WhatsApp update can rename them. They don't depend on the language.
+ */
+object WhatsApp {
+  const val PACKAGE = "com.whatsapp"
+
+  /**
+   * Updates: the tab's list (statuses and channels), the status viewer (reached from the tab, from
+   * a contact's photo in Chats or from a notification), and the parts of a channel's messages that
+   * chats don't have (its forward counter and quick-forward button).
+   */
+  val updatesIds: List<String> = listOf(
+    "updates_list",
+    "playback_pager",
+    "newsletter_quick_forwarding_pill_container_key",
+    "newsletter_forward_counter_text_key",
+  ).map { "$PACKAGE:id/$it" }
+
+  /** The Communities tab. The groups of a community stay in Chats, like any group. */
+  val communitiesIds: List<String> =
+    listOf("community_fragment", "community_recycler_view").map { "$PACKAGE:id/$it" }
+}
+
 /** Where Instagram Reels are shown. */
 object Reels {
   const val INSTAGRAM = "com.instagram.android"

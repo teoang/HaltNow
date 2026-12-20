@@ -188,6 +188,8 @@ object ChangeText {
       ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback
       ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts
       ProfileOption.BLOCK_REELS -> R.string.option_block_reels
+      ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.option_block_whatsapp_updates
+      ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> R.string.option_block_whatsapp_communities
     },
   )
 

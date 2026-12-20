@@ -26,6 +26,7 @@ import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Shorts
 import io.github.teoang.haltnow.core.Reels
+import io.github.teoang.haltnow.core.WhatsApp
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Conditions
@@ -232,8 +233,12 @@ class Guard(private val service: GuardService) {
     if (watchesContent(pkg)) checkSite(pkg)
   }
 
-  /** Apps whose content is read: browsers for the address, YouTube and Instagram for their players. */
-  private fun watchesContent(pkg: String) = Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE || pkg == Reels.INSTAGRAM
+  /**
+   * Apps whose content is read: browsers for the address, YouTube and Instagram for their players,
+   * WhatsApp for its Updates and Communities.
+   */
+  private fun watchesContent(pkg: String) =
+    Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE || pkg == Reels.INSTAGRAM || pkg == WhatsApp.PACKAGE
 
   private fun checkSiteSoon() {
     val now = SystemClock.elapsedRealtime()
@@ -249,8 +254,13 @@ class Guard(private val service: GuardService) {
   private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); foreground?.let(::checkSite) } }
 
   private fun checkSite(pkg: String) {
-    if (pkg == Shorts.YOUTUBE) return checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts)
-    if (pkg == Reels.INSTAGRAM) return checkPlayerApp(pkg, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels)
+    if (pkg == Shorts.YOUTUBE) { checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts); return }
+    if (pkg == Reels.INSTAGRAM) { checkPlayerApp(pkg, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels); return }
+    if (pkg == WhatsApp.PACKAGE) {
+      if (checkPlayerApp(pkg, WhatsApp.updatesIds, R.string.whatsapp_updates_label, BlockEngine::decideWhatsAppUpdates)) return
+      checkPlayerApp(pkg, WhatsApp.communitiesIds, R.string.whatsapp_communities_label, BlockEngine::decideWhatsAppCommunities)
+      return
+    }
     val bar = readBar(pkg) ?: return
     val host = Browsers.hostFromBar(bar.text, bar.isFocused) ?: return
     val state = repo.state.value
@@ -286,21 +296,22 @@ class Guard(private val service: GuardService) {
   }
 
   /**
-   * A short-video player inside an app (YouTube Shorts #27, Instagram Reels): Back leaves it,
-   * the rest of the app stays usable.
+   * A section inside an app (YouTube Shorts #27, Instagram Reels, WhatsApp's Updates and
+   * Communities): Back leaves it, the rest of the app stays usable. Returns whether it blocked.
    */
-  private fun checkPlayerApp(pkg: String, playerIds: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?) {
-    val reason = decide(repo.state.value, conditions()) ?: return
-    val root = rootOf(pkg) ?: return
+  private fun checkPlayerApp(pkg: String, playerIds: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?): Boolean {
+    val reason = decide(repo.state.value, conditions()) ?: return false
+    val root = rootOf(pkg) ?: return false
     val playing = playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } }
     if (!playing) {
       siteBacks = 0
-      return
+      return false
     }
     siteBacks++
     val action = if (siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
     block(Banner.Blocked(service.getString(label), reason), action)
     handler.postDelayed(siteCheck, 700)
+    return true
   }
 
   // ---- Windows ----

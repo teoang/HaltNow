@@ -85,6 +85,10 @@ data class ProfileOptions(
   val blockShorts: Boolean = false,
   /** Blocks Instagram Reels, in the app and on instagram.com. */
   val blockReels: Boolean = false,
+  /** Blocks WhatsApp's Updates tab, statuses wherever they open, and channels. */
+  val blockWhatsAppUpdates: Boolean = false,
+  /** Blocks WhatsApp's Communities tab. */
+  val blockWhatsAppCommunities: Boolean = false,
   /** The Do Not Disturb mode's display settings that differ from Android's defaults (#64, #66). */
   @Serializable(with = DndSettingsSerializer::class)
   val dndSettings: Map<DndKey, Int> = emptyMap(),

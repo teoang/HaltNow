@@ -449,7 +449,7 @@ fun OptionsEditor(
   }
 }
 
-/** The parts of apps a profile blocks: YouTube Shorts and Instagram Reels for now (#27). */
+/** The parts of apps a profile blocks: YouTube Shorts, Instagram Reels, WhatsApp's Updates and Communities (#27). */
 @Composable
 fun AppSectionsEditor(
   profile: Profile,
@@ -471,7 +471,9 @@ fun AppSectionsEditor(
             subtitle = stringResource(
               when (o) {
                 ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
-                else -> R.string.option_block_reels_desc
+                ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
+                ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.option_block_whatsapp_updates_desc
+                else -> R.string.option_block_whatsapp_communities_desc
               },
             ),
             checked = profile.options.get(o),
@@ -494,7 +496,8 @@ fun AppSectionsEditor(
 /** The app an App section belongs to, as its title. Brand names: not translated. */
 private fun appOf(o: ProfileOption): String = when (o) {
   ProfileOption.BLOCK_SHORTS -> "YouTube"
-  else -> "Instagram"
+  ProfileOption.BLOCK_REELS -> "Instagram"
+  else -> "WhatsApp"
 }
 
 /** Opens HaltNow's notification access page. Anti-tampering lets it through while access is missing. */

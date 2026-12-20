@@ -333,5 +333,7 @@ fun appsSummary(context: Context, p: Profile, label: (String) -> String): String
 /** The short name of an App section, for the profile's summary. */
 private fun appSectionShort(o: ProfileOption): Int = when (o) {
   ProfileOption.BLOCK_SHORTS -> R.string.short_youtube
-  else -> R.string.short_instagram
+  ProfileOption.BLOCK_REELS -> R.string.short_instagram
+  ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.whatsapp_updates_label
+  else -> R.string.whatsapp_communities_label
 }

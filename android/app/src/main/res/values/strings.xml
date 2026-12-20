@@ -284,6 +284,12 @@
     <string name="option_block_reels">Block Instagram Reels</string>
     <string name="option_block_reels_desc">The rest of Instagram stays usable</string>
     <string name="reels_label">Instagram Reels</string>
+    <string name="option_block_whatsapp_updates">Block WhatsApp Updates</string>
+    <string name="option_block_whatsapp_updates_desc">Status and channels</string>
+    <string name="whatsapp_updates_label">WhatsApp Updates</string>
+    <string name="option_block_whatsapp_communities">Block WhatsApp Communities</string>
+    <string name="option_block_whatsapp_communities_desc">Block Communities tab</string>
+    <string name="whatsapp_communities_label">WhatsApp Communities</string>
     <string name="option_pause_playback_desc">Stops background audio and video from blocked apps</string>
 
     <!-- Wizard -->
@@ -531,6 +537,8 @@
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
     <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
     <string name="reason_reels">%1$s blocks Instagram Reels.</string>
+    <string name="reason_whatsapp_updates">%1$s blocks WhatsApp Updates.</string>
+    <string name="reason_whatsapp_communities">%1$s blocks WhatsApp Communities.</string>
     <string name="reason_unsupported_browser">Blocked by %1$s. HaltNow can\'t see websites in this browser.</string>
 
     <!-- Navigation bar -->

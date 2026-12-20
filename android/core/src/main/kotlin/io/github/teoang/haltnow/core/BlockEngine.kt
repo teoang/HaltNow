@@ -28,6 +28,8 @@ data class BlockReason(
     UNSUPPORTED_BROWSER,
     SHORTS,
     REELS,
+    WHATSAPP_UPDATES,
+    WHATSAPP_COMMUNITIES,
   }
 }
 
@@ -216,6 +218,14 @@ object BlockEngine {
   /** Instagram Reels, while an active profile blocks them. */
   fun decideReels(state: AppState, c: Conditions): BlockReason? =
     decideOption(state, c, ProfileOption.BLOCK_REELS, BlockReason.Kind.REELS)
+
+  /** WhatsApp's Updates tab, statuses and channels, while an active profile blocks them. */
+  fun decideWhatsAppUpdates(state: AppState, c: Conditions): BlockReason? =
+    decideOption(state, c, ProfileOption.BLOCK_WHATSAPP_UPDATES, BlockReason.Kind.WHATSAPP_UPDATES)
+
+  /** WhatsApp's Communities tab, while an active profile blocks it. */
+  fun decideWhatsAppCommunities(state: AppState, c: Conditions): BlockReason? =
+    decideOption(state, c, ProfileOption.BLOCK_WHATSAPP_COMMUNITIES, BlockReason.Kind.WHATSAPP_COMMUNITIES)
 
   private fun decideOption(state: AppState, c: Conditions, o: ProfileOption, kind: BlockReason.Kind): BlockReason? {
     return combined(c) { at ->

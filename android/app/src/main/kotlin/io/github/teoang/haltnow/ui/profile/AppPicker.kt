@@ -87,6 +87,7 @@ import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.StatusCard
+import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
@@ -339,9 +340,10 @@ fun AppPicker(
                     free.size -> ToggleableState.On
                     else -> ToggleableState.Indeterminate
                   }
+                  val toggleAll = rememberToggleWithHaptic { on -> sel = sel.withAll(on) }
                   Row(
                     Modifier.padding(top = 16.dp, end = 4.dp).clip(RoundedCornerShape(20.dp))
-                      .triStateToggleable(state = all, role = Role.Checkbox, onClick = { sel = sel.withAll(all != ToggleableState.On) })
+                      .triStateToggleable(state = all, role = Role.Checkbox, onClick = { toggleAll(all != ToggleableState.On) })
                       .padding(start = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
@@ -379,7 +381,7 @@ private fun PickRow(
 ) {
   Row(
     Modifier.fillMaxWidth()
-      .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onToggle)
+      .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = rememberToggleWithHaptic(onToggle))
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
       .padding(start = if (indent) 72.dp else 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -408,9 +410,11 @@ private fun CategoryRow(
   onExpand: (() -> Unit)?,
   onToggle: () -> Unit,
 ) {
+  // A partly checked category gets checked, like an unchecked one.
+  val toggle = rememberToggleWithHaptic { onToggle() }
   Row(
     Modifier.fillMaxWidth()
-      .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+      .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = { toggle(state != ToggleableState.On) })
       .semantics { stateDescription = stateText }
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
       .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),

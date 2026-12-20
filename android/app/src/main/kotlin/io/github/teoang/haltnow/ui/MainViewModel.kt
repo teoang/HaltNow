@@ -15,6 +15,7 @@ import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.CreateProfile
+import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.core.RestoreBackup
@@ -35,13 +36,13 @@ import io.github.teoang.haltnow.update.Release
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import java.time.LocalDate
 import java.time.ZoneId
+import io.github.teoang.haltnow.ui.components.LocalHaptics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -133,18 +134,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
       feel(changes, queued)
     }
 
-  private val _haptics = MutableSharedFlow<Int>(extraBufferCapacity = 1)
-  /** Vibrations for the UI to play (#37), following the phone's touch vibration setting. */
-  val haptics: SharedFlow<Int> = _haptics.asSharedFlow()
+  private val _haptics = Channel<Int>(Channel.UNLIMITED)
+  /**
+   * Vibrations for the UI to play (#37), following the phone's touch vibration setting. Those
+   * asked for in the same frame are played as one, the strongest (see [LocalHaptics]).
+   */
+  val haptics: ReceiveChannel<Int> = _haptics
+
+  /** A touch vibration asked for by a control (a switch, a picker). */
+  fun haptic(feedback: Int) {
+    _haptics.trySend(feedback)
+  }
 
   /**
    * A confirmation for the changes that matter (Prevent bypasses mode, Vacation Mode,
-   * creating or turning on a profile, extending Dumbphone mode, Emergency mode, or restoring a
+   * creating, turning on or deleting a profile, extending Dumbphone mode, Emergency mode, or restoring a
    * backup right away),
    * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.
    */
   private fun feel(changes: List<Change>, queued: List<PendingChange>) {
-    hapticForChanges(changes, queued, _now.value)?.let { _haptics.tryEmit(it) }
+    hapticForChanges(changes, queued, _now.value)?.let { _haptics.trySend(it) }
   }
   fun preview(changes: List<Change>) = repo.preview(changes)
   fun cancel(pendingId: String) = repo.cancel(pendingId)
@@ -214,7 +223,7 @@ internal fun hapticForChanges(
   val important = changes.any {
     (it is SetPreventBypasses && it.on) ||
       (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled) ||
-      it is CreateProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
+      it is CreateProfile || it is DeleteProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
       (it is SetQuickBlockEnd && it.endsAt > now)
   }
   return if (important) HapticFeedbackConstants.CONFIRM else null

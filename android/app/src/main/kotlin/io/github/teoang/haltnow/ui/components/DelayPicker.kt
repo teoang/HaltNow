@@ -26,6 +26,7 @@ import io.github.teoang.haltnow.core.TimeDelay
 @Composable
 fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
   val context = LocalContext.current
+  val tick = segmentTick()
   Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Text(
       Format.delay(context, seconds),
@@ -39,12 +40,12 @@ fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Mo
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       val full = seconds >= TimeDelay.MAX_SECONDS
-      val add = { s: Long -> onChange((seconds + s).coerceAtMost(TimeDelay.MAX_SECONDS)) }
+      val add = { s: Long -> tick(); onChange((seconds + s).coerceAtMost(TimeDelay.MAX_SECONDS)) }
       FilledTonalButton(onClick = { add(86_400) }, enabled = !full) { Text(stringResource(R.string.delay_add_day)) }
       FilledTonalButton(onClick = { add(3_600) }, enabled = !full) { Text(stringResource(R.string.delay_add_hour)) }
       FilledTonalButton(onClick = { add(600) }, enabled = !full) { Text(stringResource(R.string.delay_add_10min)) }
       FilledTonalButton(onClick = { add(60) }, enabled = !full) { Text(stringResource(R.string.delay_add_min)) }
-      OutlinedButton(onClick = { onChange(0) }, enabled = seconds > 0) { Text(stringResource(R.string.delay_reset)) }
+      OutlinedButton(onClick = { tick(); onChange(0) }, enabled = seconds > 0) { Text(stringResource(R.string.delay_reset)) }
     }
   }
 }

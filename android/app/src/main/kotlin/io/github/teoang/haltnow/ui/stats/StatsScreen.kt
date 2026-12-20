@@ -56,6 +56,7 @@ import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
+import io.github.teoang.haltnow.ui.components.segmentTick
 
 /**
  * Statistics (a screen of the navigation bar): screen time, unlocks and blocked attempts for
@@ -114,11 +115,12 @@ fun StatsScreen(vm: MainViewModel) {
     ) {
       item("period") {
         val periods = Stats.Period.entries
+        val tick = segmentTick()
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
           periods.forEachIndexed { i, p ->
             SegmentedButton(
               selected = p == period,
-              onClick = { period = p },
+              onClick = { if (p != period) tick(); period = p },
               shape = SegmentedButtonDefaults.itemShape(i, periods.size),
             ) {
               Text(

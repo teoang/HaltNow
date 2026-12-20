@@ -68,6 +68,7 @@ import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.DelayPicker
+import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
@@ -76,6 +77,8 @@ import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
 import io.github.teoang.haltnow.ui.profile.openUsageAccess
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
+import io.github.teoang.haltnow.ui.components.LocalHaptics
+import android.view.HapticFeedbackConstants
 
 internal enum class OnboardingStep {
   WELCOME,
@@ -216,6 +219,16 @@ internal fun OnboardingContent(
   // If the user just granted Device Admin after toggling Prevent bypasses on, keep it enabled.
   LaunchedEffect(status.adminOn) {
     if (!status.adminOn) wantsBypasses = false
+  }
+
+  // Back from the system page with the permission granted: the step is done (#37).
+  val haptic = LocalHaptics.current
+  val granted = listOf(status.accessibilityOn, status.notificationsOn, status.batteryExcluded, status.usageAccessOn, status.adminOn)
+    .count { it }
+  var lastGranted by remember { mutableIntStateOf(granted) }
+  LaunchedEffect(granted) {
+    if (granted > lastGranted) haptic(HapticFeedbackConstants.CONFIRM)
+    lastGranted = granted
   }
 
   // Direct AppOps signal (works when Android lets the app read ACCESS_RESTRICTED_SETTINGS).
@@ -516,7 +529,7 @@ internal fun OnboardingContent(
                 }
                 Switch(
                   checked = wantsBypasses && status.adminOn,
-                  onCheckedChange = { on ->
+                  onCheckedChange = rememberToggleWithHaptic { on ->
                     if (!on) {
                       wantsBypasses = false
                     } else if (status.adminOn) {

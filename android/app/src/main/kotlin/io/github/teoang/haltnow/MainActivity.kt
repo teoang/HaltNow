@@ -7,7 +7,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import io.github.teoang.haltnow.ui.components.LocalHaptics
+import io.github.teoang.haltnow.ui.components.strongestHaptic
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,50 +66,60 @@ class MainActivity : ComponentActivity() {
       val stack = rememberSaveable(saver = Screen.BackStackSaver) { mutableStateListOf<Screen>(Screen.Home) }
       backStack = stack
       val view = LocalView.current
-      LaunchedEffect(Unit) { vm.haptics.collect { view.performHapticFeedback(it) } }
-      HaltNowTheme(state.settings.theme) {
-        if (!state.settings.onboardingDone) {
-          OnboardingScreen(vm)
-          return@HaltNowTheme
+      LaunchedEffect(Unit) {
+        while (true) {
+          var feedback = vm.haptics.receive()
+          // A control and the change it submits ask in the same frame: only the strongest plays.
+          withFrameNanos {}
+          while (true) feedback = strongestHaptic(feedback, vm.haptics.tryReceive().getOrNull() ?: break)
+          view.performHapticFeedback(feedback)
         }
-        // Without Accessibility nothing can be blocked: HaltNow doesn't start.
-        if (!guardOn) {
-          AccessibilityRequiredScreen()
-          return@HaltNowTheme
-        }
-        pendingOpen?.let { open(stack, it); pendingOpen = null }
-        val top = stack.last()
-        LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
-        val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-        BackHandler(enabled = stack.size > 1, onBack = back)
-        val navigate: (Screen) -> Unit = { stack.add(it) }
-        val update by vm.updater.state.collectAsStateWithLifecycle()
-        // The navigation bar shows only on its own screens, not on the ones opened from them.
-        val tab = tabOf(stack)
-        Scaffold(
-          bottomBar = {
-            if (tab != null) {
-              NavBar(tab, settingsBadge = update is UpdateState.Available) { target ->
-                if (!sameTab(target, tab)) {
-                  view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
-                  selectTab(stack, target)
+      }
+      CompositionLocalProvider(LocalHaptics provides vm::haptic) {
+        HaltNowTheme(state.settings.theme) {
+          if (!state.settings.onboardingDone) {
+            OnboardingScreen(vm)
+            return@HaltNowTheme
+          }
+          // Without Accessibility nothing can be blocked: HaltNow doesn't start.
+          if (!guardOn) {
+            AccessibilityRequiredScreen()
+            return@HaltNowTheme
+          }
+          pendingOpen?.let { open(stack, it); pendingOpen = null }
+          val top = stack.last()
+          LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
+          val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+          BackHandler(enabled = stack.size > 1, onBack = back)
+          val navigate: (Screen) -> Unit = { stack.add(it) }
+          val update by vm.updater.state.collectAsStateWithLifecycle()
+          // The navigation bar shows only on its own screens, not on the ones opened from them.
+          val tab = tabOf(stack)
+          Scaffold(
+            bottomBar = {
+              if (tab != null) {
+                NavBar(tab, settingsBadge = update is UpdateState.Available) { target ->
+                  if (!sameTab(target, tab)) {
+                    view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
+                    selectTab(stack, target)
+                  }
                 }
               }
-            }
-          },
-          contentWindowInsets = WindowInsets(0),
-        ) { padding ->
-          Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            ScreenStack(stack) { screen ->
-              when (screen) {
-                Screen.Home -> HomeScreen(vm, navigate)
-                Screen.Stats -> StatsScreen(vm)
-                Screen.Waiting -> WaitingChangesScreen(vm, back)
-                is Screen.Settings -> SettingsScreen(vm, navigate, highlightDelay = screen.highlightDelay)
-                Screen.About -> AboutScreen(vm, back)
-                is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
-                Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
-                is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+            },
+            contentWindowInsets = WindowInsets(0),
+          ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+              ScreenStack(stack) { screen ->
+                when (screen) {
+                  Screen.Home -> HomeScreen(vm, navigate)
+                  Screen.Stats -> StatsScreen(vm)
+                  Screen.Waiting -> WaitingChangesScreen(vm, back)
+                  is Screen.Settings -> SettingsScreen(vm, navigate, highlightDelay = screen.highlightDelay)
+                  Screen.About -> AboutScreen(vm, back)
+                  is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
+                  Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
+                  is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+                }
               }
             }
           }

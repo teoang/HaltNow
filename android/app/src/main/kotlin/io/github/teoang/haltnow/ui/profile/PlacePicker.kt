@@ -92,6 +92,8 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
+import io.github.teoang.haltnow.ui.components.segmentTick
+import io.github.teoang.haltnow.ui.components.StepSlider
 
 /** What the map picker is open for: a new place, or the place at [index]. */
 private data class Picking(val index: Int?)
@@ -173,13 +175,14 @@ fun PlacesEditor(
   fun set(new: List<Place>) = onChange(profile.copy(places = new))
   val reusable = saved.filter { s -> places.none { it.identity() == s.identity() } }
 
+  val tick = segmentTick()
   Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
       listOf(PlaceMode.BLOCK_HERE to R.string.place_mode_here, PlaceMode.BLOCK_EVERYWHERE_BUT_HERE to R.string.place_mode_elsewhere)
         .forEachIndexed { i, (m, text) ->
           SegmentedButton(
             selected = profile.placeMode == m,
-            onClick = { onChange(profile.copy(placeMode = m)) },
+            onClick = { if (profile.placeMode != m) tick(); onChange(profile.copy(placeMode = m)) },
             enabled = !locked,
             shape = SegmentedButtonDefaults.itemShape(i, 2),
           ) { Text(stringResource(text)) }
@@ -418,11 +421,10 @@ private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () ->
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.labelLarge)
-          Slider(
-            value = radius.toFloat(),
-            onValueChange = { radius = (it / 10).toInt() * 10; updateRadius() },
-            valueRange = MIN_RADIUS_M.toFloat()..2000f,
-          )
+          StepSlider(radius, MIN_RADIUS_M..2000, step = 10) {
+            radius = it
+            updateRadius()
+          }
           OutlinedTextField(
             value = label,
             onValueChange = { label = it.take(PLACE_NAME_MAX) },

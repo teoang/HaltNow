@@ -101,6 +101,10 @@ import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.UUID
+import io.github.teoang.haltnow.ui.components.segmentTick
+import io.github.teoang.haltnow.ui.components.TimePickerTicks
+import io.github.teoang.haltnow.ui.components.LocalHaptics
+import android.view.HapticFeedbackConstants
 
 /** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
 typealias StatusSlot = @Composable (field: String) -> Unit
@@ -111,11 +115,12 @@ val NoStatus: StatusSlot = {}
 @Composable
 private fun ModeSelector(mode: BlockMode, apps: Boolean, enabled: Boolean, onChange: (BlockMode) -> Unit) {
   val context = LocalContext.current
+  val tick = segmentTick()
   SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
     BlockMode.entries.forEachIndexed { i, m ->
       SegmentedButton(
         selected = mode == m,
-        onClick = { onChange(m) },
+        onClick = { if (mode != m) tick(); onChange(m) },
         enabled = enabled,
         shape = SegmentedButtonDefaults.itemShape(i, BlockMode.entries.size),
       ) { Text(ChangeText.modeText(context, m, apps), maxLines = 1) }
@@ -162,9 +167,14 @@ fun SitesEditor(
 ) {
   var input by remember { mutableStateOf("") }
   var error by remember { mutableStateOf(false) }
+  val haptic = LocalHaptics.current
   val add = {
     val d = Sites.normalizeEntry(input)
-    if (d == null) error = true else {
+    if (d == null) {
+      haptic(HapticFeedbackConstants.REJECT)
+      error = true
+    } else {
+      haptic(HapticFeedbackConstants.CONFIRM)
       onChange(profile.copy(sites = profile.sites + d)); input = ""; error = false
     }
   }
@@ -248,10 +258,12 @@ fun WhenEditor(
   val dayNames = context.resources.getStringArray(R.array.days_short)
   // The window being edited, and true for its start, false for its end.
   var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
+  val tick = segmentTick()
   Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     listOf(true to R.string.when_always_long, false to R.string.when_scheduled_long).forEach { (always, label) ->
       Row(
         Modifier.fillMaxWidth().selectable(profile.alwaysOn == always, enabled = !alwaysLocked, role = Role.RadioButton) {
+          if (profile.alwaysOn != always) tick()
           onChange(profile.copy(alwaysOn = always))
         }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -322,6 +334,7 @@ fun WhenEditor(
     val w = profile.windows.getOrNull(index) ?: return@let
     val initial = if (start) w.startMinute else w.endMinute
     val tp = rememberTimePickerState(initial / 60, initial % 60, DateFormat.is24HourFormat(context))
+    TimePickerTicks(tp)
     AlertDialog(
       onDismissRequest = { picking = null },
       title = { Text(stringResource(if (start) R.string.field_start else R.string.field_end)) },

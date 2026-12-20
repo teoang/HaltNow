@@ -147,6 +147,11 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.github.teoang.haltnow.ui.components.segmentTick
+import io.github.teoang.haltnow.ui.components.TimePickerTicks
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.IconButton
+import io.github.teoang.haltnow.ui.components.StepSlider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -569,6 +574,7 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
     ) { DatePicker(ds) }
   } else {
     val tp = rememberTimePickerState(local.hour, local.minute, DateFormat.is24HourFormat(context))
+    TimePickerTicks(tp)
     AlertDialog(
       onDismissRequest = onDismiss,
       text = { TimePicker(tp) },
@@ -721,11 +727,7 @@ private fun EmergencyPage(vm: MainViewModel) {
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.emergency_duration_value, seconds), style = MaterialTheme.typography.titleMedium)
-          Slider(
-            value = seconds.toFloat(),
-            onValueChange = { seconds = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_SECONDS, EMERGENCY_MAX_SECONDS) },
-            valueRange = EMERGENCY_MIN_SECONDS.toFloat()..EMERGENCY_MAX_SECONDS.toFloat(),
-          )
+          StepSlider(seconds, EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS) { seconds = it }
         }
       },
       confirmButton = {
@@ -745,12 +747,7 @@ private fun EmergencyPage(vm: MainViewModel) {
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.emergency_cooldown_value, hours), style = MaterialTheme.typography.titleMedium)
-          Slider(
-            value = hours.toFloat(),
-            onValueChange = { hours = kotlin.math.round(it).toInt().coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS) },
-            valueRange = EMERGENCY_MIN_COOLDOWN_HOURS.toFloat()..EMERGENCY_MAX_COOLDOWN_HOURS.toFloat(),
-            steps = EMERGENCY_MAX_COOLDOWN_HOURS - EMERGENCY_MIN_COOLDOWN_HOURS - 1,
-          )
+          StepSlider(hours, EMERGENCY_MIN_COOLDOWN_HOURS..EMERGENCY_MAX_COOLDOWN_HOURS, showSteps = true) { hours = it }
         }
       },
       confirmButton = {
@@ -775,11 +772,12 @@ private fun GeneralPage(vm: MainViewModel) {
   Group {
     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      val tick = segmentTick()
       SingleChoiceSegmentedButtonRow(Modifier.padding(start = 16.dp).fillMaxWidth()) {
         ThemeMode.entries.forEachIndexed { i, t ->
           SegmentedButton(
             selected = s.theme == t,
-            onClick = { vm.submit(SetTheme(t)) },
+            onClick = { if (s.theme != t) tick(); vm.submit(SetTheme(t)) },
             shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
           ) { Text(ChangeText.themeText(context, t)) }
         }
@@ -809,6 +807,7 @@ private fun GeneralPage(vm: MainViewModel) {
   }
   if (dayStartDialog) {
     val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, DateFormat.is24HourFormat(context))
+    TimePickerTicks(tp)
     AlertDialog(
       onDismissRequest = { dayStartDialog = false },
       title = { Text(stringResource(R.string.setting_day_start)) },
@@ -857,6 +856,7 @@ private fun BackupPage(vm: MainViewModel) {
   val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
     if (uri != null) scope.launch {
       val ok = vm.exportBackup(uri)
+      vm.haptic(if (ok) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
       Toast.makeText(context, if (ok) R.string.backup_saved else R.string.backup_failed, Toast.LENGTH_SHORT).show()
     }
   }
@@ -864,7 +864,10 @@ private fun BackupPage(vm: MainViewModel) {
     if (uri != null) scope.launch {
       val restore = vm.readBackup(uri)
       when {
-        restore == null -> Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
+        restore == null -> {
+          vm.haptic(HapticFeedbackConstants.REJECT)
+          Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
+        }
         restore.isNoOp(vm.state.value) -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
         else -> restoring = restore
       }

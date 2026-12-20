@@ -96,6 +96,7 @@ import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.StatusChip
 import io.github.teoang.haltnow.ui.components.WhatsNewBanner
 import io.github.teoang.haltnow.ui.components.WhatsNewDialog
+import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.profile.displayName
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 import io.github.teoang.haltnow.update.Release
@@ -319,7 +320,7 @@ private fun ProfileCard(
         Switch(
           checked = profile.enabled,
           enabled = !togglePending,
-          onCheckedChange = { vm.submit(SetEnabled(profile.id, it)) },
+          onCheckedChange = rememberToggleWithHaptic { vm.submit(SetEnabled(profile.id, it)) },
         )
       }
       Spacer(Modifier.height(8.dp))

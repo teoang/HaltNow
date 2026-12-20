@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui.components
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +38,8 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -197,6 +200,7 @@ fun SwitchSettingRow(
   icon: ImageVector? = null,
   enabled: Boolean = true,
 ) {
+  val toggle = rememberToggleWithHaptic(onCheckedChange)
   Row(
     modifier
       .fillMaxWidth()
@@ -204,7 +208,7 @@ fun SwitchSettingRow(
         value = checked,
         enabled = enabled,
         role = Role.Switch,
-        onValueChange = onCheckedChange,
+        onValueChange = toggle,
       )
       .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -236,6 +240,7 @@ fun SplitSwitchSettingRow(
   icon: ImageVector? = null,
   enabled: Boolean = true,
 ) {
+  val toggle = rememberToggleWithHaptic(onCheckedChange)
   Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
     Row(
       Modifier.weight(1f).clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
@@ -252,10 +257,23 @@ fun SplitSwitchSettingRow(
     }
     VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
     Box(
-      Modifier.fillMaxHeight().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+      Modifier.fillMaxHeight().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggle)
         .padding(horizontal = 16.dp),
       contentAlignment = Alignment.Center,
     ) { Switch(checked = checked, onCheckedChange = null, enabled = enabled) }
+  }
+}
+
+/** [onChange] with the system's switch vibration: TOGGLE_ON or TOGGLE_OFF (#37). */
+@Composable
+fun rememberToggleWithHaptic(onChange: (Boolean) -> Unit): (Boolean) -> Unit {
+  val haptic = LocalHaptics.current
+  val current by rememberUpdatedState(onChange)
+  return remember(haptic) {
+    { on ->
+      haptic(if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF)
+      current(on)
+    }
   }
 }
 

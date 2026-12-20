@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.ui.components.segmentTick
 
 /** The emojis a profile can have, by group. */
 object ProfileEmojis {
@@ -44,6 +45,7 @@ fun displayName(emoji: String?, name: String) = if (emoji.isNullOrEmpty()) name 
 
 @Composable
 fun EmojiPicker(selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+  val tick = segmentTick()
   Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
     ProfileEmojis.groups.forEach { (title, emojis) ->
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -61,7 +63,10 @@ fun EmojiPicker(selected: String?, onSelect: (String) -> Unit, modifier: Modifie
                 .aspectRatio(1f)
                 .clip(shape)
                 .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
-                .selectable(on, role = Role.RadioButton) { onSelect(e) },
+                .selectable(on, role = Role.RadioButton) {
+                  if (!on) tick()
+                  onSelect(e)
+                },
             ) {
               Box(contentAlignment = Alignment.Center) { Text(e, fontSize = 24.sp, modifier = Modifier.padding(2.dp)) }
             }

@@ -30,7 +30,7 @@ object PlaceStates {
 
   /**
    * The circles to watch right now: the places of the profiles that are on, have at least one
-   * active rule or option, and are in their schedule window (and not on vacation).
+   * active rule or option, and are in their schedule window (and not paused).
    *
    * When [screenOn] is false and [onlyScreenOffEffects] is true (periodic polling without
    * geofences), only profiles whose effects run with the screen off need location updates.
@@ -47,6 +47,7 @@ object PlaceStates {
     return state.profiles
       .filter {
         it.enabled &&
+          it.pause?.covers(now) != true &&
           hasRules(it) &&
           Schedule.inWindow(it, t) &&
           (screenOn || !onlyScreenOffEffects || actsWithScreenOff(it))

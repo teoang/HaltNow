@@ -1,4 +1,4 @@
-package io.github.teoang.haltnow.ui.settings
+package io.github.teoang.haltnow.ui.components
 
 import java.time.LocalDate
 import java.time.ZoneId
@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** #18: the Vacation Mode pickers offer nothing in the past. */
+/** #18: the Vacation Mode and Pause pickers offer nothing in the past. */
 class NotBeforeTest {
 
   private val zone = ZoneId.of("Europe/Rome")

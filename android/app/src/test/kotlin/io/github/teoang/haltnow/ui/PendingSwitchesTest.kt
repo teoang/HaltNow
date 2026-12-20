@@ -36,7 +36,7 @@ import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.Settings
-import io.github.teoang.haltnow.core.Vacation
+import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.core.withDnd
 import io.github.teoang.haltnow.ui.home.HomeScreen
 import io.github.teoang.haltnow.ui.profile.DndDisplayEditor
@@ -103,7 +103,7 @@ class PendingSwitchesTest {
         ),
         pending = listOf(
           PendingChange("2", SetPreventBypasses(false), now, later),
-          PendingChange("3", SetVacation(Vacation(now, later + 3_600_000L)), now, later),
+          PendingChange("3", SetVacation(Pause(now, later + 3_600_000L)), now, later),
           PendingChange("4", SetLessPreciseLocation(true), now, later),
           PendingChange("5", SetUpdatesWait(false), now, later),
           PendingChange("6", SetEmergencyModeEnabled(true), now, later),

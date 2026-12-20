@@ -31,7 +31,7 @@ class PlaceStatesTest {
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(base, at("2026-03-07T03:00"), ROME).keys)
 
     val vacation = base.copy(
-      settings = Settings(vacation = Vacation(at("2026-03-02T10:00"), at("2026-03-05T10:00"))),
+      settings = Settings(vacation = Pause(at("2026-03-02T10:00"), at("2026-03-05T10:00"))),
     )
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(vacation, at("2026-03-02T09:59"), ROME).keys)
     assertEquals(emptySet<String>(), PlaceStates.wanted(vacation, at("2026-03-02T12:00"), ROME).keys)

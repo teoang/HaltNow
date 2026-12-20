@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -34,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +85,8 @@ import io.github.teoang.haltnow.core.Permissions
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.QuickBlock
 import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.PendingDumbphone
 import io.github.teoang.haltnow.guard.PermissionCheck
@@ -93,6 +98,7 @@ import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.components.PauseDialog
 import io.github.teoang.haltnow.ui.components.StatusChip
 import io.github.teoang.haltnow.ui.components.WhatsNewBanner
 import io.github.teoang.haltnow.ui.components.WhatsNewDialog
@@ -218,9 +224,12 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
               vm = vm,
               profile = p,
               status = BlockEngine.status(p, state, conditions),
-              paused = state.isGloballyPaused(now),
+              paused = state.isPaused(p, now),
+              now = now,
+              pauseEnd = { UsageFromEvents.nextDayStart(state, now, conditions.zone) },
               pendingCount = state.pendingFor(p.id).size,
               togglePending = state.pendingOn("p/${p.id}/enabled") != null,
+              pausePending = state.pendingOn("p/${p.id}/pause") != null,
               dragging = dragging,
               onClick = { navigate(Screen.Profile(p.id)) },
               // Dragging isn't available to screen readers: offer moves as actions.
@@ -258,8 +267,12 @@ private fun ProfileCard(
   profile: Profile,
   status: BlockEngine.Status,
   paused: Boolean,
+  now: Long,
+  /** Where the Pause dialog ends by default: the start of the next day. */
+  pauseEnd: () -> Long,
   pendingCount: Int,
   togglePending: Boolean,
+  pausePending: Boolean,
   dragging: Boolean,
   onClick: () -> Unit,
   moveActions: List<CustomAccessibilityAction>,
@@ -269,8 +282,10 @@ private fun ProfileCard(
   val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val sc = LocalStatusColors.current
   val colors = MaterialTheme.colorScheme
+  val pause = profile.pause?.takeIf { profile.enabled && it.isSet(now) }
+  var pauseDialog by remember { mutableStateOf(false) }
   // Three looks beyond the switch (#28): blocking now, on (tonal), off (outlined and muted).
-  // During Vacation Mode an enabled profile keeps its look, faded: it stays on, just paused.
+  // During Vacation Mode or its Pause an enabled profile keeps its look, faded: it stays on, just paused.
   // Not Card(onClick): its clickable Surface adds Material3's internal childSemantics node,
   // which throws "visitAncestors called on an unattached node" when the item is detached while
   // dragging with auto-scroll. Semantics run whenever an accessibility service is on, and
@@ -317,6 +332,16 @@ private fun ProfileCard(
             }
           }
         }
+        // Pause when on; Resume (immediate) while a pause is scheduled or running.
+        IconButton(
+          onClick = { if (pause != null) vm.submit(SetPause(profile.id, null)) else pauseDialog = true },
+          enabled = profile.enabled && !pausePending && !togglePending,
+        ) {
+          Icon(
+            if (pause != null) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+            stringResource(if (pause != null) R.string.profile_resume else R.string.profile_pause),
+          )
+        }
         Switch(
           checked = profile.enabled,
           enabled = !togglePending,
@@ -325,10 +350,31 @@ private fun ProfileCard(
       }
       Spacer(Modifier.height(8.dp))
       Text(summary(context, profile), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
+      if (pause != null) {
+        Text(
+          if (pause.covers(now)) stringResource(R.string.profile_paused_until, Format.dateTime(context, pause.endsAt))
+          else stringResource(R.string.profile_pause_scheduled, Format.dateTime(context, pause.startsAt), Format.dateTime(context, pause.endsAt)),
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.Medium,
+          modifier = Modifier.padding(end = 8.dp, top = 4.dp),
+        )
+      }
       // Changes to the profile as a whole; edits inside it stay in the profile screen (#45).
       FieldStatus(vm, "p/${profile.id}/enabled", Modifier.padding(end = 8.dp, top = 4.dp))
       FieldStatus(vm, "p/${profile.id}/delete", Modifier.padding(end = 8.dp, top = 4.dp))
+      FieldStatus(vm, "p/${profile.id}/pause", Modifier.padding(end = 8.dp, top = 4.dp))
     }
+  }
+  if (pauseDialog) {
+    PauseDialog(
+      title = stringResource(R.string.profile_pause_title, displayName(profile.emoji, profile.name)),
+      body = stringResource(R.string.profile_pause_body),
+      initial = null,
+      defaultEnd = remember { pauseEnd() },
+      now = now,
+      onDismiss = { pauseDialog = false },
+      onSave = { p -> pauseDialog = false; vm.submit(SetPause(profile.id, p)) },
+    )
   }
 }
 

@@ -23,6 +23,7 @@ import io.github.teoang.haltnow.core.Schedule
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.StatsLog
@@ -147,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   /**
-   * A confirmation for the changes that matter (Prevent bypasses mode, Vacation Mode,
+   * A confirmation for the changes that matter (Prevent bypasses mode, Vacation Mode, pausing a profile,
    * creating, turning on or deleting a profile, extending Dumbphone mode, Emergency mode, or restoring a
    * backup right away),
    * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.
@@ -222,7 +223,7 @@ internal fun hapticForChanges(
   if (queued.isNotEmpty()) return HapticFeedbackConstants.CLOCK_TICK
   val important = changes.any {
     (it is SetPreventBypasses && it.on) ||
-      (it is SetVacation && it.vacation != null) || (it is SetEnabled && it.enabled) ||
+      (it is SetVacation && it.vacation != null) || (it is SetPause && it.pause != null) || (it is SetEnabled && it.enabled) ||
       it is CreateProfile || it is DeleteProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
       (it is SetQuickBlockEnd && it.endsAt > now)
   }

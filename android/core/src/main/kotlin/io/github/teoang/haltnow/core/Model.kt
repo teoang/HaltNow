@@ -153,6 +153,8 @@ data class Profile(
   val places: List<Place> = emptyList(),
   val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
   val options: ProfileOptions = ProfileOptions(),
+  /** This profile alone stops blocking for a while; the switch stays on. Cleared when it is turned off. */
+  val pause: Pause? = null,
 ) {
   /** The daily limits in force: each limited app's, and the screen time. */
   fun dailyLimits(): List<Limit> = buildList {
@@ -200,8 +202,30 @@ data class QuickBlock(
   val allowed: Set<String> = emptySet(),
 )
 
+/**
+ * A period when profiles stop blocking: every profile (Vacation Mode, [Settings.vacation]) or
+ * one ([Profile.pause]). The same rules for both, including the Time Delay ([loosens]).
+ */
 @Serializable
-data class Vacation(val startsAt: Long, val endsAt: Long)
+data class Pause(val startsAt: Long, val endsAt: Long) {
+  /** Running now. */
+  fun covers(now: Long): Boolean = now >= startsAt && now < endsAt
+
+  /** Scheduled or running: its switch or button shows it on. */
+  fun isSet(now: Long): Boolean = now < endsAt
+
+  companion object {
+    /**
+     * Going from [old] to [new] ([new] = null cancels): a new pause, a later end or an earlier
+     * start loosen. Ending early or shortening is immediate.
+     */
+    fun loosens(old: Pause?, new: Pause?, now: Long): Boolean {
+      if (new == null) return false
+      val current = old?.takeIf { it.isSet(now) } ?: return true
+      return new.endsAt > current.endsAt || new.startsAt < current.startsAt
+    }
+  }
+}
 
 /**
  * An Emergency Mode activation (#77). Persisted so remaining suspension time and cooldown
@@ -224,7 +248,7 @@ data class Settings(
   /** Daily counters reset at this minute of the day (default 04:00). */
   val dayStartMinute: Int = 4 * 60,
   val lessPreciseLocation: Boolean = false,
-  val vacation: Vacation? = null,
+  val vacation: Pause? = null,
   /** "Help improve HaltNow": crash reports and feature usage. Opt-in, off by default. */
   val analytics: Boolean = false,
   /** Advanced: tapping Update waits for the Time Delay, then the update installs by itself (#5). */
@@ -276,10 +300,9 @@ data class AppState(
   fun activeQuickBlock(now: Long): QuickBlock? = quickBlock?.takeIf { now < it.endsAt }
 
   /** Vacation Mode's switch: on while a period is scheduled or running. */
-  fun vacationSet(now: Long): Boolean = settings.vacation?.let { now < it.endsAt } == true
+  fun vacationSet(now: Long): Boolean = settings.vacation?.isSet(now) == true
 
-  fun onVacation(now: Long): Boolean =
-    settings.vacation?.let { now >= it.startsAt && now < it.endsAt } == true
+  fun onVacation(now: Long): Boolean = settings.vacation?.covers(now) == true
 
   fun inEmergency(now: Long): Boolean =
     emergency?.let { now >= it.startedAt && now < it.endsAt } == true
@@ -292,4 +315,7 @@ data class AppState(
 
   /** Shared global pause mechanism for Vacation Mode and Emergency Mode (#77). */
   fun isGloballyPaused(now: Long): Boolean = onVacation(now) || inEmergency(now)
+
+  /** [p] doesn't block now: every profile is paused, or [p] alone is (its Pause). */
+  fun isPaused(p: Profile, now: Long): Boolean = isGloballyPaused(now) || p.pause?.covers(now) == true
 }

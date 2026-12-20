@@ -294,8 +294,8 @@ class TimeDelayTest {
   }
 
   @Test fun `vacation switch - off is immediate while scheduled or running`() {
-    val scheduled = Vacation(at("2026-12-20T00:00"), at("2026-12-27T00:00"))
-    val running = Vacation(at("2026-12-08T00:00"), at("2026-12-12T00:00"))
+    val scheduled = Pause(at("2026-12-20T00:00"), at("2026-12-27T00:00"))
+    val running = Pause(at("2026-12-08T00:00"), at("2026-12-12T00:00"))
     for (v in listOf(scheduled, running)) {
       val s = strict().copy(settings = strict().settings.copy(vacation = v))
       val r = TimeDelay.submit(s, SetVacation(null), now, newId())
@@ -305,15 +305,15 @@ class TimeDelayTest {
   }
 
   @Test fun `vacation switch is on only while a period is scheduled or running`() {
-    fun with(v: Vacation?) = strict().copy(settings = strict().settings.copy(vacation = v))
-    assertTrue(with(Vacation(at("2026-12-20T00:00"), at("2026-12-27T00:00"))).vacationSet(now))
-    assertTrue(with(Vacation(at("2026-12-08T00:00"), at("2026-12-12T00:00"))).vacationSet(now))
-    assertFalse(with(Vacation(at("2026-12-01T00:00"), at("2026-12-05T00:00"))).vacationSet(now))
+    fun with(v: Pause?) = strict().copy(settings = strict().settings.copy(vacation = v))
+    assertTrue(with(Pause(at("2026-12-20T00:00"), at("2026-12-27T00:00"))).vacationSet(now))
+    assertTrue(with(Pause(at("2026-12-08T00:00"), at("2026-12-12T00:00"))).vacationSet(now))
+    assertFalse(with(Pause(at("2026-12-01T00:00"), at("2026-12-05T00:00"))).vacationSet(now))
     assertFalse(with(null).vacationSet(now))
   }
 
   @Test fun `vacation - new or longer waits, shorter or cancelled is immediate`() {
-    val v = Vacation(at("2026-12-20T00:00"), at("2026-12-27T00:00"))
+    val v = Pause(at("2026-12-20T00:00"), at("2026-12-27T00:00"))
     assertNotNull(TimeDelay.submit(strict(), SetVacation(v), now, newId()).queued)
     val s = strict().copy(settings = strict().settings.copy(vacation = v))
     assertNull(TimeDelay.submit(s, SetVacation(v.copy(endsAt = at("2026-12-25T00:00"))), now, newId()).queued)

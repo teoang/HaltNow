@@ -54,7 +54,7 @@ class EditsTest {
   }
 
   @Test fun `backup is 1-to-1 including Vacation Mode and all settings, forcing only Time Delay to zero`() {
-    val vac = Vacation(startsAt = 1_800_000_000_000L, endsAt = 1_800_500_000_000L)
+    val vac = Pause(startsAt = 1_800_000_000_000L, endsAt = 1_800_500_000_000L)
     val full = AppState(
       profiles = listOf(work(), night()),
       settings = Settings(

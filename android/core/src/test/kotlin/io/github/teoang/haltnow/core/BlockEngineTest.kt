@@ -92,7 +92,7 @@ class BlockEngineTest {
   }
 
   @Test fun `vacation pauses profiles but not the quick block`() {
-    val v = Vacation(at("2026-12-09T00:00"), at("2026-12-10T00:00"))
+    val v = Pause(at("2026-12-09T00:00"), at("2026-12-10T00:00"))
     val s = strict(work()).let { it.copy(settings = it.settings.copy(vacation = v)) }
     assertNull(decide(s, insta, cond("2026-12-09T10:00")))
     val q = s.copy(quickBlock = QuickBlock(at("2026-12-09T11:00")))

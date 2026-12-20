@@ -112,7 +112,7 @@ data class Backup(
   val theme: ThemeMode = ThemeMode.SYSTEM,
   val dayStartMinute: Int = Settings().dayStartMinute,
   val lessPreciseLocation: Boolean = false,
-  val vacation: Vacation? = null,
+  val vacation: Pause? = null,
   val analytics: Boolean = false,
   val updatesWaitForDelay: Boolean = false,
   val skipDumbphoneCountdown: Boolean = false,
@@ -144,7 +144,11 @@ data class Backup(
     /** Changes that turn [state] into the backup (always forcing Time Delay to 0). */
     fun restoreChanges(state: AppState, backup: Backup): List<Change> = buildList {
       val current = state.profiles.associateBy { it.id }
-      for (p in backup.profiles) addAll(ProfileDiff.changes(current[p.id], p))
+      for (p in backup.profiles) {
+        addAll(ProfileDiff.changes(current[p.id], p))
+        // Not in ProfileDiff: an editor's draft would undo a pause set while it was open.
+        if (current[p.id]?.pause != p.pause) add(SetPause(p.id, p.pause))
+      }
       val kept = backup.profiles.map { it.id }.toSet()
       for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
       val s = state.settings

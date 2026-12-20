@@ -40,9 +40,9 @@ object BlockEngine {
   /** [ON_OUTSIDE_AREA]: on and inside its time window, but not in its place (or in the excluded one). */
   enum class Status { BLOCKING, ON_OUTSIDE_SCHEDULE, ON_OUTSIDE_AREA, OFF }
 
-  /** A profile is active when it is on, in its window, in its place, and not globally paused. */
+  /** A profile is active when it is on, in its window, in its place, and not paused. */
   fun isActive(p: Profile, state: AppState, c: Conditions): Boolean {
-    if (!p.enabled || state.isGloballyPaused(c.now)) return false
+    if (!p.enabled || state.isPaused(p, c.now)) return false
     if (!Schedule.inWindow(p, c.time)) return false
     return placeMatches(p, c)
   }

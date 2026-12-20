@@ -5,7 +5,7 @@ import java.time.ZoneId
 
 /**
  * The moments when what HaltNow blocks can change by itself, with no user action (#41):
- * waiting changes applying, Dumbphone mode ending, Vacation Mode starting or ending, profile
+ * waiting changes applying, Dumbphone mode ending, Vacation Mode or a profile's Pause starting or ending, profile
  * schedules starting or ending, and the daily reset of limits.
  */
 object TimeEdges {
@@ -20,14 +20,11 @@ object TimeEdges {
     val t = Instant.ofEpochMilli(now).atZone(zone)
     for (p in state.profiles) {
       if (!p.enabled) continue
+      p.pause?.let { edges += it.startsAt; edges += it.endsAt }
       Schedule.windowEnd(p, t)?.let { edges += it.toInstant().toEpochMilli() }
       Schedule.nextStart(p, t)?.let { edges += it.toInstant().toEpochMilli() }
     }
-    if (state.profiles.any { it.enabled && it.hasLimits() }) {
-      val dayStart = Schedule.dayKey(t, state.settings.dayStartMinute).plusDays(1)
-        .atStartOfDay(zone).plusMinutes(state.settings.dayStartMinute.toLong())
-      edges += dayStart.toInstant().toEpochMilli()
-    }
+    if (state.profiles.any { it.enabled && it.hasLimits() }) edges += UsageFromEvents.nextDayStart(state, now, zone)
     return edges.filter { it > now }.minOrNull()
   }
 }

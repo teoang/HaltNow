@@ -22,7 +22,7 @@ data class ProfileUsage(
 data class Span(val start: Long, val end: Long)
 
 /**
- * When each profile with limits was active today (schedule, place, Vacation Mode, switch), so
+ * When each profile with limits was active today (schedule, place, Vacation Mode, Pause, switch), so
  * only use inside those spans counts (#59). [recordedUntil] is the last moment recorded.
  */
 @Serializable
@@ -75,6 +75,13 @@ object UsageFromEvents {
   fun dayStart(state: AppState, now: Long, zone: ZoneId): Long {
     val time = ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
     return Schedule.dayKey(time, state.settings.dayStartMinute).atStartOfDay(zone)
+      .plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
+  }
+
+  /** Start of the next day (the daily reset of limits), epoch millis. Always after [now]. */
+  fun nextDayStart(state: AppState, now: Long, zone: ZoneId): Long {
+    val time = ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
+    return Schedule.dayKey(time, state.settings.dayStartMinute).plusDays(1).atStartOfDay(zone)
       .plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
   }
 

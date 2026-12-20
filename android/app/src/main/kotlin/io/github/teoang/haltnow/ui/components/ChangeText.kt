@@ -44,6 +44,7 @@ import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
 import io.github.teoang.haltnow.core.SetEmergencyDuration
 import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
+import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetSite
@@ -67,6 +68,11 @@ object ChangeText {
       is DeleteProfile -> ChangeLine(profile, s(R.string.value_deleted))
       is RenameProfile -> ChangeLine(inProfile(s(R.string.field_name)), change.name)
       is SetEnabled -> ChangeLine(profile, onOff(change.enabled))
+      is SetPause -> ChangeLine(
+        inProfile(s(R.string.profile_pause)),
+        change.pause?.let { s(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt)) }
+          ?: s(R.string.value_off),
+      )
       is MoveProfile -> ChangeLine(profile, s(R.string.value_position, change.index + 1))
       is SetOtherApps -> ChangeLine(inProfile(s(R.string.apps_other)), accessText(context, change.access))
       is SetAppRule -> ChangeLine(

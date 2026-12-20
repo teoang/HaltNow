@@ -39,7 +39,7 @@ class TimeEdgesTest {
     assertEquals(at("2026-03-02T10:01"), next(base.copy(pending = listOf(pending)), "2026-03-02T10:00:30"))
     val quick = base.copy(quickBlock = QuickBlock(at("2026-03-02T10:15")))
     assertEquals(at("2026-03-02T10:15"), next(quick, "2026-03-02T10:00"))
-    val vacation = base.copy(settings = Settings(vacation = Vacation(at("2026-03-02T12:00"), at("2026-03-05T12:00"))))
+    val vacation = base.copy(settings = Settings(vacation = Pause(at("2026-03-02T12:00"), at("2026-03-05T12:00"))))
     assertEquals(at("2026-03-02T12:00"), next(vacation, "2026-03-02T10:00"))
     // Past timers are ignored.
     assertEquals(at("2026-03-02T18:00"), next(quick, "2026-03-02T11:00"))

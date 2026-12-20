@@ -384,6 +384,12 @@
     <string name="vacation_dialog_body">Profiles stop blocking between these times. Prevent bypasses mode stays on, and Dumbphone mode still works.</string>
     <string name="vacation_start">From: %1$s</string>
     <string name="vacation_finish">Until: %1$s</string>
+    <string name="profile_pause">Pause</string>
+    <string name="profile_resume">Resume</string>
+    <string name="profile_pause_title">Pause %1$s</string>
+    <string name="profile_pause_body">This profile stops blocking between these times. Its switch stays on, and it blocks again by itself when the pause ends.</string>
+    <string name="profile_paused_until">Paused until %1$s</string>
+    <string name="profile_pause_scheduled">Paused %1$s – %2$s</string>
     <string name="setting_theme">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>

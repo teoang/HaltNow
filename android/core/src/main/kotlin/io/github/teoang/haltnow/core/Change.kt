@@ -55,7 +55,7 @@ data class CreateProfile(val profile: Profile) : Change {
   override fun apply(state: AppState): AppState {
     val clean = profile.name.trim()
     if (clean.isEmpty() || state.profile(profile.id) != null) return state
-    return state.copy(profiles = state.profiles + profile.copy(name = clean, enabled = false))
+    return state.copy(profiles = state.profiles + profile.copy(name = clean, enabled = false, pause = null))
   }
 }
 
@@ -102,7 +102,21 @@ data class SetEnabled(override val profileId: String, val enabled: Boolean) : Ch
   override val field get() = "p/$profileId/enabled"
   override fun loosens(state: AppState, now: Long) =
     !enabled && state.profile(profileId)?.enabled == true
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(enabled = enabled) }
+  // Turned off, its Pause goes: turned back on, it blocks right away.
+  override fun apply(state: AppState) =
+    state.updateProfile(profileId) { it.copy(enabled = enabled, pause = if (enabled) it.pause else null) }
+}
+
+/**
+ * Pauses one profile between two times, or cancels its pause ([pause] = null): the same rules
+ * as Vacation Mode ([Pause.loosens]).
+ */
+@Serializable
+@SerialName("pause")
+data class SetPause(override val profileId: String, val pause: Pause?) : Change {
+  override val field get() = "p/$profileId/pause"
+  override fun loosens(state: AppState, now: Long) = Pause.loosens(state.profile(profileId)?.pause, pause, now)
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(pause = pause) }
 }
 
 /** What happens to the apps without a rule of their own. Allowing them loosens. */
@@ -442,13 +456,9 @@ data class SetLessPreciseLocation(val on: Boolean) : Change {
  */
 @Serializable
 @SerialName("vacation")
-data class SetVacation(val vacation: Vacation?) : Change {
+data class SetVacation(val vacation: Pause?) : Change {
   override val field get() = "settings/vacation"
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val new = vacation ?: return false
-    val old = state.settings.vacation?.takeIf { it.endsAt > now } ?: return true
-    return new.endsAt > old.endsAt || new.startsAt < old.startsAt
-  }
+  override fun loosens(state: AppState, now: Long) = Pause.loosens(state.settings.vacation, vacation, now)
   override fun apply(state: AppState) = state.updateSettings { it.copy(vacation = vacation) }
 }
 

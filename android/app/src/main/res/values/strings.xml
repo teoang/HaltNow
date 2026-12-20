@@ -428,6 +428,8 @@
     <string name="reset_step2">Tap \"Reset HaltNow\" again.</string>
     <string name="uninstall_step2">Tap \"Uninstall HaltNow\" again.</string>
     <string name="go_to_prevent_bypasses">Go to Prevent bypasses mode</string>
+    <!-- Shown under the app's name in Settings: it must not contain the app's name, or the guard would take the Device admin list for a page about HaltNow. -->
+    <string name="admin_description">Prevents uninstalling while Prevent bypasses mode is on.</string>
     <string name="admin_explanation">While HaltNow is a device admin, it can\'t be uninstalled. Turn off Prevent bypasses mode in HaltNow Settings first.</string>
 
     <!-- Updates -->

@@ -38,6 +38,7 @@ fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Mo
     FlowRow(
       horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
       verticalArrangement = Arrangement.spacedBy(8.dp),
+      maxItemsInEachRow = 3, // Same 3 × 2 grid in the Settings dialog and the wider onboarding
     ) {
       val full = seconds >= TimeDelay.MAX_SECONDS
       val add = { s: Long -> tick(); onChange((seconds + s).coerceAtMost(TimeDelay.MAX_SECONDS)) }

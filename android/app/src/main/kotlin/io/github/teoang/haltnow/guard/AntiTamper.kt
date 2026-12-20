@@ -446,6 +446,7 @@ internal object Vocabulary {
       ),
       removeAccess = words(d.removeAccess, "remove_access"),
       appNotifications = words(d.appNotifications, "app_notifications_title", "app_notification_field"),
+      notificationHistory = words(d.notificationHistory, "notification_history"),
       locationCard = words(
         d.locationCard,
         "safety_center_background_location_access_reminder_title",

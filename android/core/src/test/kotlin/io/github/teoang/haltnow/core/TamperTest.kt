@@ -29,6 +29,19 @@ class TamperTest {
     assertEquals(CriticalPoint.CP23_NOTIFICATION_SETTINGS, hit(settings, "Notifications", "All HaltNow notifications"))
   }
 
+  @Test fun `Notification history listing HaltNow's notifications stays usable`() {
+    val history = arrayOf(
+      "Notification history", "Use notification history", "Recently dismissed",
+      "HaltNow", "1:32 PM", "HaltNow is on", "2 min of screen time today", "Last 24 hours", "Collapse",
+    )
+    assertNull(hit(settings, *history))
+    // Without the history title, the same texts are a page about HaltNow.
+    assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "HaltNow", "HaltNow is on"))
+    // Its entries open HaltNow's notification settings: still closed as soon as they open.
+    val page = "com.android.settings.Settings\$AppNotificationSettingsActivity"
+    assertEquals(CriticalPoint.CP23_NOTIFICATION_SETTINGS, TamperDetector.detectOpening(settings, page, listOf("HaltNow"), v))
+  }
+
   @Test fun `app notifications list is critical only while HaltNow's switch is on screen`() {
     assertEquals(
       CriticalPoint.CP16_APP_NOTIFICATIONS,

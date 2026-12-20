@@ -62,6 +62,12 @@ data class TamperVocab(
   val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
   /** Title of the list where every app has its own notifications switch. */
   val appNotifications: Set<String> = setOf("App notifications"),
+  /**
+   * Title of Settings' Notification history: it lists HaltNow's own notifications ("HaltNow is
+   * on"), but nothing on it can switch HaltNow off. Its entries open the notification settings,
+   * which are their own point.
+   */
+  val notificationHistory: Set<String> = setOf("Notification history"),
   val appPermissions: Set<String> = setOf("App permissions", "Unused app settings", "Pause app activity if unused", "Manage app if unused"),
   val removeAccess: Set<String> = setOf("Remove access"),
   val dateTime: Set<String> = setOf("Set time automatically", "Set time zone automatically", "Use network-provided time"),
@@ -263,7 +269,7 @@ object TamperDetector {
         labelExact && has(v.notificationChannel) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
         (labelExact || labelInside) && has(v.batteryDialog) -> CriticalPoint.CP24_BATTERY_DIALOG
         has(v.modePage) && texts.any(::isTrigger) -> CriticalPoint.CP26_DND_MODE
-        labelInside -> CriticalPoint.CP01_APP_PAGE
+        labelInside && !has(v.notificationHistory) -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES
         has(v.users) || has(v.privateSpace) -> CriticalPoint.CP12_USERS

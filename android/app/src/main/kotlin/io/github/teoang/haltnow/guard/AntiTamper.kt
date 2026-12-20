@@ -422,6 +422,7 @@ internal object Vocabulary {
 
     return d.copy(
       specialAccessDialog = named(d.specialAccessDialog, "notification_listener_security_warning_title"),
+      accessibilityPage = named(d.accessibilityPage, "accessibility_service_primary_switch_title", "accessibility_shortcut_title"),
       ownTexts = setOf(
         context.getString(R.string.guard_service_summary),
         context.getString(R.string.guard_service_description),

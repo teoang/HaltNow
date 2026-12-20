@@ -24,7 +24,8 @@ class TamperTest {
   }
 
   @Test fun `pages about HaltNow are critical`() {
-    assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "HaltNow", "Use HaltNow", "HaltNow shortcut"))
+    assertEquals(CriticalPoint.CP31_ACCESSIBILITY_PAGE, hit(settings, "HaltNow", "Use HaltNow", "HaltNow shortcut"))
+    assertEquals(CriticalPoint.CP31_ACCESSIBILITY_PAGE, hit(settings, "HaltNow shortcut"))
     assertEquals(CriticalPoint.CP01_APP_PAGE, hit(settings, "Stop HaltNow?", "Cancel", "Stop"))
     assertEquals(CriticalPoint.CP23_NOTIFICATION_SETTINGS, hit(settings, "Notifications", "All HaltNow notifications"))
   }

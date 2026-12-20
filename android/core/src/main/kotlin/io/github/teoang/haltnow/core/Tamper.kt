@@ -6,7 +6,7 @@ package io.github.teoang.haltnow.core
  * has the threat model and what to test.
  */
 enum class CriticalPoint {
-  CP01_APP_PAGE, // Accessibility → HaltNow and any other page titled after HaltNow
+  CP01_APP_PAGE, // Catch-all: any Settings page with a text naming HaltNow inside a sentence
   CP02_LOCATION_PERMISSION,
   CP03_APP_PERMISSIONS,
   CP05_DEVICE_ADMIN,
@@ -31,6 +31,7 @@ enum class CriticalPoint {
   CP28_USB_DEBUGGING, // Developer options → USB / Wireless debugging confirmation dialog (#71)
   CP29_WIRELESS_DEBUGGING, // Developer options → Wireless debugging sub-page
   CP30_PLAY_PROTECT_CARD, // Security and privacy Play Protect live threat card offering to review or uninstall HaltNow
+  CP31_ACCESSIBILITY_PAGE, // Accessibility → HaltNow: its switch and shortcut turn the guard off
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -62,6 +63,8 @@ data class TamperVocab(
   val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
   /** Title of the list where every app has its own notifications switch. */
   val appNotifications: Set<String> = setOf("App notifications"),
+  /** The switch and shortcut of HaltNow's page in Accessibility; they name the app inside. */
+  val accessibilityPage: Set<String> = setOf("Use $label", "$label shortcut"),
   /**
    * Title of Settings' Notification history: it lists HaltNow's own notifications ("HaltNow is
    * on"), but nothing on it can switch HaltNow off. Its entries open the notification settings,
@@ -269,6 +272,7 @@ object TamperDetector {
         labelExact && has(v.notificationChannel) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
         (labelExact || labelInside) && has(v.batteryDialog) -> CriticalPoint.CP24_BATTERY_DIALOG
         has(v.modePage) && texts.any(::isTrigger) -> CriticalPoint.CP26_DND_MODE
+        has(v.accessibilityPage) -> CriticalPoint.CP31_ACCESSIBILITY_PAGE
         labelInside && !has(v.notificationHistory) -> CriticalPoint.CP01_APP_PAGE
         has(v.dateTime) -> CriticalPoint.CP11_DATE_TIME
         has(v.resetPreferences) -> CriticalPoint.CP14_RESET_PREFERENCES

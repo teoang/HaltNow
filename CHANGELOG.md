@@ -7,17 +7,39 @@ shows them in `What's new`. Use `### New features`, `### Improvements` and `### 
 ## 0.2.11 — 2026-12-21
 
 ### New features
+- New `Statistics` tab
+- App categories: block or limit whole groups of apps, like `Social media`, `Video`, `Browsers` or `AI`, in one tap
+- Set each app in a profile to `Blocked`, `Limited` (time or opens a day) or `Allowed`, while all other apps follow one setting
+- `Screen time`: a daily limit for all apps together
 - You can now `Pause` profiles!
+- Add more than one time to a profile in `When`, like 08:00–09:00 and 09:30–10:00
+- Choose an emoji for each profile
+- A new full-screen picker to choose apps, with search and `Select all`
+- The block screen now covers the whole screen and lists every profile blocking the app
 - New options to block `YouTube Subscriptions`, `WhatsApp Updates` and `WhatsApp Communities`
 - `Allow all notifications` in a profile's `Do Not Disturb` settings, so you can keep notifications on while still using display settings like `Grayscale` or `Dark theme`
 
 ### Improvements
-- More accurate screen time count
+- Places are detected more reliably (with a minimum size of 100 m), and profiles with `Where` block if location settings can't detect places
+- More accurate screen time and daily limit counts
+- The ongoing notification shows today's screen time
+- Stronger `Prevent bypasses mode`
+- `Settings` is organized into subpages, with `Emergency mode` in `Protection`
+- Waiting changes are now a card at the top of `Home`, and grayed out until you tap `Cancel`
 - Set `Time delay` down to the second with a new `+1 s` button
 - Clearer onboarding flow
-- Stronger `Prevent bypasses mode`
+- The block screen shows when the app really unblocks, even when another profile takes over
+- Profiles inside their schedule but away from their place now show `Outside area`
+- The `Dumbphone mode` bar in notifications empties as time runs out
+- Gentler vibrations, and `−` and `+` buttons on sliders
+- `Place` is now called `Where`, and "Websites" is used everywhere instead of "sites"
 
 ### Bug fixes
+- `Dumbphone mode` and Do Not Disturb keep working after a restart, even before the phone is unlocked for the first time
+- Dragging a profile far enough to scroll the list no longer crashes HaltNow or turns off its accessibility permission
+- Fixed a crash when `Accessibility` was turned off right after being turned on
+- Changing a profile's times so that part of the day is no longer blocked now waits for the time delay
+- The allow-list and `Dumbphone mode` no longer send you Home when a system screen opens over an allowed app
 - Fixed Android's `Notification history` being blocked when `Prevent bypasses mode` is on
 
 ## 0.2.10 — 2026-12-20

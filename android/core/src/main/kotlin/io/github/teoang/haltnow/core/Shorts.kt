@@ -27,11 +27,9 @@ object Shorts {
 
   /** Whether an address bar shows a Shorts page: youtube.com/shorts… on any YouTube host. */
   fun isShortsUrl(bar: CharSequence?): Boolean {
-    val text = bar?.toString()?.trim()?.lowercase() ?: return false
-    val noScheme = text.substringAfter("://")
-    val host = noScheme.substringBefore('/').substringBefore('?')
-    val path = noScheme.removePrefix(host)
-    return Sites.matches(host, "youtube.com") && (path == "/shorts" || path.startsWith("/shorts/") || path.startsWith("/shorts?"))
+    val a = Sites.parse(bar?.toString() ?: return false) ?: return false
+    if (!Sites.matches(a.host, "youtube.com")) return false
+    return a.path == "/shorts" || a.path.startsWith("/shorts/")
   }
 }
 

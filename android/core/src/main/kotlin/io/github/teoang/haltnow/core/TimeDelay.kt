@@ -63,6 +63,9 @@ object TimeDelay {
   fun cancel(state: AppState, pendingId: String): AppState =
     state.copy(pending = state.pending.filterNot { it.id == pendingId })
 
+  fun cancelAll(state: AppState): AppState =
+    if (state.pending.isEmpty()) state else state.copy(pending = emptyList())
+
   /** Applies every waiting change whose time has come, oldest first. */
   fun applyDue(state: AppState, now: Long): AppState {
     val due = state.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }

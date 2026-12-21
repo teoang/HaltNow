@@ -2,12 +2,8 @@ package io.github.teoang.haltnow.ui.onboarding
 
 import android.app.AppOpsManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Bundle
 import android.os.LocaleList
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,6 +62,7 @@ import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.PermissionCheck
+import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
@@ -74,8 +71,6 @@ import io.github.teoang.haltnow.ui.components.Hal
 import io.github.teoang.haltnow.ui.components.HalMood
 import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
-import io.github.teoang.haltnow.ui.profile.openUsageAccess
-import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.Locale
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import android.view.HapticFeedbackConstants
@@ -173,12 +168,12 @@ fun OnboardingScreen(vm: MainViewModel) {
 
   val actions = remember(context, requestNotifications) {
     OnboardingActions(
-      openLanguageSettings = { openLanguageSettings(context) },
-      openAppInfo = { openAppInfo(context) },
-      openAccessibility = { openAccessibility(context) },
+      openLanguageSettings = { PermissionIntents.openLanguageSettings(context) },
+      openAppInfo = { PermissionIntents.openAppInfo(context) },
+      openAccessibility = { PermissionIntents.openAccessibility(context) },
       requestNotifications = requestNotifications,
-      requestBattery = { openBatteryOptimization(context) },
-      requestUsageAccess = { openUsageAccess(context) },
+      requestBattery = { PermissionIntents.openBatteryOptimization(context) },
+      requestUsageAccess = { PermissionIntents.openUsageAccess(context) },
       requestAdmin = { adminLauncher.launch(AdminReceiver.requestIntent(context)) },
       onFinish = { delay, preventBypasses ->
         vm.submit(SetDelay(delay), SetPreventBypasses(preventBypasses), FinishOnboarding)
@@ -684,9 +679,9 @@ fun AccessibilityRequiredScreen() {
         body = stringResource(R.string.a11y_required_body),
         steps = listOf(stringResource(R.string.onb_accessibility_step1), stringResource(R.string.onb_accessibility_step2)),
         primary = stringResource(R.string.onb_accessibility_open),
-        onPrimary = { openAccessibility(context) },
+        onPrimary = { PermissionIntents.openAccessibility(context) },
         secondary = stringResource(R.string.onb_restricted_open),
-        onSecondary = { openAppInfo(context) },
+        onSecondary = { PermissionIntents.openAppInfo(context) },
       )
     }
   }
@@ -697,41 +692,6 @@ internal fun isPrimaryLanguageEnglish(): Boolean {
   val locales = LocaleList.getDefault()
   val primary = if (locales.isEmpty) Locale.getDefault() else locales[0]
   return primary.language.equals("en", ignoreCase = true)
-}
-
-private fun openLanguageSettings(context: Context) {
-  context.startActivitySafely(Intent(Settings.ACTION_LOCALE_SETTINGS), Intent(Settings.ACTION_SETTINGS))
-}
-
-private fun openAppInfo(context: Context) {
-  context.startActivitySafely(
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-    Intent(Settings.ACTION_SETTINGS),
-  )
-}
-
-private fun openBatteryOptimization(context: Context) {
-  context.startActivitySafely(
-    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
-    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-    Intent(Settings.ACTION_SETTINGS),
-  )
-}
-
-/**
- * Opens Accessibility settings with HaltNow highlighted. The direct details page needs a
- * system permission, so the list is opened instead.
- */
-private fun openAccessibility(context: Context) {
-  val key = GuardService.component(context).flattenToString()
-  val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-    .putExtra(":settings:fragment_args_key", key)
-    .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", key) })
-  context.startActivitySafely(
-    intent,
-    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-    Intent(Settings.ACTION_SETTINGS),
-  )
 }
 
 /** State of Android's "Allow restricted settings" appop for this package. */

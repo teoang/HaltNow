@@ -105,9 +105,9 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
 
 /**
  * A 1:1 backup of profiles and settings (including Vacation Mode and advanced options).
- * Restoring always forces the Time Delay to 0 so the user can review and adjust restored rules
- * right away (e.g. after moving to a new phone), while keeping everything else (including
- * Prevent bypasses mode if it was on) intact.
+ * Restoring — whether from a manual backup file or Android Auto Backup — always turns every
+ * profile off (clearing per-profile pauses), forces Time Delay to 0 and Prevent bypasses mode
+ * off, and drops transient state so the user can review and finish configuring right away.
  */
 @Serializable
 data class Backup(
@@ -147,19 +147,22 @@ data class Backup(
       )
     }
 
-    /** Changes that turn [state] into the backup (always forcing Time Delay to 0). */
+    /**
+     * Changes that turn [state] into the restored backup: all profiles start off (unpaused),
+     * Time Delay is forced to 0, and Prevent bypasses mode is forced off.
+     */
     fun restoreChanges(state: AppState, backup: Backup): List<Change> = buildList {
       val current = state.profiles.associateBy { it.id }
       for (p in backup.profiles) {
-        addAll(ProfileDiff.changes(current[p.id], p))
-        // Not in ProfileDiff: an editor's draft would undo a pause set while it was open.
-        if (current[p.id]?.pause != p.pause) add(SetPause(p.id, p.pause))
+        val restored = p.copy(enabled = false, pause = null)
+        addAll(ProfileDiff.changes(current[p.id], restored))
+        if (current[p.id]?.pause != null) add(SetPause(p.id, null))
       }
       val kept = backup.profiles.map { it.id }.toSet()
       for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
       val s = state.settings
       if (s.delaySeconds != 0L) add(SetDelay(0L))
-      if (backup.preventBypasses != s.preventBypasses) add(SetPreventBypasses(backup.preventBypasses))
+      if (s.preventBypasses) add(SetPreventBypasses(false))
       if (backup.vacation != s.vacation) add(SetVacation(backup.vacation))
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
       if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
@@ -171,25 +174,63 @@ data class Backup(
       if (backup.emergencyCooldownHours != s.emergencyCooldownHours) add(SetEmergencyCooldown(backup.emergencyCooldownHours))
       if (backup.analytics != s.analytics) add(SetAnalytics(backup.analytics))
     }
+
+    /**
+     * Sanitizes any restored state (manual backup restore and Android Auto Backup / device
+     * transfer): keeps all profiles and settings 1:1, turns every profile off (clearing
+     * per-profile pauses), forces Time Delay to 0 and Prevent bypasses mode off, and clears
+     * transient old-device state.
+     */
+    fun sanitizeRestored(state: AppState): AppState = state.copy(
+      profiles = state.profiles.map { it.copy(enabled = false, pause = null) },
+      settings = state.settings.copy(
+        delaySeconds = 0L,
+        preventBypasses = false,
+        updateApproved = false,
+      ),
+      quickBlock = null,
+      emergency = null,
+      pending = emptyList(),
+    )
+
+    /** Sanity-checks bounds and invariants of a decoded manual backup before accepting it. */
+    fun isValid(backup: Backup): Boolean {
+      if (backup.delaySeconds < 0L) return false
+      if (backup.dayStartMinute !in 0 until MINUTES_PER_DAY) return false
+      if (backup.emergencyDurationSeconds !in EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS) return false
+      if (backup.emergencyCooldownHours !in EMERGENCY_MIN_COOLDOWN_HOURS..EMERGENCY_MAX_COOLDOWN_HOURS) return false
+      if (backup.profiles.any { it.id.isBlank() }) return false
+      if (backup.profiles.map { it.id }.distinct().size != backup.profiles.size) return false
+      return backup.profiles.all { p ->
+        p.days.all { it in 1..7 } &&
+          p.windows.all { it.startMinute in 0 until MINUTES_PER_DAY && it.endMinute in 0 until MINUTES_PER_DAY } &&
+          (p.screenTimeMinutes == null || p.screenTimeMinutes >= 0) &&
+          p.places.all { it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 && it.radiusMeters > 0 } &&
+          p.appRules.values.all { (it.minutes == null || it.minutes >= 0) && (it.opens == null || it.opens >= 0) } &&
+          p.categoryRules.values.all { (it.rule.minutes == null || it.rule.minutes >= 0) && (it.rule.opens == null || it.rule.opens >= 0) }
+      }
+    }
   }
 }
 
 /**
  * Restores a backup as one change. It waits for the Time Delay in force when the delay is > 0.
- * When it applies the backup wins: profiles and settings become the backup's (with Time Delay
- * forced to 0), overwriting anything changed meanwhile, and every change still waiting is
- * dropped. A new restore replaces the one waiting (same [field]).
+ * When it applies the backup wins: profiles and settings become the backup's (with all profiles
+ * off, Time Delay 0 and Prevent bypasses off), overwriting anything changed meanwhile, and every
+ * change still waiting is dropped. A new restore replaces the one waiting (same [field]).
  */
 @Serializable
 @SerialName("restore_backup")
 data class RestoreBackup(val backup: Backup) : Change {
-  override val field get() = "backup/restore"
+  override val field get() = FieldKeys.BACKUP_RESTORE
   override fun loosens(state: AppState, now: Long) = true
 
   override fun apply(state: AppState): AppState =
-    Backup.restoreChanges(state, backup)
-      .fold(state) { s, c -> c.apply(s) }
-      .let { it.copy(profiles = backup.profiles, pending = emptyList(), settings = it.settings.copy(delaySeconds = 0L)) }
+    Backup.sanitizeRestored(
+      Backup.restoreChanges(state, backup)
+        .fold(state) { s, c -> c.apply(s) }
+        .copy(profiles = backup.profiles),
+    )
 
   /** Whether restoring would change nothing. */
   fun isNoOp(state: AppState): Boolean = Backup.restoreChanges(state, backup).isEmpty()

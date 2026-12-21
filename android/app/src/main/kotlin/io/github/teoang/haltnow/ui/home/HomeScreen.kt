@@ -83,6 +83,7 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.MoveProfile
 import io.github.teoang.haltnow.core.Permissions
 import io.github.teoang.haltnow.core.Profile
@@ -95,6 +96,7 @@ import io.github.teoang.haltnow.guard.PendingDumbphone
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.SettingsHighlight
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.components.FieldStatus
@@ -224,7 +226,7 @@ fun HomeScreen(
           UpdateCard(
             u,
             waiting = state.pendingOn(UPDATE_FIELD) != null,
-            onClick = { navigate(Screen.Settings(highlightUpdates = true)) },
+            onClick = { navigate(Screen.Settings(SettingsHighlight.UPDATES)) },
             onUpdate = vm::installUpdate,
             fieldStatus = { FieldStatus(vm, UPDATE_FIELD, Modifier.padding(top = 8.dp), showValue = false) },
           )
@@ -232,9 +234,9 @@ fun HomeScreen(
       }
       if (whatsNew) item("whats_new") { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) }
       if (missing.isNotEmpty()) item("missing") { MissingPermissionsCard(missing) { permissionsChecked++ } }
-      if (state.settings.delaySeconds == 0L) item("setup") { NoDelayCard(onSetDelay = { navigate(Screen.Settings(highlightDelay = true)) }) }
-      if (state.inEmergency(now)) item("emergency") { EmergencyCard(state, now) }
-      if (state.onVacation(now)) item("vacation") { VacationCard(state) }
+      if (state.settings.delaySeconds == 0L) item("setup") { NoDelayCard(onSetDelay = { navigate(Screen.Settings(SettingsHighlight.DELAY)) }) }
+      if (state.inEmergency(now)) item("emergency") { EmergencyCard(state, now, onClick = { navigate(Screen.Settings(SettingsHighlight.EMERGENCY)) }) }
+      if (state.onVacation(now)) item("vacation") { VacationCard(state, onClick = { navigate(Screen.Settings(SettingsHighlight.VACATION)) }) }
       // Above the Profiles header, so it doesn't read as one more profile (#25).
       item("quick") { QuickBlockCard(vm, state, now) }
       if (state.profiles.isEmpty()) {
@@ -261,8 +263,8 @@ fun HomeScreen(
               now = now,
               pauseEnd = { UsageFromEvents.nextDayStart(state, now, conditions.zone) },
               pendingCount = state.pendingFor(p.id).size,
-              togglePending = state.pendingOn("p/${p.id}/enabled") != null,
-              pausePending = state.pendingOn("p/${p.id}/pause") != null,
+              togglePending = state.pendingOn(FieldKeys.enabled(p.id)) != null,
+              pausePending = state.pendingOn(FieldKeys.pause(p.id)) != null,
               dragging = dragging,
               highlightAlpha = if (p.id == highlightedId) copyHighlight.value else 0f,
               onClick = { navigate(Screen.Profile(p.id)) },
@@ -396,9 +398,9 @@ private fun ProfileCard(
         )
       }
       // Changes to the profile as a whole; edits inside it stay in the profile screen (#45).
-      FieldStatus(vm, "p/${profile.id}/enabled", Modifier.padding(end = 8.dp, top = 4.dp))
-      FieldStatus(vm, "p/${profile.id}/delete", Modifier.padding(end = 8.dp, top = 4.dp))
-      FieldStatus(vm, "p/${profile.id}/pause", Modifier.padding(end = 8.dp, top = 4.dp))
+      FieldStatus(vm, FieldKeys.enabled(profile.id), Modifier.padding(end = 8.dp, top = 4.dp))
+      FieldStatus(vm, FieldKeys.deleteProfile(profile.id), Modifier.padding(end = 8.dp, top = 4.dp))
+      FieldStatus(vm, FieldKeys.pause(profile.id), Modifier.padding(end = 8.dp, top = 4.dp))
     }
   }
   if (pauseDialog) {
@@ -456,12 +458,12 @@ private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
     active = state.activeQuickBlock(now),
     countdown = countdown,
     now = now,
-    stopPending = state.pendingOn("quick/end") != null,
+    stopPending = state.pendingOn(FieldKeys.QUICK_BLOCK_END) != null,
     onStart = vm::startQuickBlock,
     onExtend = { vm.extendQuickBlock(15) },
     onStop = vm::stopQuickBlock,
     onCancelCountdown = vm::cancelQuickBlockCountdown,
-    fieldStatus = { FieldStatus(vm, "quick/end", Modifier.padding(top = 8.dp)) },
+    fieldStatus = { FieldStatus(vm, FieldKeys.QUICK_BLOCK_END, Modifier.padding(top = 8.dp)) },
   )
 }
 
@@ -623,37 +625,40 @@ private fun NoDelayCard(onSetDelay: () -> Unit) {
 }
 
 @Composable
-private fun EmergencyCard(state: AppState, now: Long) {
+private fun EmergencyCard(state: AppState, now: Long, onClick: () -> Unit) {
   val context = LocalContext.current
   val e = state.emergency ?: return
   val left = (e.endsAt - now).coerceAtLeast(0L)
   val sc = LocalStatusColors.current
   Card(
+    onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
     colors = CardDefaults.cardColors(containerColor = sc.outside, contentColor = sc.onOutside),
     shape = MaterialTheme.shapes.extraLarge,
   ) {
     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Rounded.Warning, null)
-      Column(Modifier.padding(start = 12.dp)) {
+      Column(Modifier.padding(start = 12.dp).weight(1f)) {
         Text(stringResource(R.string.emergency_active), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.emergency_remaining, Format.duration(context, left)), style = MaterialTheme.typography.bodyMedium)
       }
+      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
     }
   }
 }
 
 @Composable
-private fun VacationCard(state: AppState) {
+private fun VacationCard(state: AppState, onClick: () -> Unit) {
   val context = LocalContext.current
   val v = state.settings.vacation ?: return
-  Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+  Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Rounded.BeachAccess, null)
-      Column(Modifier.padding(start = 12.dp)) {
+      Column(Modifier.padding(start = 12.dp).weight(1f)) {
         Text(stringResource(R.string.vacation_active), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.vacation_until, Format.dateTime(context, v.endsAt)), style = MaterialTheme.typography.bodyMedium)
       }
+      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
     }
   }
 }

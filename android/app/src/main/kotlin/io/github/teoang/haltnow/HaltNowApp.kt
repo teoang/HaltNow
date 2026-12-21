@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
@@ -51,7 +50,6 @@ class HaltNowApp : Application() {
   val places by lazy { PlaceTracker(this) }
   val stats by lazy { StatsRepository(this, repository, installedApps) }
   val tamperVocab: TamperVocab by lazy { Vocabulary.load(this) }
-  @Volatile var preloadedPackages: GuardPackages? = null
   val dumbphoneCountdown by lazy {
     DumbphoneCountdown(
       scope = scope,
@@ -100,11 +98,8 @@ class HaltNowApp : Application() {
     // GuardService and the first CP scan don't stall waiting for PackageManager / Resources IPC.
     scope.launch(Dispatchers.IO) { tamperVocab }
     scope.launch(Dispatchers.IO) {
-      preloadedPackages = GuardPackages(
-        alwaysAllowed = installedApps.alwaysAllowed(),
-        browsers = installedApps.browsers(),
-        loadedAt = SystemClock.elapsedRealtime(),
-      )
+      installedApps.alwaysAllowed()
+      installedApps.browsers()
     }
     // Let GuardService arm first before scanning all installed apps for categories; still finishes
     // well before the user unlocks the phone.
@@ -146,10 +141,4 @@ class HaltNowApp : Application() {
     lateinit var instance: HaltNowApp
       private set
   }
-
-  data class GuardPackages(
-    val alwaysAllowed: Set<String>,
-    val browsers: Set<String>,
-    val loadedAt: Long,
-  )
 }

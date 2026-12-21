@@ -51,12 +51,15 @@ object Brand {
 }
 
 @Composable
+fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
+  ThemeMode.SYSTEM -> isSystemInDarkTheme()
+  ThemeMode.LIGHT -> false
+  ThemeMode.DARK -> true
+}
+
+@Composable
 fun HaltNowTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
-  val dark = when (mode) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    ThemeMode.LIGHT -> false
-    ThemeMode.DARK -> true
-  }
+  val dark = isDarkTheme(mode)
   val context = LocalContext.current
   val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
   CompositionLocalProvider(LocalStatusColors provides if (dark) DarkStatus else LightStatus) {

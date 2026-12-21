@@ -16,6 +16,7 @@ import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,7 @@ class Updater(private val context: Context) {
 
   private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
   val state: StateFlow<UpdateState> = _state.asStateFlow()
+  private val downloading = AtomicBoolean(false)
 
   private val prefs = context.createDeviceProtectedStorageContext()
     .getSharedPreferences("updater", Context.MODE_PRIVATE)
@@ -176,15 +178,20 @@ class Updater(private val context: Context) {
 
   /** Downloads and installs [release]. Android asks the user to confirm the update. */
   suspend fun downloadAndInstall(release: Release) {
+    if (!downloading.compareAndSet(false, true)) return
+    val file = File(context.cacheDir, "update.apk")
     try {
-      val file = File(context.cacheDir, "update.apk")
       withContext(Dispatchers.IO) {
         download(release.apkUrl, file) { p -> _state.value = UpdateState.Downloading(release, p) }
       }
       _state.value = UpdateState.Installing(release)
       withContext(Dispatchers.IO) { install(file) }
     } catch (e: Exception) {
+      SelfUpdate.end(context)
       _state.value = UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+    } finally {
+      file.delete()
+      downloading.set(false)
     }
   }
 

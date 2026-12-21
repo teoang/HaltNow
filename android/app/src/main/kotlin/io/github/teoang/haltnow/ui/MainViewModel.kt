@@ -45,6 +45,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,12 +101,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
-      while (isActive) {
-        repo.tick()
-        _now.value = repo.now()
-        _guardOn.value = GuardService.isEnabled(app)
-        _adminOn.value = AdminReceiver.isActive(app)
-        delay(1000 - (_now.value % 1000))
+      combine(_now.subscriptionCount, _guardOn.subscriptionCount, _adminOn.subscriptionCount) { a, b, c ->
+        a + b + c > 0
+      }.distinctUntilChanged().collectLatest { active ->
+        if (!active) return@collectLatest
+        while (isActive) {
+          repo.tick()
+          _now.value = repo.now()
+          _guardOn.value = GuardService.isEnabled(app)
+          _adminOn.value = AdminReceiver.isActive(app)
+          delay(1000 - (_now.value % 1000))
+        }
       }
     }
     refreshApps()
@@ -158,6 +166,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
   fun preview(changes: List<Change>) = repo.preview(changes)
   fun cancel(pendingId: String) = repo.cancel(pendingId)
+  fun cancelAll() = repo.cancelAll()
 
   fun startQuickBlock(minutes: Int) {
     haltNow.dumbphoneCountdown.requestStart(minutes)
@@ -209,9 +218,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   /** Reads a backup as a single [RestoreBackup] change, or null if the file isn't valid. */
   suspend fun readBackup(uri: Uri): RestoreBackup? = withContext(Dispatchers.IO) {
     runCatching {
-      val text = haltNow.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-      RestoreBackup(StateCodec.decodeBackup(text))
+      val text = haltNow.contentResolver.openInputStream(uri)!!.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+          val n = input.read(buf)
+          if (n == -1) break
+          total += n
+          if (total > MAX_BACKUP_BYTES) return@withContext null
+          out.write(buf, 0, n)
+        }
+        out.toString(Charsets.UTF_8.name())
+      }
+      val backup = StateCodec.decodeBackup(text)
+      if (!Backup.isValid(backup)) return@withContext null
+      RestoreBackup(backup)
     }.getOrNull()
+  }
+
+  private companion object {
+    const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
   }
 }
 

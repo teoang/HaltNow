@@ -89,6 +89,9 @@ internal object NotBefore {
     return !day.isBefore(Instant.ofEpochMilli(notBefore).atZone(zone).toLocalDate())
   }
 
+  fun year(year: Int, notBefore: Long, zone: ZoneId): Boolean =
+    year >= Instant.ofEpochMilli(notBefore).atZone(zone).year
+
   fun time(date: LocalDate, hour: Int, minute: Int, notBefore: Long, zone: ZoneId): Boolean =
     date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli() >= notBefore - notBefore % 60_000L
 }
@@ -106,7 +109,7 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
       initialSelectedDateMillis = local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
       selectableDates = object : SelectableDates {
         override fun isSelectableDate(utcTimeMillis: Long) = NotBefore.date(utcTimeMillis, notBefore, zone)
-        override fun isSelectableYear(year: Int) = year >= local.year
+        override fun isSelectableYear(year: Int) = NotBefore.year(year, notBefore, zone)
       },
     )
     DatePickerDialog(

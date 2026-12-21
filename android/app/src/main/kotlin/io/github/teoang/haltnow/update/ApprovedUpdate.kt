@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.update
 
 import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.UpdateHandled
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
@@ -9,7 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Field of the waiting update (#5). */
-const val UPDATE_FIELD = "settings/update"
+const val UPDATE_FIELD = FieldKeys.UPDATE
 
 /**
  * Installs an update the user asked for once its Time Delay is over (#5): the latest version
@@ -33,6 +34,10 @@ object ApprovedUpdate {
     try {
       val updater = app.updater
       while (app.repository.state.value.settings.updateApproved) {
+        if (!updater.canInstall()) {
+          delay(RETRY_MS)
+          continue
+        }
         when (val s = updater.check(force = true)) {
           is UpdateState.Available -> {
             updater.downloadAndInstall(s.release)

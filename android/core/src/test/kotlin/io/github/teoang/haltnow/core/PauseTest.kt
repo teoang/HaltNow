@@ -78,11 +78,11 @@ class PauseTest {
     assertFalse(PlaceStates.wanted(s, at("2026-12-09T12:00"), ROME).isEmpty())
   }
 
-  @Test fun `restoring a backup restores the pause`() {
+  @Test fun `restoring a backup disables profiles and clears their pauses`() {
     val backup = Backup.of(paused(lunch))
-    val changes = Backup.restoreChanges(paused(null), backup)
-    assertTrue(SetPause("work", lunch) in changes)
-    assertEquals(lunch, RestoreBackup(backup).apply(paused(null)).profile("work")!!.pause)
+    val restored = RestoreBackup(backup).apply(paused(lunch))
+    assertFalse(restored.profile("work")!!.enabled)
+    assertEquals(null, restored.profile("work")!!.pause)
   }
 
   @Test fun `the next day starts at the day start of Settings`() {

@@ -3,6 +3,49 @@ package io.github.teoang.haltnow.core
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Canonical [Change.field] keys shared between changes and the UI. */
+object FieldKeys {
+  fun profile(id: String) = "p/$id"
+  fun deleteProfile(id: String) = "p/$id/delete"
+  fun name(id: String) = "p/$id/name"
+  fun order(id: String) = "p/$id/order"
+  fun enabled(id: String) = "p/$id/enabled"
+  fun pause(id: String) = "p/$id/pause"
+  fun otherApps(id: String) = "p/$id/other_apps"
+  fun appRule(id: String, pkg: String) = "p/$id/app/$pkg"
+  fun categoryRule(id: String, category: String) = "p/$id/cat/$category"
+  fun screenTime(id: String) = "p/$id/screen_time"
+  fun siteMode(id: String) = "p/$id/site_mode"
+  fun site(id: String, domain: String) = "p/$id/site/$domain"
+  fun alwaysOn(id: String) = "p/$id/always"
+  fun day(id: String, day: Int) = "p/$id/day/$day"
+  fun windows(id: String) = "p/$id/windows"
+  fun emoji(id: String) = "p/$id/emoji"
+  fun place(id: String) = "p/$id/place"
+  fun renamePlace(identity: String) = "place/$identity/name"
+  fun option(id: String, option: ProfileOption) = "p/$id/option/${option.name}"
+  fun dnd(id: String, key: DndKey) = "p/$id/dnd/${key.name}"
+
+  const val QUICK_BLOCK_END = "quick/end"
+  const val BACKUP_RESTORE = "backup/restore"
+  const val DELAY = "settings/delay"
+  const val ONBOARDING = "settings/onboarding"
+  const val PREVENT_BYPASSES = "settings/prevent_bypasses"
+  const val THEME = "settings/theme"
+  const val DAY_START = "settings/day_start"
+  const val LESS_PRECISE_LOCATION = "settings/less_precise_location"
+  const val VACATION = "settings/vacation"
+  const val ANALYTICS = "settings/analytics"
+  const val UPDATES_WAIT = "settings/updates_wait"
+  const val UPDATE = "settings/update"
+  const val UPDATE_HANDLED = "settings/update_handled"
+  const val SKIP_DUMBPHONE_COUNTDOWN = "settings/skip_dumbphone_countdown"
+  const val EMERGENCY_ENABLED = "settings/emergency_enabled"
+  const val EMERGENCY_DURATION = "settings/emergency_duration"
+  const val EMERGENCY_COOLDOWN = "settings/emergency_cooldown"
+  const val EMERGENCY_ACTIVATE = "emergency/activate"
+}
+
 /**
  * A single, granular edit. Each change targets one [field]; a newer change on the same field
  * replaces the change still waiting on it.
@@ -47,7 +90,7 @@ private fun listEntryLoosens(mode: BlockMode, wasListed: Boolean, listed: Boolea
 @Serializable
 @SerialName("create_profile")
 data class CreateProfile(val profile: Profile) : Change {
-  override val field get() = "p/${profile.id}"
+  override val field get() = FieldKeys.profile(profile.id)
   override val profileId get() = profile.id
   override fun loosens(state: AppState, now: Long) = false
 
@@ -62,7 +105,7 @@ data class CreateProfile(val profile: Profile) : Change {
 @Serializable
 @SerialName("delete_profile")
 data class DeleteProfile(override val profileId: String) : Change {
-  override val field get() = "p/$profileId/delete"
+  override val field get() = FieldKeys.deleteProfile(profileId)
   override fun loosens(state: AppState, now: Long) = state.profile(profileId)?.enabled == true
   override fun apply(state: AppState) = state.copy(
     profiles = state.profiles.filterNot { it.id == profileId },
@@ -73,7 +116,7 @@ data class DeleteProfile(override val profileId: String) : Change {
 @Serializable
 @SerialName("rename")
 data class RenameProfile(override val profileId: String, val name: String) : Change {
-  override val field get() = "p/$profileId/name"
+  override val field get() = FieldKeys.name(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
     val clean = name.trim()
@@ -86,7 +129,7 @@ data class RenameProfile(override val profileId: String, val name: String) : Cha
 @Serializable
 @SerialName("move_profile")
 data class MoveProfile(override val profileId: String, val index: Int) : Change {
-  override val field get() = "p/$profileId/order"
+  override val field get() = FieldKeys.order(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
     val p = state.profile(profileId) ?: return state
@@ -99,7 +142,7 @@ data class MoveProfile(override val profileId: String, val index: Int) : Change 
 @Serializable
 @SerialName("enabled")
 data class SetEnabled(override val profileId: String, val enabled: Boolean) : Change {
-  override val field get() = "p/$profileId/enabled"
+  override val field get() = FieldKeys.enabled(profileId)
   override fun loosens(state: AppState, now: Long) =
     !enabled && state.profile(profileId)?.enabled == true
   // Turned off, its Pause goes: turned back on, it blocks right away.
@@ -114,7 +157,7 @@ data class SetEnabled(override val profileId: String, val enabled: Boolean) : Ch
 @Serializable
 @SerialName("pause")
 data class SetPause(override val profileId: String, val pause: Pause?) : Change {
-  override val field get() = "p/$profileId/pause"
+  override val field get() = FieldKeys.pause(profileId)
   override fun loosens(state: AppState, now: Long) = Pause.loosens(state.profile(profileId)?.pause, pause, now)
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(pause = pause) }
 }
@@ -123,7 +166,7 @@ data class SetPause(override val profileId: String, val pause: Pause?) : Change 
 @Serializable
 @SerialName("other_apps")
 data class SetOtherApps(override val profileId: String, val access: AppAccess) : Change {
-  override val field get() = "p/$profileId/other_apps"
+  override val field get() = FieldKeys.otherApps(profileId)
   override fun loosens(state: AppState, now: Long) =
     access == AppAccess.ALLOWED && state.profile(profileId)?.otherApps == AppAccess.BLOCKED
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(otherApps = access) }
@@ -137,7 +180,7 @@ data class SetOtherApps(override val profileId: String, val access: AppAccess) :
 @Serializable
 @SerialName("app_rule")
 data class SetAppRule(override val profileId: String, val packageName: String, val rule: AppRule?) : Change {
-  override val field get() = "p/$profileId/app/$packageName"
+  override val field get() = FieldKeys.appRule(profileId, packageName)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
     val old = p.ruleFor(packageName)
@@ -157,7 +200,7 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
 @Serializable
 @SerialName("category_rule")
 data class SetCategoryRule(override val profileId: String, val category: String, val rule: CategoryRule?) : Change {
-  override val field get() = "p/$profileId/cat/$category"
+  override val field get() = FieldKeys.categoryRule(profileId, category)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
     val other = p.otherRule
@@ -179,7 +222,7 @@ data class SetCategoryRule(override val profileId: String, val category: String,
 @Serializable
 @SerialName("screen_time")
 data class SetScreenTime(override val profileId: String, val minutes: Int?) : Change {
-  override val field get() = "p/$profileId/screen_time"
+  override val field get() = FieldKeys.screenTime(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val old = state.profile(profileId)?.screenTimeMinutes ?: return false
     return minutes == null || minutes > old
@@ -207,7 +250,7 @@ object AppRules {
 @Serializable
 @SerialName("site_mode")
 data class SetSiteMode(override val profileId: String, val mode: BlockMode) : Change {
-  override val field get() = "p/$profileId/site_mode"
+  override val field get() = FieldKeys.siteMode(profileId)
   override fun loosens(state: AppState, now: Long) =
     state.profile(profileId)?.let { it.siteMode != mode } ?: false
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(siteMode = mode) }
@@ -216,7 +259,7 @@ data class SetSiteMode(override val profileId: String, val mode: BlockMode) : Ch
 @Serializable
 @SerialName("site")
 data class SetSite(override val profileId: String, val domain: String, val listed: Boolean) : Change {
-  override val field get() = "p/$profileId/site/$domain"
+  override val field get() = FieldKeys.site(profileId, domain)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
     return listEntryLoosens(p.siteMode, domain in p.sites, listed)
@@ -229,7 +272,7 @@ data class SetSite(override val profileId: String, val domain: String, val liste
 @Serializable
 @SerialName("always_on")
 data class SetAlwaysOn(override val profileId: String, val alwaysOn: Boolean) : Change {
-  override val field get() = "p/$profileId/always"
+  override val field get() = FieldKeys.alwaysOn(profileId)
   override fun loosens(state: AppState, now: Long) =
     !alwaysOn && state.profile(profileId)?.alwaysOn == true
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(alwaysOn = alwaysOn) }
@@ -238,7 +281,7 @@ data class SetAlwaysOn(override val profileId: String, val alwaysOn: Boolean) : 
 @Serializable
 @SerialName("day")
 data class SetDay(override val profileId: String, val day: Int, val included: Boolean) : Change {
-  override val field get() = "p/$profileId/day/$day"
+  override val field get() = FieldKeys.day(profileId, day)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
     return !p.alwaysOn && !included && day in p.days
@@ -256,7 +299,7 @@ data class SetDay(override val profileId: String, val day: Int, val included: Bo
 @Serializable
 @SerialName("windows")
 data class SetWindows(override val profileId: String, val windows: List<TimeWindow>) : Change {
-  override val field get() = "p/$profileId/windows"
+  override val field get() = FieldKeys.windows(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
     return !p.alwaysOn && Schedule.coversLess(p, p.copy(windows = windows))
@@ -271,7 +314,7 @@ data class SetWindows(override val profileId: String, val windows: List<TimeWind
 @Serializable
 @SerialName("emoji")
 data class SetEmoji(override val profileId: String, val emoji: String?) : Change {
-  override val field get() = "p/$profileId/emoji"
+  override val field get() = FieldKeys.emoji(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(emoji = emoji) }
 }
@@ -290,7 +333,7 @@ data class SetPlaces(
   val places: List<Place>,
   val mode: PlaceMode = PlaceMode.BLOCK_HERE,
 ) : Change {
-  override val field get() = "p/$profileId/place"
+  override val field get() = FieldKeys.place(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
     if (places.isEmpty()) return false
@@ -313,7 +356,7 @@ data class SetPlaces(
 @Serializable
 @SerialName("rename_place")
 data class RenamePlace(val placeIdentity: String, val label: String) : Change {
-  override val field get() = "place/$placeIdentity/name"
+  override val field get() = FieldKeys.renamePlace(placeIdentity)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
     val trimmed = label.trim()
@@ -354,7 +397,7 @@ enum class ProfileOption(val group: Group) {
 @Serializable
 @SerialName("option")
 data class SetOption(override val profileId: String, val option: ProfileOption, val on: Boolean) : Change {
-  override val field get() = "p/$profileId/option/${option.name}"
+  override val field get() = FieldKeys.option(profileId, option)
   override fun loosens(state: AppState, now: Long): Boolean {
     val o = state.profile(profileId)?.options ?: return false
     return !on && o.get(option)
@@ -368,7 +411,7 @@ data class SetOption(override val profileId: String, val option: ProfileOption, 
 @Serializable
 @SerialName("dnd")
 data class SetDnd(override val profileId: String, val key: DndKey, val value: Int) : Change {
-  override val field get() = "p/$profileId/dnd/${key.name}"
+  override val field get() = FieldKeys.dnd(profileId, key)
   override fun loosens(state: AppState, now: Long): Boolean {
     val o = state.profile(profileId)?.options ?: return false
     return key.strictness(value) < key.strictness(o.dnd(key))
@@ -388,7 +431,7 @@ data class SetDnd(override val profileId: String, val key: DndKey, val value: In
 @Serializable
 @SerialName("quick_end")
 data class SetQuickBlockEnd(val endsAt: Long, val allowed: Set<String>? = null) : Change {
-  override val field get() = "quick/end"
+  override val field get() = FieldKeys.QUICK_BLOCK_END
   override fun loosens(state: AppState, now: Long): Boolean {
     val current = state.activeQuickBlock(now) ?: return false
     return endsAt < current.endsAt
@@ -403,7 +446,7 @@ data class SetQuickBlockEnd(val endsAt: Long, val allowed: Set<String>? = null) 
 @Serializable
 @SerialName("delay")
 data class SetDelay(val seconds: Long) : Change {
-  override val field get() = "settings/delay"
+  override val field get() = FieldKeys.DELAY
   private val capped get() = seconds.coerceIn(0, TimeDelay.MAX_SECONDS)
   override fun loosens(state: AppState, now: Long) =
     state.settings.onboardingDone && capped < state.settings.delaySeconds
@@ -413,7 +456,7 @@ data class SetDelay(val seconds: Long) : Change {
 @Serializable
 @SerialName("onboarding_done")
 data object FinishOnboarding : Change {
-  override val field get() = "settings/onboarding"
+  override val field get() = FieldKeys.ONBOARDING
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(onboardingDone = true) }
 }
@@ -421,7 +464,7 @@ data object FinishOnboarding : Change {
 @Serializable
 @SerialName("prevent_bypasses")
 data class SetPreventBypasses(val on: Boolean) : Change {
-  override val field get() = "settings/prevent_bypasses"
+  override val field get() = FieldKeys.PREVENT_BYPASSES
   override fun loosens(state: AppState, now: Long) = !on && state.settings.preventBypasses
   override fun apply(state: AppState) = state.updateSettings {
     it.copy(preventBypasses = on)
@@ -431,24 +474,24 @@ data class SetPreventBypasses(val on: Boolean) : Change {
 @Serializable
 @SerialName("theme")
 data class SetTheme(val theme: ThemeMode) : Change {
-  override val field get() = "settings/theme"
+  override val field get() = FieldKeys.THEME
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(theme = theme) }
 }
 
-/** Moving the start of the day earlier gives more time today, so it loosens. */
+/** Moving the start of the day either way can reset today's counters, so any change waits. */
 @Serializable
 @SerialName("day_start")
 data class SetDayStart(val minute: Int) : Change {
-  override val field get() = "settings/day_start"
-  override fun loosens(state: AppState, now: Long) = minute < state.settings.dayStartMinute
+  override val field get() = FieldKeys.DAY_START
+  override fun loosens(state: AppState, now: Long) = minute != state.settings.dayStartMinute
   override fun apply(state: AppState) = state.updateSettings { it.copy(dayStartMinute = minute) }
 }
 
 @Serializable
 @SerialName("less_precise_location")
 data class SetLessPreciseLocation(val on: Boolean) : Change {
-  override val field get() = "settings/less_precise_location"
+  override val field get() = FieldKeys.LESS_PRECISE_LOCATION
   override fun loosens(state: AppState, now: Long) = on && !state.settings.lessPreciseLocation
   override fun apply(state: AppState) = state.updateSettings { it.copy(lessPreciseLocation = on) }
 }
@@ -460,7 +503,7 @@ data class SetLessPreciseLocation(val on: Boolean) : Change {
 @Serializable
 @SerialName("vacation")
 data class SetVacation(val vacation: Pause?) : Change {
-  override val field get() = "settings/vacation"
+  override val field get() = FieldKeys.VACATION
   override fun loosens(state: AppState, now: Long) = Pause.loosens(state.settings.vacation, vacation, now)
   override fun apply(state: AppState) = state.updateSettings { it.copy(vacation = vacation) }
 }
@@ -469,7 +512,7 @@ data class SetVacation(val vacation: Pause?) : Change {
 @Serializable
 @SerialName("analytics")
 data class SetAnalytics(val on: Boolean) : Change {
-  override val field get() = "settings/analytics"
+  override val field get() = FieldKeys.ANALYTICS
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(analytics = on) }
 }
@@ -478,7 +521,7 @@ data class SetAnalytics(val on: Boolean) : Change {
 @Serializable
 @SerialName("updates_wait")
 data class SetUpdatesWait(val on: Boolean) : Change {
-  override val field get() = "settings/updates_wait"
+  override val field get() = FieldKeys.UPDATES_WAIT
   override fun loosens(state: AppState, now: Long) = !on && state.settings.updatesWaitForDelay
   override fun apply(state: AppState) = state.updateSettings { it.copy(updatesWaitForDelay = on) }
 }
@@ -490,7 +533,7 @@ data class SetUpdatesWait(val on: Boolean) : Change {
 @Serializable
 @SerialName("approve_update")
 data object ApproveUpdate : Change {
-  override val field get() = "settings/update"
+  override val field get() = FieldKeys.UPDATE
   override fun loosens(state: AppState, now: Long) = state.settings.updatesWaitForDelay
   override fun apply(state: AppState) = state.updateSettings { it.copy(updateApproved = true) }
 }
@@ -499,7 +542,7 @@ data object ApproveUpdate : Change {
 @Serializable
 @SerialName("update_handled")
 data object UpdateHandled : Change {
-  override val field get() = "settings/update_handled"
+  override val field get() = FieldKeys.UPDATE_HANDLED
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(updateApproved = false) }
 }
@@ -511,7 +554,7 @@ data object UpdateHandled : Change {
 @Serializable
 @SerialName("skip_dumbphone_countdown")
 data class SetSkipDumbphoneCountdown(val skip: Boolean) : Change {
-  override val field get() = "settings/skip_dumbphone_countdown"
+  override val field get() = FieldKeys.SKIP_DUMBPHONE_COUNTDOWN
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(skipDumbphoneCountdown = skip) }
 }
@@ -520,7 +563,7 @@ data class SetSkipDumbphoneCountdown(val skip: Boolean) : Change {
 @Serializable
 @SerialName("emergency_enabled")
 data class SetEmergencyModeEnabled(val enabled: Boolean) : Change {
-  override val field get() = "settings/emergency_enabled"
+  override val field get() = FieldKeys.EMERGENCY_ENABLED
   override fun loosens(state: AppState, now: Long) = enabled && !state.settings.emergencyModeEnabled
   override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyModeEnabled = enabled) }
 }
@@ -529,7 +572,7 @@ data class SetEmergencyModeEnabled(val enabled: Boolean) : Change {
 @Serializable
 @SerialName("emergency_duration")
 data class SetEmergencyDuration(val seconds: Int) : Change {
-  override val field get() = "settings/emergency_duration"
+  override val field get() = FieldKeys.EMERGENCY_DURATION
   private val capped get() = seconds.coerceIn(EMERGENCY_MIN_SECONDS, EMERGENCY_MAX_SECONDS)
   override fun loosens(state: AppState, now: Long) = capped > state.settings.emergencyDurationSeconds
   override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyDurationSeconds = capped) }
@@ -539,7 +582,7 @@ data class SetEmergencyDuration(val seconds: Int) : Change {
 @Serializable
 @SerialName("emergency_cooldown")
 data class SetEmergencyCooldown(val hours: Int) : Change {
-  override val field get() = "settings/emergency_cooldown"
+  override val field get() = FieldKeys.EMERGENCY_COOLDOWN
   private val capped get() = hours.coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS)
   override fun loosens(state: AppState, now: Long) = capped < state.settings.emergencyCooldownHours
   override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyCooldownHours = capped) }
@@ -549,7 +592,7 @@ data class SetEmergencyCooldown(val hours: Int) : Change {
 @Serializable
 @SerialName("emergency_activate")
 data class ActivateEmergencyMode(val startedAt: Long) : Change {
-  override val field get() = "emergency/activate"
+  override val field get() = FieldKeys.EMERGENCY_ACTIVATE
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
     if (!state.canActivateEmergency(startedAt)) return state

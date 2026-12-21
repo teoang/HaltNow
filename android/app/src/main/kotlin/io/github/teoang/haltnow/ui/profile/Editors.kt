@@ -1,9 +1,6 @@
 package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,6 +68,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -84,7 +82,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockMode
-import io.github.teoang.haltnow.core.CriticalPoint
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.MINUTES_PER_DAY
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
@@ -93,11 +91,7 @@ import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.TimeWindow
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
-import io.github.teoang.haltnow.data.AppEntry
-import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.NotificationGuard
-import io.github.teoang.haltnow.guard.PermissionCheck
-import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -106,8 +100,6 @@ import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
-import io.github.teoang.haltnow.ui.startActivitySafely
-import java.util.UUID
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.TimePickerTicks
 import io.github.teoang.haltnow.ui.components.LocalHaptics
@@ -189,10 +181,10 @@ fun SitesEditor(
     item {
       Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         header()
-        ModeSelector(profile.siteMode, apps = false, enabled = !isPending("p/${profile.id}/site_mode")) {
+        ModeSelector(profile.siteMode, apps = false, enabled = !isPending(FieldKeys.siteMode(profile.id))) {
           onChange(profile.copy(siteMode = it))
         }
-        status("p/${profile.id}/site_mode")
+        status(FieldKeys.siteMode(profile.id))
         Text(
           stringResource(if (profile.siteMode == BlockMode.ONLY_THESE) R.string.sites_hint_only else R.string.sites_hint_except),
           style = MaterialTheme.typography.bodyMedium,
@@ -221,17 +213,18 @@ fun SitesEditor(
       }
     }
     items(profile.sites.sorted(), key = { it }) { site ->
+      val siteField = FieldKeys.site(profile.id, site)
       Column(Modifier.padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
           IconButton(
             onClick = { onChange(profile.copy(sites = profile.sites - site)) },
-            enabled = !isPending("p/${profile.id}/site/$site"),
+            enabled = !isPending(siteField),
           ) {
             Icon(Icons.Rounded.Close, stringResource(R.string.remove))
           }
         }
-        status("p/${profile.id}/site/$site")
+        status(siteField)
       }
     }
     // Removed, but still in force while the removal waits: its status and Cancel stay visible.
@@ -243,7 +236,7 @@ fun SitesEditor(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
         )
-        status("p/${profile.id}/site/$site")
+        status(FieldKeys.site(profile.id, site))
       }
     }
   }
@@ -260,9 +253,11 @@ fun WhenEditor(
 ) {
   val context = LocalContext.current
   // Like every waiting change: its controls are grayed until it applies or is canceled.
-  val alwaysLocked = isPending("p/${profile.id}/always")
-  val windowsLocked = isPending("p/${profile.id}/windows")
-  val dayNames = context.resources.getStringArray(R.array.days_short)
+  val alwaysField = FieldKeys.alwaysOn(profile.id)
+  val windowsField = FieldKeys.windows(profile.id)
+  val alwaysLocked = isPending(alwaysField)
+  val windowsLocked = isPending(windowsField)
+  val dayNames = stringArrayResource(R.array.days_short)
   // The window being edited, and true for its start, false for its end.
   var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
   val tick = segmentTick()
@@ -284,18 +279,18 @@ fun WhenEditor(
         )
       }
     }
-    status("p/${profile.id}/always")
+    status(alwaysField)
     if (!profile.alwaysOn) {
       Text(stringResource(R.string.field_days), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
       // One row, every day the same width.
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         (1..7).forEach { d ->
-          DayToggle(dayNames[d - 1], d in profile.days, !isPending("p/${profile.id}/day/$d"), Modifier.weight(1f)) {
+          DayToggle(dayNames[d - 1], d in profile.days, !isPending(FieldKeys.day(profile.id, d)), Modifier.weight(1f)) {
             onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d))
           }
         }
       }
-      (1..7).forEach { d -> status("p/${profile.id}/day/$d") }
+      (1..7).forEach { d -> status(FieldKeys.day(profile.id, d)) }
       Text(stringResource(R.string.field_times), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
       profile.windows.forEachIndexed { i, w ->
         Row(
@@ -334,7 +329,7 @@ fun WhenEditor(
         Icon(Icons.Rounded.Add, null)
         Text(stringResource(R.string.when_add_time), Modifier.padding(start = 8.dp))
       }
-      status("p/${profile.id}/windows")
+      status(windowsField)
     }
   }
   picking?.let { (index, start) ->
@@ -420,7 +415,7 @@ fun OptionsEditor(
     }
     Group {
       listOf(ProfileOption.HIDE_NOTIFICATIONS, ProfileOption.PAUSE_PLAYBACK, ProfileOption.DO_NOT_DISTURB).forEach { o ->
-        val field = "p/${profile.id}/option/${o.name}"
+        val field = FieldKeys.option(profile.id, o)
         val on = profile.options.get(o)
         val locked = isPending(field)
         val set: (Boolean) -> Unit = { onChange(profile.copy(options = profile.options.with(o, it))) }
@@ -486,7 +481,7 @@ fun AppSectionsEditor(
       SectionHeader(app)
       Group {
         options.forEach { o ->
-          val field = "p/${profile.id}/option/${o.name}"
+          val field = FieldKeys.option(profile.id, o)
           SwitchSettingRow(
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(
@@ -527,28 +522,4 @@ private fun appOf(o: ProfileOption): String = when (o) {
   ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> "YouTube"
   ProfileOption.BLOCK_REELS -> "Instagram"
   else -> "WhatsApp"
-}
-
-/** Opens HaltNow's notification access page. Anti-tampering lets it through while access is missing. */
-fun openNotificationAccess(context: Context) {
-  AntiTamper.allow(CriticalPoint.CP07_SPECIAL_ACCESS, 3 * 60_000L)
-  val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationGuard.component(context).flattenToString())
-  context.startActivitySafely(
-    detail,
-    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
-    Intent(Settings.ACTION_SETTINGS),
-  )
-}
-
-/** Intents for HaltNow's Usage access page, falling back to the general list if unsupported (#59). */
-internal fun usageAccessIntents(context: Context): List<Intent> = listOf(
-  Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${context.packageName}")),
-  Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
-)
-
-/** Opens HaltNow's Usage access page, with fallback to the general Usage access list (#59). */
-fun openUsageAccess(context: Context) {
-  val intents = usageAccessIntents(context) + Intent(Settings.ACTION_SETTINGS)
-  context.startActivitySafely(*intents.toTypedArray())
 }

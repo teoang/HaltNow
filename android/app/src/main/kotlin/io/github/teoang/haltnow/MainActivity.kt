@@ -1,13 +1,16 @@
 package io.github.teoang.haltnow
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import io.github.teoang.haltnow.ui.components.LocalHaptics
@@ -24,6 +27,7 @@ import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.ZenRules
 import io.github.teoang.haltnow.ui.ScreenStack
 import io.github.teoang.haltnow.ui.about.AboutScreen
@@ -36,6 +40,7 @@ import io.github.teoang.haltnow.ui.profile.ProfileWizard
 import io.github.teoang.haltnow.ui.settings.SettingsPageScreen
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+import io.github.teoang.haltnow.ui.theme.isDarkTheme
 import io.github.teoang.haltnow.ui.NavBar
 import io.github.teoang.haltnow.ui.stats.StatsScreen
 import io.github.teoang.haltnow.update.UpdateState
@@ -51,7 +56,7 @@ import androidx.compose.ui.Modifier
 class MainActivity : ComponentActivity() {
 
   private val vm: MainViewModel by viewModels()
-  private var pendingOpen: Screen? = null
+  private var pendingOpen by mutableStateOf<Screen?>(null)
   private var backStack: MutableList<Screen>? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +85,14 @@ class MainActivity : ComponentActivity() {
           view.performHapticFeedback(feedback)
         }
       }
+      val dark = isDarkTheme(state.settings.theme)
+      DisposableEffect(dark) {
+        enableEdgeToEdge(
+          statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+          navigationBarStyle = SystemBarStyle.auto(NAV_BAR_LIGHT_SCRIM, NAV_BAR_DARK_SCRIM) { dark },
+        )
+        onDispose {}
+      }
       CompositionLocalProvider(LocalHaptics provides vm::haptic) {
         HaltNowTheme(state.settings.theme) {
           if (!state.settings.onboardingDone) {
@@ -91,7 +104,12 @@ class MainActivity : ComponentActivity() {
             AccessibilityRequiredScreen()
             return@HaltNowTheme
           }
-          pendingOpen?.let { open(stack, it); pendingOpen = null }
+          LaunchedEffect(pendingOpen) {
+            pendingOpen?.let {
+              open(stack, it)
+              pendingOpen = null
+            }
+          }
           val top = stack.last()
           LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
           val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -123,12 +141,12 @@ class MainActivity : ComponentActivity() {
                     onHighlightConsumed = { highlightProfileId = null },
                   )
                   Screen.Stats -> StatsScreen(vm)
-                  Screen.Waiting -> WaitingChangesScreen(vm, back)
+                  Screen.Waiting -> WaitingChangesScreen(vm, back, onNavigate = { open(stack, it) })
                   is Screen.Settings -> SettingsScreen(
                     vm,
                     navigate,
-                    highlightDelay = screen.highlightDelay,
-                    highlightUpdates = screen.highlightUpdates,
+                    onBack = if (tab == null) back else null,
+                    highlight = screen.highlight,
                   )
                   Screen.About -> AboutScreen(vm, back)
                   is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
@@ -144,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     vm,
                     screen.id,
                     back,
+                    highlight = screen.highlight,
                     highlightReason = screen.highlightReason,
                     onCopied = { copiedId ->
                       highlightProfileId = copiedId
@@ -222,7 +241,11 @@ class MainActivity : ComponentActivity() {
       ?: intent.getIntExtra(EXTRA_DUMBPHONE_MINUTES, 0)
     if (minutes <= 0) return
     val state = vm.state.value
-    if (!state.settings.onboardingDone || state.activeQuickBlock(System.currentTimeMillis()) != null) return
+    if (
+      !state.settings.onboardingDone ||
+      !GuardService.isEnabled(this) ||
+      state.activeQuickBlock(System.currentTimeMillis()) != null
+    ) return
     vm.startQuickBlock(minutes)
   }
 
@@ -233,7 +256,7 @@ class MainActivity : ComponentActivity() {
       val reason = intent.getStringExtra(EXTRA_BLOCK_REASON)?.let { name ->
         BlockReason.Kind.entries.find { it.name == name }
       }
-      Screen.Profile(id, reason)
+      Screen.Profile(id, highlightReason = reason)
     }
     else -> if (intent?.hasExtra(EXTRA_DUMBPHONE_MINUTES) == true) Screen.Home else null
   }
@@ -245,5 +268,8 @@ class MainActivity : ComponentActivity() {
     const val EXTRA_BLOCK_REASON = "block_reason"
     const val OPEN_UPDATE = "update"
     const val OPEN_PROFILE = "profile"
+    // AOSP EdgeToEdge default 3-button navigation bar scrims.
+    private const val NAV_BAR_LIGHT_SCRIM = 0xE6FFFFFF.toInt()
+    private const val NAV_BAR_DARK_SCRIM = 0x801B1B1B.toInt()
   }
 }

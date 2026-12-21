@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
@@ -15,6 +16,19 @@ data class AppEntry(val packageName: String, val label: String)
 class InstalledApps(private val context: Context) {
 
   private val pm: PackageManager get() = context.packageManager
+  private val cacheLock = Any()
+  private var cachedAlwaysAllowed: Set<String>? = null
+  private var cachedAlwaysAllowedAt = 0L
+  private var cachedBrowsers: Set<String>? = null
+  private var cachedBrowsersAt = 0L
+
+  /** Clears cached package sets (e.g. when apps are installed, removed, or changed). */
+  fun invalidate() = synchronized(cacheLock) {
+    cachedAlwaysAllowed = null
+    cachedAlwaysAllowedAt = 0L
+    cachedBrowsers = null
+    cachedBrowsersAt = 0L
+  }
 
   /** Apps with a launcher icon, HaltNow excluded, sorted by name. */
   fun launchable(): List<AppEntry> {
@@ -66,21 +80,33 @@ class InstalledApps(private val context: Context) {
   /**
    * Never blocked: HaltNow, System UI, the launcher, the dialer (emergency calls), keyboards,
    * the system's own permission and settings surfaces (anti-tampering handles those), and
-   * [systemHelpers].
+   * [systemHelpers]. Cached for [CACHE_TTL_MS] and cleared via [invalidate].
    */
-  fun alwaysAllowed(): Set<String> = buildSet {
-    add(context.packageName)
-    add("android")
-    add("com.android.systemui")
-    add("com.android.settings")
-    add("com.google.android.permissioncontroller")
-    add("com.android.permissioncontroller")
-    add("com.android.emergency")
-    add("com.google.android.apps.safetyhub")
-    defaultLauncher()?.let(::add)
-    defaultDialer()?.let(::add)
-    addAll(keyboards())
-    addAll(systemHelpers())
+  fun alwaysAllowed(): Set<String> {
+    val now = SystemClock.elapsedRealtime()
+    synchronized(cacheLock) {
+      val cached = cachedAlwaysAllowed
+      if (cached != null && now - cachedAlwaysAllowedAt < CACHE_TTL_MS) return cached
+    }
+    val computed = buildSet {
+      add(context.packageName)
+      add("android")
+      add("com.android.systemui")
+      add("com.android.settings")
+      add("com.google.android.permissioncontroller")
+      add("com.android.permissioncontroller")
+      add("com.android.emergency")
+      add("com.google.android.apps.safetyhub")
+      defaultLauncher()?.let(::add)
+      defaultDialer()?.let(::add)
+      addAll(keyboards())
+      addAll(systemHelpers())
+    }
+    synchronized(cacheLock) {
+      cachedAlwaysAllowed = computed
+      cachedAlwaysAllowedAt = SystemClock.elapsedRealtime()
+    }
+    return computed
   }
 
   /**
@@ -106,14 +132,24 @@ class InstalledApps(private val context: Context) {
     if (isInstalled(MAPS)) add(MAPS)
   }
 
-  /** Installed apps that open any web link: browsers, supported or not. */
+  /** Installed apps that open any web link: browsers, supported or not. Cached for [CACHE_TTL_MS]. */
   fun browsers(): Set<String> {
+    val now = SystemClock.elapsedRealtime()
+    synchronized(cacheLock) {
+      val cached = cachedBrowsers
+      if (cached != null && now - cachedBrowsersAt < CACHE_TTL_MS) return cached
+    }
     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com/"))
       .addCategory(Intent.CATEGORY_BROWSABLE)
-    return pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+    val computed = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
       .map { it.activityInfo.packageName }
       .filter { it != context.packageName }
       .toSet()
+    synchronized(cacheLock) {
+      cachedBrowsers = computed
+      cachedBrowsersAt = SystemClock.elapsedRealtime()
+    }
+    return computed
   }
 
   fun isInstalled(packageName: String) = try {
@@ -124,5 +160,6 @@ class InstalledApps(private val context: Context) {
 
   companion object {
     const val MAPS = "com.google.android.apps.maps"
+    private const val CACHE_TTL_MS = 5 * 60_000L
   }
 }

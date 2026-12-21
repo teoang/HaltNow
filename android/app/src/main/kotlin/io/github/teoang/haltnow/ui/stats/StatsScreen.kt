@@ -90,19 +90,18 @@ fun StatsScreen(vm: MainViewModel) {
     }
   }
   val perDay = period != Stats.Period.TODAY
-  fun versus(delta: String): String = context.getString(
-    when (period) {
-      Stats.Period.TODAY -> R.string.stats_vs_yesterday
-      Stats.Period.WEEK -> R.string.stats_vs_last_week
-      Stats.Period.MONTH -> R.string.stats_vs_last_month
-    },
-    delta,
-  )
+  val vsRes = when (period) {
+    Stats.Period.TODAY -> R.string.stats_vs_yesterday
+    Stats.Period.WEEK -> R.string.stats_vs_last_week
+    Stats.Period.MONTH -> R.string.stats_vs_last_month
+  }
+  val sameText = stringResource(R.string.stats_same)
+  @Composable
   fun compare(now: Long?, before: Long?, format: (Long) -> String): String? {
     if (now == null || before == null) return null
     val d = now - before
-    if (d == 0L) return context.getString(R.string.stats_same)
-    return versus((if (d > 0) "+" else "−") + format(abs(d)))
+    if (d == 0L) return sameText
+    return stringResource(vsRes, (if (d > 0) "+" else "−") + format(abs(d)))
   }
 
   Scaffold(

@@ -275,7 +275,8 @@ class TimeDelayTest {
     val s = strict().copy(settings = strict().settings.copy(preventBypasses = true))
     assertNotNull(TimeDelay.submit(s, SetPreventBypasses(false), now, newId()).queued)
     assertNotNull(TimeDelay.submit(s, SetDayStart(3 * 60), now, newId()).queued)
-    assertNull(TimeDelay.submit(s, SetDayStart(5 * 60), now, newId()).queued)
+    assertNotNull(TimeDelay.submit(s, SetDayStart(5 * 60), now, newId()).queued)
+    assertNull(TimeDelay.submit(s, SetDayStart(s.settings.dayStartMinute), now, newId()).queued)
     assertNotNull(TimeDelay.submit(s, SetLessPreciseLocation(true), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetTheme(ThemeMode.DARK), now, newId()).queued)
   }
@@ -332,5 +333,18 @@ class TimeDelayTest {
   @Test fun `state survives a JSON round trip`() {
     val s = TimeDelay.submit(strict(work(), night()), SetEnabled("work", false), now, newId()).state
     assertEquals(s, StateCodec.decode(StateCodec.encode(s)))
+  }
+
+  @Test fun `cancelAll clears every waiting change`() {
+    val (queued, _) = TimeDelay.submitAll(
+      strict(work(), night()),
+      listOf(SetEnabled("work", false), SetDelay(60)),
+      now,
+      newId(),
+    )
+    assertEquals(2, queued.pending.size)
+    val cleared = TimeDelay.cancelAll(queued)
+    assertTrue(cleared.pending.isEmpty())
+    assertEquals(cleared, TimeDelay.cancelAll(cleared))
   }
 }

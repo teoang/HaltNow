@@ -94,17 +94,19 @@ import com.google.android.gms.location.Priority
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.LocationAccess
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.guard.AntiTamper
+import io.github.teoang.haltnow.guard.PermissionCheck
+import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.components.StepSlider
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.home.findActivity
-import io.github.teoang.haltnow.ui.home.openLocationSettings
 import io.github.teoang.haltnow.ui.home.shouldOpenLocationSettings
 import java.util.UUID
 import kotlin.math.cos
@@ -138,7 +140,7 @@ fun PlacesEditor(
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
-  hasLocationAccess: (Context) -> LocationAccess = ::locationAccessOf,
+  hasLocationAccess: (Context) -> LocationAccess = PermissionCheck::location,
   isPending: (field: String) -> Boolean = { false },
   lessPreciseLocation: Boolean = false,
 ) {
@@ -146,7 +148,8 @@ fun PlacesEditor(
   val places = profile.places
   // Places and their mode are one change: while it waits, all of it is grayed until it
   // applies or is canceled.
-  val locked = isPending("p/${profile.id}/place")
+  val placeField = FieldKeys.place(profile.id)
+  val locked = isPending(placeField)
   var picking by remember { mutableStateOf<Picking?>(null) }
   var denied by remember { mutableStateOf(false) }
   var locationAccess by remember { mutableStateOf(hasLocationAccess(context)) }
@@ -182,7 +185,7 @@ fun PlacesEditor(
       } ?: false
       val elapsed = SystemClock.elapsedRealtime() - fgRequestedAt
       if (shouldOpenLocationSettings(Manifest.permission.ACCESS_FINE_LOCATION, false, fgRationaleBefore, rationaleAfter, elapsed)) {
-        openLocationSettings(context)
+        PermissionIntents.openLocationSettings(context)
       }
     }
   }
@@ -278,7 +281,7 @@ fun PlacesEditor(
         },
       )
     }
-    status("p/${profile.id}/place")
+    status(placeField)
   }
 
   picking?.let { pick ->
@@ -298,13 +301,6 @@ fun PlacesEditor(
 
 private fun granted(context: Context, permission: String) =
   context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-
-private fun locationAccessOf(context: Context): LocationAccess = when {
-  granted(context, Manifest.permission.ACCESS_FINE_LOCATION) &&
-    granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> LocationAccess.ALWAYS
-  granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> LocationAccess.WHILE_IN_USE
-  else -> LocationAccess.DENIED
-}
 
 /**
  * Background location opens a system page ("Allow all the time"). Anti-tampering doesn't guard

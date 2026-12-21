@@ -190,7 +190,7 @@ class AppsEditorTest {
 
   @Test fun `usageAccessIntents tries package detail first then falls back to general list`() {
     val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    val intents = usageAccessIntents(context)
+    val intents = io.github.teoang.haltnow.guard.PermissionIntents.usageAccessIntents(context)
     assertEquals(2, intents.size)
     assertEquals(Settings.ACTION_USAGE_ACCESS_SETTINGS, intents[0].action)
     assertEquals("package:${context.packageName}", intents[0].dataString)

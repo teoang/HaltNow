@@ -6,11 +6,8 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,10 +48,8 @@ import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.PermissionCheck
+import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.components.NumberedSteps
-import io.github.teoang.haltnow.ui.profile.openNotificationAccess
-import io.github.teoang.haltnow.ui.profile.openUsageAccess
-import io.github.teoang.haltnow.ui.startActivitySafely
 
 /**
  * Red card listing what HaltNow is missing, each with a Fix button. Reused on Home (all missing
@@ -80,7 +75,7 @@ fun MissingPermissionsCard(
       val rationaleAfter = activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, perm) } ?: false
       val elapsed = SystemClock.elapsedRealtime() - locationRequestedAt
       if (shouldOpenLocationSettings(perm, granted, locationRationaleBefore, rationaleAfter, elapsed)) {
-        openLocationSettings(context)
+        PermissionIntents.openLocationSettings(context)
       }
     }
     onFixed()
@@ -98,9 +93,9 @@ fun MissingPermissionsCard(
     }
     when (p) {
       // While Accessibility is off HaltNow can't block anything, so the page is never covered.
-      Permission.ACCESSIBILITY -> open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      Permission.ACCESSIBILITY -> PermissionIntents.openAccessibility(context)
       Permission.DEVICE_ADMIN -> admin.launch(AdminReceiver.requestIntent(context))
-      Permission.NOTIFICATION_ACCESS -> openNotificationAccess(context)
+      Permission.NOTIFICATION_ACCESS -> PermissionIntents.openNotificationAccess(context)
       // The system dialog first: it can only grant. "All the time" is then a Settings page that
       // anti-tampering leaves free until it's granted. If Android suppresses the request
       // (USER_FIXED after prior denials), fall back to Settings -> Location so Fix always works.
@@ -128,12 +123,9 @@ fun MissingPermissionsCard(
         resolve.launch(request, options)
       }
       // Android's own dialog: it can only grant. The App battery page stays protected.
-      Permission.BATTERY -> open(
-        context,
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
-      )
+      Permission.BATTERY -> PermissionIntents.openBatteryOptimization(context)
       // HaltNow's own Usage access page: free while access is missing (#59).
-      Permission.USAGE_ACCESS -> openUsageAccess(context)
+      Permission.USAGE_ACCESS -> PermissionIntents.openUsageAccess(context)
       // The dialog grants the permission; a channel turned off, or a permission suppressed
       // (USER_FIXED), opens HaltNow's notification settings page, free while notifications are off (#44).
       Permission.NOTIFICATIONS -> requestNotifications()
@@ -255,14 +247,14 @@ internal fun rememberNotificationPermissionLauncher(
       ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
     } ?: false
     if (shouldOpenPermissionSettings(granted, rationaleBefore.value, rationaleAfter)) {
-      openNotificationSettings(context, preferredChannelId)
+      PermissionIntents.openNotificationSettings(context, preferredChannelId)
     }
     latestOnResult(granted)
   }
   return remember(context, launcher, preferredChannelId) {
     {
       if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        openNotificationSettings(context, preferredChannelId)
+        PermissionIntents.openNotificationSettings(context, preferredChannelId)
       } else {
         rationaleBefore.value = context.findActivity()?.let {
           ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
@@ -274,8 +266,6 @@ internal fun rememberNotificationPermissionLauncher(
   }
 }
 
-internal fun locationSettingsIntent(): Intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-
 /**
  * Asks Google what the location settings lack for geofences and shows its dialog to turn it on
  * ([resolve]), or opens Settings -> Location when the dialog can't fix it.
@@ -286,44 +276,12 @@ private fun fixLocationSettings(context: Context, resolve: (IntentSenderRequest)
     .addOnSuccessListener { places?.checkSettings(force = true) }
     .addOnFailureListener { e ->
       if (e is ResolvableApiException) resolve(IntentSenderRequest.Builder(e.resolution).build())
-      else openLocationSettings(context)
+      else PermissionIntents.openLocationSettings(context)
     }
-}
-
-/** Opens Settings -> Location (safe even with Prevent bypasses mode on; reaches App location permissions). */
-fun openLocationSettings(context: Context) {
-  open(context, locationSettingsIntent())
-}
-
-/**
- * Intents for HaltNow's notification settings: jumps straight to a muted channel's page when
- * app-level notifications are on (Android 15+ hides unused categories), falling back to the app's
- * general notification settings.
- */
-internal fun notificationSettingsIntents(context: Context, preferredChannelId: String? = null): List<Intent> = buildList {
-  val muted = PermissionCheck.mutedNotificationChannel(context, preferredChannelId)
-  if (muted != null) {
-    add(
-      Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        .putExtra(Settings.EXTRA_CHANNEL_ID, muted),
-    )
-  }
-  add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-  add(Intent(Settings.ACTION_SETTINGS))
-}
-
-/** Opens HaltNow's own notification settings page, free while notifications are missing (#44). */
-fun openNotificationSettings(context: Context, preferredChannelId: String? = null) {
-  context.startActivitySafely(*notificationSettingsIntents(context, preferredChannelId).toTypedArray())
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
   is Activity -> this
   is ContextWrapper -> baseContext.findActivity()
   else -> null
-}
-
-private fun open(context: Context, intent: Intent) {
-  context.startActivitySafely(intent, Intent(Settings.ACTION_SETTINGS))
 }

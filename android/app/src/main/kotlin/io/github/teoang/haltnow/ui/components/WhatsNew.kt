@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.startActivitySafely
 import io.github.teoang.haltnow.update.ReleaseNotes
 import java.time.Instant
 import java.util.Date
@@ -75,7 +76,7 @@ fun WhatsNewDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     loading = load is NotesLoad.Loading,
     notes = (load as? NotesLoad.Loaded)?.notes,
     repo = BuildConfig.GITHUB_REPO,
-    onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } },
+    onOpenUrl = { url -> context.startActivitySafely(Intent(Intent.ACTION_VIEW, url.toUri())) },
     onDismiss = onDismiss,
   )
 }

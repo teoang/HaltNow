@@ -95,12 +95,13 @@ class PlaceStatesTest {
     )
   }
 
-  @Test fun `a place with no report is unknown, inside any is inside, outside all is outside`() {
+  @Test fun `inside any place is inside even if another has no report, outside all is outside`() {
     val s = state(work().copy(places = listOf(duomo, east)))
     val d = PlaceStates.key(duomo)
     val e = PlaceStates.key(east)
     assertEquals(PlaceStatus.UNKNOWN, PlaceStates.statuses(s, emptyMap())["work"])
-    assertEquals(PlaceStatus.UNKNOWN, PlaceStates.statuses(s, mapOf(d to true))["work"])
+    assertEquals(PlaceStatus.INSIDE, PlaceStates.statuses(s, mapOf(d to true))["work"])
+    assertEquals(PlaceStatus.UNKNOWN, PlaceStates.statuses(s, mapOf(d to false))["work"])
     assertEquals(PlaceStatus.INSIDE, PlaceStates.statuses(s, mapOf(d to false, e to true))["work"])
     assertEquals(PlaceStatus.OUTSIDE, PlaceStates.statuses(s, mapOf(d to false, e to false))["work"])
     assertEquals(null, PlaceStates.statuses(state(work()), emptyMap())["work"])

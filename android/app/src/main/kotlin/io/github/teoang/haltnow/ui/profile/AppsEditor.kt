@@ -62,6 +62,7 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
@@ -145,9 +146,9 @@ fun AppsEditor(
   // Apps and categories picked to limit, waiting for their amount.
   var toLimit by remember { mutableStateOf<AppSelection?>(null) }
   var screenSheet by remember { mutableStateOf(false) }
-  val newAppsField = "p/${profile.id}/option/${ProfileOption.BLOCK_NEW_APPS.name}"
-  val otherField = "p/${profile.id}/other_apps"
-  val screenField = "p/${profile.id}/screen_time"
+  val newAppsField = FieldKeys.option(profile.id, ProfileOption.BLOCK_NEW_APPS)
+  val otherField = FieldKeys.otherApps(profile.id)
+  val screenField = FieldKeys.screenTime(profile.id)
   // As in force: going back to allowed waits, under the All apps row.
   val allBlocked = (waiting ?: profile).otherApps == AppAccess.BLOCKED
   // Apps let through while other apps are allowed anyway: kept from older versions, or
@@ -434,9 +435,9 @@ private fun items(profile: Profile, waiting: Profile?, isPending: (String) -> Bo
 private fun names(list: List<String>, separator: String): String =
   list.take(NAMED_EXCEPTIONS).joinToString(separator) + if (list.size > NAMED_EXCEPTIONS) " +${list.size - NAMED_EXCEPTIONS}" else ""
 
-private fun ruleField(profileId: String, pkg: String) = "p/$profileId/app/$pkg"
+private fun ruleField(profileId: String, pkg: String) = FieldKeys.appRule(profileId, pkg)
 
-private fun categoryField(profileId: String, category: String) = "p/$profileId/cat/$category"
+private fun categoryField(profileId: String, category: String) = FieldKeys.categoryRule(profileId, category)
 
 @Composable
 private fun RuleRow(
@@ -447,7 +448,6 @@ private fun RuleRow(
   enabled: Boolean,
   onClick: () -> Unit,
 ) {
-  val context = LocalContext.current
   Row(
     Modifier.fillMaxWidth()
       .clickable(enabled = enabled, onClick = onClick)
@@ -465,8 +465,8 @@ private fun RuleRow(
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.get(pkg)
           Text(
-            if (opened != null) context.getString(R.string.apps_opens_used, opened.coerceAtMost(o), o)
-            else context.resources.getQuantityString(R.plurals.limit_opens_value, o, o),
+            if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
+            else pluralStringResource(R.plurals.limit_opens_value, o, o),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -486,7 +486,6 @@ private fun CategoryRuleRow(
   enabled: Boolean,
   onClick: () -> Unit,
 ) {
-  val context = LocalContext.current
   val id = item.category.id
   val size = pluralStringResource(R.plurals.summary_apps, members.size, members.size)
   val out = members.filter { it.packageName in item.rule.except }.map { it.label }
@@ -521,8 +520,8 @@ private fun CategoryRuleRow(
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (profile.categoryFor(pkg) == id) n else 0 }
           Text(
-            if (opened != null) context.getString(R.string.apps_opens_used, opened.coerceAtMost(o), o)
-            else context.resources.getQuantityString(R.plurals.limit_opens_value, o, o),
+            if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
+            else pluralStringResource(R.plurals.limit_opens_value, o, o),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -538,7 +537,7 @@ private fun UsedLine(used: Long?, limitMs: Long) {
   val context = LocalContext.current
   if (used == null) {
     Text(
-      context.getString(R.string.limit_minutes_value, Format.duration(context, limitMs)),
+      stringResource(R.string.limit_minutes_value, Format.duration(context, limitMs)),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -552,9 +551,9 @@ private fun UsedLine(used: Long?, limitMs: Long) {
     drawStopIndicator = {},
   )
   Text(
-    context.getString(
+    stringResource(
       R.string.apps_minutes_used,
-      if (shown < MINUTE_MS) context.getString(R.string.apps_less_than_minute) else Format.duration(context, shown),
+      if (shown < MINUTE_MS) stringResource(R.string.apps_less_than_minute) else Format.duration(context, shown),
       Format.duration(context, limitMs),
     ),
     style = MaterialTheme.typography.bodyMedium,

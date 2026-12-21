@@ -255,4 +255,27 @@ class UsageFromEventsTest {
     val u = usage(events, "2026-12-09T10:10")
     assertEquals(1 * MINUTE_MS, u.msByApp[insta])
   }
+
+  @Test fun `dayStart and dayKey follow local wall clock across DST transitions`() {
+    val dayStartMinute = 4 * 60 // 04:00 local time
+    // Europe/Rome spring-forward: 2026-03-29 jumps 02:00 -> 03:00 (+01:00 -> +02:00).
+    val springBefore = java.time.ZonedDateTime.parse("2026-03-29T03:59+02:00[Europe/Rome]")
+    val springAt = java.time.ZonedDateTime.parse("2026-03-29T04:00+02:00[Europe/Rome]")
+    assertEquals(java.time.LocalDate.of(2026, 3, 28), Schedule.dayKey(springBefore, dayStartMinute))
+    assertEquals(java.time.LocalDate.of(2026, 3, 29), Schedule.dayKey(springAt, dayStartMinute))
+    assertEquals(
+      springAt.toInstant().toEpochMilli(),
+      Schedule.dayStart(springAt.toInstant().toEpochMilli(), dayStartMinute, ROME),
+    )
+
+    // Europe/Rome fall-back: 2026-10-25 repeats 02:00-03:00 (+02:00 -> +01:00).
+    val fallBefore = java.time.ZonedDateTime.parse("2026-10-25T03:59+01:00[Europe/Rome]")
+    val fallAt = java.time.ZonedDateTime.parse("2026-10-25T04:00+01:00[Europe/Rome]")
+    assertEquals(java.time.LocalDate.of(2026, 10, 24), Schedule.dayKey(fallBefore, dayStartMinute))
+    assertEquals(java.time.LocalDate.of(2026, 10, 25), Schedule.dayKey(fallAt, dayStartMinute))
+    assertEquals(
+      fallAt.toInstant().toEpochMilli(),
+      Schedule.dayStart(fallAt.toInstant().toEpochMilli(), dayStartMinute, ROME),
+    )
+  }
 }

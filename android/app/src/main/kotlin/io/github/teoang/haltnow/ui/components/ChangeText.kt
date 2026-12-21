@@ -97,7 +97,7 @@ object ChangeText {
         change.minutes?.let { s(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) } ?: s(R.string.screen_time_none),
       )
       is SetSiteMode -> ChangeLine(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
-      is SetSite -> ChangeLine(inProfile(change.domain), listedText(context, state, change.profileId, change.listed, apps = false))
+      is SetSite -> ChangeLine(inProfile(change.domain), listedText(context, state, change.profileId, change.listed))
       is SetAlwaysOn -> ChangeLine(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))
       is SetDay -> ChangeLine(
         inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
@@ -150,7 +150,7 @@ object ChangeText {
     ).joinToString(" · ").ifEmpty { context.getString(R.string.rule_limited) }
   }
 
-  private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean, apps: Boolean): String {
+  private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean): String {
     val p = state.profile(profileId)
     val mode = p?.siteMode
     val blocked = if (mode == BlockMode.ALL_EXCEPT) !listed else listed

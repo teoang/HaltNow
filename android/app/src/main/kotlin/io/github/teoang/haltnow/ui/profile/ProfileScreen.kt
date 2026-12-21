@@ -53,6 +53,7 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DeleteProfile
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
@@ -102,6 +103,9 @@ private fun Section.matches(highlight: ProfileHighlight): Boolean = when (highli
   ProfileHighlight.APPS -> this == Section.APPS
   ProfileHighlight.SITES -> this == Section.SITES
   ProfileHighlight.APP_SECTIONS -> this == Section.APP_SECTIONS
+  ProfileHighlight.WHEN -> this == Section.WHEN
+  ProfileHighlight.PLACE -> this == Section.PLACE
+  ProfileHighlight.OPTIONS -> this == Section.OPTIONS
 }
 
 private fun optionField(o: ProfileOption) = "option/${o.name}"
@@ -121,6 +125,7 @@ fun ProfileScreen(
   vm: MainViewModel,
   id: String,
   onBack: () -> Unit,
+  highlight: ProfileHighlight? = null,
   highlightReason: BlockReason.Kind? = null,
   onCopied: (String) -> Unit = {},
 ) {
@@ -147,13 +152,14 @@ fun ProfileScreen(
   var confirmDelete by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf(false) }
   val defaultCopyName = stringResource(R.string.copy_profile_default_name, draft.name)
-  val highlight = highlightSectionFor(highlightReason)
+  val sectionTarget = highlight ?: highlightSectionFor(highlightReason)
   var pendingInnerReason by remember(highlightReason) { mutableStateOf(highlightReason) }
   val sectionBringIntoView = remember { BringIntoViewRequester() }
   val sectionHighlight = remember { Animatable(0f) }
-  // Android Settings-style scroll and highlight pulse when arriving from a block banner.
-  LaunchedEffect(highlightReason) {
-    if (highlight == null) return@LaunchedEffect
+  // Android Settings-style scroll and highlight pulse when arriving from a block banner or waiting change.
+  LaunchedEffect(sectionTarget, highlightReason) {
+    if (sectionTarget == null) return@LaunchedEffect
+    sectionHighlight.snapTo(0f)
     delay(250)
     sectionBringIntoView.bringIntoView()
     repeat(2) {
@@ -200,7 +206,7 @@ fun ProfileScreen(
             }
             IconButton(
               onClick = { confirmDelete = true },
-              enabled = state.pendingOn("p/$id/delete") == null,
+              enabled = state.pendingOn(FieldKeys.deleteProfile(id)) == null,
             ) {
               Icon(Icons.Rounded.Delete, stringResource(R.string.delete_profile))
             }
@@ -278,16 +284,18 @@ fun ProfileScreen(
           Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          if (state.pendingOn("p/$id/delete") != null || state.pendingOn("p/$id/name") != null) {
+          val deleteField = FieldKeys.deleteProfile(id)
+          val nameField = FieldKeys.name(id)
+          if (state.pendingOn(deleteField) != null || state.pendingOn(nameField) != null) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              FieldStatus(vm, "p/$id/delete")
-              FieldStatus(vm, "p/$id/name")
+              FieldStatus(vm, deleteField)
+              FieldStatus(vm, nameField)
             }
           }
           Group {
             Section.entries.forEach { s ->
               val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
-              val highlighted = highlight != null && s.matches(highlight)
+              val highlighted = sectionTarget != null && s.matches(sectionTarget)
               SettingRow(
                 title = stringResource(s.title),
                 subtitle = sectionSummary(context, s, draft, vm::label),

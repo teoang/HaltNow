@@ -38,9 +38,12 @@ class UsageSource(context: Context) {
     if (!users.isUserUnlocked) return events
     // Events can be written a little late: read again the last seconds and skip duplicates.
     val start = readUntil - OVERLAP_MS
-    val seen = events.filter { it.time >= start }.toHashSet()
-    val seenUnlocks = unlockTimes.filter { it >= start }.toHashSet()
     val q = usm.queryEvents(start, now)
+    if (!q.hasNextEvent()) return events
+    val seen = HashSet<AppEvent>()
+    for (ev in events) if (ev.time >= start) seen += ev
+    val seenUnlocks = HashSet<Long>()
+    for (t in unlockTimes) if (t >= start) seenUnlocks += t
     val e = UsageEvents.Event()
     var latest = readUntil
     while (q.hasNextEvent()) {

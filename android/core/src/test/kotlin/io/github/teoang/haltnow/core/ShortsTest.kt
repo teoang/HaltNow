@@ -14,10 +14,16 @@ class ShortsTest {
     assertTrue(Shorts.isShortsUrl("m.youtube.com/shorts/abc123"))
     assertTrue(Shorts.isShortsUrl("https://www.youtube.com/shorts/abc123?feature=share"))
     assertTrue(Shorts.isShortsUrl("youtube.com/shorts"))
+    assertTrue(Shorts.isShortsUrl("youtube.com/shorts#x"))
+    assertTrue(Shorts.isShortsUrl("https://youtube.com:443/shorts"))
+    assertTrue(Shorts.isShortsUrl("youtube.com./shorts"))
+    assertTrue(Shorts.isShortsUrl("user@youtube.com/shorts/abc123"))
+    assertFalse(Shorts.isShortsUrl("youtube.com/shorts2"))
     assertFalse(Shorts.isShortsUrl("m.youtube.com/watch?v=abc123"))
     assertFalse(Shorts.isShortsUrl("m.youtube.com/@channel/shorts"))
     assertFalse(Shorts.isShortsUrl("example.com/shorts/abc"))
     assertFalse(Shorts.isShortsUrl("notyoutube.com/shorts/abc"))
+    assertFalse(Shorts.isShortsUrl(null))
   }
 
   @Test fun `Shorts are blocked only while a profile with the option is active`() {

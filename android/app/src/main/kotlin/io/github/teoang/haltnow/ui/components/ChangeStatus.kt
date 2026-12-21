@@ -43,7 +43,6 @@ import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 @Composable
 fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier, showValue: Boolean = true) {
   val state by vm.state.collectAsStateWithLifecycle()
-  val now by vm.now.collectAsStateWithLifecycle()
   val pending = state.pendingOn(field)
   // Kept while the card animates out after the change applies.
   var last by remember(field) { mutableStateOf<PendingChange?>(null) }
@@ -56,6 +55,7 @@ fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier,
     modifier = modifier,
   ) {
     val shown = pending ?: last ?: return@AnimatedVisibility
+    val now by vm.now.collectAsStateWithLifecycle()
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
       if (showValue) {

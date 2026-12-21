@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui.components
 
+import android.util.LruCache
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,7 +53,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -196,9 +196,9 @@ fun SettingRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val alpha = if (enabled) 1f else 0.38f
+    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     Column(Modifier.weight(1f)) {
-      val alpha = if (enabled) 1f else 0.38f
       Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
       if (subtitle != null) {
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
@@ -220,6 +220,7 @@ fun SwitchSettingRow(
   enabled: Boolean = true,
 ) {
   val toggle = rememberToggleWithHaptic(onCheckedChange)
+  val alpha = if (enabled) 1f else 0.38f
   Row(
     modifier
       .fillMaxWidth()
@@ -233,11 +234,11 @@ fun SwitchSettingRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+      Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
       if (subtitle != null) {
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
       }
     }
     Switch(checked = checked, onCheckedChange = null, enabled = enabled)
@@ -296,14 +297,20 @@ fun rememberToggleWithHaptic(onChange: (Boolean) -> Unit): (Boolean) -> Unit {
   }
 }
 
+private val appIconCache = LruCache<Pair<String, Int>, ImageBitmap>(128)
+
 @Composable
 fun AppIcon(packageName: String, size: Dp = 40.dp) {
-  val context = LocalContext.current
   val px = with(LocalDensity.current) { size.roundToPx() }
-  val bitmap by produceState<ImageBitmap?>(null, packageName) {
-    value = withContext(Dispatchers.IO) {
+  val key = packageName to px
+  val cached = remember(key) { appIconCache.get(key) }
+  val bitmap by produceState(cached, key) {
+    if (value != null) return@produceState
+    val loaded = withContext(Dispatchers.IO) {
       HaltNowApp.instance.installedApps.icon(packageName)?.toBitmap(px, px)?.asImageBitmap()
     }
+    if (loaded != null) appIconCache.put(key, loaded)
+    value = loaded
   }
   val b = bitmap
   if (b != null) {

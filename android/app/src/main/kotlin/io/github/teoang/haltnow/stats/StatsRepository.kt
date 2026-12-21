@@ -57,8 +57,7 @@ class StatsRepository(
   fun today(now: Long = repo.now()): LocalDate =
     Schedule.dayKey(ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone), dayStartMinute)
 
-  private fun startOf(day: LocalDate): Long =
-    day.atStartOfDay(zone).plusMinutes(dayStartMinute.toLong()).toInstant().toEpochMilli()
+  private fun startOf(day: LocalDate): Long = Schedule.dayStart(day, dayStartMinute, zone)
 
   fun hasUsageAccess(): Boolean = PermissionCheck.usageAccess(context)
 

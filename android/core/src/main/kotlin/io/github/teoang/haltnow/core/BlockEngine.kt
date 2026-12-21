@@ -137,8 +137,7 @@ object BlockEngine {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute)
     val usage = c.usage.usage(p.id, day.toString())
     // Limits last until the start of the next day.
-    val nextDay = Schedule.dayKey(c.time, state.settings.dayStartMinute).plusDays(1)
-      .atStartOfDay(c.zone).plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
+    val nextDay = Schedule.nextDayStart(c.now, state.settings.dayStartMinute, c.zone)
     for (limit in limits) {
       val exhausted = when (limit.kind) {
         LimitKind.MINUTES_PER_APP ->

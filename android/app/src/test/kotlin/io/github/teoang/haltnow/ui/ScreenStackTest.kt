@@ -12,8 +12,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.SetDay
+import io.github.teoang.haltnow.core.SetDelay
+import io.github.teoang.haltnow.core.SetOption
+import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetVacation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -65,7 +72,7 @@ class ScreenStackTest {
     compose.onNodeWithText("${Screen.encode(Screen.Settings())} step 1").assertIsDisplayed()
   }
 
-  @Test fun `block reasons map to the matching profile section and option and round-trip through Screen codec`() {
+  @Test fun `block reasons and waiting changes map to the matching screen and round-trip through Screen codec`() {
     assertEquals(ProfileHighlight.APPS, highlightSectionFor(BlockReason.Kind.LISTED_APP))
     assertEquals(ProfileHighlight.APPS, highlightSectionFor(BlockReason.Kind.LIMIT_APP_TIME))
     assertEquals(ProfileHighlight.SITES, highlightSectionFor(BlockReason.Kind.LISTED_SITE))
@@ -79,10 +86,23 @@ class ScreenStackTest {
     assertEquals(ProfileOption.BLOCK_WHATSAPP_UPDATES, highlightOptionFor(BlockReason.Kind.WHATSAPP_UPDATES))
     assertNull(highlightOptionFor(BlockReason.Kind.LISTED_APP))
 
-    val profileWithHighlight = Screen.Profile("work", BlockReason.Kind.SHORTS)
-    assertEquals(profileWithHighlight, Screen.decode(Screen.encode(profileWithHighlight)))
+    val profileWithReason = Screen.Profile("work", ProfileHighlight.APP_SECTIONS, BlockReason.Kind.SHORTS)
+    assertEquals(profileWithReason, Screen.decode(Screen.encode(profileWithReason)))
+    val profileWithSection = Screen.Profile("work", ProfileHighlight.WHEN)
+    assertEquals(profileWithSection, Screen.decode(Screen.encode(profileWithSection)))
     assertEquals(Screen.Profile("work"), Screen.decode(Screen.encode(Screen.Profile("work"))))
-    val updatesSettings = Screen.Settings(highlightUpdates = true)
-    assertEquals(updatesSettings, Screen.decode(Screen.encode(updatesSettings)))
+    val vacationSettings = Screen.Settings(SettingsHighlight.VACATION)
+    assertEquals(vacationSettings, Screen.decode(Screen.encode(vacationSettings)))
+
+    val state = AppState(profiles = listOf(Profile(id = "work", name = "Work")))
+    assertEquals(Screen.Profile("work", ProfileHighlight.WHEN), screenForChange(SetDay("work", 1, false), state))
+    assertEquals(
+      Screen.Profile("work", ProfileHighlight.APP_SECTIONS, BlockReason.Kind.SHORTS),
+      screenForChange(SetOption("work", ProfileOption.BLOCK_SHORTS, false), state),
+    )
+    assertNull(screenForChange(SetDay("missing", 1, false), state))
+    assertEquals(Screen.Settings(SettingsHighlight.DELAY), screenForChange(SetDelay(60), state))
+    assertEquals(Screen.Settings(SettingsHighlight.VACATION), screenForChange(SetVacation(null), state))
+    assertEquals(Screen.Home, screenForChange(SetQuickBlockEnd(0L), state))
   }
 }

@@ -42,13 +42,7 @@ object Format {
   /**
    * Live countdown omitting zero units (#60): "2 d 3 h 5 s", "5 h", "1 h 5 min", "9 s", "0 s".
    */
-  fun countdown(context: Context, ms: Long): String {
-    val total = (ms.coerceAtLeast(0) + 999) / 1000
-    val values = listOf(total / 86_400, total % 86_400 / 3600, total % 3600 / 60, total % 60)
-    val units = listOf(R.string.unit_days, R.string.unit_hours, R.string.unit_minutes, R.string.unit_seconds)
-    val parts = values.indices.filter { values[it] > 0 }.map { context.getString(units[it], values[it]) }
-    return if (parts.isEmpty()) context.getString(R.string.unit_seconds, 0L) else parts.joinToString(" ")
-  }
+  fun countdown(context: Context, ms: Long): String = delay(context, (ms.coerceAtLeast(0) + 999) / 1000)
 
   /**
    * Remaining milliseconds for a pending change, clamped to [createdAt] so a UI clock lagging

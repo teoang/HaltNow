@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.DndKey
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.dnd
 import io.github.teoang.haltnow.core.withDnd
@@ -46,7 +47,7 @@ fun DndDisplayEditor(
   fun set(k: DndKey, v: Int) = onChange(profile.copy(options = o.withDnd(k, v)))
   @Composable
   fun Toggle(k: DndKey, desc: Int) {
-    val field = "p/${profile.id}/dnd/${k.name}"
+    val field = FieldKeys.dnd(profile.id, k)
     val on = o.dnd(k) == 1
     val locked = isPending(field)
     SwitchSettingRow(
@@ -60,7 +61,7 @@ fun DndDisplayEditor(
   }
 
   Column(Modifier.padding(top = 8.dp)) {
-    val dndField = "p/${profile.id}/option/${ProfileOption.DO_NOT_DISTURB.name}"
+    val dndField = FieldKeys.option(profile.id, ProfileOption.DO_NOT_DISTURB)
     Group {
       SwitchSettingRow(
         title = ChangeText.optionTitle(context, ProfileOption.DO_NOT_DISTURB),

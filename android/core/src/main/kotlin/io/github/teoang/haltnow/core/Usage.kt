@@ -90,18 +90,12 @@ object UsageFromEvents {
   private const val SAMPLE_MS = 60_000L
 
   /** Start of the current day (shifted by the day start in Settings), epoch millis. */
-  fun dayStart(state: AppState, now: Long, zone: ZoneId): Long {
-    val time = ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
-    return Schedule.dayKey(time, state.settings.dayStartMinute).atStartOfDay(zone)
-      .plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
-  }
+  fun dayStart(state: AppState, now: Long, zone: ZoneId): Long =
+    Schedule.dayStart(now, state.settings.dayStartMinute, zone)
 
   /** Start of the next day (the daily reset of limits), epoch millis. Always after [now]. */
-  fun nextDayStart(state: AppState, now: Long, zone: ZoneId): Long {
-    val time = ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
-    return Schedule.dayKey(time, state.settings.dayStartMinute).plusDays(1).atStartOfDay(zone)
-      .plusMinutes(state.settings.dayStartMinute.toLong()).toInstant().toEpochMilli()
-  }
+  fun nextDayStart(state: AppState, now: Long, zone: ZoneId): Long =
+    Schedule.nextDayStart(now, state.settings.dayStartMinute, zone)
 
   /**
    * Extends [log] up to [c].now with the spans each profile with limits was active. A gap since

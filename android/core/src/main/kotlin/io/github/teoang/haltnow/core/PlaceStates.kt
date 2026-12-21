@@ -57,8 +57,8 @@ object PlaceStates {
   }
 
   /**
-   * Each profile with places: inside if inside any of them, outside if outside all, unknown
-   * while any of them has no report.
+   * Each profile with places: inside if inside any of them, unknown while none reports inside and
+   * at least one has no report yet, outside if outside all.
    */
   fun statuses(state: AppState, inside: Map<String, Boolean>): Map<String, PlaceStatus> =
     statuses(state, inside, inside.keys, fallbackFix = null, now = 0L)
@@ -86,8 +86,8 @@ object PlaceStates {
         }
       }
       p.id to when {
-        PlaceStatus.UNKNOWN in each -> PlaceStatus.UNKNOWN
         PlaceStatus.INSIDE in each -> PlaceStatus.INSIDE
+        PlaceStatus.UNKNOWN in each -> PlaceStatus.UNKNOWN
         else -> PlaceStatus.OUTSIDE
       }
     }

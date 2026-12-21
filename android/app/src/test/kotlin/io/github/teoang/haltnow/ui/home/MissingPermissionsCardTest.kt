@@ -89,7 +89,10 @@ class MissingPermissionsCardTest {
 
   @Test
   fun `locationSettingsIntent targets Settings Location screen`() {
-    assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, locationSettingsIntent().action)
+    assertEquals(
+      Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+      io.github.teoang.haltnow.guard.PermissionIntents.locationSettingsIntent().action,
+    )
   }
 
   @Test

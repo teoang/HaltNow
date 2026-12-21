@@ -50,7 +50,7 @@ class PermissionCheckTest {
     )
     nm.getNotificationChannel(HaltNowApp.CHANNEL_UPDATES).importance = NotificationManager.IMPORTANCE_NONE
 
-    val intents = io.github.teoang.haltnow.ui.home.notificationSettingsIntents(app, HaltNowApp.CHANNEL_UPDATES)
+    val intents = PermissionIntents.notificationSettingsIntents(app, HaltNowApp.CHANNEL_UPDATES)
     org.junit.Assert.assertEquals(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intents[0].action)
     org.junit.Assert.assertEquals(
       HaltNowApp.CHANNEL_UPDATES,
@@ -60,7 +60,7 @@ class PermissionCheckTest {
 
     // When master switch is off, go straight to app notification settings instead of a disabled channel screen.
     shadowOf(nm).setNotificationsEnabled(false)
-    val appOnly = io.github.teoang.haltnow.ui.home.notificationSettingsIntents(app, HaltNowApp.CHANNEL_UPDATES)
+    val appOnly = PermissionIntents.notificationSettingsIntents(app, HaltNowApp.CHANNEL_UPDATES)
     org.junit.Assert.assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, appOnly[0].action)
   }
 }

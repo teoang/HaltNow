@@ -56,9 +56,8 @@ class Guard(private val service: GuardService) {
   private val overlay = OverlayHost(service)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
-  private var alwaysAllowed: Set<String> = emptySet()
-  private var browsers: Set<String> = emptySet()
-  private var packagesLoadedAt = 0L
+  private val alwaysAllowed: Set<String> get() = installed.alwaysAllowed()
+  private val browsers: Set<String> get() = installed.browsers()
 
   /** The app in front. */
   private var foreground: String? = null
@@ -71,7 +70,11 @@ class Guard(private val service: GuardService) {
   private var lastFlush = 0L
   private var lastEffects = 0L
   private var lastStats = 0L
-  private var statsDay: String? = null
+  @Volatile private var statsDay: String? = null
+  private var lastUsageDayStart = 0L
+  private var lastUsageProfiles: List<io.github.teoang.haltnow.core.Profile>? = null
+  private var lastUsageSpans: Map<String, List<io.github.teoang.haltnow.core.Span>>? = null
+  private var lastUsageForeground: String? = null
 
   val anti = AntiTamper(service, this)
 
@@ -87,8 +90,8 @@ class Guard(private val service: GuardService) {
       safe {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
-            countUsage()
-            repo.flushUsage()
+            countUsage(force = true)
+            app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
             refreshStats(save = true)
             handler.removeCallbacks(ticker)
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
@@ -101,14 +104,17 @@ class Guard(private val service: GuardService) {
             evaluate()
           }
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
-            packagesLoadedAt = 0
-            app.preloadedPackages = null
-            // Before catching the new app: one in a category with a rule follows its category.
-            app.categories.refresh()
-            if (intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
-              intent.data?.schemeSpecificPart?.let { catchNewApps(setOf(it)) }
+            installed.invalidate()
+            val added = intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            val pkg = if (added) intent.data?.schemeSpecificPart else null
+            app.scope.launch(Dispatchers.IO) {
+              safe {
+                // Before catching the new app: one in a category with a rule follows its category.
+                app.categories.refresh()
+                pkg?.let { catchNewApps(setOf(it)) }
+                saveKnownPackages()
+              }
             }
-            saveKnownPackages()
           }
         }
       }
@@ -156,7 +162,7 @@ class Guard(private val service: GuardService) {
   fun stop() = safe {
     handler.removeCallbacksAndMessages(null)
     runCatching { service.unregisterReceiver(receiver) }
-    countUsage()
+    countUsage(force = true)
     repo.flushUsage()
     overlay.destroy()
     anti.stop()
@@ -186,7 +192,6 @@ class Guard(private val service: GuardService) {
 
   /** Re-reads which app is in front and blocks it if needed. */
   fun evaluate() {
-    refreshPackages()
     val visible = visibleApps()
     // A window that is just being added has no content yet: look again very soon, so the
     // banner doesn't wait for the app's next event.
@@ -421,24 +426,31 @@ class Guard(private val service: GuardService) {
   }
 
   private fun block(b: Banner, action: GlobalAction) {
-    if (b is Banner.Blocked) safe { app.stats.recordBlocked(b.what, b.reason.kind) }
     // A pinned app can't be left with Home or Back: cover it for good and unpin it.
     if (isPinned()) {
       showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b)
       unpin()
+      recordBlockedAsync(b)
       return
     }
     showBanner(b)
     val now = SystemClock.elapsedRealtime()
-    if (now - lastGlobalAction < 400) return
-    lastGlobalAction = now
-    val leave = if (action == GlobalAction.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) GlobalAction.BACK else action
-    when (leave) {
-      GlobalAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-      GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-      GlobalAction.NONE -> {}
+    if (now - lastGlobalAction >= 400) {
+      lastGlobalAction = now
+      val leave = if (action == GlobalAction.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) GlobalAction.BACK else action
+      when (leave) {
+        GlobalAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        GlobalAction.NONE -> {}
+      }
+      countUsage(force = true)
     }
-    countUsage()
+    recordBlockedAsync(b)
+  }
+
+  private fun recordBlockedAsync(b: Banner) {
+    if (b !is Banner.Blocked) return
+    app.scope.launch(Dispatchers.IO) { safe { app.stats.recordBlocked(b.what, b.reason.kind) } }
   }
 
   fun showBanner(b: Banner) {
@@ -583,7 +595,7 @@ class Guard(private val service: GuardService) {
     }
     if (now - lastFlush > 30_000) {
       lastFlush = now
-      repo.flushUsage()
+      app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
     }
     if (lastStats == 0L || now - lastStats > 60_000) {
       lastStats = now
@@ -595,53 +607,58 @@ class Guard(private val service: GuardService) {
    * Today's screen time for Statistics and the ongoing notification. Once a minute while the
    * screen is on: the notification shows minutes, and only changes when they do.
    */
-  private fun refreshStats(save: Boolean = false) = safe {
-    val today = app.stats.refreshToday(save)
-    ProtectionService.showScreenTime(service, today?.screenMs)
-    // A new day: save the one that just ended in full.
-    val day = app.stats.today().toString()
-    if (statsDay != null && day != statsDay) app.scope.launch(Dispatchers.IO) { app.stats.backfill() }
-    statsDay = day
+  private fun refreshStats(save: Boolean = false) {
+    app.scope.launch(Dispatchers.IO) {
+      safe {
+        val today = app.stats.refreshToday(save)
+        ProtectionService.showScreenTime(service, today?.screenMs)
+        // A new day: save the one that just ended in full.
+        val day = app.stats.today().toString()
+        if (statsDay != null && day != statsDay) app.stats.backfill()
+        statsDay = day
+      }
+    }
   }
 
   /**
    * Brings today's usage up to date. It comes only from Android's usage events: without Usage
    * access nothing is counted, and the missing permission is shown instead (#59).
    */
-  private fun countUsage() {
-    if (PermissionCheck.usageAccess(service)) countFromEvents()
+  private fun countUsage(force: Boolean = false) {
+    if (PermissionCheck.usageAccess(service)) countFromEvents(force)
   }
 
   /**
    * Today's limits from Android's usage events, counting only the use inside the spans each
    * profile was active (#59). Keeps counting what happened while HaltNow was stopped.
    */
-  private fun countFromEvents() {
+  private fun countFromEvents(force: Boolean = false) {
     val state = repo.state.value
-    if (state.profiles.none { it.hasLimits() }) return
+    if (state.profiles.none { it.enabled && it.hasLimits() }) return
     val c = conditions()
     val log = UsageFromEvents.record(repo.usage.value.active, state, c)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
+    val anyActive = state.profiles.any { it.enabled && it.hasLimits() && BlockEngine.isActive(it, state, c) }
+    val sameContext = !force && dayStart == lastUsageDayStart && state.profiles == lastUsageProfiles
+    val idleWhileInactive = sameContext && !anyActive && log.byProfile == lastUsageSpans
+    val idleOnAllowedApp = sameContext &&
+      foreground != null &&
+      foreground in alwaysAllowed &&
+      foreground == lastUsageForeground &&
+      !keyguard.isKeyguardLocked &&
+      repo.usage.value.byProfile.values.none { it.activeOpen != null }
+    if (idleWhileInactive || idleOnAllowedApp) {
+      repo.updateUsage(persist = false) { it.copy(active = log) }
+      return
+    }
+    lastUsageDayStart = dayStart
+    lastUsageProfiles = state.profiles
+    lastUsageSpans = log.byProfile
+    lastUsageForeground = foreground
     val sessions = UsageFromEvents.sessions(usageSource.events(dayStart, c.now), dayStart, c.now)
     val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c)
       .mapValues { (_, u) -> if (u.activeOpen != null && u.activeOpen != foreground) u.copy(activeOpen = null) else u }
     repo.updateUsage(persist = false) { it.copy(byProfile = byProfile, active = log) }
-  }
-
-  private fun refreshPackages() {
-    val now = SystemClock.elapsedRealtime()
-    if (packagesLoadedAt != 0L && now - packagesLoadedAt < 5 * 60_000) return
-    val preloaded = if (packagesLoadedAt == 0L) app.preloadedPackages else null
-    if (preloaded != null && now - preloaded.loadedAt < 5 * 60_000) {
-      alwaysAllowed = preloaded.alwaysAllowed
-      browsers = preloaded.browsers
-      packagesLoadedAt = preloaded.loadedAt
-      app.preloadedPackages = null
-      return
-    }
-    packagesLoadedAt = now
-    alwaysAllowed = installed.alwaysAllowed()
-    browsers = installed.browsers()
   }
 
   fun label(pkg: String) = installed.label(pkg)

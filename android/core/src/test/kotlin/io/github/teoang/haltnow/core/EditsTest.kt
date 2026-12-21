@@ -46,14 +46,14 @@ class EditsTest {
     assertFalse(out.profile("work")!!.enabled)
   }
 
-  @Test fun `backup round trip and restore of an identical backup with zero delay does nothing`() {
-    val s = strict(work(), night(), delaySeconds = 0)
+  @Test fun `backup round trip and restore of an identical backup with zero delay and disabled profiles does nothing`() {
+    val s = strict(work(enabled = false), night(enabled = false), delaySeconds = 0)
     val b = StateCodec.decodeBackup(StateCodec.encodeBackup(Backup.of(s)))
     assertTrue(Backup.restoreChanges(s, b).isEmpty())
     assertTrue(RestoreBackup(b).isNoOp(s))
   }
 
-  @Test fun `backup is 1-to-1 including Vacation Mode and all settings, forcing only Time Delay to zero`() {
+  @Test fun `backup restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Prevent bypasses off`() {
     val vac = Pause(startsAt = 1_800_000_000_000L, endsAt = 1_800_500_000_000L)
     val full = AppState(
       profiles = listOf(work(), night()),
@@ -78,18 +78,18 @@ class EditsTest {
     assertEquals(vac, decoded.vacation)
     assertTrue(decoded.preventBypasses)
 
-    // Restore onto a zero-delay state (onboardingDone preserved, Time Delay forced to 0).
+    // Restore onto a zero-delay state: all profiles start off, Time Delay 0, Prevent bypasses off.
     val target = AppState(settings = Settings(delaySeconds = 0, onboardingDone = true))
     val (restored, queued) = TimeDelay.submit(target, RestoreBackup(decoded), now, newId())
     assertTrue(queued == null)
-    assertEquals(full.profiles, restored.profiles)
-    assertEquals(full.settings.copy(delaySeconds = 0L), restored.settings)
+    assertEquals(full.profiles.map { it.copy(enabled = false, pause = null) }, restored.profiles)
+    assertEquals(full.settings.copy(delaySeconds = 0L, preventBypasses = false), restored.settings)
     assertEquals(0L, restored.settings.delaySeconds)
-    assertTrue(restored.settings.preventBypasses)
+    assertFalse(restored.settings.preventBypasses)
     assertEquals(vac, restored.settings.vacation)
   }
 
-  @Test fun `restoring a backup while Time Delay is set resets Time Delay to zero and keeps Prevent bypasses`() {
+  @Test fun `restoring a backup while Time Delay is set resets Time Delay to 0, disables profiles and turns Prevent bypasses off`() {
     val current = strict(work()).let { it.copy(settings = it.settings.copy(preventBypasses = true)) }
     val b = Backup.of(current)
     val (queuedState, queued) = TimeDelay.submit(current, RestoreBackup(b), now, newId())
@@ -98,23 +98,24 @@ class EditsTest {
 
     val applied = TimeDelay.applyDue(queuedState, now + hour)
     assertEquals(0L, applied.settings.delaySeconds)
-    assertTrue(applied.settings.preventBypasses)
+    assertFalse(applied.settings.preventBypasses)
+    assertFalse(applied.profile("work")!!.enabled)
   }
 
   @Test fun `restoring a looser backup waits for D`() {
     val s = strict(work(), night())
     val b = Backup.of(strict(work()))
     val (out, queued) = TimeDelay.submitAll(s, Backup.restoreChanges(s, b), now, newId())
-    assertEquals(listOf("p/night/delete", "settings/delay"), queued.map { it.change.field })
+    assertEquals(listOf("p/work/enabled", "p/night/delete", "settings/delay"), queued.map { it.change.field })
     assertTrue(out.profile("night") != null)
   }
 
-  @Test fun `restoring a backup with a new profile adds it`() {
-    val s = strict(work(), delaySeconds = 0)
+  @Test fun `restoring a backup with a new profile adds it disabled`() {
+    val s = strict(work(enabled = false), delaySeconds = 0)
     val b = Backup.of(strict(work(), night()))
     val (out, queued) = TimeDelay.submitAll(s, Backup.restoreChanges(s, b), now, newId())
     assertTrue(queued.isEmpty())
-    assertEquals(night(), out.profile("night"))
+    assertEquals(night(enabled = false), out.profile("night"))
   }
 
   // ---- Auto-saved profile edits (#20) ----
@@ -208,7 +209,7 @@ class EditsTest {
     val (out, queued) = TimeDelay.submit(s, RestoreBackup(turnsOff), now, newId())
     assertTrue(queued == null)
     assertFalse(out.settings.preventBypasses)
-    assertEquals(listOf(night()), out.profiles)
+    assertEquals(listOf(night(enabled = false)), out.profiles)
     assertEquals(0L, out.settings.delaySeconds)
   }
 
@@ -235,7 +236,7 @@ class EditsTest {
     assertEquals(2, afterFirst.pending.size)
 
     val out = TimeDelay.applyDue(s, now + 2 * hour)
-    assertEquals(listOf(work(), night()), out.profiles)
+    assertEquals(listOf(work(enabled = false), night(enabled = false)), out.profiles)
     assertEquals(0L, out.settings.delaySeconds)
     assertTrue(out.pending.isEmpty())
   }
@@ -248,7 +249,7 @@ class EditsTest {
     s = TimeDelay.submit(s, SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), now + 1, newId()).state
     assertTrue("com.reddit.frontpage" in s.profile("work")!!.appRules)
     val out = TimeDelay.applyDue(s, now + hour)
-    assertEquals(listOf(work()), out.profiles)
+    assertEquals(listOf(work(enabled = false)), out.profiles)
   }
 
   @Test fun `a second restore replaces the first one`() {
@@ -320,5 +321,65 @@ class EditsTest {
     assertEquals(original.places, savedCopy.places)
     assertEquals(original.placeMode, savedCopy.placeMode)
     assertEquals(original.options, savedCopy.options)
+  }
+
+  @Test fun `auto-restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Prevent bypasses off`() {
+    val vac = Pause(startsAt = now, endsAt = now + hour)
+    val restored = AppState(
+      profiles = listOf(work().copy(pause = vac), night()),
+      settings = Settings(
+        delaySeconds = 3600L,
+        onboardingDone = true,
+        preventBypasses = true,
+        theme = ThemeMode.DARK,
+        dayStartMinute = 5 * 60,
+        lessPreciseLocation = true,
+        vacation = vac,
+        analytics = true,
+        updatesWaitForDelay = true,
+        updateApproved = true,
+        skipDumbphoneCountdown = true,
+        emergencyModeEnabled = true,
+        emergencyDurationSeconds = 45,
+        emergencyCooldownHours = 6,
+      ),
+      quickBlock = QuickBlock(endsAt = now + hour, allowed = setOf("com.android.dialer")),
+      emergency = EmergencySession(startedAt = now, endsAt = now + 30_000L, cooldownEndsAt = now + hour),
+      pending = listOf(PendingChange("p1", SetDelay(0), now, now + hour)),
+    )
+
+    val sanitized = Backup.sanitizeRestored(restored)
+    assertEquals(listOf(work(enabled = false), night(enabled = false)), sanitized.profiles)
+    assertEquals(0L, sanitized.settings.delaySeconds)
+    assertFalse(sanitized.settings.preventBypasses)
+    assertFalse(sanitized.settings.updateApproved)
+    assertTrue(sanitized.settings.onboardingDone)
+    assertEquals(ThemeMode.DARK, sanitized.settings.theme)
+    assertEquals(5 * 60, sanitized.settings.dayStartMinute)
+    assertTrue(sanitized.settings.lessPreciseLocation)
+    assertEquals(vac, sanitized.settings.vacation)
+    assertTrue(sanitized.settings.analytics)
+    assertTrue(sanitized.settings.updatesWaitForDelay)
+    assertTrue(sanitized.settings.skipDumbphoneCountdown)
+    assertTrue(sanitized.settings.emergencyModeEnabled)
+    assertEquals(45, sanitized.settings.emergencyDurationSeconds)
+    assertEquals(6, sanitized.settings.emergencyCooldownHours)
+    assertEquals(null, sanitized.quickBlock)
+    assertEquals(null, sanitized.emergency)
+    assertTrue(sanitized.pending.isEmpty())
+  }
+
+  @Test fun `manual backup validation rejects out-of-range settings and invalid profiles`() {
+    val valid = Backup.of(strict(work(), night()))
+    assertTrue(Backup.isValid(valid))
+    assertFalse(Backup.isValid(valid.copy(delaySeconds = -1L)))
+    assertFalse(Backup.isValid(valid.copy(dayStartMinute = MINUTES_PER_DAY)))
+    assertFalse(Backup.isValid(valid.copy(emergencyDurationSeconds = 0)))
+    assertFalse(Backup.isValid(valid.copy(emergencyCooldownHours = 99)))
+    assertFalse(Backup.isValid(valid.copy(profiles = listOf(work(), work()))))
+    assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(id = " ")))))
+    assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(days = setOf(0, 1))))))
+    assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(places = listOf(Place("Bad", 91.0, 0.0, 100)))))))
+    assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(places = listOf(Place("Bad", 45.0, 9.0, 0)))))))
   }
 }

@@ -61,20 +61,8 @@ class NotificationGuard : NotificationListenerService() {
     if (profiles.isEmpty()) return null
     // Decide against those profiles only: the option belongs to the profile that blocks.
     val only = s.copy(profiles = profiles, quickBlock = null)
-    val r = BlockEngine.decideApp(only, pkg, c, alwaysAllowed()) ?: return null
+    val r = BlockEngine.decideApp(only, pkg, c, app.installedApps.alwaysAllowed()) ?: return null
     return r.until ?: (c.now + 60 * 60_000L)
-  }
-
-  private var allowed: Set<String> = emptySet()
-  private var allowedAt = 0L
-
-  private fun alwaysAllowed(): Set<String> {
-    val now = android.os.SystemClock.elapsedRealtime()
-    if (allowedAt == 0L || now - allowedAt > 5 * 60_000) {
-      allowed = app.installedApps.alwaysAllowed()
-      allowedAt = now
-    }
-    return allowed
   }
 
   private fun hideIfBlocked(sbn: StatusBarNotification, c: Conditions) {

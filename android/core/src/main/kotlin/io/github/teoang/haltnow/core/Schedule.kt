@@ -1,7 +1,9 @@
 package io.github.teoang.haltnow.core
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.BitSet
 
@@ -63,9 +65,24 @@ object Schedule {
     }
   }
 
-  /** The "day" a time belongs to for daily limits, given the start of the day. */
-  fun dayKey(t: ZonedDateTime, dayStartMinute: Int): LocalDate =
-    t.minusMinutes(dayStartMinute.toLong()).toLocalDate()
+  /** Local wall-clock start of [day] at [dayStartMinute] in [zone], epoch millis (DST-safe). */
+  fun dayStart(day: LocalDate, dayStartMinute: Int, zone: ZoneId): Long =
+    ZonedDateTime.of(day, LocalTime.of(dayStartMinute / 60 % 24, dayStartMinute % 60), zone).toInstant().toEpochMilli()
+
+  /** The "day" a time belongs to for daily limits, by local wall clock (DST-safe). */
+  fun dayKey(t: ZonedDateTime, dayStartMinute: Int): LocalDate {
+    val date = t.toLocalDate()
+    val start = dayStart(date, dayStartMinute, t.zone)
+    return if (t.toInstant().toEpochMilli() < start) date.minusDays(1) else date
+  }
+
+  /** Start of the current day containing [now] in [zone], epoch millis. */
+  fun dayStart(now: Long, dayStartMinute: Int, zone: ZoneId): Long =
+    dayStart(dayKey(ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone), dayStartMinute), dayStartMinute, zone)
+
+  /** Start of the next day after [now] in [zone], epoch millis. Always after [now]. */
+  fun nextDayStart(now: Long, dayStartMinute: Int, zone: ZoneId): Long =
+    dayStart(dayKey(ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone), dayStartMinute).plusDays(1), dayStartMinute, zone)
 
   private const val WEEK_MINUTES = 7 * MINUTES_PER_DAY
 

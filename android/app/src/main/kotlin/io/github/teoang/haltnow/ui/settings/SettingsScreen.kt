@@ -80,7 +80,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,6 +95,7 @@ import io.github.teoang.haltnow.core.EMERGENCY_MAX_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_SECONDS
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetDayStart
@@ -115,6 +115,7 @@ import io.github.teoang.haltnow.guard.AppReset
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
+import io.github.teoang.haltnow.ui.SettingsHighlight
 import io.github.teoang.haltnow.ui.SettingsPage
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
@@ -124,6 +125,7 @@ import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.components.PauseDialog
 import io.github.teoang.haltnow.ui.components.RestoreBackupDialog
@@ -146,18 +148,15 @@ import io.github.teoang.haltnow.ui.components.StepSlider
 fun SettingsScreen(
   vm: MainViewModel,
   navigate: (Screen) -> Unit,
-  /** Unused: Settings is a screen of the navigation bar, with no Back arrow. */
+  /** Null when Settings is a tab of the navigation bar; set when pushed on top of another screen. */
   onBack: (() -> Unit)? = null,
-  highlightDelay: Boolean = false,
-  highlightUpdates: Boolean = false,
-  onHaptic: ((Int) -> Unit)? = null,
+  highlight: SettingsHighlight? = null,
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val adminOn by vm.adminOn.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  val view = LocalView.current
-  val haptic: (Int) -> Unit = onHaptic ?: { view.performHapticFeedback(it) }
+  val haptic = LocalHaptics.current
   val scope = rememberCoroutineScope()
   val s = state.settings
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -171,58 +170,39 @@ fun SettingsScreen(
     if (AdminReceiver.isActive(context)) vm.submit(SetPreventBypasses(true))
   }
   val scrollState = rememberScrollState()
-  val delayBringIntoView = remember { BringIntoViewRequester() }
-  val delayHighlight = remember { Animatable(0f) }
-  // Android Settings-style highlight pulse when arriving from Home's "Set Time Delay" card.
-  LaunchedEffect(highlightDelay) {
-    if (!highlightDelay) return@LaunchedEffect
+  val highlightBringIntoView = remember { BringIntoViewRequester() }
+  val highlightAnim = remember { Animatable(0f) }
+  var activeHighlight by remember(highlight) { mutableStateOf(highlight) }
+  var highlightTick by remember(highlight) { mutableIntStateOf(if (highlight != null) 1 else 0) }
+  // Android Settings-style scroll and highlight pulse when arriving from Home, Waiting changes,
+  // or Reset / Uninstall sheets.
+  LaunchedEffect(activeHighlight, highlightTick) {
+    val target = activeHighlight ?: return@LaunchedEffect
+    if (highlightTick == 0) return@LaunchedEffect
+    highlightAnim.snapTo(0f)
     delay(250)
-    delayBringIntoView.bringIntoView()
+    if (target == SettingsHighlight.PREVENT_BYPASSES) scrollState.animateScrollTo(0)
+    highlightBringIntoView.bringIntoView()
     repeat(2) {
-      delayHighlight.animateTo(1f, tween(300))
+      highlightAnim.animateTo(1f, tween(300))
       delay(300)
-      delayHighlight.animateTo(0f, tween(450))
+      highlightAnim.animateTo(0f, tween(450))
     }
   }
 
-  val updatesBringIntoView = remember { BringIntoViewRequester() }
-  val updatesHighlight = remember { Animatable(0f) }
-  // Android Settings-style scroll and highlight pulse when arriving from Home's Update card.
-  LaunchedEffect(highlightUpdates) {
-    if (!highlightUpdates) return@LaunchedEffect
-    delay(250)
-    updatesBringIntoView.bringIntoView()
-    repeat(2) {
-      updatesHighlight.animateTo(1f, tween(300))
-      delay(300)
-      updatesHighlight.animateTo(0f, tween(450))
+  @Composable
+  fun highlightModifier(target: SettingsHighlight): Modifier =
+    if (activeHighlight == target) {
+      Modifier
+        .bringIntoViewRequester(highlightBringIntoView)
+        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlightAnim.value))
+    } else {
+      Modifier
     }
-  }
-
-  val preventBringIntoView = remember { BringIntoViewRequester() }
-  val preventHighlight = remember { Animatable(0f) }
-  var preventHighlightTrigger by remember { mutableIntStateOf(0) }
-  // Android Settings-style scroll and highlight pulse when guided from Uninstall / Reset app.
-  LaunchedEffect(preventHighlightTrigger) {
-    if (preventHighlightTrigger == 0) return@LaunchedEffect
-    delay(250)
-    scrollState.animateScrollTo(0)
-    preventBringIntoView.bringIntoView()
-    repeat(2) {
-      preventHighlight.animateTo(1f, tween(300))
-      delay(300)
-      preventHighlight.animateTo(0f, tween(450))
-    }
-  }
-
-  // Prevent bypasses off (after its delay): Device Admin goes away too.
-  LaunchedEffect(s.preventBypasses, adminOn) {
-    if (adminOn && !s.preventBypasses) AdminReceiver.remove(context)
-  }
 
   Scaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = { BackTopBar(stringResource(R.string.settings_title), null, scroll) },
+    topBar = { BackTopBar(stringResource(R.string.settings_title), onBack, scroll) },
   ) { padding ->
     Column(
       Modifier.padding(padding).verticalScroll(scrollState).navigationBarsPadding().padding(bottom = 24.dp),
@@ -236,13 +216,7 @@ fun SettingsScreen(
           icon = page.icon,
           onClick = { navigate(Screen.SettingsSub(page)) },
           trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
-          modifier = if (page == SettingsPage.UPDATES) {
-            Modifier
-              .bringIntoViewRequester(updatesBringIntoView)
-              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = updatesHighlight.value))
-          } else {
-            Modifier
-          },
+          modifier = highlightModifier(page.highlight()),
         )
       }
       SectionHeader(stringResource(R.string.section_protection))
@@ -257,18 +231,16 @@ fun SettingsScreen(
           icon = Icons.Rounded.HourglassTop,
           onClick = { delayDialog = true },
           // Like every waiting change: grayed until it applies or is canceled.
-          enabled = state.pendingOn("settings/delay") == null,
-          modifier = Modifier
-            .bringIntoViewRequester(delayBringIntoView)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = delayHighlight.value)),
+          enabled = state.pendingOn(FieldKeys.DELAY) == null,
+          modifier = highlightModifier(SettingsHighlight.DELAY),
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/delay") }
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.DELAY) }
         SwitchSettingRow(
           title = stringResource(R.string.setting_prevent_bypasses),
           subtitle = stringResource(R.string.prevent_bypasses_desc),
           icon = Icons.Rounded.Security,
           checked = s.preventBypasses,
-          enabled = state.pendingOn("settings/prevent_bypasses") == null,
+          enabled = state.pendingOn(FieldKeys.PREVENT_BYPASSES) == null,
           onCheckedChange = { on ->
             when {
               !on -> vm.submit(SetPreventBypasses(false))
@@ -276,11 +248,9 @@ fun SettingsScreen(
               else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
             }
           },
-          modifier = Modifier
-            .bringIntoViewRequester(preventBringIntoView)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = preventHighlight.value)),
+          modifier = highlightModifier(SettingsHighlight.PREVENT_BYPASSES),
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/prevent_bypasses") }
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.PREVENT_BYPASSES) }
         val v = s.vacation?.takeIf { it.endsAt > now }
         // On opens the period dialog; off ends or cancels the period right away (it tightens).
         SwitchSettingRow(
@@ -290,10 +260,11 @@ fun SettingsScreen(
           } ?: stringResource(R.string.vacation_desc),
           icon = Icons.Rounded.BeachAccess,
           checked = state.vacationSet(now),
-          enabled = state.pendingOn("settings/vacation") == null,
+          enabled = state.pendingOn(FieldKeys.VACATION) == null,
           onCheckedChange = { on -> if (on) vacationDialog = true else vm.submit(SetVacation(null)) },
+          modifier = highlightModifier(SettingsHighlight.VACATION),
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/vacation") }
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.VACATION) }
         // Emergency mode is a protection too: it sits with them, the other pages below.
         SettingsPage.entries.filter { it == SettingsPage.EMERGENCY }.forEach { PageRow(it) }
       }
@@ -366,8 +337,6 @@ fun SettingsScreen(
   }
   if (resetSheet) {
     ModalBottomSheet(onDismissRequest = { resetSheet = false }) {
-      val sheetView = LocalView.current
-      val sheetHaptic: (Int) -> Unit = onHaptic ?: { sheetView.performHapticFeedback(it) }
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.reset_sheet_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (s.preventBypasses) {
@@ -379,12 +348,13 @@ fun SettingsScreen(
           )
           Button(onClick = {
             resetSheet = false
-            preventHighlightTrigger++
+            activeHighlight = SettingsHighlight.PREVENT_BYPASSES
+            highlightTick++
           }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.go_to_prevent_bypasses)) }
         } else {
           Text(stringResource(R.string.reset_sheet_body_now), style = MaterialTheme.typography.bodyLarge)
           Button(onClick = {
-            sheetHaptic(HapticFeedbackConstants.CONFIRM)
+            haptic(HapticFeedbackConstants.CONFIRM)
             resetSheet = false
             AppReset.perform(context)
           }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setting_reset)) }
@@ -407,7 +377,8 @@ fun SettingsScreen(
         )
         Button(onClick = {
           uninstallSheet = false
-          preventHighlightTrigger++
+          activeHighlight = SettingsHighlight.PREVENT_BYPASSES
+          highlightTick++
         }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.go_to_prevent_bypasses)) }
         OutlinedButton(onClick = { uninstallSheet = false }, modifier = Modifier.fillMaxWidth()) {
           Text(stringResource(R.string.cancel))
@@ -505,10 +476,10 @@ private fun UpdatesSection(vm: MainViewModel) {
       subtitle = stringResource(R.string.updates_wait_desc),
       icon = Icons.Rounded.Schedule,
       checked = appState.settings.updatesWaitForDelay,
-      enabled = appState.pendingOn("settings/updates_wait") == null,
+      enabled = appState.pendingOn(FieldKeys.UPDATES_WAIT) == null,
       onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/updates_wait") }
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.UPDATES_WAIT) }
   }
 }
 
@@ -531,14 +502,22 @@ private val SettingsPage.icon: ImageVector
     SettingsPage.BACKUP -> Icons.Rounded.SettingsBackupRestore
   }
 
+private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
+  SettingsPage.EMERGENCY -> SettingsHighlight.EMERGENCY
+  SettingsPage.GENERAL -> SettingsHighlight.GENERAL
+  SettingsPage.PRIVACY -> SettingsHighlight.PRIVACY
+  SettingsPage.UPDATES -> SettingsHighlight.UPDATES
+  SettingsPage.BACKUP -> SettingsHighlight.BACKUP
+}
+
 /** Fields of the subpage, to count its waiting changes on the Settings list. */
 internal val SettingsPage.fields: Set<String>
   get() = when (this) {
-    SettingsPage.EMERGENCY -> setOf("settings/emergency_enabled", "settings/emergency_duration", "settings/emergency_cooldown")
-    SettingsPage.GENERAL -> setOf("settings/theme", "settings/day_start", "settings/skip_dumbphone_countdown")
-    SettingsPage.PRIVACY -> setOf("settings/less_precise_location", "settings/analytics")
-    SettingsPage.UPDATES -> setOf("settings/updates_wait", UPDATE_FIELD)
-    SettingsPage.BACKUP -> setOf("backup/restore")
+    SettingsPage.EMERGENCY -> setOf(FieldKeys.EMERGENCY_ENABLED, FieldKeys.EMERGENCY_DURATION, FieldKeys.EMERGENCY_COOLDOWN)
+    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.DAY_START, FieldKeys.SKIP_DUMBPHONE_COUNTDOWN)
+    SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
+    SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
+    SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
   }
 
 @Composable
@@ -609,15 +588,15 @@ private fun EmergencyPage(vm: MainViewModel) {
       subtitle = stringResource(R.string.emergency_mode_desc),
       icon = Icons.Rounded.Warning,
       checked = s.emergencyModeEnabled,
-      enabled = state.pendingOn("settings/emergency_enabled") == null,
+      enabled = state.pendingOn(FieldKeys.EMERGENCY_ENABLED) == null,
       onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_enabled") }
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.EMERGENCY_ENABLED) }
   }
   val showOptions = s.emergencyModeEnabled ||
-    state.pendingOn("settings/emergency_enabled") != null ||
-    state.pendingOn("settings/emergency_duration") != null ||
-    state.pendingOn("settings/emergency_cooldown") != null ||
+    state.pendingOn(FieldKeys.EMERGENCY_ENABLED) != null ||
+    state.pendingOn(FieldKeys.EMERGENCY_DURATION) != null ||
+    state.pendingOn(FieldKeys.EMERGENCY_COOLDOWN) != null ||
     s.emergencyDurationSeconds != EMERGENCY_DEFAULT_SECONDS ||
     s.emergencyCooldownHours != EMERGENCY_DEFAULT_COOLDOWN_HOURS
   AnimatedVisibility(visible = showOptions) {
@@ -629,17 +608,17 @@ private fun EmergencyPage(vm: MainViewModel) {
           subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
           icon = Icons.Rounded.Timer,
           onClick = { durationDialog = true },
-          enabled = state.pendingOn("settings/emergency_duration") == null,
+          enabled = state.pendingOn(FieldKeys.EMERGENCY_DURATION) == null,
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_duration") }
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.EMERGENCY_DURATION) }
         SettingRow(
           title = stringResource(R.string.setting_emergency_cooldown),
           subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
           icon = Icons.Rounded.AcUnit,
           onClick = { cooldownDialog = true },
-          enabled = state.pendingOn("settings/emergency_cooldown") == null,
+          enabled = state.pendingOn(FieldKeys.EMERGENCY_COOLDOWN) == null,
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/emergency_cooldown") }
+        Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.EMERGENCY_COOLDOWN) }
       }
     }
   }
@@ -715,9 +694,9 @@ private fun GeneralPage(vm: MainViewModel) {
       subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
       icon = Icons.Rounded.WbTwilight,
       onClick = { dayStartDialog = true },
-      enabled = state.pendingOn("settings/day_start") == null,
+      enabled = state.pendingOn(FieldKeys.DAY_START) == null,
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/day_start") }
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.DAY_START) }
   }
   SectionHeader(stringResource(R.string.section_dumbphone))
   Group {
@@ -758,10 +737,10 @@ private fun PrivacyPage(vm: MainViewModel) {
       subtitle = stringResource(R.string.less_precise_desc),
       icon = Icons.Rounded.LocationOn,
       checked = s.lessPreciseLocation,
-      enabled = state.pendingOn("settings/less_precise_location") == null,
+      enabled = state.pendingOn(FieldKeys.LESS_PRECISE_LOCATION) == null,
       onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "settings/less_precise_location") }
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.LESS_PRECISE_LOCATION) }
     SwitchSettingRow(
       title = stringResource(R.string.setting_analytics),
       subtitle = stringResource(R.string.analytics_desc),
@@ -810,7 +789,7 @@ private fun BackupPage(vm: MainViewModel) {
       icon = Icons.Rounded.Restore,
       onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, "backup/restore", showValue = false) }
+    Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.BACKUP_RESTORE, showValue = false) }
   }
   restoring?.let { RestoreBackupDialog(vm, it, onDone = { restoring = null }) }
 }

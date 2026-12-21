@@ -11,12 +11,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -29,7 +31,7 @@ import io.github.teoang.haltnow.ui.MainViewModel
 @Composable
 fun RestoreBackupDialog(vm: MainViewModel, restore: RestoreBackup, onDone: () -> Unit) {
   val context = LocalContext.current
-  val state = vm.state.value
+  val state by vm.state.collectAsStateWithLifecycle()
   val waits = remember(restore) { vm.preview(listOf(restore)).second.isNotEmpty() }
   ModalBottomSheet(onDismissRequest = onDone) {
     Column(

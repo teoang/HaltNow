@@ -68,6 +68,10 @@ class StateRepository(context: Context, private val clock: () -> Long = System::
     write(TimeDelay.cancel(_state.value, pendingId))
   }
 
+  fun cancelAll() = synchronized(lock) {
+    write(TimeDelay.cancelAll(_state.value))
+  }
+
   /** Replaces the whole state (restore after validation by the caller). */
   fun replace(state: AppState) = synchronized(lock) { write(state) }
 

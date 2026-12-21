@@ -131,8 +131,9 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
             // Next once something is.
             val empty = step.skippable && when (step) {
-              WizardStep.APPS -> profile.appRules.isEmpty() && profile.otherApps == AppAccess.ALLOWED &&
-                profile.screenTimeMinutes == null
+              WizardStep.APPS -> profile.appRules.isEmpty() && profile.categoryRules.isEmpty() &&
+                profile.otherApps == AppAccess.ALLOWED && profile.screenTimeMinutes == null &&
+                !profile.options.blockNewApps
               WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
               WizardStep.APP_SECTIONS -> ProfileOption.entries.none { it.group == ProfileOption.Group.APP_SECTIONS && profile.options.get(it) }
               WizardStep.PLACES -> profile.places.isEmpty()

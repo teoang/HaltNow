@@ -37,4 +37,10 @@ class NotBeforeTest {
     assertFalse(NotBefore.time(today, 16, 0, notBefore, zone))
     assertTrue(NotBefore.time(today, 16, 1, notBefore, zone))
   }
+
+  @Test fun `current year stays selectable even when editing a date in next year`() {
+    assertFalse(NotBefore.year(2025, now, zone))
+    assertTrue(NotBefore.year(2026, now, zone))
+    assertTrue(NotBefore.year(2027, now, zone))
+  }
 }

@@ -1,6 +1,9 @@
 package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -33,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +59,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.Permission
@@ -69,6 +75,7 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import kotlinx.coroutines.delay
 
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
@@ -118,6 +125,8 @@ fun AppsEditor(
   hasUsageAccess: (Context) -> Boolean = PermissionCheck::usageAccess,
   /** "Locked for 58 s" for a field whose change waits, else null. */
   lockedFor: @Composable (field: String) -> String? = { null },
+  highlightReason: BlockReason.Kind? = null,
+  onHighlightConsumed: () -> Unit = {},
 ) {
   val context = LocalContext.current
   // Limits count only with Usage access: shown missing here as on Home, like location for places.
@@ -141,6 +150,40 @@ fun AppsEditor(
   val screenField = "p/${profile.id}/screen_time"
   // As in force: going back to allowed waits, under the All apps row.
   val allBlocked = (waiting ?: profile).otherApps == AppAccess.BLOCKED
+  // Apps let through while other apps are allowed anyway: kept from older versions, or
+  // taken out of a category by their own rule.
+  val allowed = if (allBlocked) emptyList() else items.filter { it.access == AppRule.Access.ALLOWED }
+  val listState = rememberLazyListState()
+  val highlight = remember { Animatable(0f) }
+  val hasInnerHighlight = when (highlightReason) {
+    BlockReason.Kind.NOT_IN_ALLOWED_APPS -> allBlocked
+    BlockReason.Kind.LIMIT_APP_TIME,
+    BlockReason.Kind.LIMIT_APP_OPENS,
+    BlockReason.Kind.LIMIT_TOTAL_TIME,
+      -> true
+    else -> false
+  }
+  LaunchedEffect(highlightReason) {
+    if (highlightReason == null) return@LaunchedEffect
+    if (!hasInnerHighlight) {
+      onHighlightConsumed()
+      return@LaunchedEffect
+    }
+    delay(250)
+    val targetIndex = when (highlightReason) {
+      BlockReason.Kind.NOT_IN_ALLOWED_APPS -> 0
+      BlockReason.Kind.LIMIT_APP_TIME, BlockReason.Kind.LIMIT_APP_OPENS -> 1
+      BlockReason.Kind.LIMIT_TOTAL_TIME -> if (allowed.isNotEmpty()) 3 else 2
+      else -> 0
+    }
+    listState.animateScrollToItem(targetIndex)
+    repeat(2) {
+      highlight.animateTo(1f, tween(300))
+      delay(300)
+      highlight.animateTo(0f, tween(450))
+    }
+    onHighlightConsumed()
+  }
 
   @Composable
   fun itemRow(item: Item) {
@@ -168,7 +211,7 @@ fun AppsEditor(
     onClick = { picking = Pick(mode) },
   )
 
-  LazyColumn(contentPadding = contentPadding) {
+  LazyColumn(state = listState, contentPadding = contentPadding) {
     // One item with the first section: an empty header would be a first item of no height, and
     // the list would stay on the next one when the card appears above it.
     item {
@@ -203,6 +246,11 @@ fun AppsEditor(
             else stringResource(R.string.apps_all_except, names(except, stringResource(R.string.apps_list_separator))),
             onClick = { picking = Pick(PickMode.BLOCK) },
             enabled = !isPending(otherField),
+            modifier = if (highlightReason == BlockReason.Kind.NOT_IN_ALLOWED_APPS) {
+              Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+            } else {
+              Modifier
+            },
           )
           Column(Modifier.padding(horizontal = 16.dp)) { status(otherField) }
           waitingItems.forEach { itemRow(it) }
@@ -233,15 +281,18 @@ fun AppsEditor(
       }
     }
     item {
+      val highlightLimited = highlightReason == BlockReason.Kind.LIMIT_APP_TIME || highlightReason == BlockReason.Kind.LIMIT_APP_OPENS
       SectionHeader(stringResource(R.string.apps_limited))
       Group {
-        items.filter { it.access == AppRule.Access.LIMITED }.forEach { itemRow(it) }
-        addRow(PickMode.LIMIT)
+        Column(
+          if (highlightLimited) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+          else Modifier,
+        ) {
+          items.filter { it.access == AppRule.Access.LIMITED }.forEach { itemRow(it) }
+          addRow(PickMode.LIMIT)
+        }
       }
     }
-    // Apps let through while other apps are allowed anyway: kept from older versions, or
-    // taken out of a category by their own rule.
-    val allowed = if (allBlocked) emptyList() else items.filter { it.access == AppRule.Access.ALLOWED }
     if (allowed.isNotEmpty()) {
       item {
         SectionHeader(stringResource(R.string.apps_allowed))
@@ -259,6 +310,11 @@ fun AppsEditor(
           onClick = { screenSheet = true },
           enabled = !isPending(screenField),
           below = if (total != null) ({ UsedLine(used = usage?.totalMs, limitMs = total * MINUTE_MS) }) else null,
+          modifier = if (highlightReason == BlockReason.Kind.LIMIT_TOTAL_TIME) {
+            Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+          } else {
+            Modifier
+          },
         )
         Column(Modifier.padding(horizontal = 16.dp)) { status(screenField) }
       }
@@ -510,6 +566,7 @@ private fun UsedLine(used: Long?, limitMs: Long) {
 private fun IconRow(
   icon: ImageVector,
   title: String,
+  modifier: Modifier = Modifier,
   subtitle: String? = null,
   tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
   onClick: (() -> Unit)? = null,
@@ -518,7 +575,7 @@ private fun IconRow(
   trailing: (@Composable () -> Unit)? = null,
 ) {
   Row(
-    Modifier.fillMaxWidth()
+    modifier.fillMaxWidth()
       .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
       .padding(horizontal = 16.dp, vertical = 12.dp),

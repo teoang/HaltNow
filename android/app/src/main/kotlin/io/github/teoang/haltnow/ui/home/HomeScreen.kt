@@ -224,7 +224,7 @@ fun HomeScreen(
           UpdateCard(
             u,
             waiting = state.pendingOn(UPDATE_FIELD) != null,
-            onClick = { navigate(Screen.Settings()) },
+            onClick = { navigate(Screen.Settings(highlightUpdates = true)) },
             onUpdate = vm::installUpdate,
             fieldStatus = { FieldStatus(vm, UPDATE_FIELD, Modifier.padding(top = 8.dp), showValue = false) },
           )

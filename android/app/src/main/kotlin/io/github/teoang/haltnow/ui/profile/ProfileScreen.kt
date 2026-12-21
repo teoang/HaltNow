@@ -2,10 +2,15 @@ package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +51,7 @@ import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
@@ -52,7 +59,10 @@ import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.ProfileHighlight
 import io.github.teoang.haltnow.ui.SubpageStack
+import io.github.teoang.haltnow.ui.highlightOptionFor
+import io.github.teoang.haltnow.ui.highlightSectionFor
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
@@ -62,6 +72,7 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 private enum class Section(val title: Int, val prefix: String) {
   APPS(R.string.field_apps, "app"),
@@ -87,6 +98,12 @@ private fun Section.owns(field: String, id: String): Boolean {
   }
 }
 
+private fun Section.matches(highlight: ProfileHighlight): Boolean = when (highlight) {
+  ProfileHighlight.APPS -> this == Section.APPS
+  ProfileHighlight.SITES -> this == Section.SITES
+  ProfileHighlight.APP_SECTIONS -> this == Section.APP_SECTIONS
+}
+
 private fun optionField(o: ProfileOption) = "option/${o.name}"
 
 private const val PAGE_ROOT = "root"
@@ -100,7 +117,13 @@ private const val PAGE_DND_DISPLAY = "dnd_display"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (String) -> Unit = {}) {
+fun ProfileScreen(
+  vm: MainViewModel,
+  id: String,
+  onBack: () -> Unit,
+  highlightReason: BlockReason.Kind? = null,
+  onCopied: (String) -> Unit = {},
+) {
   val state by vm.state.collectAsStateWithLifecycle()
   val apps by vm.apps.collectAsStateWithLifecycle()
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
@@ -124,6 +147,21 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (
   var confirmDelete by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf(false) }
   val defaultCopyName = stringResource(R.string.copy_profile_default_name, draft.name)
+  val highlight = highlightSectionFor(highlightReason)
+  var pendingInnerReason by remember(highlightReason) { mutableStateOf(highlightReason) }
+  val sectionBringIntoView = remember { BringIntoViewRequester() }
+  val sectionHighlight = remember { Animatable(0f) }
+  // Android Settings-style scroll and highlight pulse when arriving from a block banner.
+  LaunchedEffect(highlightReason) {
+    if (highlight == null) return@LaunchedEffect
+    delay(250)
+    sectionBringIntoView.bringIntoView()
+    repeat(2) {
+      sectionHighlight.animateTo(1f, tween(300))
+      delay(300)
+      sectionHighlight.animateTo(0f, tween(450))
+    }
+  }
 
   BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
@@ -203,6 +241,8 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (
                 stringResource(R.string.locked_for, Format.countdown(LocalContext.current, Format.remaining(it.appliesAt, it.createdAt, now)))
               }
             },
+            highlightReason = pendingInnerReason?.takeIf { highlightSectionFor(it) == ProfileHighlight.APPS },
+            onHighlightConsumed = { pendingInnerReason = null },
           )
         }
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved, isPending = isPending)
@@ -224,7 +264,15 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (
           OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)
         }
         section == Section.APP_SECTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          AppSectionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), isPending = isPending)
+          AppSectionsEditor(
+            draft,
+            edit,
+            status,
+            Modifier.padding(top = 8.dp),
+            isPending = isPending,
+            highlightOption = highlightOptionFor(pendingInnerReason),
+            onHighlightConsumed = { pendingInnerReason = null },
+          )
         }
         else -> Column(
           Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),
@@ -239,6 +287,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (
           Group {
             Section.entries.forEach { s ->
               val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
+              val highlighted = highlight != null && s.matches(highlight)
               SettingRow(
                 title = stringResource(s.title),
                 subtitle = sectionSummary(context, s, draft, vm::label),
@@ -252,6 +301,13 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (
                 },
                 onClick = { section = s },
                 trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
+                modifier = if (highlighted) {
+                  Modifier
+                    .bringIntoViewRequester(sectionBringIntoView)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = sectionHighlight.value))
+                } else {
+                  Modifier
+                },
               )
             }
           }

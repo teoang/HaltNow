@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
@@ -123,14 +124,32 @@ class MainActivity : ComponentActivity() {
                   )
                   Screen.Stats -> StatsScreen(vm)
                   Screen.Waiting -> WaitingChangesScreen(vm, back)
-                  is Screen.Settings -> SettingsScreen(vm, navigate, highlightDelay = screen.highlightDelay)
+                  is Screen.Settings -> SettingsScreen(
+                    vm,
+                    navigate,
+                    highlightDelay = screen.highlightDelay,
+                    highlightUpdates = screen.highlightUpdates,
+                  )
                   Screen.About -> AboutScreen(vm, back)
                   is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
-                  Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
-                  is Screen.Profile -> ProfileScreen(vm, screen.id, back, onCopied = { copiedId ->
-                    highlightProfileId = copiedId
-                    open(stack, Screen.Home)
-                  })
+                  Screen.NewProfile -> ProfileWizard(
+                    vm,
+                    onDone = { id ->
+                      highlightProfileId = id
+                      open(stack, Screen.Home)
+                    },
+                    onCancel = back,
+                  )
+                  is Screen.Profile -> ProfileScreen(
+                    vm,
+                    screen.id,
+                    back,
+                    highlightReason = screen.highlightReason,
+                    onCopied = { copiedId ->
+                      highlightProfileId = copiedId
+                      open(stack, Screen.Home)
+                    },
+                  )
                 }
               }
             }
@@ -185,7 +204,11 @@ class MainActivity : ComponentActivity() {
 
   /** Opens [s] on top of the stack; Home goes back to the root instead. */
   private fun open(stack: MutableList<Screen>, s: Screen) {
-    if (s == Screen.Home) while (stack.size > 1) stack.removeAt(stack.lastIndex) else stack.add(s)
+    when {
+      s == Screen.Home -> while (stack.size > 1) stack.removeAt(stack.lastIndex)
+      s is Screen.Profile && (stack.lastOrNull() as? Screen.Profile)?.id == s.id -> stack[stack.lastIndex] = s
+      else -> stack.add(s)
+    }
   }
 
   /**
@@ -206,7 +229,12 @@ class MainActivity : ComponentActivity() {
   private fun screenFor(intent: Intent?): Screen? = ruleProfile(intent)?.let { Screen.Profile(it) } ?: when (intent?.getStringExtra(EXTRA_OPEN)) {
     // Home shows the update card with its Update button.
     OPEN_UPDATE -> Screen.Home
-    OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { Screen.Profile(it) }
+    OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { id ->
+      val reason = intent.getStringExtra(EXTRA_BLOCK_REASON)?.let { name ->
+        BlockReason.Kind.entries.find { it.name == name }
+      }
+      Screen.Profile(id, reason)
+    }
     else -> if (intent?.hasExtra(EXTRA_DUMBPHONE_MINUTES) == true) Screen.Home else null
   }
 
@@ -214,6 +242,7 @@ class MainActivity : ComponentActivity() {
     const val EXTRA_OPEN = "open"
     const val EXTRA_DUMBPHONE_MINUTES = "dumbphone_minutes"
     const val EXTRA_PROFILE_ID = "profile_id"
+    const val EXTRA_BLOCK_REASON = "block_reason"
     const val OPEN_UPDATE = "update"
     const val OPEN_PROFILE = "profile"
   }

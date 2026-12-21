@@ -7,7 +7,10 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -99,6 +104,7 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
+import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.startActivitySafely
 import java.util.UUID
@@ -457,8 +463,23 @@ fun AppSectionsEditor(
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
   isPending: (field: String) -> Boolean = { false },
+  highlightOption: ProfileOption? = null,
+  onHighlightConsumed: () -> Unit = {},
 ) {
   val context = LocalContext.current
+  val highlightBringIntoView = remember { BringIntoViewRequester() }
+  val highlight = remember { Animatable(0f) }
+  LaunchedEffect(highlightOption) {
+    if (highlightOption == null) return@LaunchedEffect
+    delay(250)
+    highlightBringIntoView.bringIntoView()
+    repeat(2) {
+      highlight.animateTo(1f, tween(300))
+      delay(300)
+      highlight.animateTo(0f, tween(450))
+    }
+    onHighlightConsumed()
+  }
   Column(modifier) {
     // One group per app, under its name, like the sections of Settings.
     ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS }.groupBy(::appOf).forEach { (app, options) ->
@@ -480,6 +501,13 @@ fun AppSectionsEditor(
             checked = profile.options.get(o),
             enabled = !isPending(field),
             onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
+            modifier = if (o == highlightOption) {
+              Modifier
+                .bringIntoViewRequester(highlightBringIntoView)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+            } else {
+              Modifier
+            },
           )
           Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
         }

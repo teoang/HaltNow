@@ -12,6 +12,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.ProfileOption
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,5 +63,26 @@ class ScreenStackTest {
     go { stack.add(Screen.About) }
     go { stack.removeAt(stack.lastIndex) }
     compose.onNodeWithText("${Screen.encode(Screen.Settings())} step 1").assertIsDisplayed()
+  }
+
+  @Test fun `block reasons map to the matching profile section and option and round-trip through Screen codec`() {
+    assertEquals(ProfileHighlight.APPS, highlightSectionFor(BlockReason.Kind.LISTED_APP))
+    assertEquals(ProfileHighlight.APPS, highlightSectionFor(BlockReason.Kind.LIMIT_APP_TIME))
+    assertEquals(ProfileHighlight.SITES, highlightSectionFor(BlockReason.Kind.LISTED_SITE))
+    assertEquals(ProfileHighlight.SITES, highlightSectionFor(BlockReason.Kind.UNSUPPORTED_BROWSER))
+    assertEquals(ProfileHighlight.APP_SECTIONS, highlightSectionFor(BlockReason.Kind.SHORTS))
+    assertEquals(ProfileHighlight.APP_SECTIONS, highlightSectionFor(BlockReason.Kind.WHATSAPP_UPDATES))
+    assertNull(highlightSectionFor(BlockReason.Kind.QUICK_BLOCK))
+
+    assertEquals(ProfileOption.BLOCK_SHORTS, highlightOptionFor(BlockReason.Kind.SHORTS))
+    assertEquals(ProfileOption.BLOCK_REELS, highlightOptionFor(BlockReason.Kind.REELS))
+    assertEquals(ProfileOption.BLOCK_WHATSAPP_UPDATES, highlightOptionFor(BlockReason.Kind.WHATSAPP_UPDATES))
+    assertNull(highlightOptionFor(BlockReason.Kind.LISTED_APP))
+
+    val profileWithHighlight = Screen.Profile("work", BlockReason.Kind.SHORTS)
+    assertEquals(profileWithHighlight, Screen.decode(Screen.encode(profileWithHighlight)))
+    assertEquals(Screen.Profile("work"), Screen.decode(Screen.encode(Screen.Profile("work"))))
+    val updatesSettings = Screen.Settings(highlightUpdates = true)
+    assertEquals(updatesSettings, Screen.decode(Screen.encode(updatesSettings)))
   }
 }

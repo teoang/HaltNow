@@ -149,6 +149,7 @@ fun SettingsScreen(
   /** Unused: Settings is a screen of the navigation bar, with no Back arrow. */
   onBack: (() -> Unit)? = null,
   highlightDelay: Boolean = false,
+  highlightUpdates: Boolean = false,
   onHaptic: ((Int) -> Unit)? = null,
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
@@ -181,6 +182,20 @@ fun SettingsScreen(
       delayHighlight.animateTo(1f, tween(300))
       delay(300)
       delayHighlight.animateTo(0f, tween(450))
+    }
+  }
+
+  val updatesBringIntoView = remember { BringIntoViewRequester() }
+  val updatesHighlight = remember { Animatable(0f) }
+  // Android Settings-style scroll and highlight pulse when arriving from Home's Update card.
+  LaunchedEffect(highlightUpdates) {
+    if (!highlightUpdates) return@LaunchedEffect
+    delay(250)
+    updatesBringIntoView.bringIntoView()
+    repeat(2) {
+      updatesHighlight.animateTo(1f, tween(300))
+      delay(300)
+      updatesHighlight.animateTo(0f, tween(450))
     }
   }
 
@@ -221,6 +236,13 @@ fun SettingsScreen(
           icon = page.icon,
           onClick = { navigate(Screen.SettingsSub(page)) },
           trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
+          modifier = if (page == SettingsPage.UPDATES) {
+            Modifier
+              .bringIntoViewRequester(updatesBringIntoView)
+              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = updatesHighlight.value))
+          } else {
+            Modifier
+          },
         )
       }
       SectionHeader(stringResource(R.string.section_protection))

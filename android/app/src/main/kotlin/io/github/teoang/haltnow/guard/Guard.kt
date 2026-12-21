@@ -469,7 +469,7 @@ class Guard(private val service: GuardService) {
       BannerScreen(
         b,
         onClose = { safe { closeBanner() } },
-        onOpenProfile = { id -> safe { closeBanner(); openProfile(id) } },
+        onOpenProfile = { id -> safe { closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason?.kind) } },
         onOpenApp = { safe { closeBanner(); openApp() } },
         emergency = emergency,
       )
@@ -555,12 +555,13 @@ class Guard(private val service: GuardService) {
     )
   }
 
-  private fun openProfile(id: String) {
+  private fun openProfile(id: String, reason: BlockReason.Kind? = null) {
     service.startActivity(
       Intent(service, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         .putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_PROFILE)
-        .putExtra(MainActivity.EXTRA_PROFILE_ID, id),
+        .putExtra(MainActivity.EXTRA_PROFILE_ID, id)
+        .apply { reason?.let { putExtra(MainActivity.EXTRA_BLOCK_REASON, it.name) } },
     )
   }
 

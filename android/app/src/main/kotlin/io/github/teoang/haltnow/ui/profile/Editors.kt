@@ -200,7 +200,7 @@ fun SitesEditor(
             supportingText = if (error) ({ Text(stringResource(R.string.site_invalid)) }) else null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
+            keyboardActions = KeyboardActions(onDone = { if (input.isNotBlank()) add() }),
             modifier = Modifier.weight(1f),
           )
           FilledTonalButton(onClick = add, enabled = input.isNotBlank()) { Text(stringResource(R.string.add)) }
@@ -321,10 +321,12 @@ fun WhenEditor(
         }
       }
       OutlinedButton(enabled = !windowsLocked, onClick = {
-        // The new time starts an hour after the last one ends.
-        val last = profile.windows.last()
-        val start = (last.endMinute + 60) % MINUTES_PER_DAY
-        onChange(profile.copy(windows = profile.windows + TimeWindow(start, (start + 60) % MINUTES_PER_DAY)))
+        // The new time starts an hour after the last one ends, or falls back to the default window.
+        val next = profile.windows.lastOrNull()?.let { last ->
+          val start = (last.endMinute + 60) % MINUTES_PER_DAY
+          TimeWindow(start, (start + 60) % MINUTES_PER_DAY)
+        } ?: TimeWindow(9 * 60, 18 * 60)
+        onChange(profile.copy(windows = profile.windows + next))
       }) {
         Icon(Icons.Rounded.Add, null)
         Text(stringResource(R.string.when_add_time), Modifier.padding(start = 8.dp))

@@ -9,6 +9,8 @@ object Sites {
   /** An address split into a lowercase host and path, without query or fragment. */
   data class Address(val host: String, val path: String)
 
+  private val MULTI_SLASH = Regex("/+")
+
   /**
    * Turns user input or an address-bar text into a host and path:
    * "https://www.Reddit.com/r/x/?y=1" → www.reddit.com, /r/x. Null if it isn't an address.
@@ -21,7 +23,7 @@ object Sites {
     var host = authority.substringAfter('@').substringBefore(':').trimEnd('.')
     if (host.isEmpty() || ' ' in host || '.' !in host) return null
     host = host.trim()
-    val path = s.removePrefix(authority).trimEnd('/')
+    val path = s.removePrefix(authority).replace(MULTI_SLASH, "/").trimEnd('/')
     if (' ' in path) return null
     return Address(host, path)
   }

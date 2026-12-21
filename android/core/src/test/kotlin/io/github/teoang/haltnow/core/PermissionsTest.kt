@@ -73,7 +73,16 @@ class PermissionsTest {
 
   @Test fun `a missing permission never frees App info or other unrelated points`() {
     val free = Permissions.exceptions(false, LocationAccess.DENIED, emptySet())
-    assertEquals(setOf(CriticalPoint.CP02_LOCATION_PERMISSION), free)
+    assertEquals(setOf(CriticalPoint.CP02_LOCATION_PERMISSION, CriticalPoint.CP32_PERMISSION_DIALOG), free)
+    assertFalse(CriticalPoint.CP03_APP_PERMISSIONS in free)
+    assertFalse(CriticalPoint.CP06_APP_INFO in free)
+  }
+
+  @Test fun `permission grant dialog is free only while notifications or location are missing`() {
+    assertFalse(CriticalPoint.CP32_PERMISSION_DIALOG in Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), notifications = true))
+    assertTrue(CriticalPoint.CP32_PERMISSION_DIALOG in Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), notifications = false))
+    assertTrue(CriticalPoint.CP32_PERMISSION_DIALOG in Permissions.exceptions(true, LocationAccess.DENIED, emptySet(), notifications = true))
+    assertFalse(CriticalPoint.CP03_APP_PERMISSIONS in Permissions.exceptions(true, LocationAccess.DENIED, emptySet(), notifications = false))
   }
 
   @Test fun `usage access is always required, and its page is free only while missing`() {
@@ -99,7 +108,7 @@ class PermissionsTest {
     val on = Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), notifications = true)
     val off = Permissions.exceptions(true, LocationAccess.ALWAYS, emptySet(), notifications = false)
     assertFalse(CriticalPoint.CP23_NOTIFICATION_SETTINGS in on)
-    assertEquals(setOf(CriticalPoint.CP23_NOTIFICATION_SETTINGS), off)
+    assertEquals(setOf(CriticalPoint.CP23_NOTIFICATION_SETTINGS, CriticalPoint.CP32_PERMISSION_DIALOG), off)
   }
 
   @Test fun `every permission grant page is in GRANT_PAGES so granting never triggers anti-tampering mid-flow`() {
@@ -116,6 +125,7 @@ class PermissionsTest {
     assertTrue(CriticalPoint.CP23_NOTIFICATION_SETTINGS in Permissions.GRANT_PAGES)
     assertTrue(CriticalPoint.CP24_BATTERY_DIALOG in Permissions.GRANT_PAGES)
     assertTrue(CriticalPoint.CP25_USAGE_ACCESS in Permissions.GRANT_PAGES)
+    assertTrue(CriticalPoint.CP32_PERMISSION_DIALOG in Permissions.GRANT_PAGES)
     assertTrue(allMissing.all { it in Permissions.GRANT_PAGES })
   }
 }

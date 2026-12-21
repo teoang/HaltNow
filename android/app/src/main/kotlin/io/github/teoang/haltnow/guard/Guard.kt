@@ -61,6 +61,8 @@ class Guard(private val service: GuardService) {
 
   /** The app in front. */
   private var foreground: String? = null
+  /** Packages currently visible in any application window (split screen, behind dialogs). */
+  private var visiblePackages: Set<String> = emptySet()
   private val usageSource = UsageSource(service)
 
   private var banner: Banner? = null
@@ -180,8 +182,8 @@ class Guard(private val service: GuardService) {
       }
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
-        val fg = foreground ?: return@safe
-        if (e.packageName?.toString() == fg && watchesContent(fg)) checkSiteSoon()
+        val pkg = e.packageName?.toString() ?: return@safe
+        if (watchesContent(pkg) && (pkg == foreground || pkg in visiblePackages)) checkSiteSoon()
       }
     }
   }
@@ -193,6 +195,7 @@ class Guard(private val service: GuardService) {
   /** Re-reads which app is in front and blocks it if needed. */
   fun evaluate() {
     val visible = visibleApps()
+    visiblePackages = visible.mapTo(HashSet()) { it.pkg }
     // A window that is just being added has no content yet: look again very soon, so the
     // banner doesn't wait for the app's next event.
     if (unreadWindows && evaluateRetries < 20) {
@@ -202,19 +205,18 @@ class Guard(private val service: GuardService) {
     } else if (!unreadWindows) {
       evaluateRetries = 0
     }
-    val pkg = topApp(visible)
-    if (pkg != null) {
-      if (pkg != foreground) switchTo(pkg)
-      checkApp(pkg)
+    val top = topWindow(visible)
+    if (top != null) {
+      if (top.pkg != foreground) switchTo(top.pkg)
+      checkApp(top.pkg, top.root, isFocused = true)
     }
-    // A blocked app stays blocked while any of its windows is on screen, also behind a dialog
-    // of another app (a permission prompt, a share sheet) or in split screen.
+    // A blocked app, unsupported browser, or blocked site/section stays blocked while any of its
+    // windows is on screen, also behind a dialog of another app or in split screen.
     if (overlay.isShown) return
     for (w in visible) {
-      if (w.pkg == pkg || w.pkg in alwaysAllowed) continue
-      val reason = BlockEngine.decideApp(repo.state.value, w.pkg, conditions(), alwaysAllowed) ?: continue
-      block(Banner.Blocked(installed.label(w.pkg), reason), GlobalAction.HOME)
-      return
+      if (w === top || w.pkg in alwaysAllowed) continue
+      checkApp(w.pkg, w.root, isFocused = false)
+      if (overlay.isShown) return
     }
   }
 
@@ -225,7 +227,7 @@ class Guard(private val service: GuardService) {
     repo.updateUsage(persist = false) { UsageCounter.clearActiveOpen(it) }
   }
 
-  private fun checkApp(pkg: String) {
+  private fun checkApp(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
     if (pkg in alwaysAllowed) return
     val state = repo.state.value
     val c = conditions()
@@ -235,7 +237,7 @@ class Guard(private val service: GuardService) {
       block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME)
       return
     }
-    if (watchesContent(pkg)) checkSite(pkg)
+    if (watchesContent(pkg)) checkSite(pkg, root, isFocused)
   }
 
   /**
@@ -253,31 +255,50 @@ class Guard(private val service: GuardService) {
       return
     }
     lastSiteCheck = now
-    foreground?.let(::checkSite)
+    checkVisibleSites()
   }
 
-  private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); foreground?.let(::checkSite) } }
+  private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); checkVisibleSites() } }
 
-  private fun checkSite(pkg: String) {
+  private fun checkVisibleSites() {
+    val visible = visibleApps()
+    visiblePackages = visible.mapTo(HashSet()) { it.pkg }
+    if (visible.isEmpty()) {
+      foreground?.takeIf(::watchesContent)?.let { checkSite(it) }
+      return
+    }
+    val top = topWindow(visible)
+    if (top != null && watchesContent(top.pkg)) {
+      checkSite(top.pkg, top.root, isFocused = true)
+      if (overlay.isShown) return
+    }
+    for (w in visible) {
+      if (w === top || !watchesContent(w.pkg)) continue
+      checkSite(w.pkg, w.root, isFocused = false)
+      if (overlay.isShown) return
+    }
+  }
+
+  private fun checkSite(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
     if (pkg == Shorts.YOUTUBE) {
       checkSections(
-        { checkPlayerApp(pkg, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts) },
-        { checkPlayerApp(pkg, ::onSubscriptionsTab, R.string.youtube_subscriptions_label, BlockEngine::decideYouTubeSubscriptions) },
+        { checkPlayerApp(pkg, root, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts, isFocused) },
+        { checkPlayerApp(pkg, root, ::onSubscriptionsTab, R.string.youtube_subscriptions_label, BlockEngine::decideYouTubeSubscriptions, isFocused) },
       )
       return
     }
     if (pkg == Reels.INSTAGRAM) {
-      checkSections({ checkPlayerApp(pkg, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels) })
+      checkSections({ checkPlayerApp(pkg, root, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels, isFocused) })
       return
     }
     if (pkg == WhatsApp.PACKAGE) {
       checkSections(
-        { checkPlayerApp(pkg, WhatsApp.updatesIds, R.string.whatsapp_updates_label, BlockEngine::decideWhatsAppUpdates) },
-        { checkPlayerApp(pkg, WhatsApp.communitiesIds, R.string.whatsapp_communities_label, BlockEngine::decideWhatsAppCommunities) },
+        { checkPlayerApp(pkg, root, WhatsApp.updatesIds, R.string.whatsapp_updates_label, BlockEngine::decideWhatsAppUpdates, isFocused) },
+        { checkPlayerApp(pkg, root, WhatsApp.communitiesIds, R.string.whatsapp_communities_label, BlockEngine::decideWhatsAppCommunities, isFocused) },
       )
       return
     }
-    val bar = readBar(pkg) ?: return
+    val bar = readBar(pkg, root) ?: return
     val host = Browsers.hostFromBar(bar.text, bar.isFocused) ?: return
     val state = repo.state.value
     val c = conditions()
@@ -305,10 +326,10 @@ class Guard(private val service: GuardService) {
     handler.postDelayed(siteCheck, 700)
   }
 
-  private fun readBar(pkg: String): AccessibilityNodeInfo? {
-    val root = rootOf(pkg) ?: return null
+  private fun readBar(pkg: String, root: AccessibilityNodeInfo? = null): AccessibilityNodeInfo? {
+    val node = root ?: rootOf(pkg) ?: return null
     for (id in Browsers.urlBarIds(pkg)) {
-      root.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let { return it }
+      node.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let { return it }
     }
     return null
   }
@@ -321,8 +342,15 @@ class Guard(private val service: GuardService) {
     if (checks.none { it() }) siteBacks = 0
   }
 
-  private fun checkPlayerApp(pkg: String, ids: List<String>, label: Int, decide: (AppState, Conditions) -> BlockReason?): Boolean =
-    checkPlayerApp(pkg, { root -> ids.any { id -> root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } } }, label, decide)
+  private fun checkPlayerApp(
+    pkg: String,
+    root: AccessibilityNodeInfo?,
+    ids: List<String>,
+    label: Int,
+    decide: (AppState, Conditions) -> BlockReason?,
+    isFocused: Boolean,
+  ): Boolean =
+    checkPlayerApp(pkg, root, { r -> ids.any { id -> r.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } } }, label, decide, isFocused)
 
   /** YouTube's Subscriptions tab is open: the selected button of the bottom bar is named so. */
   private fun onSubscriptionsTab(root: AccessibilityNodeInfo): Boolean {
@@ -339,19 +367,22 @@ class Guard(private val service: GuardService) {
   /**
    * A section inside an app (YouTube Shorts #27 and Subscriptions, Instagram Reels, WhatsApp's
    * Updates and Communities), told by [shown]: Back leaves it, the rest of the app stays usable.
-   * Returns whether it blocked.
+   * When the window is not focused (e.g. split screen), Back would go to the other window, so
+   * Home is used instead. Returns whether it blocked.
    */
   private fun checkPlayerApp(
     pkg: String,
+    root: AccessibilityNodeInfo?,
     shown: (AccessibilityNodeInfo) -> Boolean,
     label: Int,
     decide: (AppState, Conditions) -> BlockReason?,
+    isFocused: Boolean,
   ): Boolean {
     val reason = decide(repo.state.value, conditions()) ?: return false
-    val root = rootOf(pkg) ?: return false
-    if (!shown(root)) return false
+    val node = root ?: rootOf(pkg) ?: return false
+    if (!shown(node)) return false
     siteBacks++
-    val action = if (siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
+    val action = if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
     block(Banner.Blocked(service.getString(label), reason), action)
     handler.postDelayed(siteCheck, 700)
     return true
@@ -359,7 +390,7 @@ class Guard(private val service: GuardService) {
 
   // ---- Windows ----
 
-  private class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean)
+  private class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean, val root: AccessibilityNodeInfo)
 
   private var unreadWindows = false
   private var evaluateRetries = 0
@@ -370,18 +401,19 @@ class Guard(private val service: GuardService) {
     unreadWindows = false
     return service.windows.mapNotNull { w ->
       if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
-      val pkg = w.root?.packageName?.toString()
-      if (pkg == null) {
+      val root = w.root
+      val pkg = root?.packageName?.toString()
+      if (root == null || pkg == null) {
         unreadWindows = true
         return@mapNotNull null
       }
-      AppWindow(pkg, w.isFocused, w.isActive)
+      AppWindow(pkg, w.isFocused, w.isActive, root)
     }
   }
 
   /** The focused app window on the default display; falls back to the topmost app window. */
-  private fun topApp(apps: List<AppWindow>): String? =
-    (apps.firstOrNull { it.focused } ?: apps.firstOrNull { it.active } ?: apps.firstOrNull())?.pkg
+  private fun topWindow(apps: List<AppWindow>): AppWindow? =
+    apps.firstOrNull { it.focused } ?: apps.firstOrNull { it.active } ?: apps.firstOrNull()
 
   /**
    * Whether a window-state event comes from an app window. Windows already listed say so by
@@ -585,7 +617,16 @@ class Guard(private val service: GuardService) {
     countUsage()
     // Locked, the last app seen in front isn't in use: only one shown on top counts (#57).
     val locked = keyguard.isKeyguardLocked
-    LockScreen.appToCheck(locked, foreground, if (locked) topApp(visibleApps()) else null)?.let(::checkApp)
+    val visible = if (locked || visiblePackages.size > 1) visibleApps() else null
+    val top = visible?.let(::topWindow)
+    LockScreen.appToCheck(locked, foreground, if (locked) top?.pkg else null)?.let { checkApp(it) }
+    if (!locked && !overlay.isShown && visible != null) {
+      for (w in visible) {
+        if (w === top || w.pkg in alwaysAllowed) continue
+        checkApp(w.pkg, w.root, isFocused = false)
+        if (overlay.isShown) break
+      }
+    }
     val now = SystemClock.elapsedRealtime()
     if (now - lastEffects > 2_000) {
       lastEffects = now

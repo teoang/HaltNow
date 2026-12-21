@@ -46,7 +46,6 @@ import io.github.teoang.haltnow.core.LocationAccess
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.guard.AdminReceiver
-import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.components.NumberedSteps
@@ -67,7 +66,6 @@ fun MissingPermissionsCard(
   var locationRationaleBefore by remember { mutableStateOf(false) }
   var locationRequestedAt by remember { mutableLongStateOf(0L) }
   val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    AntiTamper.grantDialogDone()
     val perm = requestedLocationPerm
     requestedLocationPerm = null
     if (perm != null) {
@@ -110,7 +108,6 @@ fun MissingPermissionsCard(
           ActivityCompat.shouldShowRequestPermissionRationale(it, perm)
         } ?: false
         locationRequestedAt = SystemClock.elapsedRealtime()
-        AntiTamper.allowGrantDialog()
         grant.launch(perm)
       }
       // Google's own dialog turns on what's missing, location or its accuracy; Settings if it can't.
@@ -242,7 +239,6 @@ internal fun rememberNotificationPermissionLauncher(
   val latestOnResult by rememberUpdatedState(onResult)
   val rationaleBefore = remember { mutableStateOf(false) }
   val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    AntiTamper.grantDialogDone()
     val rationaleAfter = context.findActivity()?.let {
       ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
     } ?: false
@@ -259,7 +255,6 @@ internal fun rememberNotificationPermissionLauncher(
         rationaleBefore.value = context.findActivity()?.let {
           ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
         } ?: false
-        AntiTamper.allowGrantDialog()
         launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     }

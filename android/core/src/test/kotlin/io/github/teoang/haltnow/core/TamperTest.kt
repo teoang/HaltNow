@@ -146,12 +146,30 @@ class TamperTest {
 
   @Test fun `device admin page is critical only when it can deactivate`() {
     assertEquals(CriticalPoint.CP05_DEVICE_ADMIN, hit(settings, "HaltNow", "Deactivate this device admin app"))
-    assertNull(hit(settings, "HaltNow", "Activate this device admin app"))
+    assertNull(
+      hit(
+        settings,
+        "Activate device admin app?",
+        "HaltNow",
+        "While HaltNow is a device admin, it can't be uninstalled. Turn off Prevent bypasses mode in HaltNow Settings first.",
+        "Activating this admin app will allow the app HaltNow to perform the following operations:",
+        "Activate this device admin app",
+        "Cancel",
+      ),
+    )
   }
 
-  @Test fun `permission pages for HaltNow are critical`() {
+  @Test fun `permission pages for HaltNow are critical, and grant dialogs use their own point`() {
     assertEquals(CriticalPoint.CP02_LOCATION_PERMISSION, hit(perms, "Location permission", "HaltNow", "Allow all the time", "Don’t allow"))
     assertEquals(CriticalPoint.CP03_APP_PERMISSIONS, hit(perms, "App permissions", "HaltNow", "Allowed", "Not allowed"))
+    assertEquals(
+      CriticalPoint.CP32_PERMISSION_DIALOG,
+      hit(perms, "Allow HaltNow to access this device’s location?", "While using the app", "Only this time", "Don’t allow"),
+    )
+    assertEquals(
+      CriticalPoint.CP32_PERMISSION_DIALOG,
+      hit(perms, "Allow HaltNow to send you notifications?", "Allow", "Don’t allow"),
+    )
     assertNull(hit(perms, "Location permission", "Maps", "Allow all the time", "Don’t allow"))
     assertNull(hit(perms, "Location", "Allowed all the time", "Maps", "HaltNow"))
   }
@@ -169,7 +187,12 @@ class TamperTest {
   @Test fun `Private space setup and settings are critical while Security and privacy stays usable`() {
     assertEquals(
       CriticalPoint.CP12_USERS,
-      hit(settings, "Private space", "Keep private apps in a separate space that you can hide or lock", "Set up"),
+      hit(
+        settings,
+        "Private space",
+        "Hide or lock private apps in a separate space. Use a dedicated Google Account for extra security.",
+        "Set up",
+      ),
     )
     assertEquals(
       CriticalPoint.CP12_USERS,

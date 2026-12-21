@@ -372,25 +372,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     fun allow(point: CriticalPoint, ms: Long) {
       allowedUntil[point] = System.currentTimeMillis() + ms
     }
-
-    /**
-     * HaltNow is about to show a system "Allow HaltNow to…?" dialog. It names HaltNow, but it
-     * can only grant; let it through briefly.
-     */
-    fun allowGrantDialog() {
-      // The dialog's buttons ("Allow", "Don't allow") look like a permission page.
-      allow(CriticalPoint.CP02_LOCATION_PERMISSION, 60_000L)
-      allow(CriticalPoint.CP03_APP_PERMISSIONS, 60_000L)
-    }
-
-    fun grantDialogDone() {
-      revoke(CriticalPoint.CP02_LOCATION_PERMISSION)
-      revoke(CriticalPoint.CP03_APP_PERMISSIONS)
-    }
-
-    fun revoke(point: CriticalPoint) {
-      allowedUntil.remove(point)
-    }
   }
 }
 
@@ -430,6 +411,7 @@ internal object Vocabulary {
       appInfo = words(d.appInfo, "force_stop", "uninstall_text", "clear_user_data_text", "clear_cache_btn_text", "disable_text"),
       runningApp = words(d.runningApp, "runningservicedetails_settings_title", "service_stop_description"),
       deviceAdminOff = words(d.deviceAdminOff, "remove_device_admin"),
+      deviceAdminOn = words(d.deviceAdminOn, "add_device_admin"),
       dateTime = words(d.dateTime, "date_time_auto", "zone_auto_title"),
       resetPreferences = words(d.resetPreferences, "reset_app_preferences"),
       mockLocation = words(d.mockLocation, "mock_location_app", "select_application"),
@@ -479,8 +461,6 @@ internal object Vocabulary {
         d.usbDebuggingDialog,
         "adb_warning_title",
         "adb_keys_warning_message",
-        "usb_debugging_title",
-        "wifi_debugging_title",
         "adbwifi_warning_title",
         "adb_pairing_device_dialog_title",
       ),

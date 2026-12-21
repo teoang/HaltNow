@@ -84,6 +84,8 @@ object Permissions {
     if (notificationAccess) remove(CriticalPoint.CP07_SPECIAL_ACCESS)
     // Until it's "Allow all the time", the location page can only grant it.
     if (location != LocationAccess.ALWAYS) add(CriticalPoint.CP02_LOCATION_PERMISSION)
+    // System "Allow HaltNow to…?" dialogs can only grant a missing permission.
+    if (!notifications || location != LocationAccess.ALWAYS) add(CriticalPoint.CP32_PERMISSION_DIALOG)
   }
 
   /**
@@ -97,5 +99,6 @@ object Permissions {
     CriticalPoint.CP23_NOTIFICATION_SETTINGS,
     CriticalPoint.CP24_BATTERY_DIALOG,
     CriticalPoint.CP25_USAGE_ACCESS,
+    CriticalPoint.CP32_PERMISSION_DIALOG,
   )
 }

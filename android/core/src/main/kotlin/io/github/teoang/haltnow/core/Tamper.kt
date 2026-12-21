@@ -32,6 +32,7 @@ enum class CriticalPoint {
   CP29_WIRELESS_DEBUGGING, // Developer options → Wireless debugging sub-page
   CP30_PLAY_PROTECT_CARD, // Security and privacy Play Protect live threat card offering to review or uninstall HaltNow
   CP31_ACCESSIBILITY_PAGE, // Accessibility → HaltNow: its switch and shortcut turn the guard off
+  CP32_PERMISSION_DIALOG, // System "Allow HaltNow to…?" dialog: can only grant a missing permission
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -55,11 +56,15 @@ data class TamperVocab(
   ),
   val battery: Set<String> = setOf("Unrestricted", "Optimized", "Restricted"),
   val deviceAdminOff: Set<String> = setOf("Deactivate this device admin app"),
+  /** Button on the Device Admin activation page: shown only while Device Admin is off. */
+  val deviceAdminOn: Set<String> = setOf("Activate this device admin app"),
   /** The switch of an app's Usage access page. */
   val usageAccess: Set<String> = setOf("Permit usage access"),
   val specialAccess: Set<String> = setOf("Allow display over other apps", "Allow modifying system settings", "Allow notification access"),
   /** The confirmation the notification access switch opens; it names the app inside the title. */
   val specialAccessDialog: Set<String> = setOf("Allow notification access for $label?"),
+  /** Prefix of the system runtime permission grant dialog ("Allow HaltNow to…?"). */
+  val permissionDialog: Set<String> = setOf("Allow $label to "),
   val permissionChoice: Set<String> = setOf("Allow all the time", "Allow only while using the app", "Ask every time", "Don’t allow", "Don't allow"),
   /** Title of the list where every app has its own notifications switch. */
   val appNotifications: Set<String> = setOf("App notifications"),
@@ -75,9 +80,9 @@ data class TamperVocab(
   val removeAccess: Set<String> = setOf("Remove access"),
   val dateTime: Set<String> = setOf("Set time automatically", "Set time zone automatically", "Use network-provided time"),
   val users: Set<String> = setOf("Allow multiple users", "Add guest", "Add user"),
-  /** Unique headers/rows inside Android 15+ Private space setup and settings (never on Security & privacy). */
+  /** Unique headers/rows inside Android 17 Private space setup and settings (never on Security & privacy). */
   val privateSpace: Set<String> = setOf(
-    "Keep private apps in a separate space that you can hide or lock",
+    "Hide or lock private apps in a separate space. Use a dedicated Google Account for extra security.",
     "Choose a lock for your private space",
     "Setting up private space…",
     "Private space lock",
@@ -236,9 +241,10 @@ object TamperDetector {
         // take background location away, review settings, or uninstall HaltNow).
         (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && hasPhrase(v.playProtectCard) -> CriticalPoint.CP30_PLAY_PROTECT_CARD
-        (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
         labelExact && has(v.appPermissions) -> CriticalPoint.CP03_APP_PERMISSIONS
+        texts.any { t -> v.permissionDialog.any { t.startsWith(it) } } -> CriticalPoint.CP32_PERMISSION_DIALOG
+        (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         labelInside -> CriticalPoint.CP03_APP_PERMISSIONS
         else -> null
       }
@@ -258,6 +264,8 @@ object TamperDetector {
         labelExact && has(v.runningApp) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.deviceAdminOff) -> CriticalPoint.CP05_DEVICE_ADMIN
+        // Activation page (shown only while Device Admin is off): can only grant, never deactivate.
+        labelExact && has(v.deviceAdminOn) -> null
         labelExact && has(v.usageAccess) -> CriticalPoint.CP25_USAGE_ACCESS
         labelExact && has(v.specialAccess) -> CriticalPoint.CP07_SPECIAL_ACCESS
         // Its "Don't allow" button made it look like a permission page (#10).

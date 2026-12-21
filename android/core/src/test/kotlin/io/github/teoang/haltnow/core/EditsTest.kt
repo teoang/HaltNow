@@ -379,6 +379,7 @@ class EditsTest {
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work(), work()))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(id = " ")))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(days = setOf(0, 1))))))
+    assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(windows = emptyList())))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(places = listOf(Place("Bad", 91.0, 0.0, 100)))))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(places = listOf(Place("Bad", 45.0, 9.0, 0)))))))
   }

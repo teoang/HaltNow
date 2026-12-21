@@ -100,7 +100,6 @@ import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
-import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.components.StepSlider
@@ -163,17 +162,15 @@ fun PlacesEditor(
   // Runs once location is allowed (or asked for), like opening the map.
   var after by remember { mutableStateOf<(() -> Unit)?>(null) }
   val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-    AntiTamper.grantDialogDone()
     locationAccess = hasLocationAccess(context)
     if (locationAccess == LocationAccess.ALWAYS) denied = false
     after?.invoke(); after = null
   }
   val foreground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-    AntiTamper.grantDialogDone()
     locationAccess = hasLocationAccess(context)
     if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
       denied = false
-      askBackground(context, { p -> AntiTamper.allowGrantDialog(); background.launch(p) }) {
+      askBackground(context, background::launch) {
         after?.invoke(); after = null
       }
     } else {
@@ -192,7 +189,7 @@ fun PlacesEditor(
   fun withLocation(action: () -> Unit) {
     after = action
     if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION)) {
-      askBackground(context, { p -> AntiTamper.allowGrantDialog(); background.launch(p) }) {
+      askBackground(context, background::launch) {
         after?.invoke(); after = null
       }
     } else {
@@ -200,7 +197,6 @@ fun PlacesEditor(
         ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION)
       } ?: false
       fgRequestedAt = SystemClock.elapsedRealtime()
-      AntiTamper.allowGrantDialog()
       foreground.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
   }

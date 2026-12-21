@@ -29,6 +29,15 @@ class BrowsersTest {
     assertNull(BlockEngine.decideSite(s, "reddit.com", cond("2026-12-09T19:00")))
   }
 
+  @Test fun `repeated slashes in URL paths cannot bypass path rules`() {
+    val s = strict(sites(BlockMode.ONLY_THESE, "wikipedia.org/wiki/android"))
+    val c = cond("2026-12-09T10:00")
+    assertNotNull(BlockEngine.decideSite(s, "https://en.wikipedia.org//wiki/Android", c))
+    assertNotNull(BlockEngine.decideSite(s, "https://en.wikipedia.org///wiki///Android/", c))
+    assertNull(BlockEngine.decideSite(s, "https://en.wikipedia.org//wiki/Linux", c))
+    assertEquals("wikipedia.org/wiki/android", Sites.normalizeEntry("https://www.wikipedia.org//wiki///Android/"))
+  }
+
   @Test fun `allow-list sites block everything else`() {
     val s = strict(sites(BlockMode.ALL_EXCEPT, "wikipedia.org"))
     val c = cond("2026-12-09T10:00")

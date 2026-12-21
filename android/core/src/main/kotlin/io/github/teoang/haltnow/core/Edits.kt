@@ -203,6 +203,7 @@ data class Backup(
       if (backup.profiles.map { it.id }.distinct().size != backup.profiles.size) return false
       return backup.profiles.all { p ->
         p.days.all { it in 1..7 } &&
+          p.windows.isNotEmpty() &&
           p.windows.all { it.startMinute in 0 until MINUTES_PER_DAY && it.endMinute in 0 until MINUTES_PER_DAY } &&
           (p.screenTimeMinutes == null || p.screenTimeMinutes >= 0) &&
           p.places.all { it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 && it.radiusMeters > 0 } &&

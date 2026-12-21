@@ -1,8 +1,11 @@
 package io.github.teoang.haltnow.ui.home
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,12 +111,18 @@ import io.github.teoang.haltnow.ui.theme.LocalStatusColors
 import io.github.teoang.haltnow.update.Release
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
+import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
+fun HomeScreen(
+  vm: MainViewModel,
+  navigate: (Screen) -> Unit,
+  highlightProfileId: String? = null,
+  onHighlightConsumed: () -> Unit = {},
+) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val update by vm.updater.state.collectAsStateWithLifecycle()
@@ -147,6 +156,30 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
   fun saveOrder(id: String) {
     val i = order.indexOfFirst { it.id == id }
     if (i >= 0 && i != state.profiles.indexOfFirst { it.id == id }) vm.submit(MoveProfile(id, i))
+  }
+  val copyHighlight = remember { Animatable(0f) }
+  var highlightedId by remember { mutableStateOf<String?>(null) }
+  // Android Settings-style scroll and highlight pulse when arriving from Copy profile.
+  LaunchedEffect(highlightProfileId) {
+    val target = highlightProfileId ?: return@LaunchedEffect
+    val index = order.indexOfFirst { it.id == target }
+    if (index < 0) {
+      onHighlightConsumed()
+      return@LaunchedEffect
+    }
+    highlightedId = target
+    copyHighlight.snapTo(0f)
+    delay(250)
+    val total = listState.layoutInfo.totalItemsCount
+    val lazyIndex = (total - order.size + index).coerceAtLeast(0)
+    listState.animateScrollToItem(lazyIndex)
+    repeat(2) {
+      copyHighlight.animateTo(1f, tween(300))
+      delay(300)
+      copyHighlight.animateTo(0f, tween(450))
+    }
+    highlightedId = null
+    onHighlightConsumed()
   }
 
   Scaffold(
@@ -231,6 +264,7 @@ fun HomeScreen(vm: MainViewModel, navigate: (Screen) -> Unit) {
               togglePending = state.pendingOn("p/${p.id}/enabled") != null,
               pausePending = state.pendingOn("p/${p.id}/pause") != null,
               dragging = dragging,
+              highlightAlpha = if (p.id == highlightedId) copyHighlight.value else 0f,
               onClick = { navigate(Screen.Profile(p.id)) },
               // Dragging isn't available to screen readers: offer moves as actions.
               moveActions = buildList {
@@ -274,6 +308,7 @@ private fun ProfileCard(
   togglePending: Boolean,
   pausePending: Boolean,
   dragging: Boolean,
+  highlightAlpha: Float = 0f,
   onClick: () -> Unit,
   moveActions: List<CustomAccessibilityAction>,
   modifier: Modifier = Modifier,
@@ -312,6 +347,7 @@ private fun ProfileCard(
     Column(
       Modifier
         .fillMaxWidth()
+        .background(colors.primaryContainer.copy(alpha = highlightAlpha))
         .clickable(onClick = onClick)
         .semantics { customActions = moveActions }
         .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),

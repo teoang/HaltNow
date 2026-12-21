@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -36,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -75,6 +77,8 @@ fun BackTopBar(
   scroll: TopAppBarScrollBehavior? = null,
   onTitleClick: (() -> Unit)? = null,
   titleClickLabel: String? = null,
+  /** Trailing icons placed on the same row as the title (aligned right). */
+  titleActions: (@Composable RowScope.() -> Unit)? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   // The screens of the navigation bar use the small bar, like Home: the large one leaves its
@@ -85,25 +89,40 @@ fun BackTopBar(
   }
   LargeTopAppBar(
     title = {
-      if (onTitleClick != null) {
+      val titleContent: @Composable () -> Unit = {
+        if (onTitleClick != null) {
+          Row(
+            modifier = Modifier
+              .clip(RoundedCornerShape(8.dp))
+              .clickable(onClickLabel = titleClickLabel, onClick = onTitleClick)
+              .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(
+              Icons.Rounded.Edit,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+          }
+        } else {
+          Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+      }
+      if (titleActions != null) {
         Row(
-          modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClickLabel = titleClickLabel, onClick = onTitleClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-          Icon(
-            Icons.Rounded.Edit,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-          )
+          Box(Modifier.weight(1f)) { titleContent() }
+          CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            Row(verticalAlignment = Alignment.CenterVertically, content = titleActions)
+          }
         }
       } else {
-        Text(title)
+        titleContent()
       }
     },
     navigationIcon = {

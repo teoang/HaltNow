@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Place
@@ -60,6 +61,7 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import java.util.UUID
 
 private enum class Section(val title: Int, val prefix: String) {
   APPS(R.string.field_apps, "app"),
@@ -98,7 +100,7 @@ private const val PAGE_DND_DISPLAY = "dnd_display"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
+fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit, onCopied: (String) -> Unit = {}) {
   val state by vm.state.collectAsStateWithLifecycle()
   val apps by vm.apps.collectAsStateWithLifecycle()
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
@@ -121,6 +123,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
   }
   var confirmDelete by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf(false) }
+  val defaultCopyName = stringResource(R.string.copy_profile_default_name, draft.name)
 
   BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
@@ -149,16 +152,22 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           scroll = scroll,
           onTitleClick = if (page == PAGE_ROOT) ({ renaming = true }) else null,
           titleClickLabel = if (page == PAGE_ROOT) stringResource(R.string.rename) else null,
-        ) {
-          if (page == PAGE_ROOT) {
+          titleActions = if (page == PAGE_ROOT) ({
+            IconButton(onClick = {
+              val copy = draft.duplicate(newId = UUID.randomUUID().toString(), newName = defaultCopyName)
+              vm.submit(ProfileDiff.changes(null, copy, state.savedPlaces()))
+              onCopied(copy.id)
+            }) {
+              Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile))
+            }
             IconButton(
               onClick = { confirmDelete = true },
               enabled = state.pendingOn("p/$id/delete") == null,
             ) {
               Icon(Icons.Rounded.Delete, stringResource(R.string.delete_profile))
             }
-          }
-        }
+          }) else null,
+        )
       },
       // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
       floatingActionButton = {

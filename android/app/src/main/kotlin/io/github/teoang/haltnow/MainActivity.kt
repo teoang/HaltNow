@@ -14,7 +14,10 @@ import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.strongestHaptic
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.telemetry.Telemetry
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
       // Above the screens that can briefly replace everything (Accessibility off), so leaving
       // them doesn't drop the stack.
       val stack = rememberSaveable(saver = Screen.BackStackSaver) { mutableStateListOf<Screen>(Screen.Home) }
+      var highlightProfileId by remember { mutableStateOf<String?>(null) }
       backStack = stack
       val view = LocalView.current
       LaunchedEffect(Unit) {
@@ -111,14 +115,22 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
               ScreenStack(stack) { screen ->
                 when (screen) {
-                  Screen.Home -> HomeScreen(vm, navigate)
+                  Screen.Home -> HomeScreen(
+                    vm,
+                    navigate,
+                    highlightProfileId = highlightProfileId,
+                    onHighlightConsumed = { highlightProfileId = null },
+                  )
                   Screen.Stats -> StatsScreen(vm)
                   Screen.Waiting -> WaitingChangesScreen(vm, back)
                   is Screen.Settings -> SettingsScreen(vm, navigate, highlightDelay = screen.highlightDelay)
                   Screen.About -> AboutScreen(vm, back)
                   is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
                   Screen.NewProfile -> ProfileWizard(vm, onDone = { id -> back(); navigate(Screen.Profile(id)) }, onCancel = back)
-                  is Screen.Profile -> ProfileScreen(vm, screen.id, back)
+                  is Screen.Profile -> ProfileScreen(vm, screen.id, back, onCopied = { copiedId ->
+                    highlightProfileId = copiedId
+                    open(stack, Screen.Home)
+                  })
                 }
               }
             }

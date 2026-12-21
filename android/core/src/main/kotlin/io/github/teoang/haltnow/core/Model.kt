@@ -196,6 +196,10 @@ data class Profile(
   fun ruleFor(pkg: String): AppRule =
     appRules[pkg] ?: categoryFor(pkg)?.let { categoryRules.getValue(it).rule } ?: otherRule
 
+  /** A new disabled copy of this profile (all rules, schedule, places and options kept; pause cleared). */
+  fun duplicate(newId: String, newName: String, newEmoji: String? = emoji): Profile =
+    copy(id = newId, name = newName.trim(), emoji = newEmoji, enabled = false, pause = null)
+
   companion object {
     const val SCREEN_TIME_LIMIT_ID = "screen_time"
   }

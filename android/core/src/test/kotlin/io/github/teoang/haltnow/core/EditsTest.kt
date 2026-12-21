@@ -288,4 +288,37 @@ class EditsTest {
     val backup = StateCodec.decodeBackup("""{"profiles":[],"delaySeconds":300,"advancedMode":true}""")
     assertEquals(300L, backup.delaySeconds)
   }
+
+  @Test fun `duplicating a profile copies all rules, starts off and unpaused, and is immediate even with a time delay`() {
+    val original = work().copy(
+      enabled = true,
+      emoji = "💼",
+      screenTimeMinutes = 45,
+      sites = setOf("reddit.com"),
+      places = listOf(Place("Office", 45.0, 9.0, 150, id = "place-office")),
+      placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE,
+      options = ProfileOptions(doNotDisturb = true, blockShorts = true, dndSettings = mapOf(DndKey.GRAYSCALE to 1)),
+      pause = Pause(now, now + hour),
+    )
+    val start = strict(original)
+    val copy = original.duplicate(newId = "work-copy", newName = "  Work (copy)  ", newEmoji = "🏠")
+    val changes = ProfileDiff.changes(null, copy, start.savedPlaces())
+    val (after, queued) = TimeDelay.submitAll(start, changes, now, newId())
+
+    assertTrue(queued.isEmpty())
+    assertEquals(original, after.profile("work"))
+    val savedCopy = after.profile("work-copy")!!
+    assertEquals("Work (copy)", savedCopy.name)
+    assertEquals("🏠", savedCopy.emoji)
+    assertFalse(savedCopy.enabled)
+    assertEquals(null, savedCopy.pause)
+    assertEquals(original.appRules, savedCopy.appRules)
+    assertEquals(original.screenTimeMinutes, savedCopy.screenTimeMinutes)
+    assertEquals(original.sites, savedCopy.sites)
+    assertEquals(original.days, savedCopy.days)
+    assertEquals(original.windows, savedCopy.windows)
+    assertEquals(original.places, savedCopy.places)
+    assertEquals(original.placeMode, savedCopy.placeMode)
+    assertEquals(original.options, savedCopy.options)
+  }
 }

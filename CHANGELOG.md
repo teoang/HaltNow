@@ -4,6 +4,22 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.11 — 2026-12-21
+
+### New features
+- You can now `Pause` profiles!
+- New options to block `YouTube Subscriptions`, `WhatsApp Updates` and `WhatsApp Communities`
+- `Allow all notifications` in a profile's `Do Not Disturb` settings, so you can keep notifications on while still using display settings like `Grayscale` or `Dark theme`
+
+### Improvements
+- More accurate screen time count
+- Set `Time delay` down to the second with a new `+1 s` button
+- Clearer onboarding flow
+- Stronger `Prevent bypasses mode`
+
+### Bug fixes
+- Fixed Android's `Notification history` being blocked when `Prevent bypasses mode` is on
+
 ## 0.2.10 — 2026-12-20
 
 ### New features

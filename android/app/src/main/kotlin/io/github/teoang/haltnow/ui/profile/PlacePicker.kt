@@ -4,7 +4,15 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.PointF
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.location.LocationRequest as SystemLocationRequest
+import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -17,13 +25,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,26 +50,33 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -66,8 +86,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import io.github.teoang.haltnow.BuildConfig
+import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.LocationAccess
 import io.github.teoang.haltnow.core.Permission
@@ -75,6 +100,8 @@ import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.guard.AntiTamper
+import io.github.teoang.haltnow.ui.components.StepSlider
+import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.home.findActivity
 import io.github.teoang.haltnow.ui.home.openLocationSettings
@@ -82,6 +109,9 @@ import io.github.teoang.haltnow.ui.home.shouldOpenLocationSettings
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.min
 import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -92,8 +122,6 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
-import io.github.teoang.haltnow.ui.components.segmentTick
-import io.github.teoang.haltnow.ui.components.StepSlider
 
 /** What the map picker is open for: a new place, or the place at [index]. */
 private data class Picking(val index: Int?)
@@ -112,6 +140,7 @@ fun PlacesEditor(
   modifier: Modifier = Modifier,
   hasLocationAccess: (Context) -> LocationAccess = ::locationAccessOf,
   isPending: (field: String) -> Boolean = { false },
+  lessPreciseLocation: Boolean = false,
 ) {
   val context = LocalContext.current
   val places = profile.places
@@ -257,6 +286,7 @@ fun PlacesEditor(
     PlacePicker(
       initial = pick.index?.let { places.getOrNull(it) },
       existing = existing,
+      lessPreciseLocation = lessPreciseLocation,
       onDismiss = { picking = null },
       onSave = { p ->
         set(if (pick.index == null) places + p else places.mapIndexed { i, old -> if (i == pick.index) p else old })
@@ -288,20 +318,82 @@ private fun askBackground(context: Context, launch: (String) -> Unit, done: () -
   launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 }
 
-private const val OSM_STYLE = """
+/** OpenFreeMap vector styles (OpenStreetMap data, free, no API key). */
+private const val OPENFREEMAP_LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+private const val OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
+
+/** Esri World Imagery with street and place labels overlaid (note ArcGIS's /{z}/{y}/{x} order). */
+private const val SATELLITE_STYLE = """
 {"version":8,
- "sources":{"osm":{"type":"raster","tiles":["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],"tileSize":256,"maxzoom":19,
-   "attribution":"© OpenStreetMap contributors"}},
- "layers":[{"id":"bg","type":"background","paint":{"background-color":"#E8E4DC"}},
-   {"id":"osm","type":"raster","source":"osm"}]}
+ "sources":{
+   "imagery":{"type":"raster","tiles":["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":18},
+   "roads":{"type":"raster","tiles":["https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":18},
+   "labels":{"type":"raster","tiles":["https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"maxzoom":18}},
+ "layers":[
+   {"id":"bg","type":"background","paint":{"background-color":"#1A2228"}},
+   {"id":"imagery","type":"raster","source":"imagery"},
+   {"id":"roads","type":"raster","source":"roads"},
+   {"id":"labels","type":"raster","source":"labels"}]}
 """
 
-/** Roughly 800 m across on a phone: the default radius sits comfortably inside it. */
-private const val PICK_ZOOM = 15.0
+/** World width at zoom 0 in logical dp (512 dp) divided into Earth's circumference (40,075,017 m). */
+private const val METERS_PER_DP_Z0 = 78_271.51696
+private const val MIN_PICK_ZOOM = 11.0
+private const val MAX_PICK_ZOOM = 18.0
+private const val DEFAULT_VIEWPORT_DP = 380f
+/** Circle diameter fills ~80% of the smaller map dimension so streets and the full radius stay clear. */
+private const val TARGET_CIRCLE_FILL = 0.80
+
+private const val LIVE_LOCATION_INTERVAL_MS = 2_000L
+private const val LIVE_LOCATION_MIN_INTERVAL_MS = 1_000L
+private val USER_DOT_BLUE = Color(0xFF1A73E8)
+
+/** Computes a map zoom that frames a place of [radiusMeters] comfortably inside [viewportDp]. */
+internal fun zoomForRadius(
+  latitude: Double,
+  radiusMeters: Int,
+  viewportDp: Float = DEFAULT_VIEWPORT_DP,
+): Double {
+  val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.01)
+  val dp = viewportDp.coerceAtLeast(100f).toDouble()
+  val visibleMeters = (radiusMeters.coerceAtLeast(1) * 2.0) / TARGET_CIRCLE_FILL
+  val metersPerDp = visibleMeters / dp
+  return log2((METERS_PER_DP_Z0 * cosLat) / metersPerDp).coerceIn(MIN_PICK_ZOOM, MAX_PICK_ZOOM)
+}
+
+internal fun metersToLongitudeDelta(latitude: Double, meters: Double): Double =
+  meters / (111_320.0 * cos(Math.toRadians(latitude)).coerceAtLeast(0.01))
+
+/** Whether a screen tap/touch hits the place circle (with a minimum touch radius when zoomed out). */
+internal fun isPointInCircle(
+  x: Float,
+  y: Float,
+  centerX: Float,
+  centerY: Float,
+  radiusPx: Float,
+  minHitRadiusPx: Float,
+): Boolean = hypot(x - centerX, y - centerY) <= max(radiusPx, minHitRadiusPx)
+
+/** Tap inside the circle to unlock editing; tap outside to lock it again. */
+internal fun nextEditingStateOnTap(currentlyEditing: Boolean, tappedInside: Boolean): Boolean =
+  tappedInside
+
+internal data class UserLocation(
+  val latitude: Double,
+  val longitude: Double,
+  val accuracyMeters: Float,
+)
+
+private data class MapOverlay(
+  val placeCenter: Offset? = null,
+  val placeRadiusPx: Float = 0f,
+  val userDot: Offset? = null,
+  val userAccuracyPx: Float = 0f,
+)
 
 private var mapReady = false
 
-/** MapLibre with OpenStreetMap tiles, identified as HaltNow as OSM's tile policy asks. */
+/** MapLibre with OpenFreeMap / Esri tiles, identified as HaltNow via User-Agent. */
 private fun initMap(context: Context) {
   if (mapReady) return
   MapLibre.getInstance(context.applicationContext)
@@ -319,42 +411,225 @@ private fun initMap(context: Context) {
   mapReady = true
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 /** Google's recommended minimum for geofences: indoors, Wi-Fi locations are off by about 50 m. */
 private const val MIN_RADIUS_M = 100
 
+/**
+ * Live phone location using the same provider HaltNow uses for place checks: Google Play services'
+ * fused provider by default, or Android's [LocationManager.FUSED_PROVIDER] when
+ * [lessPreciseLocation] is enabled. Stops automatically when the dialog pauses or closes.
+ */
+@SuppressLint("MissingPermission")
 @Composable
-private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () -> Unit, onSave: (Place) -> Unit) {
+private fun rememberLiveLocation(lessPreciseLocation: Boolean): State<UserLocation?> {
   val context = LocalContext.current
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  val location = remember {
+    mutableStateOf(
+      if (lessPreciseLocation) {
+        (context.applicationContext as? HaltNowApp)?.places?.lastFix()?.let {
+          UserLocation(it.latitude, it.longitude, 0f)
+        }
+      } else {
+        null
+      },
+    )
+  }
+
+  DisposableEffect(lifecycle, lessPreciseLocation) {
+    val hasPerm = granted(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
+      granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+    if (!hasPerm) return@DisposableEffect onDispose {}
+
+    var started = false
+    var latestTimeMs = Long.MIN_VALUE
+
+    fun accept(l: Location, onlyIfNewer: Boolean = false) {
+      val t = l.time.takeIf { it > 0 } ?: System.currentTimeMillis()
+      if (onlyIfNewer && location.value != null && t <= latestTimeMs) return
+      latestTimeMs = max(latestTimeMs, t)
+      location.value = UserLocation(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 0f)
+    }
+
+    val systemListener = LocationListener { accept(it) }
+    val gmsCallback = object : LocationCallback() {
+      override fun onLocationResult(result: LocationResult) {
+        result.lastLocation?.let { accept(it) }
+      }
+    }
+
+    fun start() {
+      if (started) return
+      started = true
+      if (lessPreciseLocation) {
+        val lm = context.getSystemService(LocationManager::class.java)
+        val req = SystemLocationRequest.Builder(LIVE_LOCATION_INTERVAL_MS)
+          .setQuality(SystemLocationRequest.QUALITY_HIGH_ACCURACY)
+          .setMinUpdateIntervalMillis(LIVE_LOCATION_MIN_INTERVAL_MS)
+          .build()
+        runCatching {
+          lm.getLastKnownLocation(LocationManager.FUSED_PROVIDER)?.let { accept(it, onlyIfNewer = true) }
+          lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, req, context.mainExecutor, systemListener)
+        }
+      } else {
+        val client = LocationServices.getFusedLocationProviderClient(context)
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, LIVE_LOCATION_INTERVAL_MS)
+          .setMinUpdateIntervalMillis(LIVE_LOCATION_MIN_INTERVAL_MS)
+          .build()
+        runCatching {
+          client.lastLocation.addOnSuccessListener { it?.let { l -> accept(l, onlyIfNewer = true) } }
+          client.requestLocationUpdates(req, gmsCallback, Looper.getMainLooper())
+        }
+      }
+    }
+
+    fun stop() {
+      if (!started) return
+      started = false
+      if (lessPreciseLocation) {
+        runCatching { context.getSystemService(LocationManager::class.java).removeUpdates(systemListener) }
+      } else {
+        runCatching { LocationServices.getFusedLocationProviderClient(context).removeLocationUpdates(gmsCallback) }
+      }
+    }
+
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_START -> start()
+        Lifecycle.Event.ON_STOP -> stop()
+        else -> {}
+      }
+    }
+    lifecycle.addObserver(observer)
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
+
+    onDispose {
+      lifecycle.removeObserver(observer)
+      stop()
+    }
+  }
+  return location
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlacePicker(
+  initial: Place?,
+  existing: List<Place>,
+  lessPreciseLocation: Boolean,
+  onDismiss: () -> Unit,
+  onSave: (Place) -> Unit,
+) {
+  val context = LocalContext.current
+  val density = LocalDensity.current
+  val tick = segmentTick()
   // Before any MapView exists; it does nothing after the first time.
   initMap(context)
   val defaultName = stringResource(R.string.place_default_name)
   var center by remember { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
   var radius by remember { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
   var label by remember { mutableStateOf(initial?.label ?: "") }
-  var radiusPx by remember { mutableFloatStateOf(0f) }
+  var editing by remember { mutableStateOf(false) }
+  var satellite by remember { mutableStateOf(false) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
+  var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
+  var overlay by remember { mutableStateOf(MapOverlay()) }
+  val userLocation by rememberLiveLocation(lessPreciseLocation)
   val geocoder = remember { androidPlaceGeocoder(context) }
   val resolvedName = label.trim().ifEmpty { defaultName }
   val duplicateName = existing.any { it.identity() != initial?.identity() && it.matchesName(resolvedName) }
+  val minHitRadiusPx = with(density) { 40.dp.toPx() }
 
-  fun updateRadius() {
-    val m = map ?: return
-    val c = m.cameraPosition.target ?: return
-    val east = LatLng(c.latitude, c.longitude + radius / (111_320.0 * cos(Math.toRadians(c.latitude))))
-    val a = m.projection.toScreenLocation(c)
+  fun viewportDp(): Float {
+    val minPx = min(mapSizePx.width, mapSizePx.height)
+    return if (minPx > 0) with(density) { minPx.toDp().value } else DEFAULT_VIEWPORT_DP
+  }
+
+  fun metersToPx(m: MapLibreMap, at: LatLng, meters: Double): Float {
+    if (meters <= 0.0) return 0f
+    val east = LatLng(at.latitude, at.longitude + metersToLongitudeDelta(at.latitude, meters))
+    val a = m.projection.toScreenLocation(at)
     val b = m.projection.toScreenLocation(east)
-    radiusPx = hypot(b.x - a.x, b.y - a.y)
+    return hypot(b.x - a.x, b.y - a.y)
+  }
+
+  fun reproject() {
+    val m = map ?: return
+    val c = center
+    val placePt = c?.let { m.projection.toScreenLocation(it) }
+    val placeR = if (c != null) metersToPx(m, c, radius.toDouble()) else 0f
+    val live = userLocation
+    val u = live?.let { LatLng(it.latitude, it.longitude) }
+    val userPt = u?.let { m.projection.toScreenLocation(it) }
+    val userAccR = if (live != null && u != null && live.accuracyMeters > 0f) {
+      metersToPx(m, u, live.accuracyMeters.toDouble())
+    } else {
+      0f
+    }
+    overlay = MapOverlay(
+      placeCenter = placePt?.let { Offset(it.x, it.y) },
+      placeRadiusPx = placeR,
+      userDot = userPt?.let { Offset(it.x, it.y) },
+      userAccuracyPx = userAccR,
+    )
+  }
+
+  // Re-project whenever coordinates, radius, live location, or viewport size changes.
+  LaunchedEffect(map, center, radius, userLocation, mapSizePx) {
+    reproject()
+  }
+
+  val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+  // Switch between OpenFreeMap vector styles (light/dark) and satellite imagery without moving the camera.
+  LaunchedEffect(map, satellite, darkTheme) {
+    val m = map ?: return@LaunchedEffect
+    val style = if (satellite) {
+      Style.Builder().fromJson(SATELLITE_STYLE)
+    } else {
+      Style.Builder().fromUri(if (darkTheme) OPENFREEMAP_DARK_STYLE else OPENFREEMAP_LIGHT_STYLE)
+    }
+    m.setStyle(style)
+  }
+
+  // For a new place, center on the user's location as soon as the first fix arrives.
+  LaunchedEffect(map, userLocation) {
+    val m = map ?: return@LaunchedEffect
+    val u = userLocation ?: return@LaunchedEffect
+    if (center == null) {
+      val target = LatLng(u.latitude, u.longitude)
+      center = target
+      m.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
+    }
   }
 
   @SuppressLint("MissingPermission")
   fun goToMe(animate: Boolean) {
-    LocationServices.getFusedLocationProviderClient(context).lastLocation.addOnSuccessListener { l ->
-      if (l == null) return@addOnSuccessListener
-      val target = LatLng(l.latitude, l.longitude)
+    fun moveTo(lat: Double, lng: Double) {
+      val target = LatLng(lat, lng)
+      if (center == null) center = target
       map?.let { m ->
-        val update = CameraUpdateFactory.newLatLngZoom(target, PICK_ZOOM)
+        val zoom = max(m.cameraPosition.zoom, zoomForRadius(target.latitude, radius, viewportDp()))
+        val update = CameraUpdateFactory.newLatLngZoom(target, zoom)
         if (animate) m.animateCamera(update) else m.moveCamera(update)
+      }
+    }
+    val live = userLocation
+    if (live != null) {
+      moveTo(live.latitude, live.longitude)
+      return
+    }
+    if (lessPreciseLocation) {
+      runCatching {
+        context.getSystemService(LocationManager::class.java)
+          .getLastKnownLocation(LocationManager.FUSED_PROVIDER)
+          ?.let { moveTo(it.latitude, it.longitude) }
+      }
+    } else {
+      runCatching {
+        LocationServices.getFusedLocationProviderClient(context).lastLocation.addOnSuccessListener { l ->
+          if (l != null) moveTo(l.latitude, l.longitude)
+        }
       }
     }
   }
@@ -373,57 +648,177 @@ private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () ->
             val target = LatLng(lat, lng)
             center = target
             label = name
-            map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, PICK_ZOOM))
+            editing = false
+            map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
           },
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Box(
+          Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .clipToBounds()
+            .onSizeChanged { mapSizePx = it },
+        ) {
           MapLibreView(
+            editing = editing,
+            circleCenter = overlay.placeCenter,
+            circleRadiusPx = overlay.placeRadiusPx,
+            minHitRadiusPx = minHitRadiusPx,
             onReady = { m ->
               map = m
-              m.setStyle(Style.Builder().fromJson(OSM_STYLE))
               m.uiSettings.isRotateGesturesEnabled = false
               m.uiSettings.isTiltGesturesEnabled = false
-              // The logo and the "i" button would cover the OSM attribution drawn below, which is
-              // the one the tile policy requires.
+              // The logo and the "i" button would cover the attribution drawn below.
               m.uiSettings.isLogoEnabled = false
               m.uiSettings.isAttributionEnabled = false
               val start = center
-              if (start != null) m.cameraPosition = CameraPosition.Builder().target(start).zoom(PICK_ZOOM).build()
-              else {
+              if (start != null) {
+                m.cameraPosition = CameraPosition.Builder()
+                  .target(start)
+                  .zoom(zoomForRadius(start.latitude, radius, viewportDp()))
+                  .build()
+              } else {
                 m.cameraPosition = CameraPosition.Builder().target(LatLng(41.9, 12.5)).zoom(5.0).build()
                 goToMe(animate = false)
               }
-              m.addOnCameraMoveListener { center = m.cameraPosition.target; updateRadius() }
-              m.addOnCameraIdleListener { center = m.cameraPosition.target; updateRadius() }
-              updateRadius()
+              m.addOnCameraMoveListener { reproject() }
+              m.addOnCameraIdleListener { reproject() }
+              reproject()
+            },
+            onDragCircle = { newCenter ->
+              center = newCenter
+              reproject()
+            },
+            onTapMap = { tapped ->
+              val m = map ?: return@MapLibreView
+              val c = overlay.placeCenter
+              if (c == null) {
+                center = tapped
+                tick()
+                return@MapLibreView
+              }
+              val pt = m.projection.toScreenLocation(tapped)
+              val inside = isPointInCircle(pt.x, pt.y, c.x, c.y, overlay.placeRadiusPx, minHitRadiusPx)
+              val next = nextEditingStateOnTap(editing, inside)
+              if (next != editing) {
+                editing = next
+                tick()
+              }
             },
           )
-          // The place is always the center of the map: the user moves the map under the pin.
+          // Place circle anchored to its coordinates on the map, plus the live user location dot.
           val primary = MaterialTheme.colorScheme.primary
           Canvas(Modifier.fillMaxSize()) {
-            val c = Offset(size.width / 2, size.height / 2)
-            if (radiusPx > 0) {
-              drawCircle(primary.copy(alpha = 0.18f), radiusPx, c)
-              drawCircle(primary, radiusPx, c, style = Stroke(width = 2.dp.toPx()))
+            overlay.placeCenter?.let { c ->
+              val r = overlay.placeRadiusPx
+              if (r > 0f) {
+                drawCircle(primary.copy(alpha = if (editing) 0.24f else 0.16f), r, c)
+                val dash = if (editing) {
+                  PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 6.dp.toPx()))
+                } else {
+                  null
+                }
+                // Light halo underneath keeps the circle readable over dark satellite tiles.
+                drawCircle(
+                  Color.White.copy(alpha = if (editing) 0.85f else 0.65f),
+                  r,
+                  c,
+                  style = Stroke(width = (if (editing) 4.5.dp else 3.5.dp).toPx(), pathEffect = dash),
+                )
+                drawCircle(
+                  primary,
+                  r,
+                  c,
+                  style = Stroke(width = (if (editing) 2.5.dp else 2.dp).toPx(), pathEffect = dash),
+                )
+              }
+              if (editing) {
+                drawCircle(Color.Black.copy(alpha = 0.22f), 12.dp.toPx(), c)
+                drawCircle(Color.White, 10.5.dp.toPx(), c)
+                drawCircle(primary, 7.5.dp.toPx(), c)
+                drawCircle(Color.White, 2.5.dp.toPx(), c)
+              } else {
+                drawCircle(Color.White, 7.dp.toPx(), c)
+                drawCircle(primary, 5.dp.toPx(), c)
+              }
             }
-            drawCircle(primary, 6.dp.toPx(), c)
+            overlay.userDot?.let { u ->
+              if (overlay.userAccuracyPx > 8.dp.toPx()) {
+                drawCircle(USER_DOT_BLUE.copy(alpha = 0.14f), overlay.userAccuracyPx, u)
+                drawCircle(USER_DOT_BLUE.copy(alpha = 0.35f), overlay.userAccuracyPx, u, style = Stroke(width = 1.dp.toPx()))
+              }
+              drawCircle(Color.Black.copy(alpha = 0.25f), 9.5.dp.toPx(), u)
+              drawCircle(Color.White, 8.5.dp.toPx(), u)
+              drawCircle(USER_DOT_BLUE, 6.dp.toPx(), u)
+            }
           }
-          FilledTonalIconButton(
-            onClick = { goToMe(animate = true) },
+          if (center != null) {
+            Surface(
+              shape = CircleShape,
+              color = if (editing) {
+                MaterialTheme.colorScheme.primaryContainer
+              } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+              },
+              contentColor = if (editing) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+              } else {
+                MaterialTheme.colorScheme.onSurface
+              },
+              shadowElevation = 2.dp,
+              modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp)
+                .then(
+                  if (editing) Modifier.clickable { editing = false; tick() } else Modifier,
+                ),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+              ) {
+                Text(
+                  stringResource(if (editing) R.string.place_drag_to_move else R.string.place_tap_to_move),
+                  style = MaterialTheme.typography.labelMedium,
+                )
+                if (editing) {
+                  Icon(Icons.Rounded.Check, stringResource(R.string.done), modifier = Modifier.size(16.dp))
+                }
+              }
+            }
+          }
+          Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-          ) { Icon(Icons.Rounded.MyLocation, stringResource(R.string.place_my_location)) }
-          Text(
-            "© OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
+          ) {
+            FilledTonalIconButton(onClick = { tick(); satellite = !satellite }) {
+              Icon(
+                if (satellite) Icons.Rounded.Map else Icons.Rounded.SatelliteAlt,
+                stringResource(if (satellite) R.string.place_map_standard else R.string.place_map_satellite),
+              )
+            }
+            FilledTonalIconButton(onClick = { goToMe(animate = true) }) {
+              Icon(Icons.Rounded.MyLocation, stringResource(R.string.place_my_location))
+            }
+          }
+          Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-          )
+          ) {
+            Text(
+              if (satellite) "© Esri" else "© OpenFreeMap · © OpenStreetMap",
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.labelLarge)
           StepSlider(radius, MIN_RADIUS_M..2000, step = 10) {
             radius = it
-            updateRadius()
           }
           OutlinedTextField(
             value = label,
@@ -449,15 +844,101 @@ private fun PlacePicker(initial: Place?, existing: List<Place>, onDismiss: () ->
   }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
-private fun MapLibreView(onReady: (MapLibreMap) -> Unit) {
+private fun MapLibreView(
+  editing: Boolean,
+  circleCenter: Offset?,
+  circleRadiusPx: Float,
+  minHitRadiusPx: Float,
+  onReady: (MapLibreMap) -> Unit,
+  onDragCircle: (LatLng) -> Unit,
+  onTapMap: (LatLng) -> Unit,
+) {
   val context = LocalContext.current
   val lifecycle = LocalLifecycleOwner.current.lifecycle
+  val latestEditing by rememberUpdatedState(editing)
+  val latestCircleCenter by rememberUpdatedState(circleCenter)
+  val latestCircleRadiusPx by rememberUpdatedState(circleRadiusPx)
+  val latestOnDragCircle by rememberUpdatedState(onDragCircle)
+  val latestOnTapMap by rememberUpdatedState(onTapMap)
+  var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+
   // TextureView: a SurfaceView punches a hole through the dialog window to the screen behind it.
   val view = remember {
     MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply { onCreate(null) }
   }
   DisposableEffect(lifecycle) {
+    val dragSlop = ViewConfiguration.get(context).scaledTouchSlop * 0.5f
+    var downInside = false
+    var draggingCircle = false
+    var sendingCancel = false
+    var downX = 0f
+    var downY = 0f
+    var grabOffsetX = 0f
+    var grabOffsetY = 0f
+
+    view.setOnTouchListener { v, event ->
+      if (sendingCancel) return@setOnTouchListener false
+      val m = mapRef ?: return@setOnTouchListener false
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          draggingCircle = false
+          val c = latestCircleCenter
+          if (latestEditing && c != null && isPointInCircle(event.x, event.y, c.x, c.y, latestCircleRadiusPx, minHitRadiusPx)) {
+            downInside = true
+            downX = event.x
+            downY = event.y
+            grabOffsetX = event.x - c.x
+            grabOffsetY = event.y - c.y
+          } else {
+            downInside = false
+          }
+          false
+        }
+        MotionEvent.ACTION_POINTER_DOWN -> {
+          // Multi-touch (pinch to zoom) always goes to the map.
+          if (!draggingCircle) downInside = false
+          false
+        }
+        MotionEvent.ACTION_MOVE -> {
+          if (!downInside || event.pointerCount > 1) return@setOnTouchListener draggingCircle
+          if (!draggingCircle && hypot(event.x - downX, event.y - downY) > dragSlop) {
+            draggingCircle = true
+            latestCircleCenter?.let { c ->
+              grabOffsetX = downX - c.x
+              grabOffsetY = downY - c.y
+            }
+            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            sendingCancel = true
+            try {
+              v.onTouchEvent(cancel)
+            } finally {
+              sendingCancel = false
+              cancel.recycle()
+            }
+          }
+          if (draggingCircle) {
+            val maxW = v.width.toFloat().coerceAtLeast(1f)
+            val maxH = v.height.toFloat().coerceAtLeast(1f)
+            val targetX = (event.x - grabOffsetX).coerceIn(0f, maxW)
+            val targetY = (event.y - grabOffsetY).coerceIn(0f, maxH)
+            latestOnDragCircle(m.projection.fromScreenLocation(PointF(targetX, targetY)))
+            true
+          } else {
+            false
+          }
+        }
+        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+          val wasDragging = draggingCircle
+          downInside = false
+          draggingCircle = false
+          wasDragging
+        }
+        else -> false
+      }
+    }
+
     val observer = LifecycleEventObserver { _, e ->
       when (e) {
         Lifecycle.Event.ON_START -> view.onStart()
@@ -468,8 +949,16 @@ private fun MapLibreView(onReady: (MapLibreMap) -> Unit) {
       }
     }
     lifecycle.addObserver(observer)
-    view.getMapAsync(onReady)
+    view.getMapAsync { m ->
+      mapRef = m
+      m.addOnMapClickListener { latLng ->
+        latestOnTapMap(latLng)
+        true
+      }
+      onReady(m)
+    }
     onDispose {
+      view.setOnTouchListener(null)
       lifecycle.removeObserver(observer)
       view.onPause()
       view.onStop()

@@ -14,6 +14,8 @@ import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,5 +62,27 @@ class PlacesEditorTest {
     assertEquals(home.identity(), profile().places.last().identity())
     compose.onNodeWithText("Everywhere else").performClick()
     assertEquals(PlaceMode.BLOCK_EVERYWHERE_BUT_HERE, profile().placeMode)
+  }
+
+  @Test fun `zoom adapts to place radius and zooms closer than the old fixed level for small places`() {
+    val z100 = zoomForRadius(latitude = 45.0, radiusMeters = 100, viewportDp = 400f)
+    val z150 = zoomForRadius(latitude = 45.0, radiusMeters = 150, viewportDp = 400f)
+    val z500 = zoomForRadius(latitude = 45.0, radiusMeters = 500, viewportDp = 400f)
+    val z2000 = zoomForRadius(latitude = 45.0, radiusMeters = 2000, viewportDp = 400f)
+    assertTrue("Expected 150m zoom ($z150) > 15.5", z150 > 15.5)
+    assertTrue("Smaller radius zooms closer", z100 > z150 && z150 > z500 && z500 > z2000)
+    assertTrue("Clamped within valid zoom bounds", z2000 >= 11.0 && z100 <= 18.0)
+  }
+
+  @Test fun `tapping inside the circle unlocks editing and tapping outside locks it`() {
+    assertTrue(isPointInCircle(x = 120f, y = 100f, centerX = 100f, centerY = 100f, radiusPx = 50f, minHitRadiusPx = 40f))
+    assertFalse(isPointInCircle(x = 160f, y = 100f, centerX = 100f, centerY = 100f, radiusPx = 50f, minHitRadiusPx = 40f))
+    // When zoomed out (small visual radius), minimum hit target still allows tapping the circle.
+    assertTrue(isPointInCircle(x = 130f, y = 100f, centerX = 100f, centerY = 100f, radiusPx = 8f, minHitRadiusPx = 40f))
+
+    assertTrue(nextEditingStateOnTap(currentlyEditing = false, tappedInside = true))
+    assertFalse(nextEditingStateOnTap(currentlyEditing = false, tappedInside = false))
+    assertTrue(nextEditingStateOnTap(currentlyEditing = true, tappedInside = true))
+    assertFalse(nextEditingStateOnTap(currentlyEditing = true, tappedInside = false))
   }
 }

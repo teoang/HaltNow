@@ -199,7 +199,13 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         }
         WizardStep.PLACES -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
-          PlacesEditor(profile, state.savedPlaces(), { profile = it }, modifier = Modifier.padding(top = 8.dp))
+          PlacesEditor(
+            profile,
+            state.savedPlaces(),
+            { profile = it },
+            modifier = Modifier.padding(top = 8.dp),
+            lessPreciseLocation = state.settings.lessPreciseLocation,
+          )
         }
         // Display settings is available during creation too (#66), keeping Options' scroll position (#67).
         WizardStep.OPTIONS -> SubpageStack(if (dndDisplay) listOf("options", "dnd_display") else listOf("options")) { page ->

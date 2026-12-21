@@ -201,7 +201,15 @@ fun ProfileScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
           WhenEditor(draft, edit, status, isPending = isPending)
         }
         section == Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-          PlacesEditor(draft, state.savedPlaces(), edit, status, Modifier.padding(top = 8.dp), isPending = isPending)
+          PlacesEditor(
+            draft,
+            state.savedPlaces(),
+            edit,
+            status,
+            Modifier.padding(top = 8.dp),
+            isPending = isPending,
+            lessPreciseLocation = state.settings.lessPreciseLocation,
+          )
         }
         section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
           OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)

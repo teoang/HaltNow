@@ -67,6 +67,7 @@ class PlaceTracker(private val context: Context) {
   internal val isSystemFallbackActive: Boolean get() = systemFallback
   internal var currentLocationRequests: Int = 0
     private set
+  internal fun lastFix(): Fix? = fix
 
   /** Whether the phone's location settings let geofences work, as Google's settings check says. */
   @Volatile var settingsOk = true

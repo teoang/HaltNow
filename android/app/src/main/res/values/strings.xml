@@ -253,6 +253,10 @@
     <string name="place_new">New place on the map</string>
     <string name="place_none">Blocks wherever you are. Add places to block only there, or everywhere except there.</string>
     <string name="place_my_location">My location</string>
+    <string name="place_map_satellite">Satellite view</string>
+    <string name="place_map_standard">Map view</string>
+    <string name="place_tap_to_move">Tap inside the circle to move it</string>
+    <string name="place_drag_to_move">Drag the circle to move it</string>
     <string name="place_mode_here">Only in these places</string>
     <string name="place_mode_elsewhere">Everywhere else</string>
     <string name="place_radius">Radius: %1$d m</string>

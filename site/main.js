@@ -121,7 +121,7 @@ function later(host, done, undo) {
   }
   sw.onclick = () => {
     if (!card.classList.contains('on')) { mood(fuzz, 'calm'); return set('on', 'Back on at once. Stricter never waits.') }
-    attempt(); set('wait', `It turns off in ${NAMES[delay]}. Here, that takes 10 seconds.`); mood(fuzz, 'hungry'); end = performance.now() + LONG * 1000; tick(); $('#cancel').focus({ preventScroll: true })
+    attempt(); set('wait', `It turns off in ${NAMES[delay]}.`); mood(fuzz, 'hungry'); end = performance.now() + LONG * 1000; tick(); $('#cancel').focus({ preventScroll: true })
   }
   $('#cancel').onclick = () => { set('on', 'Cancelled. The apps stay blocked.'); mood(fuzz, 'happy'); setTimeout(() => { if (!end) mood(fuzz, 'calm') }, 1600); sw.focus({ preventScroll: true }) }
   $$('[name=delay]').forEach(r => { r.onchange = () => { delay = +r.value; $$('.mine').forEach(m => { m.textContent = NAMES[delay] }); says.textContent = delay === 30 ? 'A good way to get to know it.' : delay === 604800 ? 'A whole week. Brave.' : `${NAMES[delay]} between you and a bad idea.` } })

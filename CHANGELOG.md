@@ -4,6 +4,18 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.14 — 2026-12-22
+
+### New features
+
+### Improvements
+- The block banner shows faster
+- Changing a place's position or radius now updates it in every profile that uses it
+- The map opens in `Satellite view` when you choose a place
+- The ongoing notification also shows how much of your day the screen was on, and how many times you unlocked your phone
+
+### Bug fixes
+
 ## 0.2.13 — 2026-12-22
 
 ### New features

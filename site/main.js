@@ -30,7 +30,7 @@ const links = $$('.bar a[href^="#"]'), spots = links.map(a => $(a.hash)); let he
 function read() {
   due = 0
   if (!calm) document.documentElement.style.setProperty('--turn', (scrollY * .03).toFixed(1))
-  const now = spots.reduce((best, s, i) => s.getBoundingClientRect().top < innerHeight * .5 ? i : best, 0)
+  const now = spots.reduce((best, s, i) => links[i].offsetParent && s.getBoundingClientRect().top < innerHeight * .5 ? i : best, 0)
   if (now !== here) { here = now; links.forEach((a, i) => i === now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')) }
 }
 addEventListener('scroll', () => { due ||= requestAnimationFrame(read) }, { passive: true }); read()
@@ -170,19 +170,4 @@ function cover(page, done) {
 // ---- who tells you no
 $$('[name=guard]').forEach(r => { r.onchange = () => { $('#line').textContent = r.dataset.line; $$('.who').forEach(w => w.classList.toggle('on', w.dataset.who === r.value)) } })
 
-// ---- limits, sections, emergency
-{
-  const m = $('.meter input'), out = $('.meter output')
-  m.oninput = () => { const v = +m.value; m.style.setProperty('--v', v / 30 * 100 + '%'); out.textContent = v < 30 ? `${v} of 30 min` : 'Instagram is blocked until tomorrow'; $('.limit').classList.toggle('done', v >= 30) }; m.oninput()
-  $$('.parts .switch').forEach(s => { s.onclick = () => {
-    if (s.getAttribute('aria-checked') !== 'true') { s.setAttribute('aria-checked', true); return }
-    const ready = () => { s.disabled = false; s.focus({ preventScroll: true }) }
-    s.disabled = true; later(s.closest('li'), () => { s.setAttribute('aria-checked', false); ready() }, ready)
-  } })
-  const sos = $('#sos')
-  sos.onclick = () => {
-    if (sos.dataset.s) return
-    let n = 20; sos.dataset.s = 'open'; sos.textContent = `Everything is open for ${n} s`
-    const t = setInterval(() => { if (--n > 0) { sos.textContent = `Everything is open for ${n} s`; return } clearInterval(t); sos.dataset.s = 'rest'; sos.textContent = 'Next one in 6 hours'; setTimeout(() => { delete sos.dataset.s; sos.textContent = 'Emergency mode (20 s)' }, 5000) }, 1000)
-  }
-}
+export { $, $$, calm, two, mood, delay, NAMES, later, cover }

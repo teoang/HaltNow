@@ -118,7 +118,7 @@ When: only with Prevent bypasses mode.
 
 Has one job: Android won’t uninstall HaltNow while it’s on. HaltNow asks for no other admin power, so it can’t lock or erase your phone.
 
-Without it, **Prevent bypasses mode** is weaker.
+Without it, everything else works the same.
 
 #### Install unknown apps
 
@@ -180,11 +180,7 @@ Yes, [all of it](https://github.com/teoang/HaltNow). The PolyForm Strict license
 
 #### Which phones does it work on?
 
-Android 17 or newer. It’s built and tested on Pixel phones. Other brands change Android’s settings pages, so some protections may behave differently there.
-
-#### Why does my phone have to be in English?
-
-HaltNow recognizes some of Android’s settings pages by their words, and for now it only knows the English ones. More languages are planned.
+Android 17 or newer, with the phone in English. It’s built and tested on Pixel phones.
 
 #### Why isn’t it on the Play Store?
 

@@ -288,3 +288,4 @@ footer{flex-direction:column;align-items:flex-start}footer nav{flex-direction:co
 .dumb .on{flex-wrap:wrap}.dumb .on .locked,.parts .locked{flex:1 0 100%;margin-top:0}
 #stop:disabled{opacity:.4;cursor:default}
 .parts li{flex-wrap:wrap}.parts .locked{height:54px;font-size:17px;padding-left:18px}.parts .locked button{height:38px;padding:0 16px;font-size:16px}
+@media(max-width:899px){.locked{font-size:16px;letter-spacing:-.01em;padding-left:16px;gap:8px}.locked span{white-space:nowrap}.locked button{padding:0 14px;font-size:15px}}

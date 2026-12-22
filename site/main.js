@@ -35,6 +35,32 @@ function read() {
 }
 addEventListener('scroll', () => { due ||= requestAnimationFrame(read) }, { passive: true }); read()
 
+// ---- every time you try to turn something off, for the last line of the page
+let tried = 0
+const attempt = () => { const t = $('#tally'); tried++; t.hidden = false; t.textContent = `You tried to get around it ${tried === 1 ? 'once' : tried === 2 ? 'twice' : tried + ' times'} on this page. It’s still on.` }
+
+// ---- the switch in the title: Hal puts it back
+{
+  const box = $('.big'), sw = $('button', box), nope = $('.nope', box), hal = $('.pusher', box), LINES = ['Nope.', 'Nice try.', 'Still on.', 'Not today.', 'Sorry, Dave.', 'All day long.']
+  let n = 0, busy = false; const wait = ms => new Promise(r => setTimeout(r, calm ? ms / 3 : ms))
+  sw.onclick = async () => {
+    if (busy) return
+    busy = true; box.classList.add('tried'); attempt(); sw.setAttribute('aria-checked', false); await wait(420)
+    mood(hal, 'guard'); box.classList.add('up'); await wait(520)
+    nope.textContent = LINES[n++ % LINES.length]; box.classList.add('push'); sw.setAttribute('aria-checked', true); await wait(260)
+    mood(hal, 'happy'); await wait(1500); box.classList.remove('up', 'push'); await wait(350); busy = false
+  }
+}
+
+// ---- they like being touched
+document.addEventListener('pointerdown', e => {
+  const m = e.target.closest?.('.mon'); if (!m || calm) return
+  m.animate([{ scale: '1 1' }, { scale: '1.1 .84' }, { scale: '.95 1.08' }, { scale: '1.03 .97' }, { scale: '1 1' }], { duration: 560, easing: 'ease-out' })
+  if (!m.dataset.was) { m.dataset.was = m.dataset.mood; mood(m, 'happy'); setTimeout(() => { if (m.dataset.mood === 'happy') mood(m, m.dataset.was); delete m.dataset.was }, 1300) }
+  const h = document.createElement('span'); h.className = 'love'; h.style.left = e.pageX + 'px'; h.style.top = e.pageY + 'px'; h.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20.500S3 15.300 3 9.200A4.700 4.700 0 0 1 12 7.300a4.700 4.700 0 0 1 9 1.900c0 6.100-9 11.300-9 11.300z" fill="currentColor"/></svg>'
+  document.body.append(h); h.onanimationend = () => h.remove()
+})
+
 // ---- films
 function roll(v) { if (near.has(v) && !v.hidden && !calm) v.play().catch(() => {}); else v.pause() }
 $$('video').forEach(v => { if (calm) v.controls = true; seen.observe(v) })
@@ -61,6 +87,7 @@ const span = s => {
 }
 /** Puts a "Locked for" row in host. done runs when the time is up, undo on Cancel. Returns a way to take the row away. */
 function later(host, done, undo) {
+  attempt()
   const row = $('.wait .locked').cloneNode(true), mine = delay, end = performance.now() + LONG * 1000, text = $('span', row), line = $('i', row)
   $$('[id]', row).forEach(e => e.removeAttribute('id')); host.append(row)
   let on = true
@@ -94,7 +121,7 @@ function later(host, done, undo) {
   }
   sw.onclick = () => {
     if (!card.classList.contains('on')) { mood(fuzz, 'calm'); return set('on', 'Back on at once. Stricter never waits.') }
-    set('wait', `It turns off in ${NAMES[delay]}. Here, that takes 10 seconds.`); mood(fuzz, 'hungry'); end = performance.now() + LONG * 1000; tick(); $('#cancel').focus({ preventScroll: true })
+    attempt(); set('wait', `It turns off in ${NAMES[delay]}. Here, that takes 10 seconds.`); mood(fuzz, 'hungry'); end = performance.now() + LONG * 1000; tick(); $('#cancel').focus({ preventScroll: true })
   }
   $('#cancel').onclick = () => { set('on', 'Cancelled. The apps stay blocked.'); mood(fuzz, 'happy'); setTimeout(() => { if (!end) mood(fuzz, 'calm') }, 1600); sw.focus({ preventScroll: true }) }
   $$('[name=delay]').forEach(r => { r.onchange = () => { delay = +r.value; $$('.mine').forEach(m => { m.textContent = NAMES[delay] }); says.textContent = delay === 30 ? 'A good way to get to know it.' : delay === 604800 ? 'A whole week. Brave.' : `${NAMES[delay]} between you and a bad idea.` } })
@@ -158,7 +185,7 @@ function cover(page, done) {
   const over = () => { const a = icon.getBoundingClientRect(), b = bin.getBoundingClientRect(), cx = a.left + a.width / 2, cy = a.top + a.height * .35; return cx > b.left - 10 && cx < b.right + 14 && cy > b.top - 40 && cy < b.bottom + 24 }
   function home() { icon.classList.add('back'); icon.classList.remove('drag'); drops.classList.remove('on'); bin.classList.remove('hot'); setTimeout(() => icon.classList.remove('back'), 500) }
   function gone() {
-    busy = true; home(); dialog.hidden = false
+    busy = true; attempt(); home(); dialog.hidden = false
     setTimeout(() => { dialog.hidden = true; mood(hal, 'calm'); says.textContent = LINES[tries++ % LINES.length]; cover(page, () => { busy = false; icon.focus({ preventScroll: true }) }); setTimeout(() => mood(hal, 'guard'), 1100) }, 900)
   }
   icon.onpointerdown = e => { if (busy) return; e.preventDefault(); held = true; x = e.clientX; y = e.clientY; icon.setPointerCapture(e.pointerId); icon.classList.remove('idle', 'back'); icon.classList.add('drag'); drops.classList.add('on'); says.textContent = 'Now drop it on Uninstall.' }

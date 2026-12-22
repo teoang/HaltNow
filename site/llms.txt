@@ -1,0 +1,34 @@
+# HaltNow
+
+> An Android blocker you can’t just turn off in a weak moment. No passwords. No workarounds. Just time.
+
+Most blockers have an off button, and in a weak moment you press it. HaltNow puts time between you and that button.
+
+- Platform: Android 17 or newer, with the phone in English. Built and tested on Pixel phones.
+- Price: free, with no ads and no account.
+- Where to get it: an APK on GitHub. It is not on the Play Store.
+- License: source-available, PolyForm Strict 1.0.0. You can read and use the code, not redistribute it or release modified versions.
+- Privacy: no server of its own. Crash reports and usage numbers are off by default.
+
+## How it works
+
+You choose a `Time delay`, from seconds to 7 days. Then there are three rules:
+
+| Rule | When you… | HaltNow… |
+|---|---|---|
+| R1 | make a rule stricter | applies it at once |
+| R2 | make a rule looser | applies it after your delay |
+| R3 | change your mind while waiting | cancels it in one tap |
+
+Turning a profile off, unblocking an app, and uninstalling with `Prevent bypasses mode` on are all R2.
+
+## Links
+
+- [Website](https://teoang.github.io/HaltNow/): the page for people, with things to try
+- [Full text of the website](https://teoang.github.io/HaltNow/index.md): everything on the page, in Markdown
+- [Source code](https://github.com/teoang/HaltNow): the whole Android app, in Kotlin
+- [README](https://github.com/teoang/HaltNow/blob/main/README.md)
+- [What’s new](https://github.com/teoang/HaltNow/blob/main/CHANGELOG.md): release notes of every version
+- [Download the latest APK](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk)
+- [License](https://github.com/teoang/HaltNow/blob/main/LICENSE.md): PolyForm Strict 1.0.0
+- [Report a problem](https://github.com/teoang/HaltNow/issues)

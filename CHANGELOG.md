@@ -4,6 +4,32 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.12 — 2026-12-22
+
+### New features
+- `Copy profile`
+- `Satellite view` and your live position when you choose a place
+- `Cancel all` waiting changes at once
+- Your profiles and settings are included in Android's backup
+
+### Improvements
+- Places are much more reliable
+- Place blocks use less battery
+- Place blocks also apply while `Location Accuracy` is off
+- Screen time in `Statistics` is closer to Digital Wellbeing
+- New map with a dark theme
+- More reliable blocking in split screen
+- Blocks start and end right on time
+- Restored profiles start off, so you can review them first
+- Clearer `Privacy` text
+- Stronger `Prevent bypasses mode`
+
+### Bug fixes
+- Fixed daily limits after a clock change
+- Fixed some permission screens blocked by `Prevent bypasses mode`
+- Fixed blocks around daylight saving time changes
+- Fixed profile times that could be saved empty
+
 ## 0.2.11 — 2026-12-21
 
 ### New features

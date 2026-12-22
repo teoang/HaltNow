@@ -25,8 +25,12 @@ class AdminReceiver : DeviceAdminReceiver() {
         .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component(context))
         .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.admin_explanation))
 
-    /** Removes our own admin (allowed for the app itself), used when uninstall is unlocked. */
+    /**
+     * Removes our own admin (allowed for the app itself), used when uninstall is unlocked. Android
+     * throws if it is already gone, as after Prevent bypasses mode turns off.
+     */
     fun remove(context: Context) {
+      if (!isActive(context)) return
       context.getSystemService(DevicePolicyManager::class.java)?.removeActiveAdmin(component(context))
     }
 
@@ -35,7 +39,7 @@ class AdminReceiver : DeviceAdminReceiver() {
      * delayed turn-off or backup restore in the background doesn't leave HaltNow non-uninstallable.
      */
     fun sync(context: Context, state: AppState) {
-      if (state.settings.onboardingDone && !state.settings.preventBypasses && isActive(context)) {
+      if (state.settings.onboardingDone && !state.settings.preventBypasses) {
         remove(context)
       }
     }

@@ -22,6 +22,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
@@ -35,7 +36,6 @@ import com.google.android.gms.location.Priority
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Fix
-import io.github.teoang.haltnow.core.Geo
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceCheck
 import io.github.teoang.haltnow.core.PlaceKnowledge
@@ -52,14 +52,14 @@ import java.util.concurrent.ConcurrentHashMap
  * With Google Play services, each place of an active (enabled, non-empty, in-schedule,
  * non-vacation) profile is a geofence (#56). Google's reports only wake HaltNow up: [PlaceCheck]
  * decides, and has the whole algorithm in pseudocode. GPS is used for a few seconds, and only
- * while there is a doubt. With the screen on, a location from Wi-Fi and mobile networks every few
- * minutes catches the crossings Google misses. The last inside or outside of each place is saved,
- * so a restart or a geofence error doesn't lose it.
+ * while there is a doubt. Outside but maybe near a place, with the screen on, locations from Wi-Fi
+ * and mobile networks catch the entries Google misses. The last inside or outside of each place is
+ * saved, so a restart or a geofence error doesn't lose it.
  *
  * "Use a less precise location function" works without Google: Android's own fused provider,
  * asked every 3 minutes while a profile with places is in its window (paused with the screen off
  * unless an active profile with places uses DND, hidden notifications, or pause playback).
- * [PlaceCheck] decides on each of those locations too, with no checks in between.
+ * [PlaceCheck] decides on each of those locations too.
  *
  * No permission, location off, location settings Google says geofences can't work with (Google
  * Location Accuracy off, for one) or nothing known yet: the status is unknown, and unknown blocks.
@@ -87,6 +87,9 @@ class PlaceTracker(private val context: Context) {
   private var checkEndsAt = 0L
   private var lastRegister = 0L
 
+  // Circles the phone was outside of, until the current check can't tell anymore: then unknown.
+  private val unsure = mutableSetOf<String>()
+
   @Volatile private var running: Source? = null
   private var systemFallback = false
 
@@ -97,18 +100,22 @@ class PlaceTracker(private val context: Context) {
   internal var hasMotionSensor = motionSensor != null
   private var moved = true
 
-  // Locations from Wi-Fi and mobile networks with the screen on, and when one last said anything.
-  // [ambientEvery] and [systemEvery] are the intervals asked for, 0 when off.
-  private var ambientEvery = 0L
+  // When to ask next for a location from Wi-Fi and mobile networks; 0 asks at once.
+  private var nextAskAt = 0L
+  private var last: Reading? = null
+
+  // Without Google: the interval asked for (0 when off), until when it's the fast one, and when a
+  // location last came.
   private var systemEvery = 0L
   private var systemFastUntil = 0L
   private var lastHeard = 0L
-  private var last: Reading? = null
 
   internal val isTracking: Boolean get() = running != null
   internal val isSystemFallbackActive: Boolean get() = systemFallback
   internal val isChecking: Boolean get() = checkEndsAt != 0L
   internal var checksStarted: Int = 0
+    private set
+  internal var asksMade: Int = 0
     private set
   internal fun lastFix(): Fix? = fix
   internal fun isInside(id: String): Boolean? = known[id]?.inside
@@ -181,8 +188,8 @@ class PlaceTracker(private val context: Context) {
       }
       syncGeofences(places, needsFallbackNow)
       track(places)
-      syncAmbient(screenOn && locationOn())
       checkIfDue(needsFallbackNow)
+      askIfNear(screenOn)
     }
     // Location turned off, permission removed: no location arrives to say so.
     changed()
@@ -195,7 +202,6 @@ class PlaceTracker(private val context: Context) {
       Source.GOOGLE -> {
         runCatching { LocationServices.getGeofencingClient(context).removeGeofences(geofenceIntent(context)) }
         stopSystemFallback()
-        syncAmbient(false)
         watched = emptySet()
         reports.clear()
         doubts.clear()
@@ -207,6 +213,8 @@ class PlaceTracker(private val context: Context) {
     }
     fix = null
     last = null
+    nextAskAt = 0L
+    unsure.clear()
     tracked = emptyMap()
     lastRegister = 0L
     motionSensor?.let { sensors?.cancelTriggerSensor(motion, it) }
@@ -311,7 +319,6 @@ class PlaceTracker(private val context: Context) {
     Log.d(TAG, "Geofence ${if (entered) "entered" else "left"}: ${ids.size}")
     if (location?.isMock == true) return
     val reading = location?.let(::reading)
-    if (reading != null) lastHeard = SystemClock.elapsedRealtime()
     val places = allPlaces()
     ids.forEach { id ->
       val place = places[id] ?: return@forEach
@@ -321,7 +328,7 @@ class PlaceTracker(private val context: Context) {
       val after = when {
         entered -> PlaceCheck.entered(place, before, reading)
         before.inside == false -> before.copy(proven = true)
-        reading != null -> check(place, before, reading)
+        reading != null -> PlaceCheck.check(place, before, reading)
         else -> before.copy(proven = false)
       }
       learn(id, after)
@@ -358,7 +365,10 @@ class PlaceTracker(private val context: Context) {
   /** Saves what is now known, and keeps checking while it's not proven or Google disagrees. */
   private fun learn(id: String, now: PlaceKnowledge, mayDoubt: Boolean = true) {
     val before = known.put(id, now)
-    if (now.proven) watchMotion()
+    if (now.proven) {
+      unsure.remove(id)
+      watchMotion()
+    }
     if (now.inside != null && now.inside != before?.inside) saved.edit().putBoolean(id, now.inside!!).apply()
     val agreed = reports[id].let { it == null || it == now.inside }
     if (now.proven && agreed) doubts.remove(id) else if (mayDoubt) doubt(setOf(id))
@@ -381,8 +391,22 @@ class PlaceTracker(private val context: Context) {
     tracked = emptyMap()
     reports.clear()
     doubts.clear()
+    unsure.clear()
     endCheck()
     cancelAlarm()
+  }
+
+  /** Outside can't be proven anymore for the [unsure] places: unknown, on disk too, and it blocks. */
+  private fun forgetUnsure() {
+    val lost = unsure.filterTo(mutableSetOf()) { known[it]?.inside == false }
+    unsure.clear()
+    if (lost.isEmpty()) return
+    Log.d(TAG, "No longer sure to be outside: ${lost.size}")
+    saved.edit().apply { lost.forEach { known[it] = PlaceKnowledge(); remove(it) } }.apply()
+    if (running == Source.GOOGLE) {
+      doubts.addAll(lost)
+      checksDone = 0
+    }
   }
 
   /** The first check is due right away; a place already in doubt keeps its waits. */
@@ -395,27 +419,12 @@ class PlaceTracker(private val context: Context) {
   /** After a location or a report that left a doubt. An older doubt keeps its waits. */
   private fun startCheckOrWait() {
     if (running != Source.GOOGLE || isChecking) return
-    val now = SystemClock.elapsedRealtime()
-    val confirm = confirmAt()
-    when {
-      confirm != null && confirm - now <= CHECK_MS -> startCheck()
-      // Still, the location is likely wrong, and GPS would say the same: wait for the next one.
-      nextCheckAt == 0L && (confirm == null || moved) -> startCheck()
-      nextCheckAt == 0L -> planNextCheck()
-      nextCheckAt <= now -> if (isWorthChecking()) startCheck()
-      // Only ever sooner: locations that keep coming must not put the check off.
-      confirm != null && confirm < nextCheckAt -> planNextCheck()
-    }
+    if (nextCheckAt <= SystemClock.elapsedRealtime() && (nextCheckAt == 0L || isWorthChecking())) startCheck()
   }
-
-  /** When one more location can settle a doubt. */
-  private fun confirmAt(): Long? = doubts.mapNotNull { known[it]?.confirmAt }.minOrNull()
 
   /** [needed]: the screen is on, or a profile acts with it off. */
   private fun checkIfDue(needed: Boolean) {
     val now = SystemClock.elapsedRealtime()
-    // No network to tell where the phone is (airplane mode), and it isn't where it was.
-    if (needed && ambientEvery != 0L && moved && doubts.isEmpty() && now - lastHeard > 2 * ambientEvery) doubt(tracked.keys)
     if (isChecking) {
       if (now >= checkEndsAt) finishCheck()
     } else if (doubts.isNotEmpty() && now >= nextCheckAt && (nextCheckAt == 0L || needed && isWorthChecking())) {
@@ -424,7 +433,7 @@ class PlaceTracker(private val context: Context) {
   }
 
   /** Again and again, GPS has nothing new to say about a phone still where it was inside. */
-  private fun isWorthChecking() = moved || confirmAt() != null || doubts.any { known[it]?.inside != true }
+  private fun isWorthChecking() = moved || doubts.any { known[it]?.inside != true }
 
   /**
    * A few readings at high accuracy, until they settle every doubt or time runs out. One reading
@@ -455,9 +464,8 @@ class PlaceTracker(private val context: Context) {
     if (running != Source.GOOGLE) return
     val reading = reading(l) ?: return
     fix = fixOf(l)
-    lastHeard = SystemClock.elapsedRealtime()
     val ids = doubts.toList()
-    ids.forEach { id -> tracked[id]?.let { learn(id, check(it, known[id] ?: PlaceKnowledge(), reading)) } }
+    ids.forEach { id -> tracked[id]?.let { learn(id, PlaceCheck.check(it, known[id] ?: PlaceKnowledge(), reading)) } }
     if (isChecking && ids.all { known[it]?.proven == true }) finishCheck()
     changed()
   }
@@ -470,16 +478,14 @@ class PlaceTracker(private val context: Context) {
 
   private fun finishCheck() {
     endCheck()
+    forgetUnsure()
     checksDone++
     planNextCheck()
   }
 
   private fun planNextCheck() {
     if (doubts.isEmpty()) return cancelAlarm()
-    val now = SystemClock.elapsedRealtime()
-    val retry = now + PlaceCheck.retryDelayMs(checksDone)
-    val confirm = confirmAt()
-    nextCheckAt = if (confirm != null && confirm > now) confirm else retry
+    nextCheckAt = SystemClock.elapsedRealtime() + PlaceCheck.retryDelayMs(checksDone)
     setAlarm(nextCheckAt)
   }
 
@@ -499,56 +505,54 @@ class PlaceTracker(private val context: Context) {
     runCatching { context.getSystemService(AlarmManager::class.java).cancel(alarm) }
   }
 
-  // ---- With Google: crossings it misses ----
+  // ---- With Google: entries it misses ----
 
-  private val ambientCallback = object : LocationCallback() {
-    override fun onLocationResult(result: LocationResult) {
-      result.lastLocation?.let(::onAmbient)
-    }
+  /** Places the phone was outside of and may be coming back to. */
+  private fun maybeNear(): Set<String> {
+    val now = SystemClock.elapsedRealtime()
+    return tracked.filter { (id, place) -> known[id]?.inside == false && PlaceCheck.maybeNear(place, last, now) }.keys
   }
 
-  /** How often to look for crossings. An entry seen late leaves apps open: near a place, sooner. */
-  private fun interval(): Long {
-    val r = last
-    val near = tracked.any { (id, p) ->
-      known[id]?.inside == false && (r == null ||
-        Geo.distanceMeters(p.latitude, p.longitude, r.latitude, r.longitude) - p.radiusMeters - r.accuracyMeters < NEAR_METERS)
-    }
-    return if (near) NEAR_INTERVAL_MS else INTERVAL_MS
-  }
-
-  /** Wi-Fi and mobile networks only: no GPS, almost no battery next to the screen. */
+  /** An entry seen late leaves apps open: asks when the screen turns on, then every [ASK_MS]. */
   @SuppressLint("MissingPermission")
-  private fun syncAmbient(on: Boolean) {
-    val every = if (on) interval() else 0L
-    if (every == ambientEvery) return
-    if (ambientEvery == 0L) lastHeard = SystemClock.elapsedRealtime()
-    ambientEvery = every
-    val client = LocationServices.getFusedLocationProviderClient(context)
+  private fun askIfNear(screenOn: Boolean) {
+    if (!screenOn) nextAskAt = 0L
+    val now = SystemClock.elapsedRealtime()
+    if (!screenOn || !locationOn() || isChecking || now < nextAskAt || maybeNear().isEmpty()) return
+    nextAskAt = now + ASK_MS
+    asksMade++
+    // No GPS, almost no battery next to the screen.
+    val request = CurrentLocationRequest.Builder()
+      .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+      .setMaxUpdateAgeMillis(ASK_MAX_AGE_MS)
+      .setDurationMillis(ASK_WAIT_MS)
+      .build()
     runCatching {
-      if (!on) client.removeLocationUpdates(ambientCallback)
-      else {
-        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, every)
-          .setMinUpdateIntervalMillis(AMBIENT_MIN_MS)
-          .setMaxUpdateAgeMillis(AMBIENT_MIN_MS)
-          .build()
-        client.requestLocationUpdates(request, ambientCallback, Looper.getMainLooper())
-      }
-    }.onFailure { Log.w(TAG, "Network locations not available", it) }
+      LocationServices.getFusedLocationProviderClient(context).getCurrentLocation(request, null)
+        .addOnSuccessListener(::onAsked)
+        .addOnFailureListener { onAsked(null) }
+    }.onFailure { Log.w(TAG, "Network location not available", it) }
   }
 
-  /** Counts only if it says something new: a rough one is no reason to turn GPS on. */
-  internal fun onAmbient(l: Location) {
+  /**
+   * The location asked for, or null if none came. If it doesn't say where the phone is, and the
+   * phone has moved since it was surely outside, only GPS can tell.
+   */
+  internal fun onAsked(l: Location?) {
     if (running != Source.GOOGLE || isChecking) return
-    val reading = reading(l) ?: return
-    lastHeard = SystemClock.elapsedRealtime()
-    for ((id, place) in tracked) {
+    val reading = l?.let(::reading)
+    // Without a location, only the places near enough to have been entered.
+    val ids = if (reading == null) maybeNear() else tracked.keys
+    for (id in ids) {
       val before = known[id] ?: PlaceKnowledge()
-      val after = check(place, before, reading)
-      if (after.proven || after.doubtSince != null || after.inside != before.inside) learn(id, after)
+      val after = if (reading == null) before.copy(proven = false) else PlaceCheck.check(tracked.getValue(id), before, reading)
+      if (after.proven) learn(id, after) else if (before.inside == false && moved) unsure += id
     }
-    if (doubts.isNotEmpty()) startCheckOrWait()
-    if (ambientEvery != 0L) syncAmbient(true)
+    if (unsure.isNotEmpty()) {
+      doubts += unsure
+      checksDone = 0
+      startCheck()
+    } else if (doubts.isNotEmpty()) startCheckOrWait()
     changed()
   }
 
@@ -567,9 +571,6 @@ class PlaceTracker(private val context: Context) {
   internal fun onMoved() {
     moved = true
   }
-
-  private fun check(place: Place, known: PlaceKnowledge, reading: Reading) =
-    PlaceCheck.check(place, known, reading, still = !moved)
 
   /** Null when it's too old to tell where the phone is now, or made up by another app. */
   private fun reading(l: Location): Reading? {
@@ -597,30 +598,47 @@ class PlaceTracker(private val context: Context) {
     // Without geofences every location is checked, since nothing reports the crossings.
     reading(l)?.let { r ->
       lastHeard = SystemClock.elapsedRealtime()
-      // The next update comes anyway: a rough one is no reason to turn GPS on.
+      if (systemEvery == FAST_INTERVAL_MS && lastHeard >= systemFastUntil) forgetUnsure()
       tracked.forEach { (id, place) ->
-        learn(id, check(place, known[id] ?: PlaceKnowledge(), r), mayDoubt = false)
+        val before = known[id] ?: PlaceKnowledge()
+        val after = PlaceCheck.check(place, before, r)
+        if (!after.proven && before.inside == false && moved) unsure += id
+        // The next update comes anyway: a rough one is no reason to turn GPS on.
+        learn(id, after, mayDoubt = false)
       }
-      val soon = SystemClock.elapsedRealtime() + PlaceCheck.CONFIRM_MS
-      val confirming = tracked.keys.any { id -> known[id]?.confirmAt?.let { it <= soon } == true }
-      val every = if (confirming) FAST_INTERVAL_MS else interval()
-      if (confirming) systemFastUntil = soon + CHECK_MS
-      if (every != systemEvery) startSystem(every)
+      if (unsure.isNotEmpty()) lookCloser() else interval().let { if (it != systemEvery) startSystem(it) }
     }
     changed()
   }
 
-  /** Updates can stop coming. If the phone has moved meanwhile, a short burst turns GPS on. */
+  /** How often to ask: an entry seen late leaves apps open, so more often when maybe near. */
+  private fun interval(): Long {
+    val now = SystemClock.elapsedRealtime()
+    val near = tracked.any { (id, p) -> known[id]?.inside != true && PlaceCheck.maybeNear(p, last, now) }
+    return if (near) NEAR_INTERVAL_MS else INTERVAL_MS
+  }
+
+  /** Locations come faster for a while, which turns GPS on. */
+  private fun lookCloser() {
+    if (systemEvery == FAST_INTERVAL_MS) return
+    systemFastUntil = SystemClock.elapsedRealtime() + CHECK_MS
+    startSystem(FAST_INTERVAL_MS)
+    // With the screen off nothing else calls sync. The fallback has Google's checks and their alarm.
+    if (running == Source.SYSTEM) setAlarm(systemFastUntil)
+  }
+
+  /** Updates can stop coming. If the phone has moved meanwhile, a closer look tells where it is. */
   private fun wakeSystem() {
     if (systemEvery == 0L) return
     val now = SystemClock.elapsedRealtime()
     if (systemEvery == FAST_INTERVAL_MS) {
       if (now < systemFastUntil) return
+      forgetUnsure()
       lastHeard = now
       startSystem(interval())
     } else if (moved && now - lastHeard > 2 * systemEvery) {
-      systemFastUntil = now + CHECK_MS
-      startSystem(FAST_INTERVAL_MS)
+      unsure += maybeNear()
+      lookCloser()
     }
   }
 
@@ -663,9 +681,10 @@ class PlaceTracker(private val context: Context) {
     private const val TAG = "HaltNow"
     private const val INTERVAL_MS = 3 * 60_000L
     private const val NEAR_INTERVAL_MS = 60_000L
-    private const val NEAR_METERS = 3_000
     private const val FAST_INTERVAL_MS = 10_000L
-    private const val AMBIENT_MIN_MS = 30_000L
+    private const val ASK_MS = 2 * 60_000L
+    private const val ASK_WAIT_MS = 10_000L
+    private const val ASK_MAX_AGE_MS = 30_000L
     private const val REGISTER_RETRY_MS = 60_000L
     private const val SETTINGS_CHECK_MS = 30_000L
     private const val CHECK_MS = 30_000L

@@ -176,17 +176,12 @@ class PlaceTrackerTest {
 
   private fun seconds(n: Long) = ShadowSystemClock.advanceBy(Duration.ofSeconds(n))
 
-  /** GPS says so twice, far enough apart to count. */
-  private fun gpsFinds(meters: Double) {
-    tracker.onCheckLocation(location(meters, 10f))
-    seconds(20)
-    tracker.onCheckLocation(location(meters, 10f))
-  }
+  private fun gpsFinds(meters: Double) = tracker.onCheckLocation(location(meters, 10f))
 
-  private fun gpsFindsExit() {
-    tracker.onAmbient(location(2_000.0, 10f))
-    gpsFinds(2_000.0)
+  private fun leave(meters: Double = 2_000.0) {
+    tracker.onTransition(listOf(officeId), entered = false, location(meters, 10f))
     assertEquals(false, tracker.isInside(officeId))
+    assertFalse(tracker.isChecking)
   }
 
   private fun startInside() {
@@ -215,30 +210,109 @@ class PlaceTrackerTest {
   }
 
   @Test
-  fun `a geofence exit from a precise location counts once GPS agrees, 20 seconds later`() {
+  fun `inside, nothing is asked however long the screen is on`() {
     startInside()
-    tracker.onTransition(listOf(officeId), entered = false, location(400.0, 10f))
-    assertEquals(true, tracker.isInside(officeId))
-    assertTrue(tracker.isChecking)
-    seconds(20)
-    tracker.onCheckLocation(location(400.0, 10f))
-    assertEquals(false, tracker.isInside(officeId))
-    assertFalse(tracker.isChecking)
+    val checks = tracker.checksStarted
+    tracker.onMoved()
+    repeat(30) {
+      pass(1)
+      sync()
+    }
+    assertEquals(0, tracker.asksMade)
+    assertEquals(checks, tracker.checksStarted)
   }
 
   @Test
-  fun `an exit Google never reports is found by a network location, with the screen on`() {
+  fun `outside, a location is asked at screen on and every 2 minutes, only if maybe near`() {
     startInside()
-    tracker.onAmbient(location(400.0, 40f))
+    leave(10_000.0)
+    sync()
+    pass(7)
+    sync()
+    assertEquals(0, tracker.asksMade)
+    // 10 km at 20 m/s: by now the phone could be back.
+    pass(1)
+    sync()
+    assertEquals(1, tracker.asksMade)
+    pass(1)
+    sync()
+    assertEquals(1, tracker.asksMade)
+    pass(1)
+    sync()
+    assertEquals(2, tracker.asksMade)
+    sync(screenOn = false)
+    pass(5)
+    sync(screenOn = false)
+    assertEquals(2, tracker.asksMade)
+    sync()
+    assertEquals(3, tracker.asksMade)
+  }
+
+  @Test
+  fun `an entry Google never reports is found by the location asked for`() {
+    startInside()
+    leave()
+    tracker.onAsked(location(60.0, 100f))
+    assertEquals(true, tracker.isInside(officeId))
+  }
+
+  @Test
+  fun `back home with only rough locations, or none, the phone is no longer outside`() {
+    // Cell towers only, or airplane mode: it used to stay outside for hours, with apps open.
+    tracker.hasMotionSensor = true
+    for (asked in listOf({ location(600.0, 800f) }, { null }, { location(5_000.0, 5f).apply { isMock = true } })) {
+      startInside()
+      leave(1_000.0)
+      // Still where it was surely outside: nothing to look for.
+      tracker.onAsked(asked())
+      assertFalse(tracker.isChecking)
+      tracker.onMoved()
+      tracker.onAsked(asked())
+      assertTrue(tracker.isChecking)
+      assertEquals(false, tracker.isInside(officeId))
+      checkFindsNothing()
+      assertNull(tracker.isInside(officeId))
+      assertNull(PlaceTracker(app).isInside(officeId))
+      // Then GPS tries again, and one clear location is enough.
+      pass(1)
+      sync()
+      assertTrue(tracker.isChecking)
+      gpsFinds(2_000.0)
+      assertEquals(false, tracker.isInside(officeId))
+    }
+  }
+
+  @Test
+  fun `GPS that finds the phone away keeps it outside`() {
+    startInside()
+    leave()
+    tracker.onMoved()
+    tracker.onAsked(location(600.0, 800f))
+    tracker.onCheckLocation(location(600.0, 500f))
     assertTrue(tracker.isChecking)
-    gpsFinds(400.0)
+    gpsFinds(600.0)
+    assertFalse(tracker.isChecking)
     assertEquals(false, tracker.isInside(officeId))
+  }
+
+  @Test
+  fun `after a restart with only rough locations the phone doesn't stay outside`() {
+    startInside()
+    leave()
+    tracker.stop()
+    tracker = PlaceTracker(app)
+    sync()
+    checkFindsNothing()
+    assertEquals(false, tracker.isInside(officeId))
+    tracker.onAsked(location(600.0, 800f))
+    checkFindsNothing()
+    assertNull(tracker.isInside(officeId))
   }
 
   @Test
   fun `turning Location Accuracy off or on forgets where the phone was`() {
     startInside()
-    gpsFindsExit()
+    leave()
     tracker.onSettings(false)
     assertEquals(null, tracker.isInside(officeId))
     sync()
@@ -252,7 +326,7 @@ class PlaceTrackerTest {
   fun `an entry from an old location is checked with GPS`() {
     // After a restart Google said "entered" from where the phone was minutes before.
     startInside()
-    gpsFindsExit()
+    leave()
     val old = location(20.0, 5f)
     pass(5)
     tracker.onTransition(listOf(officeId), entered = true, old)
@@ -286,63 +360,9 @@ class PlaceTrackerTest {
     val fake = { location(5_000.0, 5f).apply { isMock = true } }
     tracker.onTransition(listOf(officeId), entered = false, fake())
     repeat(3) {
-      tracker.onAmbient(fake())
       tracker.onCheckLocation(fake())
       pass(3)
     }
-    assertEquals(true, tracker.isInside(officeId))
-  }
-
-  @Test
-  fun `rough network locations start no GPS checks`() {
-    startInside()
-    val before = tracker.checksStarted
-    repeat(20) {
-      pass(3)
-      tracker.onAmbient(location(600.0, 800f))
-      sync()
-    }
-    assertEquals(before, tracker.checksStarted)
-    assertEquals(true, tracker.isInside(officeId))
-  }
-
-  @Test
-  fun `without any network GPS is used only if the phone has moved`() {
-    tracker.hasMotionSensor = true
-    startInside()
-    val before = tracker.checksStarted
-    pass(30)
-    sync()
-    assertEquals(before, tracker.checksStarted)
-    tracker.onMoved()
-    sync()
-    assertTrue(tracker.isChecking)
-    gpsFinds(2_000.0)
-    assertEquals(false, tracker.isInside(officeId))
-
-    // Near the place an entry matters more: GPS after 2 minutes, not 6.
-    tracker.onMoved()
-    sync()
-    pass(3)
-    sync()
-    assertTrue(tracker.isChecking)
-    tracker.onCheckLocation(location(20.0, 15f))
-    assertEquals(true, tracker.isInside(officeId))
-  }
-
-  @Test
-  fun `a wrong location doesn't take out a phone that hasn't moved`() {
-    tracker.hasMotionSensor = true
-    startInside()
-    repeat(3) {
-      tracker.onAmbient(location(400.0, 15f))
-      pass(3)
-      sync()
-    }
-    assertEquals(true, tracker.isInside(officeId))
-    tracker.onAmbient(location(20.0, 15f))
-    pass(3)
-    tracker.onAmbient(location(400.0, 15f))
     assertEquals(true, tracker.isInside(officeId))
   }
 
@@ -483,31 +503,53 @@ class PlaceTrackerTest {
     assertEquals(0, tracker.checksStarted)
 
     tracker.onLocation(location(600.0, 10f))
-    assertEquals(PlaceStatus.INSIDE, systemStatus())
-    seconds(20)
-    tracker.onLocation(location(600.0, 10f))
     assertEquals(PlaceStatus.OUTSIDE, systemStatus())
     tracker.onLocation(location(20.0, 15f))
     assertEquals(PlaceStatus.INSIDE, systemStatus())
   }
 
   @Test
-  fun `without Google locations come faster while confirming an exit and near the place`() {
+  fun `without Google locations come more often near the place`() {
     val lm = shadowOf(app.getSystemService(LocationManager::class.java))
     fun interval() = lm.getLocationRequests(LocationManager.FUSED_PROVIDER).single().intervalMillis
     systemStatus()
     tracker.onLocation(location(20.0, 15f))
     assertEquals(180_000L, interval())
-    tracker.onLocation(location(450.0, 100f))
-    assertEquals(PlaceStatus.INSIDE, systemStatus())
-    assertEquals(10_000L, interval())
-    pass(2)
-    tracker.onLocation(location(450.0, 100f))
+    tracker.onLocation(location(450.0, 40f))
     assertEquals(PlaceStatus.OUTSIDE, systemStatus())
-    // An entry seen late leaves apps open: more often near the place, less far from it.
     assertEquals(60_000L, interval())
     tracker.onLocation(location(20_000.0, 100f))
     assertEquals(180_000L, interval())
+  }
+
+  @Test
+  fun `without Google too, only rough locations or none end being outside`() {
+    val lm = shadowOf(app.getSystemService(LocationManager::class.java))
+    fun interval() = lm.getLocationRequests(LocationManager.FUSED_PROVIDER).single().intervalMillis
+    tracker.hasMotionSensor = true
+    fun leave() {
+      systemStatus()
+      tracker.onLocation(location(450.0, 10f))
+      assertEquals(PlaceStatus.OUTSIDE, systemStatus())
+      tracker.onMoved()
+    }
+    leave()
+    tracker.onLocation(location(600.0, 800f))
+    assertEquals(10_000L, interval())
+    seconds(10)
+    tracker.onLocation(location(600.0, 800f))
+    assertEquals(PlaceStatus.OUTSIDE, systemStatus())
+    seconds(20)
+    tracker.onLocation(location(600.0, 800f))
+    assertEquals(PlaceStatus.UNKNOWN, systemStatus())
+    assertEquals(60_000L, interval())
+
+    leave()
+    pass(3)
+    assertEquals(PlaceStatus.OUTSIDE, systemStatus())
+    assertEquals(10_000L, interval())
+    seconds(30)
+    assertEquals(PlaceStatus.UNKNOWN, systemStatus())
   }
 
   @Test

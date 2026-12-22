@@ -12,40 +12,37 @@ data class Reading(
 )
 
 /**
- * What HaltNow knows about one place: [inside], outside, or null for unknown. [doubtSince] is when
- * locations started saying otherwise, and [confirmAt] when one more that agrees settles it.
- * [proven] is whether the last reading settled the matter.
+ * What HaltNow knows about one place: [inside], outside, or null for unknown. [proven] is whether
+ * the last reading settled the matter.
  */
 data class PlaceKnowledge(
   val inside: Boolean? = null,
-  val doubtSince: Long? = null,
-  val confirmAt: Long? = null,
   val proven: Boolean = false,
 )
 
 /**
- * Decides inside or outside a place. One location is never enough to say the phone left, however
- * precise it claims to be: Wi-Fi can be wrong by hundreds of meters.
+ * Decides inside or outside a place. Its rules and numbers were chosen by simulating many users,
+ * to have the least time at home believed outside: that would leave blocked apps open.
  */
 object PlaceCheck {
 
-  /** A reading as precise as GPS counts once another this much later agrees. */
-  const val CONFIRM_PRECISE_MS = 20_000L
-
-  /** The same for any other reading. Wi-Fi is often wrong for a minute or so. */
-  const val CONFIRM_MS = 2 * 60_000L
-
-  /** The same for a phone that hasn't moved since it was inside: likely the location is wrong. */
-  const val CONFIRM_STILL_MS = 10 * 60_000L
+  /**
+   * To be outside, a reading must be past the edge by this many times its own error. Android's
+   * error is too small one time in three, and Wi-Fi can be wrong by hundreds of meters.
+   */
+  private const val CLEARLY_OUTSIDE = 6
 
   /** Older readings don't tell where the phone is now. */
   const val MAX_READING_AGE_MS = 2 * 60_000L
 
-  /** GPS in the open is this precise. */
-  private const val PRECISE_METERS = 20
-
   /** With an error up to this, or up to the radius, the center of a reading means something. */
   private const val FAIR_ERROR_METERS = 100
+
+  /** Outside and this close to the edge, the phone could come in before anything reports it. */
+  private const val NEAR_METERS = 1_000
+
+  /** How fast the phone may be coming back since its last reading: 20 m/s is 72 km/h. */
+  private const val BACK_METERS_PER_SECOND = 20
 
   /** Waits between checks while in doubt; the last one repeats. */
   private val RETRY_MS = longArrayOf(60_000L, 2 * 60_000L, 5 * 60_000L, 10 * 60_000L)
@@ -62,17 +59,14 @@ object PlaceCheck {
    *     beyond   = distance - radius                  // meters past the edge
    *     error    = estimated error of the location
    *
-   *     if distance + error <= radius:
-   *         state = INSIDE                            // proof
-   *     else if beyond > 2 * error:                   // it says outside
-   *         state = OUTSIDE once another location agrees:
-   *             10 minutes later if the phone hasn't moved since it was INSIDE
-   *             20 seconds later if it's as precise as GPS
-   *             2 minutes later otherwise
+   *     if distance + error <= radius:                // surely inside
+   *         state = INSIDE
    *     else if distance <= radius and error is fair: // likely inside
-   *         state = INSIDE, if it was OUTSIDE once another location agrees 2 minutes later
+   *         state = INSIDE
+   *     else if beyond > 6 * error:                   // clearly outside
+   *         state = OUTSIDE
    *     else:
-   *         keep the state                            // it says nothing
+   *         keep the state                            // rough: it says nothing
    *
    * WHEN tracking starts, or geofences fail:
    *     state = last saved state, or UNKNOWN if there is none    // UNKNOWN blocks
@@ -85,7 +79,7 @@ object PlaceCheck {
    * Locations made up by another app are ignored.
    *
    * WHEN Google says "ENTERED":
-   *     state = INSIDE, unless its location clearly says outside: then check(it)
+   *     state = INSIDE, unless its location says outside: then check(it)
    *     if it came without a recent location: a doubt, see below
    *
    * WHEN Google says "LEFT":
@@ -93,58 +87,51 @@ object PlaceCheck {
    *         check(the location that came with the report)
    *
    * WHILE there is a doubt (no proof, or Google disagrees with the state):
-   *     use GPS for up to 30 seconds, now, when a second location can settle it, or else
-   *     after 1, 2, 5, 10, 10... minutes
+   *     use GPS for up to 30 seconds, now and then after 1, 2, 5, 10, 10... minutes
    *     (after the first time, only if the screen is on or a profile acts with it off, and
-   *     not while the phone hasn't moved since it was INSIDE, unless a location says outside)
+   *     not while the phone hasn't moved since it was INSIDE)
    *
-   * WHILE the screen is on, since Google can report a crossing late or never:
-   *     every 3 minutes, or 1 if OUTSIDE within 3 km, check(a location from Wi-Fi and
-   *     mobile networks)
-   *     if none came for twice as long and the phone has moved: use GPS as above
+   * WHILE OUTSIDE, since Google can report an entry late or never:
+   *     when the screen turns on, and every 2 minutes while it's on, if the phone may be within
+   *     1 km (it may have come 20 meters closer every second since the last location):
+   *         check(a location from Wi-Fi and mobile networks)
+   *         if it's rough, or none comes, and the phone has moved:
+   *             use GPS for up to 30 seconds
+   *             if it's still not clear: state = UNKNOWN, and a doubt as above
    *
    * WITHOUT Google (its geofences don't work, or "Privacy-preserving location" is on):
-   *     check(location) as often, or every 10 seconds while one says the state changed, and
-   *     for 30 seconds if none came for twice as long and the phone has moved
+   *     check(location) every 3 minutes, or 1 if not INSIDE and maybe near
+   *     if none came for twice as long, or it's rough while OUTSIDE, and the phone has moved:
+   *         ask every 10 seconds for 30 seconds
+   *         if it was OUTSIDE and it's still not clear: state = UNKNOWN
    * ```
    */
-  fun check(place: Place, known: PlaceKnowledge, reading: Reading, still: Boolean = false): PlaceKnowledge {
+  fun check(place: Place, known: PlaceKnowledge, reading: Reading): PlaceKnowledge {
     val distance = distance(place, reading)
     val error = reading.accuracyMeters
     return when {
       distance + error <= place.radiusMeters -> INSIDE
-      distance - place.radiusMeters > 2 * error -> {
-        val wait = when {
-          still && known.inside == true -> CONFIRM_STILL_MS
-          error <= PRECISE_METERS -> CONFIRM_PRECISE_MS
-          else -> CONFIRM_MS
-        }
-        if (known.inside == false) OUTSIDE else confirm(known, reading.time, wait, OUTSIDE)
-      }
-      distance <= place.radiusMeters && error <= maxOf(place.radiusMeters, FAIR_ERROR_METERS) -> when (known.inside) {
-        true -> INSIDE
-        false -> confirm(known, reading.time, CONFIRM_MS, INSIDE)
-        null -> PlaceKnowledge(inside = true)
-      }
+      distance <= place.radiusMeters && error <= maxOf(place.radiusMeters, FAIR_ERROR_METERS) -> INSIDE
+      distance - place.radiusMeters > CLEARLY_OUTSIDE * error -> OUTSIDE
       else -> PlaceKnowledge(known.inside)
     }
   }
 
-  /** [then] if readings have been saying so for [wait], else the same as [known] and since when. */
-  private fun confirm(known: PlaceKnowledge, now: Long, wait: Long, then: PlaceKnowledge): PlaceKnowledge {
-    val since = known.doubtSince ?: now
-    return if (known.doubtSince != null && now - since >= wait) then
-    else PlaceKnowledge(known.inside, doubtSince = since, confirmAt = since + wait)
-  }
-
   /**
-   * Google says the phone entered [place]: true unless [reading] clearly says otherwise. Without
-   * a recent one it still has to be checked: after a restart Google can go by an old location.
+   * Google says the phone entered [place]: true unless [reading] says otherwise. Without a recent
+   * one it still has to be checked: after a restart Google can go by an old location.
    */
   fun entered(place: Place, known: PlaceKnowledge, reading: Reading?): PlaceKnowledge {
     if (reading == null) return PlaceKnowledge(inside = true)
-    val clearlyOutside = distance(place, reading) - place.radiusMeters > 2 * reading.accuracyMeters
-    return if (clearlyOutside) check(place, known, reading) else INSIDE
+    val outside = distance(place, reading) - place.radiusMeters > 2 * reading.accuracyMeters
+    return if (outside) check(place, known, reading) else INSIDE
+  }
+
+  /** Whether a phone last seen at [last] may be close to [place] by [now]. */
+  fun maybeNear(place: Place, last: Reading?, now: Long): Boolean {
+    if (last == null) return true
+    val closer = BACK_METERS_PER_SECOND * (now - last.time) / 1_000.0
+    return distance(place, last) - place.radiusMeters - last.accuracyMeters - closer < NEAR_METERS
   }
 
   private fun distance(place: Place, r: Reading) =

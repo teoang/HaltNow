@@ -154,8 +154,8 @@ fun PlacesEditor(
 ) {
   val context = LocalContext.current
   val places = profile.places
-  // Places and their mode are one change: while it waits, all of it is grayed until it
-  // applies or is canceled.
+  // Which places and their mode are one change: while it waits, all of it is grayed until it
+  // applies or is canceled. Editing a place is another, shared by every profile that uses it.
   val placeField = FieldKeys.place(profile.id)
   val locked = isPending(placeField)
   var picking by remember { mutableStateOf<Picking?>(null) }
@@ -233,29 +233,41 @@ fun PlacesEditor(
     val rows = places.size + 1
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
       places.forEachIndexed { i, place ->
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
-          modifier = Modifier.fillMaxWidth()
-            .clip(groupShape(i, rows))
-            .background(LocalHaltColors.current.card)
-            .clickable(enabled = !locked) { withLocation { picking = Picking(i) } }
-            .alpha(if (locked) DISABLED else 1f)
-            .heightIn(min = 64.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-        ) {
-          LeadIcon(Icons.Rounded.Place, tone = LocalHaltColors.current.icons.other)
-          Column(Modifier.weight(1f)) {
-            Text(place.label, style = MaterialTheme.typography.titleMedium)
-            Text(
-              stringResource(R.string.place_radius, place.radiusMeters),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val editField = FieldKeys.editPlace(place.identity())
+        val editLocked = locked || isPending(editField)
+        Column(Modifier.clip(groupShape(i, rows)).background(LocalHaltColors.current.card)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+              .clickable(enabled = !editLocked) { withLocation { picking = Picking(i) } }
+              .heightIn(min = 64.dp)
+              .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(14.dp),
+              modifier = Modifier.weight(1f).padding(end = 14.dp).alpha(if (editLocked) DISABLED else 1f),
+            ) {
+              LeadIcon(Icons.Rounded.Place, tone = LocalHaltColors.current.icons.other)
+              Column {
+                Text(place.label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                  stringResource(R.string.place_radius, place.radiusMeters),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+            // Removing it is this profile's own change, also while an edit of the place waits.
+            IconButton(
+              onClick = { set(places.filterNot { it.identity() == place.identity() }) },
+              enabled = !locked,
+              modifier = Modifier.alpha(if (locked) DISABLED else 1f),
+            ) {
+              Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
+            }
           }
-          IconButton(onClick = { set(places.filterNot { it.identity() == place.identity() }) }, enabled = !locked) {
-            Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
-          }
+          Column(Modifier.padding(horizontal = 14.dp)) { status(editField) }
         }
       }
       AddRow(

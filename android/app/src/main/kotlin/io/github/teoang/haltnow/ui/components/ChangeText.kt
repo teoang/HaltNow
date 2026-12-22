@@ -13,6 +13,7 @@ import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.DndKey
+import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
@@ -109,6 +110,14 @@ object ChangeText {
       is SetEmoji -> ChangeLine(profile, change.emoji ?: "")
       is SetPlaces -> ChangeLine(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
       is RenamePlace -> ChangeLine(s(R.string.place_title), change.label)
+      is EditPlace -> {
+        val copies = state.profiles.flatMap { it.places }.filter { it.identity() == change.placeIdentity }
+        val moved = copies.any { it.latitude != change.latitude || it.longitude != change.longitude }
+        ChangeLine(
+          copies.firstOrNull()?.label ?: s(R.string.place_title),
+          s(if (moved) R.string.place_moved else R.string.place_radius, change.radiusMeters),
+        )
+      }
       is SetOption -> ChangeLine(inProfile(optionTitle(context, change.option)), onOff(change.on))
       is SetDnd -> ChangeLine(
         inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))),

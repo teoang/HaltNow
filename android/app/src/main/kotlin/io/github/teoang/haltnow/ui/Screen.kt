@@ -1,6 +1,5 @@
 package io.github.teoang.haltnow.ui
 
-import io.github.teoang.haltnow.core.SetMascot
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
@@ -10,6 +9,7 @@ import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
+import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.MoveProfile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.RenameProfile
@@ -28,6 +28,7 @@ import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
 import io.github.teoang.haltnow.core.SetEmoji
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
@@ -115,6 +116,8 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     is SetUpdatesWait, is ApproveUpdate -> Screen.Settings(SettingsHighlight.UPDATES)
     is RestoreBackup -> Screen.Settings(SettingsHighlight.BACKUP)
     is SetQuickBlockEnd -> Screen.Home
+    is EditPlace -> state.profiles.firstOrNull { p -> p.places.any { it.identity() == change.placeIdentity } }
+      ?.let { Screen.Profile(it.id, ProfileHighlight.PLACE) }
     else -> null
   }
 }

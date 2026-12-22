@@ -5,11 +5,14 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
@@ -62,6 +65,17 @@ class PlacesEditorTest {
     assertEquals(home.identity(), profile().places.last().identity())
     compose.onNodeWithText("Everywhere else").performClick()
     assertEquals(PlaceMode.BLOCK_EVERYWHERE_BUT_HERE, profile().placeMode)
+  }
+
+  @Test fun `while an edit of a shared place waits, only that place is locked, and it can still be removed`() {
+    var profile by mutableStateOf(Profile("p", "P", places = listOf(office, home)))
+    compose.setContent {
+      PlacesEditor(profile, listOf(office, home), { profile = it }, isPending = { it == FieldKeys.editPlace(home.identity()) })
+    }
+    compose.onNodeWithText("Home").assertIsNotEnabled()
+    compose.onNodeWithText("Office").assertIsEnabled()
+    compose.onNodeWithContentDescription("Remove Home").performClick()
+    assertEquals(listOf(office), profile.places)
   }
 
   @Test fun `zoom adapts to place radius and zooms closer than the old fixed level for small places`() {

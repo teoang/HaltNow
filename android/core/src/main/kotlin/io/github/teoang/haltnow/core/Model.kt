@@ -58,9 +58,9 @@ enum class PlaceMode {
 }
 
 /**
- * A profile's reference to a shared place (#79). [identity] identifies the shared place across
- * profiles (so renaming it updates every profile that uses it), while [radiusMeters] belongs to
- * this profile's association so each profile can use its own radius.
+ * A profile's copy of a shared place (#79). [identity] identifies the place across profiles:
+ * renaming it ([RenamePlace]) or changing its center or radius ([EditPlace]) updates every
+ * profile that uses it. Copies saved by older versions can still differ until the next edit.
  */
 @Serializable
 data class Place(
@@ -72,6 +72,12 @@ data class Place(
 ) {
   /** Shared identity across profiles; legacy places without an id fall back to coordinates. */
   fun identity(): String = id.ifEmpty { "$latitude,$longitude" }
+
+  /** This place with the center and radius of [other]. */
+  fun shapedLike(other: Place) =
+    copy(latitude = other.latitude, longitude = other.longitude, radiusMeters = other.radiusMeters)
+
+  fun sameShape(other: Place) = sameCenter(other) && radiusMeters == other.radiusMeters
 
   fun sameCenter(other: Place) = latitude == other.latitude && longitude == other.longitude
 

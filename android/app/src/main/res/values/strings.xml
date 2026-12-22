@@ -257,6 +257,7 @@
     <string name="place_mode_here">Only in these places</string>
     <string name="place_mode_elsewhere">Everywhere else</string>
     <string name="place_radius">Radius: %1$d m</string>
+    <string name="place_moved">New position, radius: %1$d m</string>
     <string name="place_name">Name</string>
     <string name="place_name_duplicate">A place with this name already exists. Select it from saved places instead.</string>
     <string name="place_default_name">My place</string>

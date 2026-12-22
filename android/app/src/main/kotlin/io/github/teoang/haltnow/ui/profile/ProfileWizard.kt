@@ -224,6 +224,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             state.savedPlaces(),
             { profile = it },
             modifier = Modifier.padding(top = 8.dp),
+            isPending = { state.pendingOn(it) != null },
             lessPreciseLocation = state.settings.lessPreciseLocation,
           )
         }

@@ -324,7 +324,8 @@ fun ProfileScreen(
               onRename = { renaming = true },
               onCopy = {
                 val copy = draft.duplicate(newId = UUID.randomUUID().toString(), newName = defaultCopyName)
-                vm.submit(ProfileDiff.changes(null, copy, state.savedPlaces()))
+                // Without the saved places: a copy never renames or edits a shared place.
+                vm.submit(ProfileDiff.changes(null, copy))
                 onCopied(copy.id)
               },
               onDelete = { confirmDelete = true },
@@ -339,7 +340,8 @@ fun ProfileScreen(
             }
             Group {
               Section.entries.forEach { s ->
-                val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
+                val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) } +
+                  if (s == Section.PLACE) draft.places.count { isPending(FieldKeys.editPlace(it.identity())) } else 0
                 val highlighted = sectionTarget != null && s.matches(sectionTarget)
                 SettingRow(
                   title = stringResource(s.title),

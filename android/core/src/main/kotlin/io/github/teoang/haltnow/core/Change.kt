@@ -23,6 +23,7 @@ object FieldKeys {
   fun emoji(id: String) = "p/$id/emoji"
   fun place(id: String) = "p/$id/place"
   fun renamePlace(identity: String) = "place/$identity/name"
+  fun editPlace(identity: String) = "place/$identity/shape"
   fun option(id: String, option: ProfileOption) = "p/$id/option/${option.name}"
   fun dnd(id: String, key: DndKey) = "p/$id/dnd/${key.name}"
 
@@ -340,11 +341,7 @@ data class SetPlaces(
     if (places.isEmpty()) return false
     if (p.places.isEmpty()) return true // restricting to places blocks less
     if (p.placeMode != mode) return true
-    fun covered(place: Place, by: List<Place>) = by.any { it.sameCenter(place) && it.radiusMeters >= place.radiusMeters }
-    return when (mode) {
-      PlaceMode.BLOCK_HERE -> p.places.any { !covered(it, places) }
-      PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> places.any { !covered(it, p.places) }
-    }
+    return placesLoosen(p.places, places, mode)
   }
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(places = places, placeMode = mode) }
 }
@@ -375,6 +372,52 @@ data class RenamePlace(val placeIdentity: String, val label: String) : Change {
       },
     )
   }
+}
+
+/** Whether going from [old] to [new] places, both in [mode], blocks in less space. */
+private fun placesLoosen(old: List<Place>, new: List<Place>, mode: PlaceMode): Boolean {
+  fun covered(place: Place, by: List<Place>) = by.any { it.sameCenter(place) && it.radiusMeters >= place.radiusMeters }
+  return when (mode) {
+    PlaceMode.BLOCK_HERE -> old.any { !covered(it, new) }
+    PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> new.any { !covered(it, old) }
+  }
+}
+
+/**
+ * Moves or resizes a shared place in every profile (and pending place edit) that uses it. It is
+ * one change: if it loosens a single profile that is on, all of it waits.
+ */
+@Serializable
+@SerialName("edit_place")
+data class EditPlace(
+  val placeIdentity: String,
+  val latitude: Double,
+  val longitude: Double,
+  val radiusMeters: Int,
+) : Change {
+  override val field get() = FieldKeys.editPlace(placeIdentity)
+
+  // The id is written down: a legacy place is identified by the coordinates being changed.
+  private fun List<Place>.edited() = map {
+    if (it.identity() != placeIdentity) it
+    else it.copy(latitude = latitude, longitude = longitude, radiusMeters = radiusMeters, id = placeIdentity)
+  }
+
+  override fun loosens(state: AppState, now: Long): Boolean =
+    state.profiles.any { it.enabled && placesLoosen(it.places, it.places.edited(), it.placeMode) } ||
+      // A waiting place edit must not become looser than what has been waiting.
+      state.pending.any { p ->
+        val ch = p.change
+        ch is SetPlaces && state.profile(ch.profileId)?.enabled == true && placesLoosen(ch.places, ch.places.edited(), ch.mode)
+      }
+
+  override fun apply(state: AppState) = state.copy(
+    profiles = state.profiles.map { it.copy(places = it.places.edited()) },
+    pending = state.pending.map { p ->
+      val ch = p.change
+      if (ch is SetPlaces) p.copy(change = ch.copy(places = ch.places.edited())) else p
+    },
+  )
 }
 
 /** The options a profile can turn on, each in a [group] shown under its own heading. */

@@ -12,17 +12,25 @@ object ProfileDiff {
   /**
    * Changes that turn [old] into [new]. [old] = null creates the profile (always off first).
    * When [savedPlaces] is given, renaming a shared place emits [RenamePlace] so every profile
-   * referencing that place updates its name (#79).
+   * referencing that place updates its name (#79). Moving or resizing a place already in [old] or
+   * [savedPlaces] emits [EditPlace], which does the same for its center and radius.
    */
   fun changes(old: Profile?, new: Profile, savedPlaces: List<Place> = emptyList()): List<Change> {
     val savedById = savedPlaces.associateBy { it.identity() }
+    val oldById = old?.places.orEmpty().associateBy { it.identity() }
+    fun known(p: Place) = oldById[p.identity()] ?: savedById[p.identity()]
+    // Known places keep their center and radius here: those change only through [EditPlace].
+    val places = new.places.map { p -> known(p)?.let(p::shapedLike) ?: p }
+    val placeEdits = new.places.filter { p -> known(p)?.sameShape(p) == false }
+      .map { EditPlace(it.identity(), it.latitude, it.longitude, it.radiusMeters) }
     if (old == null) {
       return buildList {
-        add(CreateProfile(new.copy(enabled = false)))
+        add(CreateProfile(new.copy(enabled = false, places = places)))
         for (p in new.places) {
           val existing = savedById[p.identity()]
           if (existing != null && existing.label != p.label) add(RenamePlace(p.identity(), p.label))
         }
+        addAll(placeEdits)
         if (new.enabled) add(SetEnabled(new.id, true))
       }
     }
@@ -47,20 +55,21 @@ object ProfileDiff {
       (new.days - old.days).sorted().forEach { add(SetDay(id, it, true)) }
       (old.days - new.days).sorted().forEach { add(SetDay(id, it, false)) }
       if (old.windows != new.windows) add(SetWindows(id, new.windows))
-      val oldById = old.places.associateBy { it.identity() }
       val renames = mutableListOf<RenamePlace>()
       for (p in new.places) {
-        val prev = oldById[p.identity()] ?: savedById[p.identity()]
+        val prev = known(p)
         if (prev != null && prev.label != p.label) renames += RenamePlace(p.identity(), p.label)
       }
       addAll(renames)
-      // Emit SetPlaces when membership, geometry, radius or mode changed (not for rename-only).
+      // Emit SetPlaces when membership or mode changed (not when places are only renamed or edited).
       val oldNormalized = old.places.map { p ->
         val renamed = renames.firstOrNull { it.placeIdentity == p.identity() }?.label ?: p.label
         p.copy(label = renamed, id = p.identity())
       }
-      val newNormalized = new.places.map { it.copy(id = it.identity()) }
-      if (oldNormalized != newNormalized || old.placeMode != new.placeMode) add(SetPlaces(id, new.places, new.placeMode))
+      val newNormalized = places.map { it.copy(id = it.identity()) }
+      if (oldNormalized != newNormalized || old.placeMode != new.placeMode) add(SetPlaces(id, places, new.placeMode))
+      // After SetPlaces, which carries the places as they were.
+      addAll(placeEdits)
       for (o in ProfileOption.entries) {
         val was = old.options.get(o)
         val now = new.options.get(o)

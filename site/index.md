@@ -54,6 +54,10 @@ HaltNow also shows screen time, unlocks and the times you tried to open somethin
 
 ### Using it
 
+#### How does the delay work?
+
+You choose how long it is, from seconds to 7 days. Making a rule stricter works at once. Making it looser waits for your delay and then happens on its own, and while you wait you can cancel it in one tap.
+
 #### What if I want to turn off a profile?
 
 Tap its switch. It turns off when your delay is over, and until then you can change your mind in one tap. If you only need a break, **Pause** works the same way, and the profile starts again by itself.

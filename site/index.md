@@ -52,6 +52,84 @@ HaltNow also shows screen time, unlocks and the times you tried to open somethin
 
 ## Questions
 
+### Using it
+
+#### What if I want to turn off a profile?
+
+Tap its switch. It turns off when your delay is over, and until then you can change your mind in one tap. If you only need a break, **Pause** works the same way, and the profile starts again by itself.
+
+#### What if I really need a blocked app?
+
+Turn on **Emergency mode** before you need it: it adds a button to the block page that pauses every block for a few seconds, then makes you wait hours before the next time.
+
+#### What if there’s an emergency?
+
+Your phone app is never blocked, so you can always call. Android’s emergency app and Settings stay available too.
+
+#### Yes, but what if I manage to do XYZ and bypass HaltNow?
+
+Try it, you won’t be able to.
+
+#### Does restarting the phone help?
+
+No. Blocks and countdowns are still there when it comes back on.
+
+#### I set the delay too long. Now what?
+
+Shortening it waits for the current delay, and then applies on its own. That’s the whole idea, so start short: thirty seconds is enough to try it.
+
+#### How do I uninstall it?
+
+In **Settings**, tap **Uninstall HaltNow**. If **Prevent bypasses mode** is on, turn it off first and wait for your delay.
+
+### Phones and installing
+
+#### Which phones does it work on?
+
+Android 17 or newer, with the phone in English. It’s built and tested on Pixel phones.
+
+#### How do I install it?
+
+Download **HaltNow.apk** on your phone and open it. If Android asks, allow your browser to install apps. The setup takes you through the rest.
+
+#### Why isn’t it on the Play Store?
+
+Google Play restricts the same Android features that make HaltNow hard to bypass. Publishing on GitHub keeps every protection working.
+
+#### What are beta versions?
+
+New versions, earlier, with a few more bugs. Turn them on in **Settings**, under **Updates**.
+
+### Privacy
+
+#### How can I trust the app?
+
+You don’t have to. Get your favorite coding agent, install its GitHub plugin, sign in to it, and send your agent this:
+
+Use the GitHub plugin. Clone this repo only to answer the question below, then delete it: https://github.com/teoang/HaltNow
+
+I’d like to use this app, but it asks for many permissions that, according to the developer, are necessary. Can you please explain to me whether that’s right?
+
+#### What leaves my phone?
+
+Nothing about how you use it, unless you choose otherwise below. There’s no account, no ads and no server of ours. HaltNow goes online to check GitHub for updates, and to load the map or look up an address when you choose a place.
+
+#### How do you make money?
+
+This is just a fun side project, and I don’t plan to make a living from it.
+
+#### Can I read the code?
+
+Yes, [all of it](https://github.com/teoang/HaltNow). The PolyForm Strict license lets you read and use it, not redistribute it or release modified versions.
+
+#### And the crash reports?
+
+Off by default. If you turn on **Help improve HaltNow**, Google Firebase gets crash reports, the features you use and a few numbers, like the length of your delay. Never the names of your apps, websites, places or rules.
+
+#### What about Android backups?
+
+If backup is on in Android, your profiles and settings are saved to your own Google account, like those of other apps. Statistics aren’t included. You can turn it off in Android’s settings.
+
 ### Permissions
 
 HaltNow asks for each one on a page of its own, and only when it needs it.
@@ -127,76 +205,6 @@ When: for updates.
 Lets HaltNow install its own new versions, which it downloads from GitHub.
 
 Without it, you update by hand.
-
-### If you get stuck
-
-#### What if there’s an emergency?
-
-Your phone app is never blocked, so you can always call. Android’s emergency app and Settings stay available too.
-
-#### What if I really need a blocked app?
-
-Turn on **Emergency mode** before you need it: it adds a button to the block page that pauses every block for a few seconds, then makes you wait hours before the next time.
-
-#### I set the delay too long. Now what?
-
-Shortening it waits for the current delay, and then applies on its own. That’s the whole idea, so start short: thirty seconds is enough to try it.
-
-#### Does restarting the phone help?
-
-No. Blocks and countdowns are still there when it comes back on.
-
-#### Yes, but what if I manage to do XYZ and bypass HaltNow?
-
-Try it, you won’t be able to.
-
-#### How do I uninstall it?
-
-In **Settings**, tap **Uninstall HaltNow**. If **Prevent bypasses mode** is on, turn it off first and wait for your delay.
-
-### Privacy
-
-#### How can I trust the app?
-
-You don’t have to. Get your favorite coding agent, install its GitHub plugin, sign in to it, and send your agent this:
-
-Use the GitHub plugin. Clone this repo only to answer the question below, then delete it: https://github.com/teoang/HaltNow
-
-I’d like to use this app, but it asks for many permissions that, according to the developer, are necessary. Can you please explain to me whether that’s right?
-
-#### What leaves my phone?
-
-Nothing about how you use it, unless you choose otherwise below. There’s no account, no ads and no server of ours. HaltNow goes online to check GitHub for updates, and to load the map or look up an address when you choose a place.
-
-#### And the crash reports?
-
-Off by default. If you turn on **Help improve HaltNow**, Google Firebase gets crash reports, the features you use and a few numbers, like the length of your delay. Never the names of your apps, websites, places or rules.
-
-#### What about Android backups?
-
-If backup is on in Android, your profiles and settings are saved to your own Google account, like those of other apps. Statistics aren’t included. You can turn it off in Android’s settings.
-
-#### Can I read the code?
-
-Yes, [all of it](https://github.com/teoang/HaltNow). The PolyForm Strict license lets you read and use it, not redistribute it or release modified versions.
-
-### Phones and installing
-
-#### Which phones does it work on?
-
-Android 17 or newer, with the phone in English. It’s built and tested on Pixel phones.
-
-#### Why isn’t it on the Play Store?
-
-Google Play restricts the same Android features that make HaltNow hard to bypass. Publishing on GitHub keeps every protection working.
-
-#### How do I install it?
-
-Download **HaltNow.apk** on your phone and open it. If Android asks, allow your browser to install apps. The setup takes you through the rest.
-
-#### What are beta versions?
-
-New versions, earlier, with a few more bugs. Turn them on in **Settings**, under **Updates**.
 
 ## Links
 

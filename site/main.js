@@ -186,7 +186,7 @@ function cover(page, done) {
   function home() { icon.classList.add('back'); icon.classList.remove('drag'); drops.classList.remove('on'); bin.classList.remove('hot'); setTimeout(() => icon.classList.remove('back'), 500) }
   function gone() {
     busy = true; attempt(); home(); dialog.hidden = false
-    setTimeout(() => { dialog.hidden = true; mood(hal, 'calm'); says.textContent = LINES[tries++ % LINES.length]; cover(page, () => { busy = false; icon.focus({ preventScroll: true }) }); setTimeout(() => mood(hal, 'guard'), 1100) }, 900)
+    setTimeout(() => { dialog.hidden = true; mood(hal, 'calm'); says.textContent = LINES[tries++ % LINES.length]; $('#scene').hidden = false; cover(page, () => { busy = false; icon.focus({ preventScroll: true }) }); setTimeout(() => mood(hal, 'guard'), 1100) }, 900)
   }
   icon.onpointerdown = e => { if (busy) return; e.preventDefault(); held = true; x = e.clientX; y = e.clientY; icon.setPointerCapture(e.pointerId); icon.classList.remove('idle', 'back'); icon.classList.add('drag'); drops.classList.add('on'); says.textContent = 'Now drop it on Uninstall.' }
   icon.onpointermove = e => { if (!held) return; icon.style.setProperty('--dx', e.clientX - x + 'px'); icon.style.setProperty('--dy', e.clientY - y + 'px'); bin.classList.toggle('hot', over()) }

@@ -552,7 +552,7 @@ private fun PlacePicker(
   var radius by remember { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
   var label by remember { mutableStateOf(initial?.label ?: "") }
   var editing by remember { mutableStateOf(false) }
-  var satellite by remember { mutableStateOf(false) }
+  var satellite by remember { mutableStateOf(true) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
   var overlay by remember { mutableStateOf(MapOverlay()) }

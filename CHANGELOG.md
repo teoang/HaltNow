@@ -4,6 +4,20 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
 shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.13 — 2026-12-22
+
+### New features
+- A whole new look, based on Google's Material 3 Expressive
+- Choose your `Mascot` in `Settings` > `General`: `Blob`, `Fuzzy`, `Hal` or `Mochi`
+- New app icon
+
+### Improvements
+- Places are more reliable at home
+- With the phone sideways, the navigation bar moves to the side
+
+### Bug fixes
+- Fixed a crash when tapping `Uninstall HaltNow` if HaltNow was no longer a device admin app
+
 ## 0.2.12 — 2026-12-22
 
 ### New features

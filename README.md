@@ -89,7 +89,7 @@ In <b>Settings</b>, tap <b>Uninstall HaltNow</b>. If <b>Prevent bypasses mode</b
 <details>
 <summary><b>Which phones does it work on?</b></summary>
 <br>
-Android 17 or newer, with the phone in English. It's built and tested on Pixel phones. Other brands change Android's settings pages, so some protections may behave differently there.
+Android 17 or newer, with the phone in English. It's built and tested on Pixel phones.
 </details>
 
 The website explains [every permission](https://teoang.github.io/HaltNow/#perm), one by one.

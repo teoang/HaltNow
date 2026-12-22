@@ -1,5 +1,5 @@
 // Where the page itself behaves like the app: the feed, two switches, the morning after, the town, the quiz, and the whole website blocked.
-import { $, $$, calm, two, mood, later, cover } from './main.js'
+import { tried, $, $$, calm, two, mood, later, cover } from './main.js'
 
 const fill = r => r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min))
 const mix = (stops, x) => { // colours along a scale
@@ -89,21 +89,101 @@ const mix = (stops, x) => { // colours along a scale
   go(x, y)
 }
 
-// ---- three taps, one profile
+// ---- three taps, one profile, drawn like the cards of the app
 {
-  const box = $('#quiz'), steps = $$('[data-q]', box), dots = $$('.dots i', box), ready = $('.ready', box), card = $('.card', box), pal = $('.pal', box), name = $('.row b', card), pic = $('img', card), days = $$('.week i', card)
-  const SAY = { what: { video: 'Video apps', feed: 'Social feeds', game: 'Every game', all: 'All apps, except calls and maps' }, when: { night: 'Every night, 22:00 to 06:30', work: 'Monday to Friday, 9:00 to 18:00', any: 'Always' }, where: { home: 'Only at home', office: 'Only at the office', any: 'Anywhere' } }
-  const HINT = { what: 'Which apps?', when: 'When?', where: 'Where?' }; let got = {}
+  const box = $('#quiz'), steps = $$('[data-q]', box), dots = $$('.dots i', box), ready = $('.ready', box), card = $('.pcard', box), pal = $('.pal', box), name = $('.top b', card), pic = $('img', card), days = $$('.wk i', card), bars = $$('.hours u', card)
+  const SAY = { what: { video: '3 apps', feed: '4 apps', game: 'All games', all: 'All apps except 3' }, when: { night: '', work: '', any: 'Always while on' }, where: { home: 'Only at Home', office: 'Only at Office', any: 'Anywhere' } }
+  const HINT = { what: 'Which apps?', when: 'When?', where: 'Where?' }, HOURS = { night: [[0, 6.5], [22, 24]], work: [[8.5, 12.5], [13.5, 17.5]] }; let got = {}
+  const now = new Date(); days[now.getDay()].classList.add('today'); $('.hours s', card).style.left = (now.getHours() + now.getMinutes() / 60) / .24 + '%'
   const draw = focus => {
-    const n = Object.keys(got).length
-    steps.forEach((s, i) => { s.hidden = i !== n }); ready.hidden = n < 3; dots.forEach((d, i) => d.classList.toggle('on', i < n)); card.classList.toggle('done', n === 3)
-    for (const k in HINT) { const row = $(`[data-r=${k}]`, card); row.classList.toggle('on', k in got); $('dd', row).textContent = k in got ? SAY[k][got[k]] : HINT[k] }
-    const kind = got.when === 'night' ? ['Sleep time', 'sleep'] : got.when === 'work' || got.where === 'office' ? ['Work', 'work'] : got.where === 'home' ? ['House mode', 'home'] : got.when ? ['All day', 'home'] : ['New profile', 'home']
-    name.textContent = kind[0]; pic.src = `img/emoji-${kind[1]}.webp`; days.forEach((d, i) => d.classList.toggle('on', !!got.when && (got.when !== 'work' || (i > 0 && i < 6)))); mood(pal, n === 3 ? 'happy' : 'calm')
+    const n = Object.keys(got).length, set = HOURS[got.when]
+    steps.forEach((s, i) => { s.hidden = i !== n }); ready.hidden = n < 3; dots.forEach((d, i) => d.classList.toggle('on', i < n)); card.classList.toggle('done', n === 3); card.classList.toggle('active', n === 3 && !set); card.classList.toggle('timed', !!set)
+    for (const k in HINT) { const s = $(`[data-r=${k}]`, card); s.classList.toggle('on', k in got); $('em', s).textContent = k in got ? SAY[k][got[k]] : HINT[k] }
+    const kind = got.when === 'night' ? ['Sleep time', 'sleep'] : got.when === 'work' || got.where === 'office' ? ['Deep work', 'work'] : got.where === 'home' ? ['House mode', 'home'] : ['New profile', 'new']
+    name.textContent = kind[0]; pic.src = `img/emoji-${kind[1]}.webp`; days.forEach((d, i) => d.classList.toggle('no', got.when === 'work' && (i === 0 || i === 6)))
+    bars.forEach((b, i) => { const [x, y] = set?.[i] || [0, 0]; b.style.left = x / .24 + '%'; b.style.width = (y - x) / .24 + '%' }); mood(pal, n === 3 ? 'happy' : 'calm')
     if (focus) (n < 3 ? $('button', steps[n]) : $('.cta', ready)).focus({ preventScroll: true })
   }
   steps.forEach(s => $$('button', s).forEach(b => { b.onclick = () => { got[s.dataset.q] = b.dataset.a; draw(true) } }))
   $('#again').onclick = () => { got = {}; draw(true) }; draw()
+}
+
+// ---- ten seconds of not doing it
+{
+  const box = $('#urge'), b = $('#hold'), says = $('#urge-says'), m = $('.mon', b), label = $('span', b), TIME = 10000
+  let left = 1, held = false, last = 0, done = false
+  const step = t => {
+    const dt = Math.min(100, t - last); last = t
+    if (held) left = Math.max(0, left - dt / TIME); else if (!done) left = Math.min(1, left + dt / 4000)
+    box.style.setProperty('--want', left)
+    if (held && !done) {
+      const s = (1 - left) * 10; says.textContent = s < 2.5 ? 'Breathe in.' : s < 5 ? 'Breathe out. It’s already smaller.' : s < 7.5 ? 'And in again.' : 'Almost gone.'
+      const mo = left > .6 ? 'hungry' : left > .25 ? 'calm' : 'drowsy'; if (m.dataset.mood !== mo) mood(m, mo)
+      if (!left) { done = true; held = false; box.classList.remove('held'); mood(m, 'happy'); label.textContent = 'Again'; says.textContent = 'Gone. That’s all a delay does: it holds you until this happens.'; return }
+    }
+    if (held || left < 1) requestAnimationFrame(step)
+  }
+  const start = () => { if (held) return; const idle = left === 1 || done; if (done) { done = false; left = 1; label.textContent = 'Hold me' } held = true; box.classList.add('held'); if (idle) { last = performance.now(); requestAnimationFrame(step) } }
+  const stop = () => { if (!held) return; held = false; box.classList.remove('held'); mood(m, 'hungry'); says.textContent = 'It comes back if you let go. Try once more.' }
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); start() }; b.onpointerup = b.onpointercancel = stop; b.oncontextmenu = e => e.preventDefault()
+  b.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); start() } }; b.onkeyup = stop; b.onblur = stop
+}
+
+// ---- notifications over what you read, until a profile starts
+{
+  const box = $('#noise'), desk = $('.desk', box), list = $$('.pings li', box), s = $('#hush'), SPOTS = [[2, 4], [52, 30], [18, 58], [58, 2], [4, 36], [44, 66], [26, 14], [60, 50], [10, 74]]
+  let n = 0, timer = 0, seen = false
+  const quiet = () => s.getAttribute('aria-checked') === 'true'
+  const ping = () => { const li = list[n % list.length], [x, y] = SPOTS[n % SPOTS.length]; li.classList.remove('in'); li.offsetWidth; li.style.left = (innerWidth < 900 ? x / 5 : x) + '%'; li.style.top = y + '%'; li.style.zIndex = ++n; li.classList.add('in'); if (n > 6) list[(n - 7) % list.length].classList.remove('in') }
+  const run = () => { clearInterval(timer); if (seen && !quiet()) { if (calm) { while (n < 5) ping() } else { ping(); timer = setInterval(ping, 850) } } }
+  new IntersectionObserver(l => { seen = l.at(-1).isIntersecting; run() }, { threshold: .35 }).observe(desk)
+  const set = on => { s.disabled = false; s.setAttribute('aria-checked', on); box.classList.toggle('on', on); if (on) { clearInterval(timer); list.forEach(l => l.classList.remove('in')) } else { n = 0; run() } }
+  s.onclick = () => {
+    if (!quiet()) return set(true)
+    s.disabled = true; later($('.who-on', box), () => { set(false); s.focus({ preventScroll: true }) }, () => { s.disabled = false; s.focus({ preventScroll: true }) })
+  }
+}
+
+// ---- after eleven at night (or with ?night) the monsters wear a nightcap
+{
+  const h = new Date().getHours()
+  if (h >= 23 || h < 6 || new URLSearchParams(location.search).has('night')) {
+    const AT = { blob: 'translate(100 46)', fuzz: 'translate(100 48) scale(.95)', hal: 'translate(100 32) scale(1.1)', mochi: 'translate(60 54) rotate(-14) scale(.66)' }
+    $$('#top .mon, .crowd .mon').forEach(m => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('transform', AT[['blob', 'fuzz', 'hal', 'mochi'].find(k => m.classList.contains(k))])
+      g.innerHTML = '<path d="M-44 0C-38-38-14-62 20-60C48-58 66-38 70-8C54-26 46-28 40-24Q44-12 44 0Z" fill="#33508F"/><path d="M-24-32Q4-40 36-28M-6-52Q12-54 34-46" fill="none" stroke="#AEBCFF" stroke-width="7" stroke-linecap="round"/><circle cx="70" cy="-2" r="12" fill="#fff6e4"/><rect x="-52" y="-9" width="104" height="19" rx="9.500" fill="#fff6e4"/>'
+      m.append(g); if (!m.classList.contains('pusher')) mood(m, 'drowsy')
+    })
+    $('.awake').hidden = false
+  }
+}
+
+// ---- a postcard of your visit, drawn here and never sent
+{
+  const box = $('.post-card'), c = $('#postcard'), x = c.getContext('2d'), save = $('#save-card'), share = $('#share-card'); let turn = 0
+  const picture = m => { // the monster as a picture: what CSS does to it has to be written down first
+    const k = m.cloneNode(true), a = $$('*', m), b = $$('*', k)
+    a.forEach((e, i) => { const s = getComputedStyle(e); if (s.opacity !== '1' && e.matches('.m,.arc')) b[i].setAttribute('opacity', s.opacity); if (s.transform !== 'none') b[i].setAttribute('transform', s.transform); if (e.matches('.m,.arc')) b[i].removeAttribute('class') })
+    k.setAttribute('width', 900); k.setAttribute('height', 900); k.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); k.removeAttribute('style')
+    const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(k)); return im.decode().then(() => im)
+  }
+  async function draw() {
+    const mine = ++turn, who = $('[name=guard]:checked'), name = who.parentNode.textContent.trim(), im = await picture($(`.who[data-who=${who.value}] .mon`)); await document.fonts.ready
+    if (mine !== turn) return
+    const font = (w, s) => { x.font = `${w} ${s}px "Google Sans Flex", sans-serif` }, n = tried
+    x.fillStyle = '#a6dba0'; x.fillRect(0, 0, 1200, 750); x.save(); x.translate(890, 480); x.fillStyle = '#96cc91'; x.beginPath()
+    for (let i = 0; i <= 360; i++) { const r = 400 + 16 * Math.cos(i * Math.PI / 10), t = i * Math.PI / 180; x.lineTo(r * Math.cos(t), r * Math.sin(t)) }
+    x.fill(); x.restore(); x.drawImage(im, 600, 190, 590, 590)
+    x.fillStyle = '#0a2a0e'; x.textBaseline = 'alphabetic'; x.letterSpacing = '-3px'; font(700, 92); x.fillText(name, 70, 170); x.fillText('stopped me', 70, 268)
+    x.letterSpacing = '-10px'; font(800, 250); x.fillText(n, 58, 505); const w = x.measureText(n).width; x.letterSpacing = '-2px'; font(700, 70); x.fillText(n === 1 ? 'time' : 'times', 84 + w, 505)
+    x.letterSpacing = '0px'; font(600, 32); x.fillText('The blocker you can’t just turn off', 70, 625, 500); font(500, 28); x.fillText('teoang.github.io/HaltNow', 70, 672)
+    c.setAttribute('aria-label', `Postcard: ${name} stopped me ${n} ${n === 1 ? 'time' : 'times'}`); box.hidden = false
+  }
+  const file = () => new Promise(r => c.toBlob(b => r(new File([b], 'haltnow-postcard.png', { type: 'image/png' })), 'image/png'))
+  addEventListener('tried', () => setTimeout(draw)); $$('[name=guard]').forEach(r => r.addEventListener('change', () => { if (tried) draw() }))
+  save.onclick = async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await file()); a.download = 'haltnow-postcard.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+  share.hidden = !(navigator.canShare && matchMedia('(pointer:coarse)').matches && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] }))
+  share.onclick = async () => { try { await navigator.share({ files: [await file()], url: 'https://teoang.github.io/HaltNow/' }) } catch {} }
 }
 
 // ---- the whole website, blocked for five seconds

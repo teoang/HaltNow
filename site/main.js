@@ -37,7 +37,7 @@ addEventListener('scroll', () => { due ||= requestAnimationFrame(read) }, { pass
 
 // ---- every time you try to turn something off, for the last line of the page
 let tried = 0
-const attempt = () => { const t = $('#tally'); tried++; t.hidden = false; t.textContent = `You tried to get around it ${tried === 1 ? 'once' : tried === 2 ? 'twice' : tried + ' times'} on this page. It’s still on.` }
+const attempt = () => { const t = $('#tally'); tried++; dispatchEvent(new Event('tried')); t.hidden = false; t.textContent = `You tried to get around it ${tried === 1 ? 'once' : tried === 2 ? 'twice' : tried + ' times'} on this page. It’s still on.` }
 
 // ---- the switch in the title: Hal puts it back
 {
@@ -197,4 +197,4 @@ function cover(page, done) {
 // ---- who tells you no
 $$('[name=guard]').forEach(r => { r.onchange = () => { $('#line').textContent = r.dataset.line; $$('.who').forEach(w => w.classList.toggle('on', w.dataset.who === r.value)) } })
 
-export { $, $$, calm, two, mood, delay, NAMES, later, cover }
+export { tried, $, $$, calm, two, mood, delay, NAMES, later, cover }

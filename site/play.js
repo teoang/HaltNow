@@ -98,15 +98,6 @@ $$('.parts .switch').forEach(s => { s.onclick = () => {
   input.oninput = check; $$('.tries button').forEach(b => { b.onclick = () => { input.value = b.textContent; check() } }); check()
 }
 
-// ---- notifications, music and Do Not Disturb
-{
-  const s = $('#hush'), box = $('.hush'), set = on => { s.disabled = false; s.setAttribute('aria-checked', on); box.classList.toggle('on', on) }
-  s.onclick = () => {
-    if (s.getAttribute('aria-checked') !== 'true') return set(true)
-    s.disabled = true; later($('.who-on', box), () => { set(false); s.focus({ preventScroll: true }) }, () => { s.disabled = false; s.focus({ preventScroll: true }) })
-  }
-}
-
 // ---- new apps
 {
   const rack = $('.rack'), get = $('#install'), NEW = [['Candy Pop', '#E0567A'], ['Clips', '#23262B'], ['Swipe', '#D9822B'], ['Farm Story', '#3E9A57'], ['Deals', '#7C5CD6']]; let n = 0

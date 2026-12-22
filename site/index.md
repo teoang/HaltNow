@@ -146,6 +146,10 @@ Shortening it waits for the current delay, and then applies on its own. That’s
 
 No. Blocks and countdowns are still there when it comes back on.
 
+#### Yes, but what if I manage to do XYZ and bypass HaltNow?
+
+Try it, you won’t be able to.
+
 #### How do I uninstall it?
 
 In **Settings**, tap **Uninstall HaltNow**. If **Prevent bypasses mode** is on, turn it off first and wait for your delay.

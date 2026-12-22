@@ -72,7 +72,7 @@ Your phone app is never blocked, so you can always call. Android’s emergency a
 
 #### Yes, but what if I manage to do XYZ and bypass HaltNow?
 
-Try it, you won’t be able to.
+Turn on **Prevent bypasses mode**. Try it, you won’t be able to.
 
 #### Does restarting the phone help?
 

@@ -4,7 +4,7 @@
 
 <br><br>
 
-<a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download.svg" width="260" height="60" alt="Download APK"></a>
+<a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download-apk.svg" width="260" height="60" alt="Download APK"></a>
 
 **[Play with it on the website](https://teoang.github.io/HaltNow/)**, no install needed
 

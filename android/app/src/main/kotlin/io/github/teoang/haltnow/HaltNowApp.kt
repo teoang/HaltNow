@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.TamperVocab
 import io.github.teoang.haltnow.data.AppCategoryCatalog
+import io.github.teoang.haltnow.data.Blocking
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
@@ -20,6 +21,7 @@ import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
 import io.github.teoang.haltnow.guard.DumbphoneCountdown
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.EdgeAlarm
+import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.Vocabulary
 import io.github.teoang.haltnow.stats.StatsRepository
 import io.github.teoang.haltnow.telemetry.Telemetry
@@ -32,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HaltNowApp : Application() {
 
@@ -48,6 +51,10 @@ class HaltNowApp : Application() {
   val categories by lazy { AppCategoryCatalog(this) }
   val updater by lazy { Updater(this) }
   val places by lazy { PlaceTracker(this) }
+  val blocking by lazy {
+    // Without the accessibility service nothing is blocked by place: no reason to look for the phone.
+    Blocking(repository, { places.status() }, scope) { if (GuardService.running != null) places.sync(it, repository.now()) }
+  }
   val stats by lazy { StatsRepository(this, repository, installedApps) }
   val tamperVocab: TamperVocab by lazy { Vocabulary.load(this) }
   val dumbphoneCountdown by lazy {
@@ -105,7 +112,7 @@ class HaltNowApp : Application() {
     // well before the user unlocks the phone.
     scope.launch(Dispatchers.IO) {
       delay(1_000L)
-      categories.refresh()
+      refreshCategories()
     }
     io.github.teoang.haltnow.update.ApprovedUpdate.start(this)
     val nm = getSystemService(NotificationManager::class.java)
@@ -120,6 +127,12 @@ class HaltNowApp : Application() {
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_DUMBPHONE, getString(R.string.quick_block_title), NotificationManager.IMPORTANCE_LOW),
     )
+  }
+
+  /** Reads which category each app is in; apps new to a category with a rule follow it from now. */
+  suspend fun refreshCategories() {
+    withContext(Dispatchers.IO) { categories.refresh() }
+    withContext(Dispatchers.Main) { blocking.refresh() }
   }
 
   private fun onUserUnlocked(callback: () -> Unit) {

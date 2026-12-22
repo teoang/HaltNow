@@ -79,7 +79,7 @@ class StateRepository(context: Context, private val clock: () -> Long = System::
 
   /**
    * Updates usage counters. With [persist] false the change stays in memory until the next
-   * [flushUsage]: the guard adds time every second and must not write a file each time.
+   * [flushUsage]: the guard counts time often and must not write a file each time.
    */
   fun updateUsage(persist: Boolean = true, f: (UsageLedger) -> UsageLedger) = synchronized(lock) {
     val next = f(_usage.value)

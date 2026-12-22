@@ -133,7 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     return c.usage.usage(profileId, day)
   }
 
-  fun conditions(): Conditions = Conditions(repo.now(), ZoneId.systemDefault(), repo.usage.value, haltNow.places.status())
+  fun conditions(): Conditions = haltNow.blocking.conditions()
 
   fun submit(vararg changes: Change): List<PendingChange> = submit(changes.toList())
   fun submit(changes: List<Change>): List<PendingChange> =

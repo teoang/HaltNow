@@ -62,7 +62,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     // A threat left open (reboot, service restart): close it again from scratch.
     if (threat != null) {
       resets = 0
-      scan()
+      queueScan(0)
     }
   }
 
@@ -104,10 +104,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     return true
   }
 
-  fun tick() {
-    if (threat != null) scan()
-  }
-
   fun recheck() = safe { scan() }
 
   private fun queueScan(delay: Long) {
@@ -116,7 +112,14 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     handler.postDelayed(scanRunnable, delay)
   }
 
-  private fun scan() {
+  private fun scan() = try {
+    check()
+  } finally {
+    // Never left half closed, even if reading the screen failed.
+    if (threat != null) queueScan(1_000)
+  }
+
+  private fun check() {
     if (!active()) {
       if (threat != null) close()
       return

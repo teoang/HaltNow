@@ -69,12 +69,30 @@ class CategoriesTest {
   @Test fun `a limited category shares its minutes among its apps`() {
     val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(minutes = 30, opens = null)))))
     fun usage(vararg ms: Pair<String, Long>) =
-      UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", msByApp = mapOf(*ms))))
+      UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", msByCategory = mapOf(games to ms.sumOf { it.second }))))
     assertNull(decide(s, candy, cond(now, usage(chess to 20 * MINUTE_MS))))
-    val spent = usage(chess to 20 * MINUTE_MS, candy to 10 * MINUTE_MS, maps to 60 * MINUTE_MS)
+    val spent = usage(chess to 20 * MINUTE_MS, candy to 10 * MINUTE_MS)
     assertEquals(BlockReason.Kind.LIMIT_APP_TIME, decide(s, candy, cond(now, spent))?.kind)
     assertNotNull(decide(s, chess, cond(now, spent)))
     assertNull(decide(s, maps, cond(now, spent)))
+  }
+
+  @Test fun `two apps of a category in split screen use up its minutes once, other apps don't`() {
+    val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(minutes = 30, opens = null)))))
+    val start = at("2026-12-09T10:00")
+    // Maps before, then two games side by side.
+    val events = listOf(
+      AppEvent(at("2026-12-09T09:00"), maps, "Main", true), AppEvent(start, maps, "Main", false),
+      AppEvent(start, chess, "Main", true), AppEvent(start, candy, "Main", true),
+    )
+    fun decideAt(iso: String): BlockReason? {
+      val c = cond(iso)
+      val log = UsageFromEvents.record(ActiveLog(), s, c)
+      val sessions = UsageFromEvents.sessions(events, UsageFromEvents.dayStart(s, c.now, c.zone), c.now)
+      return decide(s, chess, c.copy(usage = UsageLedger(UsageFromEvents.usage(s, log, sessions, emptySet(), c), log)))
+    }
+    assertNull(decideAt("2026-12-09T10:29"))
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, decideAt("2026-12-09T10:30")?.kind)
   }
 
   @Test fun `a limited category shares its opens among its apps`() {

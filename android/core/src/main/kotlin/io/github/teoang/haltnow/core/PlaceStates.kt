@@ -4,10 +4,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Where the phone is, place by place, as geofences report it (#56): inside or outside right after
- * registration, then every entry and exit. The last report stays true until the next one:
- * geofences report every crossing, so it doesn't age. A place with no report yet is unknown, and
- * unknown blocks.
+ * Where the phone is, place by place, as [PlaceCheck] decides it from geofence reports (#56) and
+ * locations. What is known stays true until there is proof of the opposite, so it doesn't age. A
+ * place nothing is known about is unknown, and unknown blocks.
  */
 object PlaceStates {
 
@@ -57,37 +56,15 @@ object PlaceStates {
   }
 
   /**
-   * Each profile with places: inside if inside any of them, unknown while none reports inside and
-   * at least one has no report yet, outside if outside all.
+   * Each profile with places: inside if inside any of them, unknown while none is known to be
+   * inside and at least one is unknown, outside if outside all.
    */
   fun statuses(state: AppState, inside: Map<String, Boolean>): Map<String, PlaceStatus> =
-    statuses(state, inside, inside.keys, fallbackFix = null, now = 0L)
-
-  /**
-   * Status of each profile with places when using geofences: uses [inside] for places whose
-   * geofence is currently registered ([watched]), and falls back to [fallbackFix] (subject to
-   * [Geo.MAX_FIX_AGE_MS]) when geofences aren't available.
-   */
-  fun statuses(
-    state: AppState,
-    inside: Map<String, Boolean>,
-    watched: Set<String>,
-    fallbackFix: Fix?,
-    now: Long,
-  ): Map<String, PlaceStatus> =
     state.profiles.filter { it.places.isNotEmpty() }.associate { p ->
-      val each = p.places.map { place ->
-        val k = key(place)
-        val report = if (k in watched) inside[k] else null
-        when (report) {
-          true -> PlaceStatus.INSIDE
-          false -> PlaceStatus.OUTSIDE
-          null -> Geo.status(place, fallbackFix, now)
-        }
-      }
+      val each = p.places.map { inside[key(it)] }
       p.id to when {
-        PlaceStatus.INSIDE in each -> PlaceStatus.INSIDE
-        PlaceStatus.UNKNOWN in each -> PlaceStatus.UNKNOWN
+        true in each -> PlaceStatus.INSIDE
+        null in each -> PlaceStatus.UNKNOWN
         else -> PlaceStatus.OUTSIDE
       }
     }

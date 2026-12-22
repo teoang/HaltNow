@@ -123,7 +123,7 @@ class BlockEngineTest {
 
   /** Today's usage of the "work" profile, as counted from Android's usage events. */
   private fun used(ms: Map<String, Long> = emptyMap(), opens: Map<String, Int> = emptyMap(), activeOpen: String? = null) =
-    UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", ms, opens, ms.values.sum(), activeOpen)))
+    UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", ms, opens, totalMs = ms.values.sum(), activeOpen = activeOpen)))
 
   @Test fun `limits block when used up and reset at the start of the day`() {
     val reddit = "com.reddit.frontpage"

@@ -3,49 +3,75 @@ package io.github.teoang.haltnow.guard
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
-import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.data.Blocking
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
-import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Profile options that need notification access, applied while a profile
  * with the option is blocking:
  * - hide notifications of the apps it blocks (snoozed, so they come back afterwards);
  * - Do Not Disturb, through one Android rule per profile ([ZenRules]);
- * - pause media playing in the background in the apps it blocks.
+ * - pause media playing in the background in the apps it blocks ([PlaybackGuard]).
  *
- * The guard calls [apply] every couple of seconds; new notifications are checked as they come.
+ * Everything follows [Blocking.now]. New notifications and playback, and changes made by hand to
+ * the Do Not Disturb rules, are checked as they come.
  */
 class NotificationGuard : NotificationListenerService() {
 
   private val app get() = application as HaltNowApp
 
-  override fun onListenerConnected() {
-    running = this
-    safe { apply() }
+  private var playback: PlaybackGuard? = null
+  private var following: Job? = null
+  private val zenObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+    override fun onChange(selfChange: Boolean) = safe {
+      if (ZenRules.available(this@NotificationGuard) && ZenRules.changedByOthers(this@NotificationGuard)) syncZenRules()
+    }
   }
 
-  override fun onListenerDisconnected() {
-    if (running === this) running = null
+  override fun onListenerConnected() {
+    disconnect()
+    safe {
+      playback = PlaybackGuard(this, component(this)) { pkg -> blockedBy(pkg, conditions()) { it.options.pausePlayback } != null }
+        .also { it.start() }
+    }
+    safe { contentResolver.registerContentObserver(Settings.Global.getUriFor(ZEN_CONFIG), false, zenObserver) }
+    // Also applies what is blocked right away.
+    following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { apply() } } }
   }
+
+  override fun onListenerDisconnected() = disconnect()
 
   override fun onDestroy() {
-    if (running === this) running = null
+    disconnect()
     super.onDestroy()
+  }
+
+  private fun disconnect() {
+    following?.cancel()
+    following = null
+    contentResolver.unregisterContentObserver(zenObserver)
+    safe { playback?.stop() }
+    playback = null
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification) = safe {
     hideIfBlocked(sbn, conditions())
   }
 
-  private fun conditions() = Conditions(app.repository.now(), ZoneId.systemDefault(), app.repository.usage.value, app.places.status())
+  private fun conditions() = app.blocking.conditions()
 
   /** Profiles blocking right now that have [option] on. */
   private inline fun activeWith(c: Conditions, option: (Profile) -> Boolean): List<Profile> {
@@ -71,30 +97,24 @@ class NotificationGuard : NotificationListenerService() {
     snoozeNotification(sbn.key, (until - c.now).coerceIn(60_000L, 24 * 60 * 60_000L))
   }
 
-  fun apply() {
-    val c = conditions()
-    // Do Not Disturb: one rule per profile (#52). Notification access grants managing them.
-    if (ZenRules.available(this)) ZenRules.sync(this, app.repository.state.value, c)
-
+  private fun apply() {
+    syncZenRules()
     // Hide notifications that were already there when the block started.
+    val c = conditions()
     if (activeWith(c) { it.options.hideNotifications }.isNotEmpty()) {
       runCatching { activeNotifications }.getOrNull()?.forEach { hideIfBlocked(it, c) }
     }
+    playback?.pauseBlocked()
+  }
 
-    // Pause background playback.
-    if (activeWith(c) { it.options.pausePlayback }.isNotEmpty()) {
-      val msm = getSystemService(MediaSessionManager::class.java)
-      val sessions = runCatching { msm.getActiveSessions(ComponentName(this, NotificationGuard::class.java)) }.getOrNull().orEmpty()
-      for (ctl in sessions) {
-        if (ctl.playbackState?.state != PlaybackState.STATE_PLAYING) continue
-        if (blockedBy(ctl.packageName, c) { it.options.pausePlayback } != null) ctl.transportControls.pause()
-      }
-    }
+  /** Do Not Disturb: one rule per profile (#52). Notification access grants managing them. */
+  private fun syncZenRules() {
+    if (ZenRules.available(this)) ZenRules.sync(this, app.repository.state.value, conditions())
   }
 
   companion object {
-    @Volatile var running: NotificationGuard? = null
-      private set
+    /** Android changes it with every change to a Do Not Disturb rule, by the user too. */
+    private const val ZEN_CONFIG = "zen_mode_config_etag"
 
     fun component(context: Context) = ComponentName(context, NotificationGuard::class.java)
 

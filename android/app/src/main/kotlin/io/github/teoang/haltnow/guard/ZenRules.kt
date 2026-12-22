@@ -27,6 +27,14 @@ object ZenRules {
   /** Last state sent per rule, so Android is told only about changes. */
   private val sent = HashMap<String, Boolean>()
 
+  /** The rules as the last [sync] left them, to tell its own changes from the user's. */
+  private var left: Map<String, Pair<AutomaticZenRule, Int>>? = null
+
+  private fun rules(nm: NotificationManager) = nm.automaticZenRules.mapValues { (id, rule) -> rule to nm.getAutomaticZenRuleState(id) }
+
+  fun changedByOthers(context: Context): Boolean =
+    rules(context.getSystemService(NotificationManager::class.java)) != left
+
   /**
    * condition://…/profile/<id>/<version>. A new version makes a new rule for Android, without
    * the changes made by hand to the old one (#64).
@@ -76,6 +84,7 @@ object ZenRules {
         sent[id] = on
       }
     }
+    left = rules(nm)
   }
 
   private fun build(context: Context, w: DndRules.Wanted) =

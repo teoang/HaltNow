@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -29,21 +30,25 @@ import io.github.teoang.haltnow.core.Reels
 import io.github.teoang.haltnow.core.WhatsApp
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.BlockingNow
 import io.github.teoang.haltnow.core.Conditions
+import io.github.teoang.haltnow.core.PlaceStatus
 import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.UsageFromEvents
-import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
  * Blocking. Runs on the main thread of the accessibility service:
  * - finds the app in front on every window change and blocks it if a rule says so;
  * - reads the address bar of supported browsers and blocks listed websites;
- * - counts time and opens for limits, and re-checks every second, so a limit that runs out
- *   or a schedule that starts blocks the app while it's in use.
+ * - counts time and opens for limits when the apps on screen change and when a limit is about to
+ *   run out;
+ * - checks again when [io.github.teoang.haltnow.data.Blocking] says something changed, so a limit
+ *   that runs out or a schedule that starts blocks the app while it's in use.
  *
  * Every entry point catches everything: a crash would make Android unbind the service.
  */
@@ -61,6 +66,7 @@ class Guard(private val service: GuardService) {
 
   /** The app in front. */
   private var foreground: String? = null
+  private var foregroundSince = 0L
   /** Packages currently visible in any application window (split screen, behind dialogs). */
   private var visiblePackages: Set<String> = emptySet()
   private val usageSource = UsageSource(service)
@@ -70,20 +76,27 @@ class Guard(private val service: GuardService) {
   private var lastSiteCheck = 0L
   private var siteBacks = 0
   private var lastFlush = 0L
-  private var lastEffects = 0L
-  private var lastStats = 0L
   @Volatile private var statsDay: String? = null
-  private var lastUsageDayStart = 0L
-  private var lastUsageProfiles: List<io.github.teoang.haltnow.core.Profile>? = null
-  private var lastUsageSpans: Map<String, List<io.github.teoang.haltnow.core.Span>>? = null
-  private var lastUsageForeground: String? = null
+  /** The rules and places in force since usage was last counted: the time up to now is theirs. */
+  private var countedState: AppState? = null
+  private var countedPlaces: Map<String, PlaceStatus> = emptyMap()
+  private var following: Job? = null
 
   val anti = AntiTamper(service, this)
 
-  private val ticker = object : Runnable {
+  /** A time limit runs out about now, if the apps on screen stayed the same. */
+  private val limitCheck = Runnable { safe { countUsage(); recheck() } }
+
+  /** The time left of Dumbphone mode, shown in minutes. */
+  private val dumbphoneMinute = Runnable { safe { showDumbphoneTime() } }
+
+  /** Location permission and settings, and registering geofences again: Android doesn't report them all. */
+  private val placesTick = object : Runnable {
     override fun run() {
-      safe { tick() }
-      handler.postDelayed(this, 1000)
+      handler.removeCallbacks(this)
+      if (!isScreenOn() || repo.state.value.profiles.none { it.places.isNotEmpty() }) return
+      safe { app.places.sync(repo.state.value, repo.now()) }
+      handler.postDelayed(this, PLACES_MS)
     }
   }
 
@@ -92,19 +105,22 @@ class Guard(private val service: GuardService) {
       safe {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
-            countUsage(force = true)
+            countUsage()
             app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
             refreshStats(save = true)
-            handler.removeCallbacks(ticker)
+            handler.removeCallbacks(placesTick)
+            handler.removeCallbacks(dumbphoneMinute)
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
-            lastStats = 0L
-            handler.removeCallbacks(ticker)
-            handler.post(ticker)
             app.places.sync(repo.state.value, repo.now(), screenOn = true)
-            evaluate()
+            // Asleep, Android can deliver a time edge late.
+            EdgeAlarm.onEdge(app)
+            onScreenOn()
+            countUsage()
+            recheck()
           }
+          Intent.ACTION_TIME_TICK -> refreshStats()
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
             installed.invalidate()
             val added = intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
@@ -112,7 +128,7 @@ class Guard(private val service: GuardService) {
             app.scope.launch(Dispatchers.IO) {
               safe {
                 // Before catching the new app: one in a category with a rule follows its category.
-                app.categories.refresh()
+                app.refreshCategories()
                 pkg?.let { catchNewApps(setOf(it)) }
                 saveKnownPackages()
               }
@@ -131,6 +147,8 @@ class Guard(private val service: GuardService) {
         addAction(Intent.ACTION_SCREEN_OFF)
         addAction(Intent.ACTION_SCREEN_ON)
         addAction(Intent.ACTION_USER_PRESENT)
+        // Every minute, with the screen on: screen time is shown in minutes.
+        addAction(Intent.ACTION_TIME_TICK)
       },
     )
     service.registerReceiver(
@@ -142,9 +160,10 @@ class Guard(private val service: GuardService) {
         addDataScheme("package")
       },
     )
-    handler.post(ticker)
     anti.start()
-    evaluate()
+    onScreenOn()
+    // Also applies what is blocked right away.
+    following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { onBlockingChanged() } } }
     handler.postDelayed(
       { safe { overlay.warmUp { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0) } } },
       400,
@@ -163,8 +182,10 @@ class Guard(private val service: GuardService) {
 
   fun stop() = safe {
     handler.removeCallbacksAndMessages(null)
+    following?.cancel()
     runCatching { service.unregisterReceiver(receiver) }
-    countUsage(force = true)
+    countUsage()
+    handler.removeCallbacks(limitCheck)
     repo.flushUsage()
     overlay.destroy()
     anti.stop()
@@ -190,12 +211,44 @@ class Guard(private val service: GuardService) {
 
   // ---- Decisions ----
 
-  private fun conditions() = Conditions(repo.now(), ZoneId.systemDefault(), repo.usage.value, app.places.status())
+  private fun conditions() = app.blocking.conditions()
+
+  /** Rules, time, place or limits changed what is blocked: the app in use may be blocked now. */
+  private fun onBlockingChanged() {
+    countUsage()
+    recheck()
+    handler.post(placesTick)
+    showDumbphoneTime()
+  }
+
+  /** Checks what is on screen without waiting for its next event. */
+  private fun recheck() {
+    evaluate()
+    if (overlay.isShown) return
+    // Locked, the last app seen in front isn't in use: only one shown on top counts (#57).
+    val locked = keyguard.isKeyguardLocked
+    LockScreen.appToCheck(locked, foreground, if (locked) topWindow(visibleApps())?.pkg else null)?.let { checkApp(it) }
+  }
+
+  private fun onScreenOn() {
+    refreshStats()
+    handler.post(placesTick)
+    showDumbphoneTime()
+  }
+
+  private fun showDumbphoneTime() {
+    handler.removeCallbacks(dumbphoneMinute)
+    val now = repo.now()
+    DumbphoneLiveUpdate.sync(service, repo.state.value, now)
+    val end = repo.state.value.activeQuickBlock(now)?.endsAt ?: return
+    if (isScreenOn()) handler.postDelayed(dumbphoneMinute, (end - now - 1) % 60_000 + 1)
+  }
+
+  private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
 
   /** Re-reads which app is in front and blocks it if needed. */
   fun evaluate() {
     val visible = visibleApps()
-    visiblePackages = visible.mapTo(HashSet()) { it.pkg }
     // A window that is just being added has no content yet: look again very soon, so the
     // banner doesn't wait for the app's next event.
     if (unreadWindows && evaluateRetries < 20) {
@@ -206,8 +259,8 @@ class Guard(private val service: GuardService) {
       evaluateRetries = 0
     }
     val top = topWindow(visible)
+    onScreen(visible, top)
     if (top != null) {
-      if (top.pkg != foreground) switchTo(top.pkg)
       checkApp(top.pkg, top.root, isFocused = true)
     }
     // A blocked app, unsupported browser, or blocked site/section stays blocked while any of its
@@ -220,11 +273,19 @@ class Guard(private val service: GuardService) {
     }
   }
 
-  private fun switchTo(pkg: String) {
+  /** Counts usage when the apps on screen change, so the next check for a limit fits them. */
+  private fun onScreen(visible: List<AppWindow>, top: AppWindow?) {
+    val packages = visible.mapTo(HashSet()) { it.pkg }
+    val switched = top != null && top.pkg != foreground
+    if (!switched && packages == visiblePackages) return
+    visiblePackages = packages
+    if (switched) {
+      foreground = top.pkg
+      foregroundSince = repo.now()
+      siteBacks = 0
+      repo.updateUsage(persist = false) { UsageCounter.clearActiveOpen(it) }
+    }
     countUsage()
-    foreground = pkg
-    siteBacks = 0
-    repo.updateUsage(persist = false) { UsageCounter.clearActiveOpen(it) }
   }
 
   private fun checkApp(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
@@ -262,12 +323,12 @@ class Guard(private val service: GuardService) {
 
   private fun checkVisibleSites() {
     val visible = visibleApps()
-    visiblePackages = visible.mapTo(HashSet()) { it.pkg }
+    val top = topWindow(visible)
+    onScreen(visible, top)
     if (visible.isEmpty()) {
       foreground?.takeIf(::watchesContent)?.let { checkSite(it) }
       return
     }
-    val top = topWindow(visible)
     if (top != null && watchesContent(top.pkg)) {
       checkSite(top.pkg, top.root, isFocused = true)
       if (overlay.isShown) return
@@ -475,7 +536,7 @@ class Guard(private val service: GuardService) {
         GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         GlobalAction.NONE -> {}
       }
-      countUsage(force = true)
+      countUsage()
     }
     recordBlockedAsync(b)
   }
@@ -503,7 +564,6 @@ class Guard(private val service: GuardService) {
             val queued = repo.submit(changes)
             // Felt like the other changes that matter, before the cover goes away.
             hapticForChanges(changes, queued, repo.now())?.let { overlay.haptic(it) }
-            NotificationGuard.running?.apply()
             closeBanner()
           }
         },
@@ -538,8 +598,6 @@ class Guard(private val service: GuardService) {
     // If something blocked is still in front (Home didn't work), block it again.
     handler.postDelayed({ safe { anti.recheck(); evaluate() } }, 150)
   }
-
-  val bannerShown get() = overlay.isShown
 
   // ---- App pinning ----
 
@@ -611,42 +669,8 @@ class Guard(private val service: GuardService) {
 
   // ---- Time ----
 
-  private fun tick() {
-    repo.tick()
-    anti.tick()
-    countUsage()
-    // Locked, the last app seen in front isn't in use: only one shown on top counts (#57).
-    val locked = keyguard.isKeyguardLocked
-    val visible = if (locked || visiblePackages.size > 1) visibleApps() else null
-    val top = visible?.let(::topWindow)
-    LockScreen.appToCheck(locked, foreground, if (locked) top?.pkg else null)?.let { checkApp(it) }
-    if (!locked && !overlay.isShown && visible != null) {
-      for (w in visible) {
-        if (w === top || w.pkg in alwaysAllowed) continue
-        checkApp(w.pkg, w.root, isFocused = false)
-        if (overlay.isShown) break
-      }
-    }
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastEffects > 2_000) {
-      lastEffects = now
-      NotificationGuard.running?.let { safe { it.apply() } }
-      safe { DumbphoneLiveUpdate.sync(service, repo.state.value, repo.now()) }
-      safe { app.places.sync(repo.state.value, repo.now()) }
-    }
-    if (now - lastFlush > 30_000) {
-      lastFlush = now
-      app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
-    }
-    if (lastStats == 0L || now - lastStats > 60_000) {
-      lastStats = now
-      refreshStats()
-    }
-  }
-
   /**
-   * Today's screen time for Statistics and the ongoing notification. Once a minute while the
-   * screen is on: the notification shows minutes, and only changes when they do.
+   * Today's screen time for Statistics and the ongoing notification, which shows minutes.
    */
   private fun refreshStats(save: Boolean = false) {
     app.scope.launch(Dispatchers.IO) {
@@ -662,44 +686,34 @@ class Guard(private val service: GuardService) {
   }
 
   /**
-   * Brings today's usage up to date. It comes only from Android's usage events: without Usage
-   * access nothing is counted, and the missing permission is shown instead (#59).
+   * Brings today's limits up to date from Android's usage events, counting only the use inside the
+   * spans each profile was active (#59). Keeps counting what happened while HaltNow was stopped.
+   * Without Usage access nothing is counted, and the missing permission is shown instead.
    */
-  private fun countUsage(force: Boolean = false) {
-    if (PermissionCheck.usageAccess(service)) countFromEvents(force)
-  }
-
-  /**
-   * Today's limits from Android's usage events, counting only the use inside the spans each
-   * profile was active (#59). Keeps counting what happened while HaltNow was stopped.
-   */
-  private fun countFromEvents(force: Boolean = false) {
+  private fun countUsage() {
+    handler.removeCallbacks(limitCheck)
     val state = repo.state.value
-    if (state.profiles.none { it.enabled && it.hasLimits() }) return
     val c = conditions()
-    val log = UsageFromEvents.record(repo.usage.value.active, state, c)
+    // Until this moment the rules and places of the last count held, not the ones of now.
+    val before = countedState ?: state
+    val then = c.copy(places = if (countedState == null) c.places else countedPlaces)
+    countedState = state
+    countedPlaces = c.places
+    if (!PermissionCheck.usageAccess(service)) return
+    if (before.profiles.none { it.enabled && it.hasLimits() } && state.profiles.none { it.enabled && it.hasLimits() }) return
+    val log = UsageFromEvents.record(repo.usage.value.active, before, then)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
-    val anyActive = state.profiles.any { it.enabled && it.hasLimits() && BlockEngine.isActive(it, state, c) }
-    val sameContext = !force && dayStart == lastUsageDayStart && state.profiles == lastUsageProfiles
-    val idleWhileInactive = sameContext && !anyActive && log.byProfile == lastUsageSpans
-    val idleOnAllowedApp = sameContext &&
-      foreground != null &&
-      foreground in alwaysAllowed &&
-      foreground == lastUsageForeground &&
-      !keyguard.isKeyguardLocked &&
-      repo.usage.value.byProfile.values.none { it.activeOpen != null }
-    if (idleWhileInactive || idleOnAllowedApp) {
-      repo.updateUsage(persist = false) { it.copy(active = log) }
-      return
-    }
-    lastUsageDayStart = dayStart
-    lastUsageProfiles = state.profiles
-    lastUsageSpans = log.byProfile
-    lastUsageForeground = foreground
     val sessions = UsageFromEvents.sessions(usageSource.events(dayStart, c.now), dayStart, c.now)
-    val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c)
-      .mapValues { (_, u) -> if (u.activeOpen != null && u.activeOpen != foreground) u.copy(activeOpen = null) else u }
+    val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c, foreground, foregroundSince)
     repo.updateUsage(persist = false) { it.copy(byProfile = byProfile, active = log) }
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastFlush > FLUSH_MS) {
+      lastFlush = now
+      app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
+    }
+    if (!isScreenOn() || keyguard.isKeyguardLocked) return
+    val inUse = (visiblePackages + listOfNotNull(foreground)) - alwaysAllowed
+    BlockingNow.nextLimitIn(state, conditions(), inUse)?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
   }
 
   fun label(pkg: String) = installed.label(pkg)
@@ -728,6 +742,10 @@ class Guard(private val service: GuardService) {
     /** Long enough for the system to read it as swipe-and-hold. */
     private const val UNPIN_GESTURE_MS = 2500L
     private const val PIN_WATCH_MS = 500L
+    private const val PLACES_MS = 2_000L
+    private const val FLUSH_MS = 30_000L
+    /** Android's events can come a moment late: a limit almost reached is counted again. */
+    private const val MIN_LIMIT_CHECK_MS = 1_000L
     private const val NAV_MODE_GESTURAL = 2
 
     inline fun safe(block: () -> Unit) {

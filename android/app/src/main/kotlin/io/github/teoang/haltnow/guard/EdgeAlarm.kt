@@ -39,23 +39,25 @@ object EdgeAlarm {
       am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
     }
   }
-}
 
-class EdgeReceiver : BroadcastReceiver() {
-  override fun onReceive(context: Context, intent: Intent) {
-    val app = context.applicationContext as HaltNowApp
+  /** Time may have changed what is blocked: an edge passed, or one was late because the phone slept. */
+  fun onEdge(app: HaltNowApp) {
     try {
       val repo = app.repository
       repo.tick()
       val state = repo.state.value
-      NotificationGuard.running?.apply()
       DumbphoneLiveUpdate.sync(app, state, repo.now())
       app.places.sync(state, repo.now())
+      app.blocking.refresh()
     } catch (e: Exception) {
       Log.e("HaltNow", "Time edge failed", e)
     } finally {
       // A schedule edge doesn't change the state, so nothing else would set the next alarm.
-      runCatching { EdgeAlarm.schedule(app, app.repository.state.value, app.repository.now()) }
+      runCatching { schedule(app, app.repository.state.value, app.repository.now()) }
     }
   }
+}
+
+class EdgeReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) = EdgeAlarm.onEdge(context.applicationContext as HaltNowApp)
 }

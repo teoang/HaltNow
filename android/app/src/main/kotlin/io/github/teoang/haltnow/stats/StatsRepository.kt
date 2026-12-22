@@ -81,7 +81,7 @@ class StatsRepository(
     val day = today(now)
     val start = startOf(day)
     val events = todaySource.events(start, now)
-    val sessions = UsageFromEvents.sessions(events, start, now)
+    val sessions = UsageFromEvents.visible(events, start, now)
     val key = day.toString()
     val old = _log.value.days[key] ?: DayStats()
     val next = Stats.usage(old, sessions, todaySource.unlocks, excluded(), start, now)
@@ -116,7 +116,7 @@ class StatsRepository(
           if (old != null) _log.value = _log.value.copy(final = _log.value.final + key)
           return@synchronized
         }
-        val sessions = UsageFromEvents.sessions(events, start, end)
+        val sessions = UsageFromEvents.visible(events, start, end)
         val next = Stats.usage(old ?: DayStats(), sessions, source.unlocks, excluded(), start, end)
         _log.value = _log.value.copy(days = _log.value.days + (key to next), final = _log.value.final + key)
         dirty = true

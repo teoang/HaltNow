@@ -12,6 +12,8 @@ data class ProfileUsage(
   val day: String,
   val msByApp: Map<String, Long> = emptyMap(),
   val opensByApp: Map<String, Int> = emptyMap(),
+  /** Time in the apps following each limited category, and in all apps: split screen counts once. */
+  val msByCategory: Map<String, Long> = emptyMap(),
   val totalMs: Long = 0,
   /** App whose current open is already counted in [opensByApp], so staying in it isn't blocked. */
   val activeOpen: String? = null,
@@ -73,7 +75,7 @@ data class AppEvent(
   val className: String,
   val resumed: Boolean,
   val device: DeviceEvent? = null,
-  /** True for ACTIVITY_STOPPED: only clears a non-top activity so a previous instance's delayed stop cannot end a newly resumed instance of the same class. */
+  /** True for ACTIVITY_STOPPED: normally follows a pause; alone, the app was closed or crashed. */
   val stopped: Boolean = false,
 ) {
   companion object {
@@ -89,6 +91,12 @@ object UsageFromEvents {
 
   private const val SAMPLE_MS = 60_000L
 
+  /** An activity of the same app following within this time: the user is still in that open. */
+  private const val SAME_OPEN_MS = 2_000L
+
+  /** The stop of a paused activity comes within this time. */
+  private const val LATE_STOP_MS = 15_000L
+
   /** Start of the current day (shifted by the day start in Settings), epoch millis. */
   fun dayStart(state: AppState, now: Long, zone: ZoneId): Long =
     Schedule.dayStart(now, state.settings.dayStartMinute, zone)
@@ -100,9 +108,11 @@ object UsageFromEvents {
   /**
    * Extends [log] up to [c].now with the spans each profile with limits was active. A gap since
    * the last record (HaltNow was stopped, the phone was off) is filled by checking the rules
-   * minute by minute, so it isn't lost. Spans from before today are dropped.
+   * minute by minute, so it isn't lost. Spans from before today are dropped. After a clock that
+   * was ahead goes back, the day is recorded again: nothing would count until it caught up.
    */
-  fun record(log: ActiveLog, state: AppState, c: Conditions): ActiveLog {
+  fun record(saved: ActiveLog, state: AppState, c: Conditions): ActiveLog {
+    val log = if (saved.recordedUntil - c.now > SAMPLE_MS) ActiveLog() else saved
     val dayStart = dayStart(state, c.now, c.zone)
     val from = maxOf(log.recordedUntil, dayStart)
     val withLimits = state.profiles.filter { it.hasLimits() }
@@ -126,10 +136,15 @@ object UsageFromEvents {
     else add(Span(start, end))
   }
 
+  private data class ActivityKey(val pkg: String, val className: String)
+
   /**
-   * Foreground sessions from [events] (sorted or not), between [from] and [now]. Activities of
-   * the same app one after another make one open; coming back to the same app (after the lock
-   * screen) isn't a new open, coming back from another app (the launcher too) is.
+   * Foreground sessions from [events] (sorted or not), between [from] and [now], in the order they
+   * ended. Activities of the same app one after another make one open; coming back to the same app
+   * (after the lock screen) isn't a new open, coming back from another app (the launcher too) is.
+   *
+   * In split screen Android keeps both apps resumed and reports nothing when the focus moves, so
+   * every resumed app counts, and sessions of different apps can overlap.
    *
    * Only time with the screen on and the phone unlocked counts, like Digital Wellbeing: an app
    * in front with the screen off or over the lock screen (an alarm, an app locker) isn't being
@@ -138,90 +153,150 @@ object UsageFromEvents {
    * [events] may start before [from]: a session already going at [from] counts from there,
    * without being an open.
    */
-  private data class ActivityKey(val pkg: String, val className: String)
-
   fun sessions(events: List<AppEvent>, from: Long, now: Long): List<Session> {
     val out = ArrayList<Session>()
-    // Stack of currently resumed activities (top = last). Multiple activities can be resumed at
-    // once — e.g. the launcher during a cancelled gesture swipe or split-screen — so pausing the
-    // top one resumes counting what is still open underneath.
-    val stack = ArrayList<ActivityKey>()
-    var last: String? = null // The last app that came to the front.
-    var open = false // Top app came from another app, and that open isn't in [out] yet.
+    val resumed = ArrayList<ActivityKey>() // Last = the last that came to the front.
+    val pauses = HashMap<ActivityKey, ArrayDeque<Long>>() // Recent ones whose stop hasn't come yet.
     var screenOn = true
     var locked = false
-    var since = 0L // Start of the stretch being counted.
-    fun cur(): String? = stack.lastOrNull()?.pkg
-    fun counting() = cur() != null && screenOn && !locked
-    fun stop(t: Long) {
-      if (!counting()) return
-      if (t > since || open) out += Session(cur()!!, since, t, open)
-      open = false
+    val since = HashMap<String, Long>() // The apps being counted, and from when.
+    val opened = HashSet<String>() // Apps in front whose open isn't in [out] yet.
+    val last = LinkedHashSet<String>() // The apps last in front together, the latest at the end.
+    val leftAt = HashMap<String, Long>() // Those of them that left while another one stayed.
+    fun counting() = screenOn && !locked
+
+    /** Ends the sessions of the apps no longer in front at [t], and starts those of the new ones. */
+    fun update(t: Long) {
+      val front = resumed.mapTo(LinkedHashSet()) { it.pkg }
+      val counted = if (counting()) front else emptySet()
+      for (pkg in last) {
+        if (pkg in counted) continue
+        val start = since.remove(pkg) ?: continue
+        val open = opened.remove(pkg)
+        if (t > start || open) out += Session(pkg, start, t, open)
+      }
+      for (pkg in counted) since.putIfAbsent(pkg, t)
+      opened.retainAll(front)
     }
-    fun start(t: Long) { if (counting()) since = t }
+
+    fun resume(key: ActivityKey, t: Long) {
+      val pkg = key.pkg
+      val left = leftAt.remove(pkg)
+      val sameOpen = pkg in last && (left == null || t - left <= SAME_OPEN_MS)
+      resumed.remove(key)
+      if (!sameOpen) {
+        last.retainAll(resumed.mapTo(HashSet()) { it.pkg })
+        leftAt.keys.retainAll(last)
+        opened += pkg
+      }
+      last.remove(pkg)
+      last += pkg
+      resumed += key
+    }
+
+    fun leave(key: ActivityKey, t: Long) {
+      // An app leaving the front without being seen coming to it isn't counted: since when it
+      // was there is unknown, and counting from [from] turned seconds into hours.
+      if (!resumed.remove(key)) return
+      if (counting() && resumed.isNotEmpty() && resumed.none { it.pkg == key.pkg }) leftAt[key.pkg] = t
+    }
+
     // After a reboot Android writes the screen events of the boot all at the same time, in any
     // order. Turning off goes first, so a tie ends with the phone on and unlocked: an app then
     // counts only once it comes to the front.
     val sorted = events.sortedWith(compareBy({ it.time }, { rank(it) }))
     for (e in sorted) {
       val t = e.time
-      val device = e.device
-      if (device != null) {
-        stop(t)
-        when (device) {
-          DeviceEvent.SCREEN_ON -> screenOn = true
-          DeviceEvent.SCREEN_OFF -> screenOn = false
-          DeviceEvent.LOCKED -> locked = true
-          DeviceEvent.UNLOCKED -> locked = false
-          // Nothing stays in front across a reboot.
-          DeviceEvent.SHUTDOWN -> stack.clear()
-          DeviceEvent.STARTUP -> { stack.clear(); screenOn = true; locked = false }
-        }
-        start(t)
-      } else if (e.resumed) {
-        val key = ActivityKey(e.pkg, e.className)
-        val prev = cur()
-        if (prev == e.pkg) {
-          stack.remove(key)
-          stack += key
-          continue
-        }
-        stop(t)
-        stack.remove(key)
-        stack += key
-        open = last != e.pkg
-        last = e.pkg
-        start(t)
-      } else if (e.stopped) {
-        // Android occasionally emits ACTIVITY_STOPPED without ACTIVITY_PAUSED when another
-        // activity takes over. Only remove non-top entries so a previous instance's delayed
-        // ACTIVITY_STOPPED cannot cut off a newly resumed instance of the same class.
-        val idx = stack.indexOf(ActivityKey(e.pkg, e.className))
-        if (idx in 0 until stack.lastIndex) stack.removeAt(idx)
-      } else {
-        // An app leaving the front without being seen coming to it isn't counted: since when it
-        // was there is unknown, and counting from [from] turned seconds into hours.
-        val key = ActivityKey(e.pkg, e.className)
-        val idx = stack.indexOf(key)
-        if (idx < 0) continue
-        val wasTop = idx == stack.lastIndex
-        val nextPkg = if (wasTop) stack.getOrNull(idx - 1)?.pkg else cur()
-        if (wasTop && nextPkg != e.pkg) {
-          stop(t)
-          stack.removeAt(idx)
-          open = false
-          if (nextPkg != null) {
-            // Returning to an already-resumed activity underneath isn't a new open.
-            last = nextPkg
-            start(t)
+      val key = ActivityKey(e.pkg, e.className)
+      when (e.device) {
+        null -> when {
+          e.resumed -> resume(key, t)
+          e.stopped -> {
+            // Each pause has its stop, which can come once a new instance of the same class is in
+            // front: that one stays. A stop without a pause ends the app.
+            val waiting = pauses[key]
+            while (waiting != null && waiting.isNotEmpty() && t - waiting.first() > LATE_STOP_MS) waiting.removeFirst()
+            if (waiting?.removeFirstOrNull() == null) leave(key, t)
           }
-        } else {
-          stack.removeAt(idx)
+          else -> { pauses.getOrPut(key) { ArrayDeque() }.addLast(t); leave(key, t) }
         }
+        DeviceEvent.SCREEN_ON -> screenOn = true
+        DeviceEvent.SCREEN_OFF -> {
+          screenOn = false
+          // Apps in split screen are resumed again with the screen: until then only the top one
+          // is kept, so an app whose end Android never reported doesn't count forever.
+          resumed.lastOrNull()?.let { top -> resumed.removeAll { it.pkg != top.pkg } }
+          leftAt.values.removeAll { t - it <= SAME_OPEN_MS }
+        }
+        DeviceEvent.LOCKED -> {
+          locked = true
+          leftAt.values.removeAll { t - it <= SAME_OPEN_MS }
+        }
+        DeviceEvent.UNLOCKED -> locked = false
+        // Nothing stays in front across a reboot.
+        DeviceEvent.SHUTDOWN -> resumed.clear()
+        DeviceEvent.STARTUP -> { resumed.clear(); screenOn = true; locked = false }
       }
+      update(t)
     }
-    stop(now)
+    resumed.clear()
+    update(now)
     return out.filter { it.end >= from }.map { if (it.start < from) it.copy(start = from, isOpen = false) else it }
+  }
+
+  /**
+   * When each app was on screen, for Statistics: like Digital Wellbeing, from coming to the front
+   * until Android stops showing it. Unlike in [sessions], an app still visible behind the share
+   * sheet or a permission request, or playing in a small window, goes on counting.
+   */
+  fun visible(events: List<AppEvent>, from: Long, now: Long): List<Session> {
+    val out = ArrayList<Session>()
+    val resumed = HashSet<ActivityKey>()
+    val paused = HashMap<ActivityKey, ArrayDeque<Long>>() // Pauses whose stop hasn't come yet.
+    val since = HashMap<String, Long>()
+    var screenOn = true
+    var locked = false
+
+    fun update(t: Long) {
+      val shown = if (screenOn && !locked) (resumed + paused.keys).mapTo(HashSet()) { it.pkg } else emptySet()
+      for (pkg in since.keys - shown) {
+        val start = maxOf(since.remove(pkg)!!, from)
+        if (t > start) out += Session(pkg, start, t, isOpen = false)
+      }
+      for (pkg in shown) since.putIfAbsent(pkg, t)
+    }
+
+    for (e in events.sortedWith(compareBy({ it.time }, { rank(it) }))) {
+      val t = e.time
+      val key = ActivityKey(e.pkg, e.className)
+      when (e.device) {
+        null -> when {
+          e.resumed -> resumed += key
+          e.stopped -> {
+            // With one of the same class in front, it's the late stop of the previous one, if any.
+            val previous = paused.remove(key)?.apply { removeAll { t - it > LATE_STOP_MS } }
+            if (previous.isNullOrEmpty()) resumed -= key
+          }
+          resumed.remove(key) -> paused.getOrPut(key) { ArrayDeque() }.addLast(t)
+        }
+        // Whatever is still shown is resumed again with the screen.
+        DeviceEvent.SCREEN_ON, DeviceEvent.SCREEN_OFF -> { screenOn = e.device == DeviceEvent.SCREEN_ON; paused.clear() }
+        DeviceEvent.LOCKED -> locked = true
+        DeviceEvent.UNLOCKED -> locked = false
+        DeviceEvent.SHUTDOWN -> { resumed.clear(); paused.clear() }
+        DeviceEvent.STARTUP -> { resumed.clear(); paused.clear(); screenOn = true; locked = false }
+      }
+      update(t)
+    }
+    resumed.clear()
+    paused.clear()
+    update(now)
+    return out
+  }
+
+  /** When at least one of [sessions] was going on, without overlaps, oldest first. */
+  fun covered(sessions: List<Session>): List<Span> = buildList {
+    for (s in sessions.sortedBy { it.start }) if (s.end > s.start) addSpan(s.start, s.end)
   }
 
   /**
@@ -239,27 +314,40 @@ object UsageFromEvents {
   /**
    * Today's usage per profile with limits: the part of each session inside the profile's active
    * spans. [excluded] (launcher, HaltNow, system screens) never counts.
+   *
+   * [front] is the app HaltNow sees in front, since [frontSince]. The events can be behind it or
+   * ahead of it: an app opened before then has been left, one opened after is on its way in.
    */
-  fun usage(state: AppState, log: ActiveLog, sessions: List<Session>, excluded: Set<String>, c: Conditions): Map<String, ProfileUsage> {
+  fun usage(
+    state: AppState,
+    log: ActiveLog,
+    sessions: List<Session>,
+    excluded: Set<String>,
+    c: Conditions,
+    front: String? = null,
+    frontSince: Long = 0,
+  ): Map<String, ProfileUsage> {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
     val lastPkg = sessions.lastOrNull()?.pkg?.takeIf { it !in excluded }
     val counted = sessions.filter { it.pkg !in excluded }
     val lastRunStart = if (lastPkg != null) counted.lastOrNull { it.pkg == lastPkg && it.isOpen }?.start else null
+    val all = covered(counted)
     return state.profiles.filter { it.hasLimits() }.associate { p ->
       val spans = log.byProfile[p.id].orEmpty()
+      fun inside(start: Long, end: Long) = spans.sumOf { maxOf(0L, minOf(end, it.end) - maxOf(start, it.start)) }
+      fun inside(used: List<Span>) = used.sumOf { inside(it.start, it.end) }
       val ms = HashMap<String, Long>()
       val opens = HashMap<String, Int>()
-      var total = 0L
       for (s in counted) {
-        val inside = spans.sumOf { maxOf(0L, minOf(s.end, it.end) - maxOf(s.start, it.start)) }
-        if (inside > 0) {
-          ms[s.pkg] = (ms[s.pkg] ?: 0L) + inside
-          total += inside
-        }
+        val inside = inside(s.start, s.end)
+        if (inside > 0) ms[s.pkg] = (ms[s.pkg] ?: 0L) + inside
         if (s.isOpen && spans.any { s.start in it.start..it.end }) opens[s.pkg] = (opens[s.pkg] ?: 0) + 1
       }
-      val activeOpen = lastPkg?.takeIf { lastRunStart != null && spans.any { sp -> lastRunStart in sp.start..sp.end } }
-      p.id to ProfileUsage(day, ms, opens, total, activeOpen)
+      val byCategory = if (p.categoryRules.values.none { it.rule.minutes != null }) emptyMap() else
+        counted.groupBy { p.categoryFor(it.pkg) }.entries
+          .mapNotNull { (category, used) -> category?.let { it to inside(covered(used)) } }.toMap()
+      val activeOpen = lastPkg?.takeIf { lastRunStart != null && (it == front || lastRunStart > frontSince) && spans.any { sp -> lastRunStart in sp.start..sp.end } }
+      p.id to ProfileUsage(day, ms, opens, byCategory, inside(all), activeOpen)
     }
   }
 }

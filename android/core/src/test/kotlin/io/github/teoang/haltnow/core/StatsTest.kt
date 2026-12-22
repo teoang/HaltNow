@@ -31,6 +31,15 @@ class StatsTest {
   }
 
   @Test
+  fun splitScreenCountsForBothAppsButOnceAsScreenTime() {
+    val sessions = listOf(Session(insta, start, start + 90 * m, true), Session("clock", start + 30 * m, start + 100 * m, true))
+    val d = Stats.usage(DayStats(), sessions, emptyList(), emptySet(), start, end)
+    assertEquals(mapOf(insta to 90 * m, "clock" to 70 * m), d.msByApp)
+    assertEquals(100 * m, d.screenMs)
+    assertEquals(listOf(60 * m, 40 * m), d.screenByHour.take(2))
+  }
+
+  @Test
   fun sessionsAreClippedToTheDay() {
     val sessions = listOf(Session(insta, start - 5 * m, start + 5 * m, false), Session(insta, end - m, end + m, true))
     val d = Stats.usage(DayStats(), sessions, emptyList(), emptySet(), start, end)

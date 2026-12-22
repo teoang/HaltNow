@@ -71,7 +71,11 @@ object Stats {
       val end = minOf(s.end, dayEnd)
       if (end <= start) continue
       byApp[s.pkg] = (byApp[s.pkg] ?: 0L) + end - start
-      var t = start
+    }
+    // Two apps in split screen are one stretch of screen time.
+    for (s in UsageFromEvents.covered(sessions.filter { it.pkg !in excluded })) {
+      val end = minOf(s.end, dayEnd)
+      var t = maxOf(s.start, dayStart)
       while (t < end) {
         val h = hourOf(t, dayStart)
         val slotEnd = if (h == 23) end else minOf(end, dayStart + (h + 1) * HOUR)

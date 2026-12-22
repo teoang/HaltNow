@@ -20,11 +20,28 @@ class UsageFromEventsTest {
   private fun on(iso: String, pkg: String, cls: String = "Main") = AppEvent(at(iso), pkg, cls, true)
   private fun off(iso: String, pkg: String, cls: String = "Main") = AppEvent(at(iso), pkg, cls, false)
 
-  private fun usage(events: List<AppEvent>, nowIso: String, log: ActiveLog = ActiveLog()): ProfileUsage {
+  private fun usage(
+    events: List<AppEvent>,
+    nowIso: String,
+    log: ActiveLog = ActiveLog(),
+    front: String? = null,
+    frontSince: Long = 0,
+  ): ProfileUsage {
     val c = cond(nowIso)
     val recorded = UsageFromEvents.record(log, state, c)
     val sessions = UsageFromEvents.sessions(events, UsageFromEvents.dayStart(state, c.now, c.zone), c.now)
-    return UsageFromEvents.usage(state, recorded, sessions, setOf(launcher), c).getValue("work")
+    return UsageFromEvents.usage(state, recorded, sessions, setOf(launcher), c, front, frontSince).getValue("work")
+  }
+
+  @Test fun `the open going on is told from one just left, whichever of Android and HaltNow is behind`() {
+    val opening = listOf(on("2026-12-09T10:00", launcher), off("2026-12-09T10:01", launcher), on("2026-12-09T10:01", insta))
+    fun active(front: String, since: String) =
+      usage(opening, "2026-12-09T10:02", front = front, frontSince = at(since)).activeOpen
+    assertEquals(insta, active(insta, "2026-12-09T10:01"))
+    // Android already reports the app, HaltNow still sees the launcher: its last open must not be blocked.
+    assertEquals(insta, active(launcher, "2026-12-09T10:00"))
+    // The user left, and Android hasn't reported it yet: the open is over.
+    assertNull(active(launcher, "2026-12-09T10:02"))
   }
 
   @Test fun `only use while the profile is active counts`() {
@@ -161,6 +178,12 @@ class UsageFromEventsTest {
     assertEquals(20 * MINUTE_MS, usage(events, "2026-12-09T11:00", log).msByApp[insta])
   }
 
+  @Test fun `a clock that went ahead and back doesn't stop the count`() {
+    val ahead = UsageFromEvents.record(ActiveLog(), state, cond("2026-12-10T10:00"))
+    val events = listOf(on("2026-12-09T10:00", insta), off("2026-12-09T10:20", insta))
+    assertEquals(20 * MINUTE_MS, usage(events, "2026-12-09T11:00", ahead).msByApp[insta])
+  }
+
   @Test fun `use turns into a block when the limit is reached`() {
     val events = listOf(on("2026-12-09T10:00", insta))
     val c = cond("2026-12-09T10:30")
@@ -254,6 +277,123 @@ class UsageFromEventsTest {
     )
     val u = usage(events, "2026-12-09T10:10")
     assertEquals(1 * MINUTE_MS, u.msByApp[insta])
+  }
+
+  private fun stopped(iso: String, pkg: String, cls: String = "Main") = AppEvent(at(iso), pkg, cls, false, stopped = true)
+
+  // ---- Statistics: time on screen, like Digital Wellbeing ----
+
+  private fun visible(events: List<AppEvent>, nowIso: String) =
+    UsageFromEvents.visible(events, at("2026-12-09T04:00"), at(nowIso)).groupBy { it.pkg }
+      .mapValues { (_, s) -> s.sumOf { it.end - it.start } }
+
+  @Test fun `an app behind the share sheet goes on counting in Statistics, until Android stops it`() {
+    // Seen on the emulator (API 37): Digital Wellbeing counts it, and showed more time than HaltNow.
+    val sheet = "com.android.intentresolver"
+    val events = listOf(
+      on("2026-12-09T10:00", insta),
+      off("2026-12-09T10:05", insta), on("2026-12-09T10:05", sheet),
+      off("2026-12-09T10:15", sheet), on("2026-12-09T10:15", insta), stopped("2026-12-09T10:15:01", sheet),
+      off("2026-12-09T10:20", insta), on("2026-12-09T10:20", launcher), stopped("2026-12-09T10:20", insta),
+    )
+    assertEquals(20 * MINUTE_MS, visible(events, "2026-12-09T12:00")[insta])
+    assertEquals(10 * MINUTE_MS, usage(events, "2026-12-09T12:00").msByApp[insta])
+  }
+
+  @Test fun `time on screen ends with the screen, a crash or a reboot, and survives a late stop`() {
+    val events = listOf(
+      // 1 min: the screen turns off, and the stop never comes.
+      on("2026-12-09T10:00", insta), device("2026-12-09T10:01", DeviceEvent.SCREEN_OFF), off("2026-12-09T10:01:01", insta),
+      // 2 min: a second activity of the same class, with the stop of the first coming late.
+      device("2026-12-09T10:05", DeviceEvent.SCREEN_ON), on("2026-12-09T10:10", insta),
+      off("2026-12-09T10:11", insta), on("2026-12-09T10:11", insta), stopped("2026-12-09T10:11:05", insta),
+      // A crash: only the stop.
+      stopped("2026-12-09T10:12", insta), on("2026-12-09T10:12", launcher),
+      // 3 min, then the phone shuts down.
+      on("2026-12-09T10:20", insta), device("2026-12-09T10:23", DeviceEvent.SHUTDOWN), device("2026-12-09T10:30", DeviceEvent.STARTUP),
+    )
+    assertEquals(6 * MINUTE_MS, visible(events, "2026-12-09T12:00")[insta])
+  }
+
+  // ---- Split screen: both apps stay resumed, and Android says nothing when the focus moves (API 37) ----
+
+  private val clock = "com.google.android.deskclock"
+
+  @Test fun `in split screen both apps count, the total counts the time once`() {
+    val events = listOf(on("2026-12-09T10:00", insta), on("2026-12-09T10:01", clock))
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(120 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(119 * MINUTE_MS, u.msByApp[clock])
+    assertEquals(120 * MINUTE_MS, u.totalMs)
+    assertEquals(1, u.opensByApp[insta])
+  }
+
+  @Test fun `closing one side of a split screen stops counting that app only`() {
+    val events = listOf(
+      on("2026-12-09T10:00", insta), on("2026-12-09T10:00", clock),
+      off("2026-12-09T10:10", insta), stopped("2026-12-09T10:10", insta),
+      off("2026-12-09T10:30", clock), on("2026-12-09T10:30", launcher),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(10 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(30 * MINUTE_MS, u.msByApp[clock])
+    assertEquals(30 * MINUTE_MS, u.totalMs)
+  }
+
+  @Test fun `locking and unlocking a split screen adds no opens and no time`() {
+    // The order seen on the emulator: the pauses come after the screen is off.
+    val events = listOf(
+      on("2026-12-09T10:00:00", clock), on("2026-12-09T10:00:01", insta),
+      device("2026-12-09T10:10:00", DeviceEvent.SCREEN_OFF),
+      off("2026-12-09T10:10:02", insta), off("2026-12-09T10:10:02", clock),
+      stopped("2026-12-09T10:10:02", insta), stopped("2026-12-09T10:10:02", clock),
+      device("2026-12-09T10:20:00", DeviceEvent.SCREEN_ON),
+      on("2026-12-09T10:20:00", clock), on("2026-12-09T10:20:00", insta),
+      off("2026-12-09T10:25:00", clock), off("2026-12-09T10:25:00", insta), on("2026-12-09T10:25:00", launcher),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(1, u.opensByApp[clock])
+    assertEquals(1, u.opensByApp[insta])
+    assertEquals(15 * MINUTE_MS, u.msByApp[clock])
+    assertEquals(15 * MINUTE_MS, u.totalMs)
+  }
+
+  @Test fun `an app that crashes stops counting, even without a pause`() {
+    // Android only reports the stop, just before the launcher comes back.
+    val events = listOf(
+      on("2026-12-09T10:00", insta), stopped("2026-12-09T10:05", insta), on("2026-12-09T10:05", launcher),
+    )
+    val u = usage(events, "2026-12-09T12:00")
+    assertEquals(5 * MINUTE_MS, u.msByApp[insta])
+    assertEquals(5 * MINUTE_MS, u.totalMs)
+  }
+
+  @Test fun `a crash soon after the screen was off isn't taken for the late stop of that pause`() {
+    // Seen on the emulator (API 37): the app went on counting for 4 minutes after crashing.
+    val events = listOf(
+      on("2026-12-09T10:00:00", insta), device("2026-12-09T10:00:10", DeviceEvent.SCREEN_OFF),
+      off("2026-12-09T10:00:12", insta), stopped("2026-12-09T10:00:12", insta),
+      device("2026-12-09T10:00:14", DeviceEvent.SCREEN_ON), on("2026-12-09T10:00:14", insta),
+      stopped("2026-12-09T10:00:20", insta), on("2026-12-09T10:00:20", launcher),
+    )
+    assertEquals(16_000L, usage(events, "2026-12-09T12:00").msByApp[insta])
+  }
+
+  @Test fun `moving inside an app in split screen isn't a new open, closing and reopening it is`() {
+    val events = listOf(
+      on("2026-12-09T10:00:00", clock), on("2026-12-09T10:00:00", insta, "Feed"),
+      off("2026-12-09T10:05:00", insta, "Feed"), on("2026-12-09T10:05:01", insta, "Story"),
+      off("2026-12-09T10:10:00", insta, "Story"), on("2026-12-09T10:20:00", insta, "Feed"),
+    )
+    assertEquals(2, usage(events, "2026-12-09T12:00").opensByApp[insta])
+  }
+
+  @Test fun `an app whose end Android never reported stops counting when the screen turns off`() {
+    val events = listOf(
+      on("2026-12-09T10:00", insta), on("2026-12-09T10:05", launcher),
+      device("2026-12-09T10:10", DeviceEvent.SCREEN_OFF), device("2026-12-09T10:20", DeviceEvent.SCREEN_ON),
+    )
+    assertEquals(10 * MINUTE_MS, usage(events, "2026-12-09T12:00").msByApp[insta])
   }
 
   @Test fun `dayStart and dayKey follow local wall clock across DST transitions`() {

@@ -139,26 +139,12 @@ object BlockEngine {
     // Limits last until the start of the next day.
     val nextDay = Schedule.nextDayStart(c.now, state.settings.dayStartMinute, c.zone)
     for (limit in limits) {
-      val exhausted = when (limit.kind) {
-        LimitKind.MINUTES_PER_APP ->
-          limit.packageName == pkg && (usage.msByApp[pkg] ?: 0) >= limit.amount * MINUTE_MS
-        LimitKind.OPENS_PER_APP ->
-          limit.packageName == pkg && run {
-            val opens = usage.opensByApp[pkg] ?: 0
-            if (usage.activeOpen == pkg) opens > limit.amount else opens >= limit.amount
-          }
-        LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
-        LimitKind.MINUTES_PER_CATEGORY ->
-          limit.category == category &&
-            usage.msByApp.entries.sumOf { (k, ms) -> if (p.categoryFor(k) == category) ms else 0L } >= limit.amount * MINUTE_MS
-        LimitKind.OPENS_PER_CATEGORY ->
-          limit.category == category && run {
-            val opens = usage.opensByApp.entries.sumOf { (k, n) -> if (p.categoryFor(k) == category) n else 0 }
-            val inOpen = usage.activeOpen?.let { p.categoryFor(it) == category } == true
-            if (inOpen) opens > limit.amount else opens >= limit.amount
-          }
+      val applies = when (limit.kind) {
+        LimitKind.MINUTES_PER_APP, LimitKind.OPENS_PER_APP -> limit.packageName == pkg
+        LimitKind.MINUTES_PER_CATEGORY, LimitKind.OPENS_PER_CATEGORY -> limit.category == category
+        LimitKind.MINUTES_ALL_APPS -> true
       }
-      if (exhausted) {
+      if (applies && isSpent(limit, p, usage)) {
         val kind = when (limit.kind) {
           LimitKind.MINUTES_PER_APP, LimitKind.MINUTES_PER_CATEGORY -> BlockReason.Kind.LIMIT_APP_TIME
           LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> BlockReason.Kind.LIMIT_APP_OPENS
@@ -168,6 +154,21 @@ object BlockEngine {
       }
     }
     return null
+  }
+
+  /** Whether [limit] of [p] is used up. The open going on now, already counted, is still allowed. */
+  internal fun isSpent(limit: Limit, p: Profile, usage: ProfileUsage): Boolean {
+    fun opens(count: Int, inOpen: Boolean) = if (inOpen) count > limit.amount else count >= limit.amount
+    return when (limit.kind) {
+      LimitKind.MINUTES_PER_APP -> (usage.msByApp[limit.packageName] ?: 0) >= limit.amount * MINUTE_MS
+      LimitKind.MINUTES_PER_CATEGORY -> (usage.msByCategory[limit.category] ?: 0) >= limit.amount * MINUTE_MS
+      LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
+      LimitKind.OPENS_PER_APP -> opens(usage.opensByApp[limit.packageName] ?: 0, usage.activeOpen == limit.packageName)
+      LimitKind.OPENS_PER_CATEGORY -> opens(
+        usage.opensByApp.entries.sumOf { (k, n) -> if (p.categoryFor(k) == limit.category) n else 0 },
+        usage.activeOpen?.let { p.categoryFor(it) == limit.category } == true,
+      )
+    }
   }
 
   /** Whether an opening of [pkg] would be refused because its opens limit is used up. */

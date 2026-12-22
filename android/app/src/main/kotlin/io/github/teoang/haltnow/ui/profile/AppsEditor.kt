@@ -514,8 +514,7 @@ private fun CategoryRuleRow(
         // Only the apps that follow the category count toward its limits.
         val m = rule.minutes
         if (m != null) {
-          val used = usage?.msByApp?.entries?.sumOf { (pkg, ms) -> if (profile.categoryFor(pkg) == id) ms else 0L }
-          UsedLine(used = used, limitMs = m * MINUTE_MS)
+          UsedLine(used = usage?.let { it.msByCategory[id] ?: 0L }, limitMs = m * MINUTE_MS)
         }
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (profile.categoryFor(pkg) == id) n else 0 }

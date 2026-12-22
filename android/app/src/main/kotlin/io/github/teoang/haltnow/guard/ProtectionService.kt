@@ -17,7 +17,8 @@ import io.github.teoang.haltnow.ui.components.Format
 /**
  * A foreground service that runs while the accessibility service does (#30). It does no work of
  * its own: it marks HaltNow's process as in use, so phones that stop background apps more
- * aggressively than Android itself leave it, and its alarms and place checks, alone.
+ * aggressively than Android itself leave it, and its alarms and place checks, alone. While places
+ * are tracked it's also a location service, so Android doesn't limit their checks.
  */
 class ProtectionService : Service() {
 
@@ -35,14 +36,23 @@ class ProtectionService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    runCatching {
-      startForeground(ID, notification(this, shownMs), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-      foreground = true
-    }.onFailure { Log.w("HaltNow", "Protection service not started", it) }
+    goForeground()
     // Stopped while this start was on its way: it had to go foreground first, now it can go.
     if (stopWanted) stopNow()
     return START_STICKY
   }
+
+  /** Location is an extra: if Android refuses it, the service still has to go foreground. */
+  private fun goForeground() {
+    val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    if (tracksPlaces && enter(base or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)) return
+    enter(base)
+  }
+
+  private fun enter(type: Int): Boolean = runCatching {
+    startForeground(ID, notification(this, shownMs), type)
+    foreground = true
+  }.onFailure { Log.w("HaltNow", "Protection service not started", it) }.isSuccess
 
   private fun stopNow() {
     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -59,6 +69,14 @@ class ProtectionService : Service() {
     private var instance: ProtectionService? = null
     private var foreground = false
     private var stopWanted = false
+    private var tracksPlaces = false
+
+    /** Whether places are being tracked: the service is a location one only meanwhile. */
+    fun trackPlaces(on: Boolean) {
+      if (on == tracksPlaces) return
+      tracksPlaces = on
+      if (foreground && !stopWanted) instance?.goForeground()
+    }
 
     /**
      * Shows today's screen time in the ongoing notification, in rounded minutes: nothing is

@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Place checks while HaltNow is in the background: without it Android gives a location only a
+         few times an hour. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Dumbphone mode's countdown as a Live Update (#40). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Schedules, waiting changes and timers apply at their exact time, screen off too (#41).
@@ -81,7 +84,13 @@
         <receiver
             android:name=".guard.EdgeReceiver"
             android:directBootAware="true"
-            android:exported="false" />
+            android:exported="false">
+            <!-- The alarm is set for a moment in time: a new clock or time zone moves the schedules. -->
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".guard.BootReceiver"
             android:directBootAware="true"
@@ -125,7 +134,7 @@
             android:name=".guard.ProtectionService"
             android:directBootAware="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's own app and website blocking rules running while the accessibility service is on" />

@@ -74,9 +74,9 @@ Your phone app is never blocked, so you can always call. Android’s emergency a
 
 Turn on **Prevent bypasses mode**. Try it, you won’t be able to.
 
-#### Does restarting the phone help?
+#### Can I get out of a block by restarting the phone?
 
-No. Blocks and countdowns are still there when it comes back on.
+No. When the phone comes back on, your blocks and countdowns are still there.
 
 #### I set the delay too long. Now what?
 

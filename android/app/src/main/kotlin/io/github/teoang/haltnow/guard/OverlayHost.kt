@@ -33,10 +33,10 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  *
  * A lightweight [FrameLayout] window is attached ahead of time ([prepare]) and parked at one
  * transparent pixel, without paying for Compose initialization during boot. Showing is two steps:
- * first a resize of the empty window, whose plain black background covers the screen and takes
- * every touch on the very next frame; then, one frame later, the Compose banner itself. The cover
- * never waits for Compose. [warmUp] attaches Compose after startup settles so the first real
- * banner doesn't pay for loading classes, fonts and vectors.
+ * first a resize of the empty window, whose plain background in the banner's color covers the
+ * screen and takes every touch on the very next frame; then, one frame later, the Compose banner
+ * itself. The cover never waits for Compose. [warmUp] attaches Compose after startup settles so
+ * the first real banner doesn't pay for loading classes, fonts and vectors.
  */
 class OverlayHost(private val service: AccessibilityService) {
 
@@ -50,6 +50,10 @@ class OverlayHost(private val service: AccessibilityService) {
 
   var isShown = false
     private set
+
+  /** The banner's own color, so the cover already looks like it. Black until a banner tells it. */
+  var coverColor = OPAQUE
+    set(value) { field = value or OPAQUE }
 
   internal val rootView: FrameLayout? get() = host
 
@@ -74,18 +78,33 @@ class OverlayHost(private val service: AccessibilityService) {
   }
 
   /**
-   * Attaches the Compose runtime inside the parked window and composes [warmUp] once while parked,
-   * so the first real banner doesn't pay for loading classes, fonts and vectors.
+   * Attaches the Compose runtime inside the parked window and composes each of [banners] once while
+   * parked, so the first real banner doesn't pay for loading classes, fonts and vectors. They are
+   * laid out as large as the screen: in the parked window's one pixel most of them is left out.
    */
-  fun warmUp(warmUp: @Composable () -> Unit) {
+  fun warmUp(vararg banners: @Composable () -> Unit) {
     prepare()
     val h = host ?: return
     if (compose != null) return
     ensureCompose(h)
-    if (!isShown) {
-      content = warmUp
-      h.postDelayed({ if (!isShown) content = null }, 500)
-    }
+    if (isShown) return
+    val screen = wm.currentWindowMetrics.bounds
+    compose?.layoutParams = FrameLayout.LayoutParams(screen.width(), screen.height())
+    warmNext(h, banners.toList())
+  }
+
+  /** One at a time, so the main thread is never busy for long. A real banner ends it. */
+  private fun warmNext(h: FrameLayout, banners: List<@Composable () -> Unit>) {
+    if (isShown || h !== host) return
+    content = banners.firstOrNull()
+    if (banners.isEmpty()) fill() else h.postDelayed({ warmNext(h, banners.drop(1)) }, 500)
+  }
+
+  /** Compose as large as the window again, whatever its size. */
+  private fun fill() {
+    val v = compose ?: return
+    if (v.layoutParams.width == FrameLayout.LayoutParams.MATCH_PARENT) return
+    v.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
   }
 
   private fun ensureCompose(h: FrameLayout) {
@@ -129,8 +148,9 @@ class OverlayHost(private val service: AccessibilityService) {
       return
     }
     if (!isShown) this.content = null
+    fill()
     try {
-      h.setBackgroundColor(OPAQUE)
+      h.setBackgroundColor(coverColor)
       wm.updateViewLayout(h, if (opaque) aboveNavigationBar() else covering)
       this.opaque = opaque
       if (!isShown) {

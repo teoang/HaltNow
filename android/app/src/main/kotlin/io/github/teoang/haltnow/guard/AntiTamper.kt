@@ -21,6 +21,7 @@ import io.github.teoang.haltnow.core.WindowSnap
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 import io.github.teoang.haltnow.update.SelfUpdate
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
  * "Prevent bypasses mode" (local-only/ANTI-TAMPERING.md).
@@ -42,6 +43,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private var resets = 0
   private var lastAction = 0L
   private var scanQueued = false
+  private var lastScan = 0L
   private var dismissTries = 0
   private var dismissPoint: CriticalPoint? = null
 
@@ -79,7 +81,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && opening(e, pkg)) return true
     when (e.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED -> scan()
-      else -> queueScan(80)
+      // A page that is filling in is read right away, then at most every 80 ms.
+      else -> queueScan((lastScan + SCAN_GAP_MS - SystemClock.elapsedRealtime()).coerceIn(0, SCAN_GAP_MS))
     }
     return threat != null
   }
@@ -92,6 +95,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private fun opening(e: AccessibilityEvent, pkg: String): Boolean {
     val point = TamperDetector.detectOpening(pkg, e.className?.toString(), e.text.map { it.toString() }, vocab) ?: return false
     if (point in exceptions() || point in grace) return false
+    // The cover first: everything else can happen behind it.
+    guard.showBanner(Banner.Protected)
     if (threat == null) {
       val hit = TamperHit(point, pkg)
       threat = hit
@@ -99,7 +104,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       persist(hit)
     }
     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-    guard.showBanner(Banner.Protected)
     queueScan(350)
     return true
   }
@@ -115,6 +119,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private fun scan() = try {
     check()
   } finally {
+    lastScan = SystemClock.elapsedRealtime()
     // Never left half closed, even if reading the screen failed.
     if (threat != null) queueScan(1_000)
   }
@@ -138,20 +143,15 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     when {
       hit != null && open == null && dismiss(hit) -> queueScan(400)
       hit != null -> {
+        guard.showBanner(Banner.Protected)
         if (open == null) {
           threat = hit
           resets = 0
           persist(hit)
         }
         when (val a = TamperDetector.action(hit, vocab)) {
-          is TamperAction.CancelDialog -> {
-            cancelDialog(hit, a.target)
-            guard.showBanner(Banner.Protected)
-          }
-          else -> {
-            guard.showBanner(Banner.Protected)
-            stepBack()
-          }
+          is TamperAction.CancelDialog -> cancelDialog(hit, a.target)
+          else -> stepBack()
         }
         queueScan(350)
       }
@@ -251,12 +251,13 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private fun close() {
     threat = null
     resets = 0
-    store.edit().clear().commit()
+    disk.execute { store.edit().clear().commit() }
     // The banner stays until the user closes it; now there is nothing behind it.
   }
 
+  /** Written at once, but off the main thread: the cover never waits for the disk. */
   private fun persist(hit: TamperHit) {
-    store.edit().putString(KEY_POINT, hit.point.name).putString(KEY_PKG, hit.pkg).commit()
+    disk.execute { store.edit().putString(KEY_POINT, hit.point.name).putString(KEY_PKG, hit.pkg).commit() }
   }
 
   private fun exceptions(): Set<CriticalPoint> {
@@ -310,6 +311,9 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val KEY_POINT = "point"
     private const val KEY_PKG = "pkg"
     private const val MAX_NODES = 1500
+    private const val SCAN_GAP_MS = 80L
+    /** One thread, so a threat opened and closed is always written in that order. */
+    private val disk = Executors.newSingleThreadExecutor()
     /** Taps on the X before leaving the page as usual. */
     private const val MAX_DISMISS_TRIES = 2
 

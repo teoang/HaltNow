@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.guard
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.view.ViewGroup
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import io.github.teoang.haltnow.HaltNowApp
@@ -51,10 +52,15 @@ class BootStartupTest {
 
     // warmUp mounts ComposeView and attaches Lifecycle/SavedState owners on the root FrameLayout
     // (WindowRecomposer looks them up on the window root view).
-    host.warmUp { }
+    host.warmUp({ })
     assertEquals(1, root.childCount)
     assertNotNull(root.findViewTreeLifecycleOwner())
     assertNotNull(root.findViewTreeSavedStateRegistryOwner())
+
+    // A block during warm-up still fills the whole window.
+    host.show { }
+    assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, root.getChildAt(0).layoutParams.width)
+    assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, root.getChildAt(0).layoutParams.height)
 
     host.destroy()
   }

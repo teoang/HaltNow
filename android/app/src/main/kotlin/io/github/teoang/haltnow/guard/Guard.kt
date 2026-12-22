@@ -168,7 +168,11 @@ class Guard(private val service: GuardService) {
       {
         safe {
           val s = repo.state.value.settings
-          overlay.warmUp { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0, theme = s.theme) }
+          val blocked = Banner.Blocked("HaltNow", BlockReason(BlockReason.Kind.LISTED_APP, profileId = "", profileName = "HaltNow", until = repo.now()))
+          overlay.warmUp(
+            { BannerScreen(blocked, {}, {}, autoConfirmSeconds = 0, theme = s.theme, mascot = s.mascot, onColor = { overlay.coverColor = it }) },
+            { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0, theme = s.theme) },
+          )
         }
       },
       400,
@@ -583,6 +587,7 @@ class Guard(private val service: GuardService) {
         emergency = emergency,
         theme = state.settings.theme,
         mascot = state.settings.mascot,
+        onColor = { overlay.coverColor = it },
       )
     }
     // Felt once per banner (#37): a firm click for a block, a stronger double buzz for a bypass attempt.

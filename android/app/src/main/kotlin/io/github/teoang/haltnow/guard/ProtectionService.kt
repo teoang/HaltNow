@@ -116,31 +116,28 @@ class ProtectionService : Service() {
         context, ID, Intent(context, MainActivity::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
       )
+      val text = today?.let { todayText(context, it) } ?: context.getString(R.string.protection_notification_text)
       return Notification.Builder(context, HaltNowApp.CHANNEL_PROTECTION)
         .setSmallIcon(R.drawable.ic_stat_haltnow)
         .setContentTitle(context.getString(R.string.protection_notification_title))
-        .setContentText(today?.let { text(context, it, short = true) } ?: context.getString(R.string.protection_notification_text))
-        // Closed there is room for the short text only; opened, the whole sentence.
-        .apply { if (today != null) style = Notification.BigTextStyle().bigText(text(context, today, short = false)) }
+        .setContentText(text)
+        // Closed, Android cuts it to one line; opened, it shows in full.
+        .setStyle(Notification.BigTextStyle().bigText(text))
         .setContentIntent(open)
         .setOngoing(true)
         .setShowWhen(false)
         .build()
     }
 
-    /**
-     * "Screen on 3 h 22 min (19%), unlocked 24 times (1.4/h)", or [short] "3 h 22 min (19%) ·
-     * 24 unlocks (1.4/h)". Both averages are over the day so far.
-     */
-    private fun text(context: Context, today: Today, short: Boolean): String {
+    /** "Screen on 3 h 22 min (19%), unlocked 24 times (1/h)". Both averages are over the day so far. */
+    private fun todayText(context: Context, today: Today): String {
       val time = Format.hoursMinutes(context, today.screenMs)
       val percent = (today.screenMs * 100.0 / today.elapsedMs.coerceAtLeast(1)).roundToInt().coerceIn(0, 100)
-      val unlocks = context.resources.getQuantityString(
-        if (short) R.plurals.today_unlocks_short else R.plurals.today_unlocks, today.unlocks, today.unlocks,
-      )
-      // Not in the first hour of the day, when a few unlocks would read as dozens an hour.
-      val rate = if (today.unlocks == 0 || today.elapsedMs < HOUR_MS) "" else " " + context.getString(R.string.today_rate, today.unlocks * HOUR_MS.toDouble() / today.elapsedMs)
-      return context.getString(if (short) R.string.today_short else R.string.today_long, time, percent, unlocks + rate)
+      val unlocks = context.resources.getQuantityString(R.plurals.today_unlocks, today.unlocks, today.unlocks)
+      val perHour = (today.unlocks * HOUR_MS.toDouble() / today.elapsedMs.coerceAtLeast(1)).roundToInt()
+      // Not in the first hour of the day, when a few unlocks would read as dozens an hour, nor as "0/h".
+      val rate = if (perHour == 0 || today.elapsedMs < HOUR_MS) "" else " " + context.getString(R.string.today_rate, perHour)
+      return context.getString(R.string.today_text, time, percent, unlocks + rate)
     }
 
     private const val HOUR_MS = 3_600_000L

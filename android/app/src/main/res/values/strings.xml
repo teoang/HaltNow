@@ -592,15 +592,10 @@
     <string name="stats_private">Statistics stay on your phone and are never sent.</string>
 
     <!-- Ongoing notification with today\'s screen time (and its share of the day) and unlocks (and how many an hour) -->
-    <string name="today_long">Screen on %1$s (%2$d%%), %3$s</string>
-    <string name="today_short">%1$s (%2$d%%) · %3$s</string>
-    <string name="today_rate">(%1$.1f/h)</string>
+    <string name="today_text">Screen on %1$s (%2$d%%), %3$s</string>
+    <string name="today_rate">(%1$d/h)</string>
     <plurals name="today_unlocks">
         <item quantity="one">unlocked %1$d time</item>
         <item quantity="other">unlocked %1$d times</item>
-    </plurals>
-    <plurals name="today_unlocks_short">
-        <item quantity="one">%1$d unlock</item>
-        <item quantity="other">%1$d unlocks</item>
     </plurals>
 </resources>

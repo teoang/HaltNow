@@ -197,4 +197,21 @@ function cover(page, done) {
 // ---- who tells you no
 $$('[name=guard]').forEach(r => { r.onchange = () => { $('#line').textContent = r.dataset.line; $$('.who').forEach(w => w.classList.toggle('on', w.dataset.who === r.value)) } })
 
-export { tried, $, $$, calm, two, mood, delay, NAMES, later, cover }
+// the days of a profile: adding one works at once, taking one away waits
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+function week(card, host, name, say, lock) {
+  const list = $$('.wk button', card), mark = () => list.forEach((b, i) => { b.setAttribute('aria-label', DAYS[i]); b.setAttribute('aria-pressed', !b.classList.contains('no')) })
+  list.forEach((b, i) => {
+    b.onclick = () => {
+      const day = DAYS[i]
+      if (b.classList.contains('no')) { b.classList.remove('no'); mark(); say(`${day} added at once. Stricter never waits.`); return }
+      if (list.filter(d => !d.classList.contains('no')).length === 1) { say('That’s its last day. To stop it, use the switch.'); return }
+      b.classList.add('going'); lock(true); say(`One day less is looser, so ${day} waits first.`)
+      const end = words => { b.classList.remove('going'); lock(false); mark(); say(words); b.focus({ preventScroll: true }) }
+      later(host, () => { b.classList.add('no'); end(`${name()} won’t run on ${day}s${b.classList.contains('today') ? ', so today it lets you through' : ''}. Tap it to add it back.`) }, () => end(`Cancelled. ${day} stays.`))
+    }
+  })
+  mark(); return mark
+}
+
+export { week, tried, $, $$, calm, two, mood, delay, NAMES, later, cover }

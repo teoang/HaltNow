@@ -1,5 +1,5 @@
 // Where the page itself behaves like the app: the feed, two switches, the morning after, the town, the quiz, and the whole website blocked.
-import { tried, $, $$, calm, two, mood, later, cover } from './main.js'
+import { week, tried, $, $$, calm, two, mood, later, cover } from './main.js'
 
 const fill = r => r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min))
 const mix = (stops, x) => { // colours along a scale
@@ -91,21 +91,33 @@ const mix = (stops, x) => { // colours along a scale
 
 // ---- three taps, one profile, drawn like the cards of the app
 {
-  const box = $('#quiz'), steps = $$('[data-q]', box), dots = $$('.dots i', box), ready = $('.ready', box), card = $('.pcard', box), pal = $('.pal', box), name = $('.top b', card), pic = $('img', card), days = $$('.wk i', card), bars = $$('.hours u', card)
+  const box = $('#quiz'), steps = $$('[data-q]', box), dots = $$('.dots i', box), ready = $('.ready', box), card = $('.pcard', box), pal = $('.pal', box), name = $('.top b', card), pic = $('img', card), days = $$('.wk button', card), bars = $$('.hours u', card)
   const SAY = { what: { video: '3 apps', feed: '4 apps', game: 'All games', all: 'All apps except 3' }, when: { night: '', work: '', any: 'Always while on' }, where: { home: 'Only at Home', office: 'Only at Office', any: 'Anywhere' } }
-  const HINT = { what: 'Which apps?', when: 'When?', where: 'Where?' }, HOURS = { night: [[0, 6.5], [22, 24]], work: [[8.5, 12.5], [13.5, 17.5]] }; let got = {}
+  const HINT = { what: 'Which apps?', when: 'When?', where: 'Where?' }, HOURS = { night: [[0, 6.5], [22, 24]], work: [[8.5, 12.5], [13.5, 17.5]] }, tog = $('.tog', card), rest = $('.rest', card), says = $('.tells', box), FIRST = 'It’s on. Try to turn it off.', host = card
+  let got = {}, state = 'on', timer = 0
+  // on works at once; off, a pause and one day less wait for the delay, and a pause ends by itself
+  const put = (s, words) => {
+    state = s; clearTimeout(timer); const full = Object.keys(got).length === 3, on = full && (s === 'on' || s === 'wait')
+    tog.setAttribute('aria-checked', on); tog.disabled = rest.disabled = !full || s === 'wait'; rest.hidden = s === 'off'; days.forEach(d => { d.disabled = !full || s !== 'on' })
+    card.classList.toggle('off', full && !on); card.classList.toggle('active', on && !HOURS[got.when]); says.textContent = words; mood(pal, !full ? 'calm' : s === 'wait' ? 'hungry' : 'happy')
+  }
+  const loosen = (button, done) => { put('wait', 'Looser, so it waits for your delay first.'); later(host, () => { done(); button.focus({ preventScroll: true }) }, () => { put('on', 'Cancelled. It never stopped.'); button.focus({ preventScroll: true }) }) }
+  const back = () => put('on', 'Back on at once. Stricter never waits.')
+  tog.onclick = () => state === 'on' ? loosen(tog, () => put('off', 'Off. Turning it back on never waits.')) : back()
+  rest.onclick = () => state === 'on' ? loosen(rest, () => { put('rest', 'Paused. It starts again by itself.'); timer = setTimeout(() => put('on', 'Time’s up. It started again by itself.'), 9000) }) : back()
+  const mark = week(card, host, () => name.textContent, words => { says.textContent = words }, on => put(on ? 'wait' : 'on', ''))
   const now = new Date(); days[now.getDay()].classList.add('today'); $('.hours s', card).style.left = (now.getHours() + now.getMinutes() / 60) / .24 + '%'
   const draw = focus => {
     const n = Object.keys(got).length, set = HOURS[got.when]
-    steps.forEach((s, i) => { s.hidden = i !== n }); ready.hidden = n < 3; dots.forEach((d, i) => d.classList.toggle('on', i < n)); card.classList.toggle('done', n === 3); card.classList.toggle('active', n === 3 && !set); card.classList.toggle('timed', !!set)
+    steps.forEach((s, i) => { s.hidden = i !== n }); ready.hidden = n < 3; dots.forEach((d, i) => d.classList.toggle('on', i < n)); card.classList.toggle('timed', !!set)
     for (const k in HINT) { const s = $(`[data-r=${k}]`, card); s.classList.toggle('on', k in got); $('em', s).textContent = k in got ? SAY[k][got[k]] : HINT[k] }
     const kind = got.when === 'night' ? ['Sleep time', 'sleep'] : got.when === 'work' || got.where === 'office' ? ['Deep work', 'work'] : got.where === 'home' ? ['House mode', 'home'] : ['New profile', 'new']
     name.textContent = kind[0]; pic.src = `img/emoji-${kind[1]}.webp`; days.forEach((d, i) => d.classList.toggle('no', got.when === 'work' && (i === 0 || i === 6)))
-    bars.forEach((b, i) => { const [x, y] = set?.[i] || [0, 0]; b.style.left = x / .24 + '%'; b.style.width = (y - x) / .24 + '%' }); mood(pal, n === 3 ? 'happy' : 'calm')
+    bars.forEach((b, i) => { const [x, y] = set?.[i] || [0, 0]; b.style.left = x / .24 + '%'; b.style.width = (y - x) / .24 + '%' }); tog.setAttribute('aria-label', name.textContent); rest.setAttribute('aria-label', 'Pause ' + name.textContent); mark(); put('on', n < 3 ? '' : set ? 'It’s on. Try to turn it off, or take a day away.' : FIRST)
     if (focus) (n < 3 ? $('button', steps[n]) : $('.cta', ready)).focus({ preventScroll: true })
   }
   steps.forEach(s => $$('button', s).forEach(b => { b.onclick = () => { got[s.dataset.q] = b.dataset.a; draw(true) } }))
-  $('#again').onclick = () => { got = {}; draw(true) }; draw()
+  $('#again').onclick = () => { $('.locked button', card)?.click(); got = {}; draw(true) }; draw()
 }
 
 // ---- ten seconds of not doing it

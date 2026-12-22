@@ -1,5 +1,5 @@
 // Pause, emergency, vacation, and the smaller toys below them.
-import { $, $$, calm, two, mood, delay, NAMES, later, cover } from './main.js'
+import { week, $, $$, calm, two, mood, delay, NAMES, later, cover } from './main.js'
 
 const hop = a => { if (!calm) a.animate([{ transform: 'none' }, { transform: 'translateY(-14%)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }) }
 
@@ -10,12 +10,30 @@ const hop = a => { if (!calm) a.animate([{ transform: 'none' }, { transform: 'tr
   let len = 60, start = NOW, state = 'on', timer = 0
   const clock = m => `${two(m / 60 % 24)}:${two(m % 60)}`, day = m => m < 1440 ? 'Today' : 'Tomorrow'
   const show = () => { $('#from b').textContent = start === NOW ? 'Now' : `Tomorrow, ${clock(start)}`; $('#until').textContent = `${day(start + len)}, ${clock(start + len)}`; $$('[data-len]', box).forEach(b => b.setAttribute('aria-pressed', +b.dataset.len === len)) }
-  const set = (s, text, words) => { state = s; card.dataset.s = s; sub.textContent = text; says.textContent = words; button.setAttribute('aria-label', s === 'rest' ? 'Resume House mode' : 'Pause House mode'); button.disabled = s === 'wait'; clearTimeout(timer) }
+  const tog = $('.tog', card)
+  const set = (s, text, words) => { state = s; card.dataset.s = s === 'off' ? 'rest' : s; tog.setAttribute('aria-checked', s === 'on' || s === 'wait'); tog.disabled = s === 'wait'; sub.textContent = text; says.textContent = words; button.setAttribute('aria-label', s === 'rest' || s === 'off' ? 'Resume House mode' : 'Pause House mode'); button.disabled = s === 'wait'; clearTimeout(timer) }
   const close = () => { veil.classList.add('out'); setTimeout(() => { veil.hidden = true; veil.classList.remove('out') }, calm ? 0 : 220) }
   button.onclick = () => {
-    if (state === 'rest') { set('on', RULE, 'Back on at once. Stricter never waits.'); mood(pal, 'calm'); return }
+    if (state === 'rest' || state === 'off') { set('on', RULE, 'Back on at once. Stricter never waits.'); mood(pal, 'calm'); return }
     veil.hidden = false; show(); $('[aria-pressed=true]', veil).focus({ preventScroll: true })
   }
+  // the switches: on works at once, off waits
+  tog.onclick = () => {
+    if (state !== 'on') { set('on', RULE, 'Back on at once. Stricter never waits.'); mood(pal, 'calm'); return }
+    set('wait', RULE, 'Looser, so it waits first. Still need it?'); mood(pal, 'hungry')
+    later(card, () => { set('off', 'Off', 'Off. Turning it back on never waits.'); mood(pal, 'happy'); tog.focus({ preventScroll: true }) }, () => { set('on', RULE, 'Cancelled. House mode never stopped.'); mood(pal, 'calm'); tog.focus({ preventScroll: true }) })
+  }
+  $$('.hn-card:not(.live)', box).forEach(c => {
+    const t = $('.tog', c), n = t.getAttribute('aria-label'), say = words => { says.textContent = words }
+    const lock = on => { t.disabled = on; $$('.wk button', c).forEach(d => { d.disabled = on || c.classList.contains('off') }) }
+    const put = (on, words) => { t.setAttribute('aria-checked', on); c.classList.toggle('off', !on); lock(false); say(words) }
+    week(c, c, () => n, say, lock)
+    t.onclick = () => {
+      if (t.getAttribute('aria-checked') !== 'true') return put(true, 'Back on at once. Stricter never waits.')
+      lock(true); say('Looser, so it waits first. Still need it?')
+      later(c, () => { put(false, `${n} is off. Turning it back on never waits.`); t.focus({ preventScroll: true }) }, () => { put(true, `Cancelled. ${n} never stopped.`); t.focus({ preventScroll: true }) })
+    }
+  })
   $$('[data-len]', box).forEach(b => { b.onclick = () => { len = +b.dataset.len; show() } })
   $('#from').onclick = () => { start = start === NOW ? LATER : NOW; show() }
   $('.no', box).onclick = () => { close(); button.focus({ preventScroll: true }) }

@@ -64,13 +64,12 @@ You need Android 17 or newer, with the phone in English.
 2. If Android asks, allow your browser to install apps.
 3. Follow the setup. Updates then arrive inside the app.
 
-## Privacy
-
-What you block and how you use your phone stay on your phone. There's no account and no server of ours. Crash reports and usage numbers are off unless you turn on `Help improve HaltNow`, and they never include your apps, websites, places or rules.
-
 ## Questions
 
-How the delay works, how to turn a profile off, what each permission is for: the [website answers them all](https://teoang.github.io/HaltNow/#questions).
+- [Using it](https://teoang.github.io/HaltNow/#stuck)
+- [Phones and installing](https://teoang.github.io/HaltNow/#phones)
+- [Privacy](https://teoang.github.io/HaltNow/#privacy)
+- [Permissions](https://teoang.github.io/HaltNow/#perm)
 
 ## License
 

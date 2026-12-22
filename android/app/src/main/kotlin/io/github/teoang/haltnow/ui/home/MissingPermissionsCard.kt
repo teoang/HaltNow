@@ -48,6 +48,7 @@ import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.StepNumber
+import io.github.teoang.haltnow.ui.components.withNames
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 /**
@@ -163,7 +164,7 @@ internal fun MissingPermissionsList(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           StepNumber(i + 1, halt.onOutside, halt.outside, 24.dp)
-          Text(stringResource(step), style = MaterialTheme.typography.bodyMedium)
+          Text(withNames(stringResource(step)), style = MaterialTheme.typography.bodyMedium)
         }
       }
     }

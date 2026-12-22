@@ -36,7 +36,7 @@ class MissingPermissionsCardTest {
     val missing = listOf(Permission.ACCESSIBILITY, Permission.LOCATION)
     compose.setContent { MissingPermissionsList(missing) { fixed += it } }
     compose.onNodeWithText("HaltNow isn't running").assertExists()
-    compose.onNodeWithText("Open Accessibility and tap HaltNow.").assertExists()
+    compose.onNodeWithText(" and tap HaltNow.", substring = true).assertExists()
     compose.onNodeWithText("Turn HaltNow off and back on.").assertExists()
     compose.onNodeWithText("Location isn't set to Allow all the time").assertExists()
     val buttons = compose.onAllNodes(hasClickAction())

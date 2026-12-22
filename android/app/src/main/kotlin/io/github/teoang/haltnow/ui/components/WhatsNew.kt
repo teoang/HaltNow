@@ -37,7 +37,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.teoang.haltnow.BuildConfig
@@ -155,7 +154,7 @@ internal fun WhatsNewSheetContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                   Text(
-                    text = linkifyIssues(item, repo, linkColor, onOpenUrl, MaterialTheme.colorScheme.surfaceContainerHighest),
+                    text = linkifyIssues(item, repo, linkColor, onOpenUrl, nameBackground()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -255,7 +254,7 @@ internal fun linkifyIssues(
   // `Where`, `Emergency mode`: names from the app, on a tinted background like in the notes on GitHub.
   text.split('`').forEachIndexed { i, part ->
     if (i % 2 == 1) {
-      withStyle(SpanStyle(background = codeBackground, fontWeight = FontWeight.Medium)) { append("\u00A0$part\u00A0") }
+      appendName(part, codeBackground)
       return@forEachIndexed
     }
     var cursor = 0

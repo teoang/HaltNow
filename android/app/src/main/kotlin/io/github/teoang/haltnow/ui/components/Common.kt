@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -67,7 +68,12 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -470,6 +476,24 @@ fun CountBadge(count: Int) {
   }
 }
 
+/** Behind the name of a section, setting or button inside a sentence: a tint of the text's own color, right on any card. */
+@Composable
+fun nameBackground(): Color = LocalContentColor.current.copy(alpha = 0.12f)
+
+fun AnnotatedString.Builder.appendName(name: String, background: Color) =
+  withStyle(SpanStyle(background = background, fontWeight = FontWeight.Medium)) { append("\u00A0$name\u00A0") }
+
+/** [text] with the names in backticks (`Time delay`) on a tinted background, like in What's new. */
+@Composable
+fun withNames(text: String): AnnotatedString {
+  val background = nameBackground()
+  return remember(text, background) {
+    buildAnnotatedString {
+      text.split('`').forEachIndexed { i, part -> if (i % 2 == 1) appendName(part, background) else append(part) }
+    }
+  }
+}
+
 /** Numbered step instructions (used in onboarding and guided sheets), as a group of small cards. */
 @Composable
 fun NumberedSteps(steps: List<String>, modifier: Modifier = Modifier) {
@@ -484,7 +508,7 @@ fun NumberedSteps(steps: List<String>, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         StepNumber(i + 1, colors.primary, colors.onPrimary, 30.dp)
-        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(withNames(text), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
       }
     }
   }

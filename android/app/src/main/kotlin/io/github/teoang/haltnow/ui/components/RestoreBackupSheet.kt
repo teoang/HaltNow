@@ -30,8 +30,10 @@ fun RestoreBackupSheet(vm: MainViewModel, restore: RestoreBackup, onDone: () -> 
     contentPadding = 22.dp,
   ) {
     Text(
-      if (waits) stringResource(R.string.restore_waits, Format.delay(context, state.settings.delaySeconds))
-      else stringResource(R.string.restore_now),
+      withNames(
+        if (waits) stringResource(R.string.restore_waits, Format.delay(context, state.settings.delaySeconds))
+        else stringResource(R.string.restore_now),
+      ),
       style = MaterialTheme.typography.bodyLarge,
     )
   }

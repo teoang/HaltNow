@@ -322,16 +322,16 @@
     <string name="onb_permissions_body">HaltNow needs a few essential permissions to work properly. We\'ll guide you through them step by step.</string>
     <string name="onb_restricted_title">Allow restricted settings</string>
     <string name="onb_restricted_body">Android blocked Accessibility because HaltNow wasn\'t installed from Google Play. Allow restricted settings in App info, then come back here.</string>
-    <string name="onb_restricted_step1">Open App info for HaltNow.</string>
-    <string name="onb_restricted_step2">Tap ⋮ in the top right corner.</string>
-    <string name="onb_restricted_step3">Tap \"Allow restricted settings\", confirm, then return to HaltNow.</string>
+    <string name="onb_restricted_step1">Open `App info` for HaltNow.</string>
+    <string name="onb_restricted_step2">Tap `⋮` in the top right corner.</string>
+    <string name="onb_restricted_step3">Tap `Allow restricted settings`, confirm, then return to HaltNow.</string>
     <string name="onb_restricted_open">Open App info</string>
     <string name="onb_restricted_on">Restricted settings are allowed</string>
     <string name="onb_accessibility_title">Turn on Accessibility</string>
     <string name="onb_accessibility_body">HaltNow uses Accessibility to see which app or website is open and block it when a profile says so. It doesn\'t read your messages or what you type.</string>
-    <string name="onb_accessibility_step1">Open the HaltNow page in Accessibility.</string>
-    <string name="onb_accessibility_step2">Turn on \"Use HaltNow\" and allow it.</string>
-    <string name="onb_accessibility_step3_restricted">If it says \"Controlled by Restricted Setting\", tap HaltNow anyway, close the popup, and come back here.</string>
+    <string name="onb_accessibility_step1">Open the HaltNow page in `Accessibility`.</string>
+    <string name="onb_accessibility_step2">Turn on `Use HaltNow` and allow it.</string>
+    <string name="onb_accessibility_step3_restricted">If it says `Controlled by Restricted Setting`, tap HaltNow anyway, close the popup, and come back here.</string>
     <string name="onb_accessibility_open">Open Accessibility</string>
     <string name="onb_accessibility_on">Accessibility is on</string>
     <string name="onb_notifications_title">Allow notifications</string>
@@ -376,7 +376,7 @@
     <string name="missing_title">HaltNow is missing permissions</string>
     <string name="missing_fix">Fix</string>
     <string name="missing_accessibility">HaltNow isn\'t running</string>
-    <string name="missing_accessibility_step1">Open Accessibility and tap HaltNow.</string>
+    <string name="missing_accessibility_step1">Open `Accessibility` and tap HaltNow.</string>
     <string name="missing_accessibility_step2">Turn HaltNow off and back on.</string>
     <string name="missing_device_admin">Device admin is off</string>
     <string name="missing_notification_access">Notification access is off</string>
@@ -393,7 +393,7 @@
     <string name="setting_vacation">Vacation mode</string>
     <string name="vacation_desc">Pause every profile for a while</string>
     <string name="vacation_range">%1$s – %2$s</string>
-    <string name="vacation_dialog_body">Prevent bypasses mode stays on, and Dumbphone mode still works.</string>
+    <string name="vacation_dialog_body">`Prevent bypasses mode` stays on, and `Dumbphone mode` still works.</string>
     <string name="pause_from">From</string>
     <string name="pause_until">Until</string>
     <string name="pause_now">Now</string>
@@ -440,8 +440,8 @@
     <string name="backup_invalid">That file isn\'t a HaltNow backup</string>
     <string name="backup_same">Nothing to restore: your rules already match</string>
     <string name="restore_title">Restore this backup?</string>
-    <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Restored profiles start off, Time delay resets to 0, and Prevent bypasses mode turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
-    <string name="restore_now">Your profiles and settings will be replaced now. Restored profiles start off, Time delay stays at 0, and Prevent bypasses mode turns off so you can review your rules.</string>
+    <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Restored profiles start off, `Time delay` resets to 0, and `Prevent bypasses mode` turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
+    <string name="restore_now">Your profiles and settings will be replaced now. Restored profiles start off, `Time delay` stays at 0, and `Prevent bypasses mode` turns off so you can review your rules.</string>
     <string name="restore_confirm">Restore</string>
     <string name="change_restore">Backup restore</string>
     <string name="change_restore_value">the backup\'s profiles and settings</string>
@@ -454,9 +454,9 @@
     <string name="setting_uninstall">Uninstall HaltNow</string>
     <string name="uninstall_desc">Remove HaltNow from this device</string>
     <string name="uninstall_sheet_title">Uninstall HaltNow?</string>
-    <string name="prevent_bypasses_step1">Turn off \"Prevent bypasses mode\".</string>
-    <string name="reset_step2">Tap \"Reset HaltNow\" again.</string>
-    <string name="uninstall_step2">Tap \"Uninstall HaltNow\" again.</string>
+    <string name="prevent_bypasses_step1">Turn off `Prevent bypasses mode`.</string>
+    <string name="reset_step2">Tap `Reset HaltNow` again.</string>
+    <string name="uninstall_step2">Tap `Uninstall HaltNow` again.</string>
     <string name="go_to_prevent_bypasses">Go to Prevent bypasses mode</string>
     <!-- Shown under the app's name in Settings: it must not contain the app's name, or the guard would take the Device admin list for a page about HaltNow. -->
     <string name="admin_description">Prevents uninstalling while Prevent bypasses mode is on.</string>

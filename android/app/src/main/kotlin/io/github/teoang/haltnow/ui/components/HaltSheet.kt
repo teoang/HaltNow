@@ -83,7 +83,7 @@ fun HaltSheet(
         lead?.invoke()
         Column(Modifier.weight(1f)) {
           Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-          if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+          if (subtitle != null) Text(withNames(subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
       }
       Column(

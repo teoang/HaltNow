@@ -411,3 +411,9 @@ footer{flex-direction:column;align-items:flex-start}footer nav{flex-direction:co
 .mon{-webkit-tap-highlight-color:transparent;transform-origin:50% 100%}
 .love{position:absolute;z-index:30;width:34px;height:34px;margin:-17px;color:#ff8fa6;pointer-events:none;animation:love .9s ease-out both}
 @keyframes love{0%{transform:scale(.3);opacity:0}25%{transform:translateY(-14px) scale(1.15) rotate(-8deg);opacity:1}100%{transform:translateY(-78px) scale(.9) rotate(10deg);opacity:0}}
+@media(max-width:899px){#watch .stage{z-index:0}#watch h2,#watch .tabs{position:relative;z-index:1}#watch .sun{width:min(92vw,560px)}}
+/* the big monster stays below the words at every width */
+#guard{--h:clamp(230px,min(34vw,40vh),440px)}#guard .cast{height:var(--h);margin-top:26px}#guard .who{width:min(92vw,calc((var(--h) + 36px)*1.14))}#guard :is(h2,.lead){position:relative;z-index:1}
+.cards{interpolate-size:allow-keywords}.cards .on p{height:auto}
+.stats,.quilt article{min-width:0}
+@media(max-width:599px){.stats .head,.stats .pick{width:100%;min-width:0}.stats .pick button{flex:1 1 0;min-width:0;padding-inline:4px}}

@@ -1,122 +1,101 @@
 <div align="center">
 
-<img src=".github/assets/icon.svg" width="96" height="96" alt="HaltNow icon">
-
-# HaltNow
-
-**An Android blocker you can't just turn off in a weak moment.**<br>
-No passwords. No workarounds. Just time.
-
-<br>
-
-<a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download.svg" width="260" height="60" alt="Download APK"></a>
-
-<sub>Android 17+ &nbsp;·&nbsp; Free &amp; ad-free &nbsp;·&nbsp; No account &nbsp;·&nbsp; Source-available</sub>
+<a href="https://teoang.github.io/HaltNow/"><img src=".github/assets/cover.webp" width="100%" alt="HaltNow: the blocker you can't just turn off. No passwords. No workarounds. Just time."></a>
 
 <br><br>
 
-<p align="center">
-  <img src=".github/assets/screen-home.png" width="28%" alt="HaltNow Home screen with Dumbphone mode and Profiles">&nbsp;&nbsp;&nbsp;&nbsp;
-  <img src=".github/assets/screen-lockscreen.png" width="28%" alt="Dumbphone mode live countdown on the Android lock screen">
-</p>
+<a href="https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk"><img src=".github/assets/download.svg" width="260" height="60" alt="Download APK"></a>
+
+**[Play with it on the website](https://teoang.github.io/HaltNow/)**, no install needed
+
+<sub>Android 17 or newer. Free, no ads, no account.</sub>
 
 </div>
 
----
-
 ## How it works
 
-Most blockers fail the same way: when an urge hits, you open the app and switch them off. HaltNow removes that shortcut.
+<img align="right" src=".github/assets/block.webp" width="230" alt="Opening YouTube: HaltNow covers it with a page that says YouTube is blocked">
 
-Pick a **time delay** (from 1 minute up to 7 days, or 0 while you experiment) and set up your profiles:
+Most blockers have an off button, and in a weak moment you press it. HaltNow puts time between you and that button.
 
-| You want to…                                                              | What happens                                           |
-| ------------------------------------------------------------------------- | ------------------------------------------------------ |
-| **Make rules stricter** — block an app, extend hours, lower a limit       | Applies **instantly**                                  |
-| **Make rules looser** — unblock an app, shorten hours, turn a profile off | Waits for your **time delay**, then applies on its own |
+You choose a `Time delay`, up to 7 days. Then there are three rules:
 
-Every waiting change shows a live countdown and can be cancelled in one tap. If the urge passes before the timer runs out, you never needed it.
+| | When you… | HaltNow… |
+|---|---|---|
+| **R1** | make a rule stricter | applies it **at once** |
+| **R2** | make a rule looser | applies it **after your delay** |
+| **R3** | change your mind while waiting | cancels it in one tap |
 
----
+Turning a profile off, unblocking an app, uninstalling with `Prevent bypasses mode` on: it's always **R2**.
 
-## Features
+<br clear="right">
 
-- **Apps & allowlists** — set each app to Blocked, Limited, or Allowed, and choose what happens to all the others.
-- **Websites, Shorts & Reels** — block full domains, specific paths, YouTube Shorts, or Instagram Reels.
-- **Schedules & places** — activate profiles by day, one or more time windows, or location (e.g. *Only at Home*).
-- **Daily limits** — cap minutes per app, daily opens, or total screen time.
-- **Dumbphone mode** — lock your phone down for 15 min to 3 h in one tap, keeping calls, messages, and maps.
-- **Block new apps** — newly installed apps stay blocked automatically until you allow them.
-- **Statistics** — screen time, unlocks, and blocked attempts by day, week, and month. They never leave your phone.
+## What you can block
 
----
+<img src=".github/assets/screens.webp" width="100%" alt="Five screens: your profiles, days and hours, a change that waits, Dumbphone mode, and the page shown when you try to uninstall">
 
-## Built to resist bypasses
+| | |
+|---|---|
+| **Apps** | Block, limit or allow each one, and choose what happens to all the others |
+| **Websites** | A whole site, or only part of it |
+| **Parts of apps** | YouTube Shorts, Instagram Reels, WhatsApp Updates and Communities |
+| **Days, hours, places** | A profile can run at night, on weekdays or only at home |
+| **Daily limits** | Minutes or opens a day, or total screen time |
+| **`Dumbphone mode`** | Only calls, messages and maps, from 15 minutes to 3 hours |
+| **Notifications and sound** | Hide those of blocked apps, stop what they're playing |
+| **New apps** | Blocked until you allow them |
 
-<p align="center">
-  <img src=".github/assets/screen-protection.png" width="28%" alt="Settings: Time delay, Prevent bypasses mode, Vacation mode, and Theme">&nbsp;&nbsp;&nbsp;&nbsp;
-  <img src=".github/assets/screen-advanced.png" width="28%" alt="Settings: Advanced mode and Emergency mode options">
-</p>
+## Hard to get around, safe to live with
 
-- **Prevent bypasses mode** guards Android settings that could stop, reset, or uninstall HaltNow.
-- **Vacation mode** pauses every profile between two dates without lowering your anti-bypass guard.
-- **Emergency mode** *(optional, off by default)* lets you briefly pause all blocks from the block banner, protected by a long cooldown.
-- **1:1 JSON backups** save all your profiles and settings.
-
----
+| | |
+|---|---|
+| **`Prevent bypasses mode`** | Guards the Android settings that could stop, reset or uninstall HaltNow |
+| **`Pause`** | Stops one profile for a while, after your delay (**R2**), then it starts again by itself |
+| **`Vacation mode`** | The same for every profile, between two dates, with the guard still up |
+| **`Emergency mode`** | Opens everything for a few seconds, then makes you wait hours. Optional |
+| **Calls** | Your phone app is never blocked |
+| **Restarts** | Blocks and countdowns are still there |
 
 ## Install
 
-Download and open [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) *(allow your browser to install apps if Android asks)*, then follow the in-app setup.
-
-Updates are available inside the app under **Settings → Updates**.
-
----
+1. Download [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) on your phone and open it.
+2. If Android asks, allow your browser to install apps.
+3. Follow the setup. Updates then arrive inside the app.
 
 ## Privacy
 
-- **100% on-device** — no account, no sign-in, no servers of ours.
-- **Opt-in analytics (off by default)** — if you enable **Settings → Privacy → Help improve HaltNow**, only crash reports and feature usage are sent via Firebase. Never your app names, websites, places, or rules.
-- **Location only for places** — requested only if you add a place to a profile; you can switch from Google Play services to Android's built-in location with **Settings → Privacy → Privacy-preserving location**.
+What you block and how you use your phone stay on your phone. There's no account and no server of ours. Crash reports and usage numbers are off unless you turn on `Help improve HaltNow`, and they never include your apps, websites, places or rules.
 
----
-
-## FAQ
+## Questions
 
 <details>
-<summary><b>Why does HaltNow need Accessibility and "Allow restricted settings"?</b></summary>
+<summary><b>Why does it need Accessibility and "Allow restricted settings"?</b></summary>
 <br>
-Accessibility is the only way on Android to detect which app or website is open and block it. HaltNow never reads your messages or keystrokes, and nothing leaves your device. Since Android 13, apps installed outside the Play Store require tapping <b>Allow restricted settings</b> once in App info before Android lets you enable Accessibility.
+Accessibility lets HaltNow see which app or website is open, so it can block it. It doesn't read your messages or what you type. Android asks you to tap <b>Allow restricted settings</b> once because the app doesn't come from the Play Store.
 </details>
 
 <details>
-<summary><b>Why isn't HaltNow on the Play Store?</b></summary>
+<summary><b>Why isn't it on the Play Store?</b></summary>
 <br>
-Google Play restricts how apps use Accessibility and Device Admin — the exact APIs that make HaltNow hard to bypass. Publishing directly on GitHub keeps every protection working.
+Google Play restricts the same Android features that make HaltNow hard to bypass.
 </details>
 
 <details>
-<summary><b>How do I uninstall or reset HaltNow?</b></summary>
+<summary><b>How do I uninstall it?</b></summary>
 <br>
-Open <b>Settings</b> and tap <b>Uninstall HaltNow</b> or <b>Reset HaltNow</b>.
+In <b>Settings</b>, tap <b>Uninstall HaltNow</b>. If <b>Prevent bypasses mode</b> is on, turn it off first and wait for your delay.
 </details>
 
 <details>
-<summary><b>What if I reboot, change the clock, or turn off Location?</b></summary>
+<summary><b>Which phones does it work on?</b></summary>
 <br>
-Blocks and countdowns survive reboots and force-stops. With <b>Prevent bypasses mode</b> on, Date &amp; Time settings are guarded too. If you disable Location, place-based blocks turn on automatically.
+Android 17 or newer, with the phone in English. It's built and tested on Pixel phones. Other brands change Android's settings pages, so some protections may behave differently there.
 </details>
 
-<details>
-<summary><b>Which phones are supported?</b></summary>
-<br>
-Android 17 or newer. Built and tested on Pixel phones with stock Android; other manufacturers modify system Settings screens, so some anti-bypass checks may behave differently.
-</details>
-
----
+The website explains [every permission](https://teoang.github.io/HaltNow/#perm), one by one.
 
 ## License
 
-HaltNow is **source-available** under the [PolyForm Strict License 1.0.0](LICENSE.md): free to use and inspect, no redistribution or modified releases. Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+HaltNow is source-available under the [PolyForm Strict License 1.0.0](LICENSE.md): you can read it and use it, not redistribute it or release modified versions. Fonts and emoji are listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-<div align="center"><sub>Early development · Feedback and bug reports welcome in <a href="https://github.com/teoang/HaltNow/issues">Issues</a>.</sub></div>
+Found a bug? [Open an issue](https://github.com/teoang/HaltNow/issues). Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).

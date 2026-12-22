@@ -62,6 +62,7 @@ class EditsTest {
         onboardingDone = true,
         preventBypasses = true,
         theme = ThemeMode.DARK,
+        mascot = Mascot.HAL,
         dayStartMinute = 5 * 60,
         lessPreciseLocation = true,
         vacation = vac,
@@ -332,6 +333,7 @@ class EditsTest {
         onboardingDone = true,
         preventBypasses = true,
         theme = ThemeMode.DARK,
+        mascot = Mascot.HAL,
         dayStartMinute = 5 * 60,
         lessPreciseLocation = true,
         vacation = vac,
@@ -355,6 +357,7 @@ class EditsTest {
     assertFalse(sanitized.settings.updateApproved)
     assertTrue(sanitized.settings.onboardingDone)
     assertEquals(ThemeMode.DARK, sanitized.settings.theme)
+    assertEquals(Mascot.HAL, sanitized.settings.mascot)
     assertEquals(5 * 60, sanitized.settings.dayStartMinute)
     assertTrue(sanitized.settings.lessPreciseLocation)
     assertEquals(vac, sanitized.settings.vacation)

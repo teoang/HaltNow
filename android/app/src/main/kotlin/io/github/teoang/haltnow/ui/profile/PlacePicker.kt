@@ -16,6 +16,7 @@ import android.view.ViewConfiguration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,13 +24,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocationOn
@@ -37,21 +38,14 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.SatelliteAlt
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -102,11 +97,25 @@ import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
+import io.github.teoang.haltnow.ui.components.AddRow
+import io.github.teoang.haltnow.ui.components.BigButton
+import io.github.teoang.haltnow.ui.components.DISABLED
+import io.github.teoang.haltnow.ui.components.FieldShape
+import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.HaltSheet
+import io.github.teoang.haltnow.ui.components.LeadIcon
+import io.github.teoang.haltnow.ui.components.Segments
+import io.github.teoang.haltnow.ui.components.SettingRow
+import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.StepSlider
+import io.github.teoang.haltnow.ui.components.ThemedDialogBars
+import io.github.teoang.haltnow.ui.components.groupShape
+import io.github.teoang.haltnow.ui.components.haltFieldColors
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.home.findActivity
 import io.github.teoang.haltnow.ui.home.shouldOpenLocationSettings
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -154,7 +163,7 @@ fun PlacesEditor(
   var locationAccess by remember { mutableStateOf(hasLocationAccess(context)) }
   var fgRationaleBefore by remember { mutableStateOf(false) }
   var fgRequestedAt by remember { mutableLongStateOf(0L) }
-  var menu by remember { mutableStateOf(false) }
+  var adding by remember { mutableStateOf(false) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     locationAccess = hasLocationAccess(context)
     if (locationAccess == LocationAccess.ALWAYS) denied = false
@@ -204,68 +213,57 @@ fun PlacesEditor(
   val reusable = saved.filter { s -> places.none { it.identity() == s.identity() } }
 
   val tick = segmentTick()
-  Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-      listOf(PlaceMode.BLOCK_HERE to R.string.place_mode_here, PlaceMode.BLOCK_EVERYWHERE_BUT_HERE to R.string.place_mode_elsewhere)
-        .forEachIndexed { i, (m, text) ->
-          SegmentedButton(
-            selected = profile.placeMode == m,
-            onClick = { if (profile.placeMode != m) tick(); onChange(profile.copy(placeMode = m)) },
-            enabled = !locked,
-            shape = SegmentedButtonDefaults.itemShape(i, 2),
-          ) { Text(stringResource(text)) }
-        }
-    }
+  Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val modes = listOf(PlaceMode.BLOCK_HERE to R.string.place_mode_here, PlaceMode.BLOCK_EVERYWHERE_BUT_HERE to R.string.place_mode_elsewhere)
+    Segments(
+      labels = modes.map { stringResource(it.second) },
+      selected = modes.indexOfFirst { it.first == profile.placeMode },
+      onSelect = { i -> modes[i].first.let { if (profile.placeMode != it) tick(); onChange(profile.copy(placeMode = it)) } },
+      enabled = !locked,
+    )
     if (places.isEmpty()) {
       Text(
         stringResource(R.string.place_none),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
       )
     }
-    places.forEachIndexed { i, place ->
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
-          .clickable(enabled = !locked) { withLocation { picking = Picking(i) } }
-          .alpha(if (locked) 0.38f else 1f)
-          .padding(vertical = 4.dp),
-      ) {
-        Icon(Icons.Rounded.Place, null)
-        Column(Modifier.weight(1f).padding(start = 16.dp)) {
-          Text(place.label, style = MaterialTheme.typography.bodyLarge)
-          Text(
-            stringResource(R.string.place_radius, place.radiusMeters),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        IconButton(onClick = { set(places.filterNot { it.identity() == place.identity() }) }, enabled = !locked) {
-          Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
+    // The places and the row that adds one, as one group.
+    val rows = places.size + 1
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      places.forEachIndexed { i, place ->
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          modifier = Modifier.fillMaxWidth()
+            .clip(groupShape(i, rows))
+            .background(LocalHaltColors.current.card)
+            .clickable(enabled = !locked) { withLocation { picking = Picking(i) } }
+            .alpha(if (locked) DISABLED else 1f)
+            .heightIn(min = 64.dp)
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+          LeadIcon(Icons.Rounded.Place, tone = LocalHaltColors.current.icons.other)
+          Column(Modifier.weight(1f)) {
+            Text(place.label, style = MaterialTheme.typography.titleMedium)
+            Text(
+              stringResource(R.string.place_radius, place.radiusMeters),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          IconButton(onClick = { set(places.filterNot { it.identity() == place.identity() }) }, enabled = !locked) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
+          }
         }
       }
-    }
-    Box {
-      OutlinedButton(
-        onClick = { if (reusable.isEmpty()) withLocation { picking = Picking(null) } else menu = true },
+      AddRow(
+        stringResource(R.string.place_add),
+        Modifier.clip(groupShape(rows - 1, rows)).background(LocalHaltColors.current.card),
         enabled = !locked,
       ) {
-        Icon(Icons.Rounded.Add, null)
-        Text(stringResource(R.string.place_add), modifier = Modifier.padding(start = 8.dp))
-      }
-      DropdownMenu(menu, onDismissRequest = { menu = false }) {
-        reusable.forEach { p ->
-          DropdownMenuItem(
-            text = { Text(p.label) },
-            leadingIcon = { Icon(Icons.Rounded.Place, null) },
-            onClick = { menu = false; withLocation { set(places + p) } },
-          )
-        }
-        DropdownMenuItem(
-          text = { Text(stringResource(R.string.place_new)) },
-          leadingIcon = { Icon(Icons.Rounded.Map, null) },
-          onClick = { menu = false; withLocation { picking = Picking(null) } },
-        )
+        if (reusable.isEmpty()) withLocation { picking = Picking(null) } else adding = true
       }
     }
     if (denied || (places.isNotEmpty() && locationAccess != LocationAccess.ALWAYS)) {
@@ -280,6 +278,26 @@ fun PlacesEditor(
     status(placeField)
   }
 
+  if (adding) {
+    HaltSheet(title = stringResource(R.string.place_add), onDismiss = { adding = false }, contentPadding = 0.dp) {
+      Group {
+        reusable.forEach { p ->
+          SettingRow(
+            p.label,
+            subtitle = stringResource(R.string.place_radius, p.radiusMeters),
+            icon = Icons.Rounded.Place,
+            iconTone = LocalHaltColors.current.icons.other,
+            onClick = { adding = false; withLocation { set(places + p) } },
+            chevron = false,
+          )
+        }
+        AddRow(stringResource(R.string.place_new), icon = Icons.Rounded.Map) {
+          adding = false
+          withLocation { picking = Picking(null) }
+        }
+      }
+    }
+  }
   picking?.let { pick ->
     val existing = (places + saved).distinctBy { it.identity() }
     PlacePicker(
@@ -627,11 +645,16 @@ private fun PlacePicker(
   }
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    ThemedDialogBars()
     Surface(Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
-          IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
-          Text(stringResource(R.string.place_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        ) {
+          SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onDismiss)
+          Text(stringResource(R.string.place_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
         }
         PlaceSearchField(
           geocoder = geocoder,
@@ -643,7 +666,7 @@ private fun PlacePicker(
             editing = false
             map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
           },
-          modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+          modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
         )
         Box(
           Modifier
@@ -769,7 +792,7 @@ private fun PlacePicker(
               Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
               ) {
                 Text(
                   stringResource(if (editing) R.string.place_drag_to_move else R.string.place_tap_to_move),
@@ -785,13 +808,13 @@ private fun PlacePicker(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
           ) {
-            FilledTonalIconButton(onClick = { tick(); satellite = !satellite }) {
+            FilledTonalIconButton(onClick = { tick(); satellite = !satellite }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
               Icon(
                 if (satellite) Icons.Rounded.Map else Icons.Rounded.SatelliteAlt,
                 stringResource(if (satellite) R.string.place_map_standard else R.string.place_map_satellite),
               )
             }
-            FilledTonalIconButton(onClick = { goToMe(animate = true) }) {
+            FilledTonalIconButton(onClick = { goToMe(animate = true) }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
               Icon(Icons.Rounded.MyLocation, stringResource(R.string.place_my_location))
             }
           }
@@ -808,11 +831,13 @@ private fun PlacePicker(
           }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.labelLarge)
+          Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
           StepSlider(radius, MIN_RADIUS_M..2000, step = 10) {
             radius = it
           }
-          OutlinedTextField(
+          TextField(
+            shape = FieldShape,
+            colors = haltFieldColors(),
             value = label,
             onValueChange = { label = it.take(PLACE_NAME_MAX) },
             label = { Text(stringResource(R.string.place_name)) },
@@ -822,14 +847,15 @@ private fun PlacePicker(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
-          Button(
-            onClick = {
-              val c = center ?: return@Button
-              onSave(Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString()))
+          BigButton(
+            stringResource(R.string.save),
+            {
+              center?.let { c ->
+                onSave(Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString()))
+              }
             },
             enabled = center != null && !duplicateName,
-            modifier = Modifier.fillMaxWidth(),
-          ) { Text(stringResource(R.string.save)) }
+          )
         }
       }
     }

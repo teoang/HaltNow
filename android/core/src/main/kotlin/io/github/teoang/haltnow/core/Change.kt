@@ -32,6 +32,7 @@ object FieldKeys {
   const val ONBOARDING = "settings/onboarding"
   const val PREVENT_BYPASSES = "settings/prevent_bypasses"
   const val THEME = "settings/theme"
+  const val MASCOT = "settings/mascot"
   const val DAY_START = "settings/day_start"
   const val LESS_PRECISE_LOCATION = "settings/less_precise_location"
   const val VACATION = "settings/vacation"
@@ -477,6 +478,14 @@ data class SetTheme(val theme: ThemeMode) : Change {
   override val field get() = FieldKeys.THEME
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(theme = theme) }
+}
+
+@Serializable
+@SerialName("mascot")
+data class SetMascot(val mascot: Mascot) : Change {
+  override val field get() = FieldKeys.MASCOT
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) = state.updateSettings { it.copy(mascot = mascot) }
 }
 
 /** Moving the start of the day either way can reset today's counters, so any change waits. */

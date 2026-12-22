@@ -1,24 +1,30 @@
 package io.github.teoang.haltnow.ui.pending
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,15 +38,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.RestoreBackup
+import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.Format
-import io.github.teoang.haltnow.ui.components.Hal
-import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.components.MascotImage
+import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.StatusCard
 import io.github.teoang.haltnow.ui.screenForChange
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 /** Every change waiting for the Time Delay: what, how long is left, Cancel. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +68,7 @@ fun WaitingChangesScreen(
   // A waiting restore drops everything still in the queue when it applies.
   val restoreAt = pending.firstOrNull { it.change is RestoreBackup }?.appliesAt
 
-  Scaffold(
+  ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = {
       BackTopBar(
@@ -67,7 +77,13 @@ fun WaitingChangesScreen(
         scroll = scroll,
         actions = {
           if (pending.size >= 2) {
-            TextButton(onClick = vm::cancelAll) { Text(stringResource(R.string.cancel_all)) }
+            val halt = LocalHaltColors.current
+            Button(
+              onClick = vm::cancelAll,
+              colors = ButtonDefaults.buttonColors(containerColor = halt.card, contentColor = MaterialTheme.colorScheme.onSurface),
+              contentPadding = PaddingValues(horizontal = 18.dp),
+              modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.cancel_all)) }
           }
         },
       )
@@ -79,21 +95,21 @@ fun WaitingChangesScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
       ) {
-        Hal(HalMood.PROUD, size = 160.dp)
-        Text(stringResource(R.string.waiting_empty_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+        MascotImage(state.settings.mascot, Mood.HAPPY, size = 200.dp)
+        Text(stringResource(R.string.waiting_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 18.dp))
         Text(
           stringResource(R.string.waiting_empty_body),
-          style = MaterialTheme.typography.bodyMedium,
+          style = MaterialTheme.typography.bodyLarge,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
           modifier = Modifier.padding(top = 4.dp),
         )
       }
-      return@Scaffold
+      return@ScreenScaffold
     }
     LazyColumn(
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       if (state.settings.delaySeconds > 0L) {
         item {
@@ -101,7 +117,7 @@ fun WaitingChangesScreen(
             stringResource(R.string.delay_desc, Format.delay(context, state.settings.delaySeconds)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
           )
         }
       }
@@ -109,8 +125,22 @@ fun WaitingChangesScreen(
         val line = ChangeText.describe(context, p.change, state, vm::label)
         val target = screenForChange(p.change, state)
         val cardContent: @Composable () -> Unit = {
-          Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+              Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                val emoji = p.change.profileId?.let { state.profile(it)?.emoji }?.takeIf { it.isNotEmpty() }
+                if (emoji != null) EmojiImage(emoji, 40.dp)
+                else Icon(
+                  when (p.change) {
+                    is RestoreBackup -> Icons.Rounded.SettingsBackupRestore
+                    is SetDelay -> Icons.Rounded.HourglassTop
+                    else -> Icons.Rounded.Tune
+                  },
+                  null,
+                  Modifier.size(28.dp),
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+              }
               Column(Modifier.weight(1f)) {
                 Text(line.item, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -147,7 +177,7 @@ fun WaitingChangesScreen(
             )
           }
         }
-        val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        val colors = CardDefaults.cardColors(containerColor = LocalHaltColors.current.card, contentColor = MaterialTheme.colorScheme.onSurface)
         if (target != null) {
           Card(onClick = { onNavigate(target) }, colors = colors, shape = MaterialTheme.shapes.extraLarge) { cardContent() }
         } else {

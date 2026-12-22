@@ -11,9 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,14 +33,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.ui.MainViewModel
-import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 /**
  * The status card under an element with a waiting change: orange "Locked for …"
  * with Cancel while it waits. It goes away when the change applies (#16).
  */
 @Composable
-fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier, showValue: Boolean = true) {
+fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier, showValue: Boolean = true, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
   val state by vm.state.collectAsStateWithLifecycle()
   val pending = state.pendingOn(field)
   // Kept while the card animates out after the change applies.
@@ -63,7 +62,7 @@ fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier,
         Text(
           stringResource(R.string.changing_to, line.newValue),
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = color,
           modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
         )
       }
@@ -81,16 +80,16 @@ fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier,
 
 @Composable
 fun StatusCard(text: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
-  val colors = LocalStatusColors.current
+  val colors = LocalHaltColors.current
   val bg: Color = colors.waiting
   val fg: Color = colors.onWaiting
-  Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
+  Surface(color = bg, contentColor = fg, shape = FieldShape, modifier = modifier.fillMaxWidth()) {
     Row(
-      Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+      Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Icon(Icons.Rounded.Lock, null, Modifier.size(20.dp))
+      Icon(Icons.Rounded.HourglassTop, null, Modifier.size(20.dp))
       Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
       if (action != null) TextButton(onClick = onAction) { Text(action, color = fg) }
     }

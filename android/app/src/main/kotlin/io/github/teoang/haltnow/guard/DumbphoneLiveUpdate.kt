@@ -8,13 +8,21 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.util.Log
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.checkBitmap
+import io.github.teoang.haltnow.ui.components.mascotBitmap
+import io.github.teoang.haltnow.ui.theme.liveColors
 
 /**
  * An active Dumbphone mode session as an Android Live Update (#40, #46): the time left counts
@@ -26,9 +34,13 @@ object DumbphoneLiveUpdate {
   private const val ID = 200
   private const val EXTEND_MS = 15 * 60_000L
 
+  /** Twice what Android shows them at, so they stay sharp. */
+  private const val ICON_DP = 48
+
   /** What is on screen, so each tick posts again only when something visible changes. */
   private var shownEnd = 0L
   private var shownMinutes = -1L
+  private var shownMascot: Mascot? = null
 
   fun sync(context: Context, state: AppState, now: Long) {
     val nm = context.getSystemService(NotificationManager::class.java)
@@ -50,9 +62,11 @@ object DumbphoneLiveUpdate {
     }
     val minutesLeft = (end - now + 59_999) / 60_000
     // Also posted again when it's gone: an app update removes it after HaltNow has already restarted.
-    if (end == shownEnd && minutesLeft == shownMinutes && nm.activeNotifications.any { it.id == ID }) return
+    val mascot = state.settings.mascot
+    if (end == shownEnd && minutesLeft == shownMinutes && mascot == shownMascot && nm.activeNotifications.any { it.id == ID }) return
     shownEnd = end
     shownMinutes = minutesLeft
+    shownMascot = mascot
 
     val open = PendingIntent.getActivity(
       context, ID, Intent(context, MainActivity::class.java),
@@ -65,12 +79,20 @@ object DumbphoneLiveUpdate {
     val totalMinutes = ((end - start + 59_999) / 60_000).toInt().coerceAtLeast(1)
     // Full at the start, empty at the end: the bar shows the time left, like the text and the chip.
     val leftMinutes = minutesLeft.toInt().coerceIn(0, totalMinutes)
+    // The mascot rides the end of the bar back to the check: when they meet, the session is over.
+    val colors = liveColors(context)
+    val accent = colors.accent.toArgb()
+    val px = (ICON_DP * context.resources.displayMetrics.density).toInt()
+    val rider = mascotBitmap(mascot, Mood.CALM, colors.mascots.getValue(mascot), px, look = Offset(-1f, 0f))
     val progress = Notification.ProgressStyle()
       .setStyledByProgress(true)
-      .setProgressSegments(listOf(Notification.ProgressStyle.Segment(totalMinutes)))
+      .setProgressSegments(segments(totalMinutes).map { Notification.ProgressStyle.Segment(it).setColor(accent) })
+      .setProgressTrackerIcon(Icon.createWithBitmap(rider))
+      .setProgressStartIcon(Icon.createWithBitmap(checkBitmap(colors.accent, colors.onAccent, px)))
       .setProgress(leftMinutes)
     val n = Notification.Builder(context, HaltNowApp.CHANNEL_DUMBPHONE)
       .setSmallIcon(R.drawable.ic_stat_haltnow)
+      .setColor(accent)
       .setContentTitle(context.getString(R.string.quick_block_title))
       .setContentText(context.getString(R.string.dumbphone_live_until, Format.time(context, end)))
       .setContentIntent(open)
@@ -92,6 +114,24 @@ object DumbphoneLiveUpdate {
       .setRequestPromotedOngoing(true)
       .build()
     nm.notify(ID, n)
+  }
+
+  /** The bar in parts of a quarter of an hour, or longer ones when they would be too many; a short rest joins the last. */
+  private fun segments(minutes: Int): List<Int> {
+    val part = listOf(15, 30, 60, 120).firstOrNull { minutes / it <= 8 } ?: 240
+    val rest = minutes % part
+    val whole = List(minutes / part) { part }
+    return when {
+      rest == 0 -> whole
+      whole.isEmpty() || rest * 3 >= part -> whole + rest
+      else -> whole.dropLast(1) + (part + rest)
+    }
+  }
+
+  /** How long the session ending at [end] lasts in all, for the ring on Home; an hour if its start isn't known. */
+  fun length(context: Context, end: Long): Long {
+    val start = EffectsPrefs.get(context).getLong("dumbphone_start", 0L)
+    return if (start in 1..<end) end - start else 60 * 60_000L
   }
 
   /** Time left for the status bar chip, kept short: "23m", "1h 5m". */

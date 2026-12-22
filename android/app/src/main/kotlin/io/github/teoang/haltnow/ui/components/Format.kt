@@ -8,6 +8,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 object Format {
 
@@ -82,13 +84,21 @@ object Format {
     else "%d:%02d %s".format(if (h % 12 == 0) 12 else h % 12, m, if (h < 12) "AM" else "PM")
   }
 
+  /** An hour of the day alone, as short as it gets: "18" or "6 PM". */
+  fun hour(context: Context, hour: Int): String =
+    if (DateFormat.is24HourFormat(context)) hour.toString()
+    else "%d %s".format(if (hour % 12 == 0) 12 else hour % 12, if (hour < 12) "AM" else "PM")
+
+  /** The days (1 = Monday) from the first day of the week set on the phone. */
+  fun weekDays(): List<Int> = WeekFields.of(Locale.getDefault()).firstDayOfWeek.let { first -> (0L..6L).map { first.plus(it).value } }
+
   /** "15:30" today, otherwise "Thu 10 Dec, 15:30". */
   fun dateTime(context: Context, epochMs: Long): String {
     val zone = ZoneId.systemDefault()
     val t = Instant.ofEpochMilli(epochMs).atZone(zone)
     val today = Instant.now().atZone(zone).toLocalDate()
     return if (t.toLocalDate() == today) time(context, epochMs)
-    else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(t)
+    else DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(t) + ", " + time(context, epochMs)
   }
 
   fun days(context: Context, days: Set<Int>): String {
@@ -97,7 +107,7 @@ object Format {
       (1..7).toSet() -> context.getString(R.string.days_every_day)
       (1..5).toSet() -> context.getString(R.string.days_weekdays)
       setOf(6, 7) -> context.getString(R.string.days_weekend)
-      else -> days.sorted().joinToString(", ") { all[it - 1] }
+      else -> weekDays().filter { it in days }.joinToString(", ") { all[it - 1] }
     }
   }
 }

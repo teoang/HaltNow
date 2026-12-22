@@ -27,6 +27,10 @@ enum class BlockMode {
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** The character that keeps the user company, chosen in Settings. */
+@Serializable
+enum class Mascot { BLOB, FUZZY, HAL, MOCHI }
+
 /** Daily limit kinds, derived from a profile's rules. Counters only count use while the profile is on. */
 @Serializable
 enum class LimitKind { MINUTES_PER_APP, OPENS_PER_APP, MINUTES_ALL_APPS, MINUTES_PER_CATEGORY, OPENS_PER_CATEGORY }
@@ -255,6 +259,7 @@ data class Settings(
   val onboardingDone: Boolean = false,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
+  val mascot: Mascot = Mascot.BLOB,
   /** Daily counters reset at this minute of the day (default 04:00). */
   val dayStartMinute: Int = 4 * 60,
   val lessPreciseLocation: Boolean = false,

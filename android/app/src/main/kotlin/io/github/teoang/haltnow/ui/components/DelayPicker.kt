@@ -2,8 +2,10 @@ package io.github.teoang.haltnow.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.TimeDelay
@@ -31,23 +32,36 @@ fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Mo
     Text(
       Format.delay(context, seconds),
       style = MaterialTheme.typography.displayMedium,
-      fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.padding(vertical = 16.dp),
+      modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
     )
-    FlowRow(
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-      maxItemsInEachRow = 3, // Same 3 × 2 grid in the Settings dialog and the wider onboarding
-    ) {
-      val full = seconds >= TimeDelay.MAX_SECONDS
-      val add = { s: Long -> tick(); onChange((seconds + s).coerceAtMost(TimeDelay.MAX_SECONDS)) }
-      FilledTonalButton(onClick = { add(86_400) }, enabled = !full) { Text(stringResource(R.string.delay_add_day)) }
-      FilledTonalButton(onClick = { add(3_600) }, enabled = !full) { Text(stringResource(R.string.delay_add_hour)) }
-      FilledTonalButton(onClick = { add(600) }, enabled = !full) { Text(stringResource(R.string.delay_add_10min)) }
-      FilledTonalButton(onClick = { add(60) }, enabled = !full) { Text(stringResource(R.string.delay_add_min)) }
-      FilledTonalButton(onClick = { add(1) }, enabled = !full) { Text(stringResource(R.string.delay_add_sec)) }
-      OutlinedButton(onClick = { tick(); onChange(0) }, enabled = seconds > 0) { Text(stringResource(R.string.delay_reset)) }
+    // The same 3 × 2 grid in the Settings dialog and in the first run.
+    val full = seconds >= TimeDelay.MAX_SECONDS
+    val add = { s: Long -> tick(); onChange((seconds + s).coerceAtMost(TimeDelay.MAX_SECONDS)) }
+    val button = Modifier.heightIn(min = 52.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AddButton(stringResource(R.string.delay_add_day), !full, button.weight(1f)) { add(86_400) }
+        AddButton(stringResource(R.string.delay_add_hour), !full, button.weight(1f)) { add(3_600) }
+        AddButton(stringResource(R.string.delay_add_10min), !full, button.weight(1f)) { add(600) }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AddButton(stringResource(R.string.delay_add_min), !full, button.weight(1f)) { add(60) }
+        AddButton(stringResource(R.string.delay_add_sec), !full, button.weight(1f)) { add(1) }
+        OutlinedButton(
+          onClick = { tick(); onChange(0) },
+          enabled = seconds > 0,
+          contentPadding = PaddingValues(horizontal = 4.dp),
+          modifier = button.weight(1f),
+        ) { Text(stringResource(R.string.delay_reset), style = MaterialTheme.typography.titleMedium) }
+      }
     }
+  }
+}
+
+@Composable
+private fun AddButton(text: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  FilledTonalButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp), modifier = modifier) {
+    Text(text, style = MaterialTheme.typography.titleMedium)
   }
 }

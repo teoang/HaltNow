@@ -2,13 +2,10 @@ package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material3.Text
-import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.with
-import io.github.teoang.haltnow.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -18,10 +15,14 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.dnd
+import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.core.withDnd
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.GroupStatus
+import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 
 /** What a profile's Do Not Disturb changes, for its row in Options (#66). */
@@ -57,7 +58,7 @@ fun DndDisplayEditor(
       enabled = !locked,
       onCheckedChange = { set(k, if (it) 1 else 0) },
     )
-    Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+    GroupStatus { status(field) }
   }
 
   Column(Modifier.padding(top = 8.dp)) {
@@ -70,7 +71,7 @@ fun DndDisplayEditor(
         enabled = !isPending(dndField),
         onCheckedChange = { onChange(profile.copy(options = o.with(ProfileOption.DO_NOT_DISTURB, it))) },
       )
-      Column(Modifier.padding(horizontal = 16.dp)) { status(dndField) }
+      GroupStatus { status(dndField) }
     }
     // Mode settings only exist while the option is on: they go with it.
     AnimatedVisibility(visible = o.doNotDisturb) {

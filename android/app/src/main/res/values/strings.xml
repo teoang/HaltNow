@@ -53,8 +53,8 @@
     <!-- Time Delay picker -->
     <string name="delay_add_day">+1 d</string>
     <string name="delay_add_hour">+1 h</string>
-    <string name="delay_add_10min">+10 m</string>
-    <string name="delay_add_min">+1 m</string>
+    <string name="delay_add_10min">+10 min</string>
+    <string name="delay_add_min">+1 min</string>
     <string name="delay_add_sec">+1 s</string>
     <string name="delay_reset">Reset</string>
     <string name="delay_desc">Changes that weaken your rules wait %1$s before taking effect. Making rules stricter is always immediate.</string>
@@ -69,10 +69,6 @@
     <string name="waiting_title">Waiting changes</string>
     <string name="waiting_empty_title">Nothing is waiting</string>
     <string name="waiting_empty_body">Changes that weaken your rules will show up here while they wait.</string>
-    <plurals name="waiting_count">
-        <item quantity="one">%1$d waiting</item>
-        <item quantity="other">%1$d waiting</item>
-    </plurals>
 
     <!-- Change descriptions -->
     <string name="change_in_profile">%1$s · %2$s</string>
@@ -97,13 +93,11 @@
     <string name="field_place">Where</string>
 
     <!-- Home -->
-    <string name="profiles_title">Profiles</string>
     <string name="new_profile">New profile</string>
     <string name="no_profiles_title">No profiles yet</string>
     <string name="no_profiles_body">A profile says what to block and when. Create your first one: it starts off, so you can adjust it freely.</string>
     <string name="status_blocking">Blocking</string>
-    <string name="status_on_outside">Outside schedule</string>
-    <string name="status_outside_area">Outside area</string>
+    <string name="status_blocking_until">Blocking until %1$s</string>
     <string name="status_paused">Paused</string>
     <plurals name="summary_apps">
         <item quantity="one">%1$d app</item>
@@ -148,7 +142,8 @@
     <string name="quick_block_subtitle">Calls, messages, HaltNow and Maps stay available.</string>
     <string name="quick_block_active">Everything is blocked</string>
     <string name="quick_block_countdown">Starting for %1$s in %2$d s</string>
-    <string name="quick_block_remaining">%1$s left · until %2$s</string>
+    <string name="quick_block_min_left">min left</string>
+    <string name="quick_block_h_min_left">%1$d min left</string>
     <string name="quick_block_extend">+15 min</string>
     <string name="quick_block_stop">Stop</string>
     <string name="place_search">Search for a place or address</string>
@@ -245,7 +240,6 @@
     <string name="when_always">Always while on</string>
     <string name="when_scheduled">On a schedule</string>
     <string name="when_always_long">Always, while the profile is on</string>
-    <string name="when_scheduled_long">On a schedule</string>
     <string name="when_overnight">Ends the next day.</string>
     <string name="when_add_time">Add a time</string>
     <string name="field_times">Times</string>
@@ -374,7 +368,6 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="section_protection">Protection</string>
     <string name="section_updates">Updates</string>
     <string name="section_privacy">Privacy</string>
     <string name="setting_analytics">Help improve HaltNow</string>
@@ -400,13 +393,15 @@
     <string name="setting_vacation">Vacation mode</string>
     <string name="vacation_desc">Pause every profile for a while</string>
     <string name="vacation_range">%1$s – %2$s</string>
-    <string name="vacation_dialog_body">Profiles stop blocking between these times. Prevent bypasses mode stays on, and Dumbphone mode still works.</string>
-    <string name="vacation_start">From: %1$s</string>
-    <string name="vacation_finish">Until: %1$s</string>
+    <string name="vacation_dialog_body">Prevent bypasses mode stays on, and Dumbphone mode still works.</string>
+    <string name="pause_from">From</string>
+    <string name="pause_until">Until</string>
+    <string name="pause_now">Now</string>
+    <string name="pause_tomorrow">Tomorrow</string>
     <string name="profile_pause">Pause</string>
     <string name="profile_resume">Resume</string>
     <string name="profile_pause_title">Pause %1$s</string>
-    <string name="profile_pause_body">This profile stops blocking between these times. Its switch stays on, and it blocks again by itself when the pause ends.</string>
+    <string name="profile_pause_body">It starts again by itself when the pause ends.</string>
     <string name="profile_paused_until">Paused until %1$s</string>
     <string name="profile_pause_scheduled">Paused %1$s – %2$s</string>
     <string name="setting_theme">Theme</string>
@@ -420,9 +415,15 @@
     <string name="section_dumbphone">Dumbphone</string>
     <string name="section_emergency_use">When you use it</string>
     <string name="section_update_options">Options</string>
-    <string name="delay_summary">Weakening changes wait %1$s</string>
+    <string name="delay_tile_desc">Wait before loosening a block</string>
     <string name="emergency_summary">%1$d s pause, %2$d h cooldown</string>
-    <string name="general_summary">Theme, start of the day, Dumbphone countdown</string>
+    <string name="setting_mascot">Mascot</string>
+    <string name="mascot_desc">Shown on Home and when something is blocked</string>
+    <string name="mascot_blob">Blob</string>
+    <string name="mascot_fuzzy">Fuzzy</string>
+    <string name="mascot_hal">Hal</string>
+    <string name="mascot_mochi">Mochi</string>
+    <string name="general_summary">Theme, mascot, start of the day, Dumbphone countdown</string>
     <string name="privacy_summary">Location and crash reports</string>
     <string name="backup_summary">Save or load your profiles and settings</string>
     <string name="update_beta_suffix">%1$s · Beta</string>
@@ -447,6 +448,7 @@
     <string name="replaced_by_restore">Will be replaced by the backup restore</string>
     <string name="setting_reset">Reset HaltNow</string>
     <string name="reset_desc">Erase all profiles and settings</string>
+    <string name="reset">Reset</string>
     <string name="reset_sheet_title">Reset HaltNow?</string>
     <string name="reset_sheet_body_now">HaltNow will erase all profiles and settings and return to onboarding.</string>
     <string name="setting_uninstall">Uninstall HaltNow</string>

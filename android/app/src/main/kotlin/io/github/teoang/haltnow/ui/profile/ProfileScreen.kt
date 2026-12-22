@@ -5,15 +5,27 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -23,33 +35,39 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DeleteProfile
@@ -57,21 +75,37 @@ import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.Schedule
+import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.ProfileHighlight
 import io.github.teoang.haltnow.ui.SubpageStack
-import io.github.teoang.haltnow.ui.highlightOptionFor
-import io.github.teoang.haltnow.ui.highlightSectionFor
 import io.github.teoang.haltnow.ui.components.BackTopBar
+import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
+import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.HaltSheet
+import io.github.teoang.haltnow.ui.components.HeaderScrim
+import io.github.teoang.haltnow.ui.components.LeadIcon
+import io.github.teoang.haltnow.ui.components.LightStatusBar
+import io.github.teoang.haltnow.ui.components.MainFab
+import io.github.teoang.haltnow.ui.components.PausedChip
+import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SettingRow
-import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import io.github.teoang.haltnow.ui.components.SquareIconButton
+import io.github.teoang.haltnow.ui.components.headerAndSheet
+import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
+import io.github.teoang.haltnow.ui.components.scallop
+import io.github.teoang.haltnow.ui.highlightOptionFor
+import io.github.teoang.haltnow.ui.highlightSectionFor
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import io.github.teoang.haltnow.ui.theme.SceneColors
 import java.util.UUID
 import kotlinx.coroutines.delay
 
@@ -183,49 +217,48 @@ fun ProfileScreen(
   // Each subpage keeps its own scroll and top-bar state while a child page is open (#67).
   SubpageStack(subpageStack) { page ->
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-      modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+    val halt = LocalHaltColors.current
+    val header = halt.scenePrimary
+    val sheet = MaterialTheme.colorScheme.surface
+    val rootScroll = rememberScrollState()
+    // Measured: the name can take more than one line.
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val headerLeft = { headerHeight - rootScroll.value }
+    val onHeader by remember { derivedStateOf { headerHeight == 0 || headerLeft() > 0 } }
+    val insets = WindowInsets.safeDrawing
+    val direction = LocalLayoutDirection.current
+    val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    if (page == PAGE_ROOT) LightStatusBar(onHeader)
+    ScreenScaffold(
+      modifier = if (page == PAGE_ROOT) {
+        Modifier.headerAndSheet(
+          header,
+          sheet,
+          bar,
+          cutout = { insets.getRight(this, direction) },
+          cutoutLeft = { insets.getLeft(this, direction) },
+        ) { bar.toPx() + headerLeft() }
+      } else {
+        Modifier.nestedScroll(scroll.nestedScrollConnection)
+      },
       topBar = {
-        BackTopBar(
-          title = when {
-            page == PAGE_DND_DISPLAY -> stringResource(R.string.option_dnd)
-            section != null -> stringResource(section!!.title)
-            else -> displayName(draft.emoji, draft.name)
-          },
-          onBack = goBack,
-          scroll = scroll,
-          onTitleClick = if (page == PAGE_ROOT) ({ renaming = true }) else null,
-          titleClickLabel = if (page == PAGE_ROOT) stringResource(R.string.rename) else null,
-          titleActions = if (page == PAGE_ROOT) ({
-            IconButton(onClick = {
-              val copy = draft.duplicate(newId = UUID.randomUUID().toString(), newName = defaultCopyName)
-              vm.submit(ProfileDiff.changes(null, copy, state.savedPlaces()))
-              onCopied(copy.id)
-            }) {
-              Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile))
-            }
-            IconButton(
-              onClick = { confirmDelete = true },
-              enabled = state.pendingOn(FieldKeys.deleteProfile(id)) == null,
-            ) {
-              Icon(Icons.Rounded.Delete, stringResource(R.string.delete_profile))
-            }
-          }) else null,
-        )
+        if (page != PAGE_ROOT) {
+          BackTopBar(
+            title = if (page == PAGE_DND_DISPLAY) stringResource(R.string.option_dnd) else section?.let { stringResource(it.title) }.orEmpty(),
+            onBack = goBack,
+            scroll = scroll,
+          )
+        }
       },
       // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
       floatingActionButton = {
-        ExtendedFloatingActionButton(
-          onClick = {
-            when {
-              dndDisplay -> dndDisplay = false
-              section != null -> section = null
-              else -> onBack()
-            }
-          },
-          icon = { Icon(Icons.Rounded.Check, null) },
-          text = { Text(stringResource(R.string.done)) },
-        )
+        MainFab(stringResource(R.string.done), Icons.Rounded.Check) {
+          when {
+            dndDisplay -> dndDisplay = false
+            section != null -> section = null
+            else -> onBack()
+          }
+        }
       },
     ) { padding ->
       // Room for the Done button below the last row.
@@ -280,93 +313,198 @@ fun ProfileScreen(
             onHighlightConsumed = { pendingInnerReason = null },
           )
         }
-        else -> Column(
-          Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 96.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          val deleteField = FieldKeys.deleteProfile(id)
-          val nameField = FieldKeys.name(id)
-          if (state.pendingOn(deleteField) != null || state.pendingOn(nameField) != null) {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              FieldStatus(vm, deleteField)
-              FieldStatus(vm, nameField)
+        else -> {
+          Column(Modifier.verticalScroll(rootScroll).padding(top = bar, bottom = padding.calculateBottomPadding() + 96.dp)) {
+            ProfileHeader(
+              vm,
+              saved,
+              draft,
+              header,
+              onBack = goBack,
+              onRename = { renaming = true },
+              onCopy = {
+                val copy = draft.duplicate(newId = UUID.randomUUID().toString(), newName = defaultCopyName)
+                vm.submit(ProfileDiff.changes(null, copy, state.savedPlaces()))
+                onCopied(copy.id)
+              },
+              onDelete = { confirmDelete = true },
+              modifier = Modifier.onSizeChanged { headerHeight = it.height },
+            )
+            Spacer(Modifier.height(18.dp))
+            val fields = listOf(FieldKeys.enabled(id), FieldKeys.deleteProfile(id), FieldKeys.name(id))
+            if (fields.any { state.pendingOn(it) != null }) {
+              Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                fields.forEach { FieldStatus(vm, it) }
+              }
+            }
+            Group {
+              Section.entries.forEach { s ->
+                val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
+                val highlighted = sectionTarget != null && s.matches(sectionTarget)
+                SettingRow(
+                  title = stringResource(s.title),
+                  subtitle = sectionSummary(context, s, draft, vm::label),
+                  icon = when (s) {
+                    Section.APPS -> Icons.Rounded.Apps
+                    Section.SITES -> Icons.Rounded.Language
+                    Section.APP_SECTIONS -> Icons.Rounded.SmartDisplay
+                    Section.WHEN -> Icons.Rounded.Schedule
+                    Section.PLACE -> Icons.Rounded.Place
+                    Section.OPTIONS -> Icons.Rounded.Tune
+                  },
+                  iconTone = when (s) {
+                    Section.APPS, Section.WHEN -> halt.icons.soft
+                    Section.SITES, Section.PLACE -> halt.icons.other
+                    Section.APP_SECTIONS -> halt.icons.strong
+                    Section.OPTIONS -> halt.icons.quiet
+                  },
+                  onClick = { section = s },
+                  trailing = if (waiting > 0) ({ CountBadge(waiting) }) else null,
+                  modifier = if (highlighted) {
+                    Modifier
+                      .bringIntoViewRequester(sectionBringIntoView)
+                      .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = sectionHighlight.value))
+                  } else {
+                    Modifier
+                  },
+                )
+              }
             }
           }
-          Group {
-            Section.entries.forEach { s ->
-              val waiting = state.pendingFor(id).count { s.owns(it.change.field, id) }
-              val highlighted = sectionTarget != null && s.matches(sectionTarget)
-              SettingRow(
-                title = stringResource(s.title),
-                subtitle = sectionSummary(context, s, draft, vm::label),
-                icon = when (s) {
-                  Section.APPS -> Icons.Rounded.Apps
-                  Section.SITES -> Icons.Rounded.Language
-                  Section.APP_SECTIONS -> Icons.Rounded.SmartDisplay
-                  Section.WHEN -> Icons.Rounded.Schedule
-                  Section.PLACE -> Icons.Rounded.Place
-                  Section.OPTIONS -> Icons.Rounded.Tune
-                },
-                onClick = { section = s },
-                trailing = if (waiting > 0) ({ CountBadge(waiting, LocalStatusColors.current.onWaiting) }) else null,
-                modifier = if (highlighted) {
-                  Modifier
-                    .bringIntoViewRequester(sectionBringIntoView)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = sectionHighlight.value))
-                } else {
-                  Modifier
-                },
-              )
-            }
-          }
+          HeaderScrim(bar, header, sheet, { onHeader }) { rootScroll.canScrollBackward }
         }
       }
     }
   }
 
   if (confirmDelete) {
-    AlertDialog(
-      onDismissRequest = { confirmDelete = false },
-      icon = { Icon(Icons.Rounded.Delete, null) },
-      title = { Text(stringResource(R.string.delete_profile_title, saved.name)) },
-      text = {
-        Text(
-          if (saved.enabled && state.settings.delaySeconds > 0L) {
-            stringResource(R.string.delete_profile_waits, Format.delay(context, state.settings.delaySeconds))
-          } else {
-            stringResource(R.string.delete_profile_body)
-          },
-        )
+    HaltSheet(
+      title = stringResource(R.string.delete_profile_title, saved.name),
+      subtitle = if (saved.enabled && state.settings.delaySeconds > 0L) {
+        stringResource(R.string.delete_profile_waits, Format.delay(context, state.settings.delaySeconds))
+      } else {
+        stringResource(R.string.delete_profile_body)
       },
-      confirmButton = {
-        TextButton(onClick = {
-          confirmDelete = false
-          val queued = vm.submit(DeleteProfile(id))
-          if (queued.isEmpty()) onBack()
-        }) { Text(stringResource(R.string.delete)) }
+      lead = { LeadIcon(Icons.Rounded.Delete, tone = LocalHaltColors.current.icons.danger) },
+      onDismiss = { confirmDelete = false },
+      confirm = stringResource(R.string.delete),
+      onConfirm = {
+        val queued = vm.submit(DeleteProfile(id))
+        if (queued.isEmpty()) onBack()
       },
-      dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+      danger = true,
     )
   }
   if (renaming) {
     var name by remember { mutableStateOf(draft.name) }
     var emoji by remember { mutableStateOf(draft.emoji) }
-    AlertDialog(
-      onDismissRequest = { renaming = false },
-      title = { Text(stringResource(R.string.rename)) },
-      text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          NameEditor(draft.copy(name = name), { name = it.name })
-          EmojiPicker(emoji, { emoji = it })
+    HaltSheet(
+      title = stringResource(R.string.rename),
+      onDismiss = { renaming = false },
+      confirm = stringResource(R.string.save),
+      onConfirm = { edit(draft.copy(name = name.trim(), emoji = emoji)) },
+      confirmEnabled = name.isNotBlank(),
+    ) {
+      NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji)
+      EmojiPicker(emoji, { emoji = it })
+    }
+  }
+}
+
+/**
+ * The full-color top of a profile: its name (a button that opens Rename), what it is doing now
+ * and its switch. No strip of the day here: the When row has the hours.
+ */
+@Composable
+private fun ProfileHeader(
+  vm: MainViewModel,
+  saved: Profile,
+  draft: Profile,
+  colors: SceneColors,
+  onBack: () -> Unit,
+  onRename: () -> Unit,
+  onCopy: () -> Unit,
+  onDelete: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val halt = LocalHaltColors.current
+  val state by vm.state.collectAsStateWithLifecycle()
+  val now by vm.now.collectAsStateWithLifecycle()
+  val conditions = remember(state, now / 1000) { vm.conditions() }
+  val status = remember(saved, state, conditions) { BlockEngine.status(saved, state, conditions) }
+  val paused = state.isPaused(saved, now)
+  val blocking = status == BlockEngine.Status.BLOCKING && !paused
+  val isPending = { field: String -> state.pendingOn(field) != null }
+  Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp)) {
+    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, container = colors.shape, content = colors.content)
+      Spacer(Modifier.weight(1f))
+      SquareIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
+      SquareIconButton(
+        Icons.Rounded.Delete,
+        stringResource(R.string.delete_profile),
+        onDelete,
+        enabled = !isPending(FieldKeys.deleteProfile(saved.id)),
+        container = colors.shape,
+        content = colors.content,
+      )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(
+        Modifier
+          .weight(1f)
+          .clip(MaterialTheme.shapes.extraLarge)
+          .clickable(onClickLabel = stringResource(R.string.rename), onClick = onRename)
+          .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        draft.emoji?.takeIf { it.isNotEmpty() }?.let { emoji ->
+          Box(
+            Modifier.size(88.dp).drawWithCache {
+              val shape = scallop(9, 0.06f, size.width / 2, size.height / 2, size.width / 2)
+              onDrawBehind { drawPath(shape, halt.blockingLine) }
+            },
+            contentAlignment = Alignment.Center,
+          ) { EmojiImage(emoji, 54.dp) }
         }
-      },
-      confirmButton = {
-        TextButton(enabled = name.isNotBlank(), onClick = { edit(draft.copy(name = name.trim(), emoji = emoji)); renaming = false }) {
-          Text(stringResource(R.string.save))
+        Column(Modifier.weight(1f)) {
+          Text(
+            draft.name,
+            style = MaterialTheme.typography.headlineLarge,
+            color = colors.content,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+          )
+          if (blocking) {
+            val end = remember(saved, conditions) { Schedule.windowEnd(saved, conditions.time)?.toInstant()?.toEpochMilli() }
+            Text(
+              when {
+                end == null -> stringResource(R.string.status_blocking)
+                else -> stringResource(R.string.status_blocking_until, Format.dateTime(context, end))
+              },
+              style = MaterialTheme.typography.titleSmall,
+              color = colors.content,
+            )
+          } else if (paused && status != BlockEngine.Status.OFF) {
+            Box(Modifier.padding(top = 4.dp)) {
+              PausedChip(saved.pause?.takeIf { it.covers(now) }?.let { stringResource(R.string.profile_paused_until, Format.dateTime(context, it.endsAt)) })
+            }
+          }
         }
-      },
-      dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.cancel)) } },
-    )
+      }
+      val label = saved.name
+      Box(Modifier.semantics { contentDescription = label }) {
+        CardSwitch(
+          checked = saved.enabled,
+          enabled = !isPending(FieldKeys.enabled(saved.id)),
+          blocking = true,
+          onCheckedChange = rememberToggleWithHaptic { vm.submit(SetEnabled(saved.id, it)) },
+        )
+      }
+    }
   }
 }
 

@@ -2,16 +2,14 @@ package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
 import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,38 +17,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -67,16 +57,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -92,18 +82,28 @@ import io.github.teoang.haltnow.core.TimeWindow
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.guard.NotificationGuard
+import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.DISABLED
+import io.github.teoang.haltnow.ui.components.EmojiImage
+import io.github.teoang.haltnow.ui.components.FieldShape
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.GroupStatus
+import io.github.teoang.haltnow.ui.components.LeadIcon
+import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.SectionHeader
+import io.github.teoang.haltnow.ui.components.Segments
 import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
-import kotlinx.coroutines.delay
-import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
-import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.TimePickerTicks
-import io.github.teoang.haltnow.ui.components.LocalHaptics
-import android.view.HapticFeedbackConstants
+import io.github.teoang.haltnow.ui.components.groupCard
+import io.github.teoang.haltnow.ui.components.haltFieldColors
+import io.github.teoang.haltnow.ui.components.segmentTick
+import io.github.teoang.haltnow.ui.components.weekShapes
+import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import kotlinx.coroutines.delay
 
 /** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
 typealias StatusSlot = @Composable (field: String) -> Unit
@@ -115,27 +115,31 @@ val NoStatus: StatusSlot = {}
 private fun ModeSelector(mode: BlockMode, apps: Boolean, enabled: Boolean, onChange: (BlockMode) -> Unit) {
   val context = LocalContext.current
   val tick = segmentTick()
-  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    BlockMode.entries.forEachIndexed { i, m ->
-      SegmentedButton(
-        selected = mode == m,
-        onClick = { if (mode != m) tick(); onChange(m) },
-        enabled = enabled,
-        shape = SegmentedButtonDefaults.itemShape(i, BlockMode.entries.size),
-      ) { Text(ChangeText.modeText(context, m, apps), maxLines = 1) }
-    }
-  }
+  Segments(
+    labels = BlockMode.entries.map { ChangeText.modeText(context, it, apps) },
+    selected = mode.ordinal,
+    onSelect = { i -> BlockMode.entries[i].let { if (mode != it) tick(); onChange(it) } },
+    enabled = enabled,
+    check = false,
+  )
 }
 
 @Composable
-fun NameEditor(profile: Profile, onChange: (Profile) -> Unit, modifier: Modifier = Modifier, autoFocus: Boolean = true) {
+fun NameEditor(
+  profile: Profile,
+  onChange: (Profile) -> Unit,
+  modifier: Modifier = Modifier,
+  autoFocus: Boolean = true,
+  emoji: String? = profile.emoji,
+  container: Color = LocalHaltColors.current.card,
+) {
   val focus = remember { FocusRequester() }
   if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
   var field by remember { mutableStateOf(TextFieldValue(profile.name, TextRange(profile.name.length))) }
   if (field.text != profile.name) {
     field = TextFieldValue(profile.name, TextRange(profile.name.length))
   }
-  OutlinedTextField(
+  TextField(
     value = field,
     onValueChange = { next ->
       val capped = next.text.take(40)
@@ -150,7 +154,13 @@ fun NameEditor(profile: Profile, onChange: (Profile) -> Unit, modifier: Modifier
     placeholder = { Text(stringResource(R.string.name_placeholder)) },
     singleLine = true,
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-    modifier = modifier.fillMaxWidth().focusRequester(focus),
+    textStyle = MaterialTheme.typography.headlineSmall,
+    // The emoji picked below, inside the field: how the profile will look in the list.
+    leadingIcon = emoji?.takeIf { it.isNotEmpty() }?.let { e -> { EmojiImage(e, 44.dp, Modifier.padding(start = 14.dp, end = 8.dp).size(44.dp)) } },
+    shape = MaterialTheme.shapes.extraLarge,
+    colors = haltFieldColors(container),
+    modifier = modifier.fillMaxWidth().focusRequester(focus)
+      .border(2.5.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraLarge),
   )
 }
 
@@ -177,6 +187,9 @@ fun SitesEditor(
       onChange(profile.copy(sites = profile.sites + d)); input = ""; error = false
     }
   }
+  val current = profile.sites.sorted()
+  val removed = waiting?.sites.orEmpty().minus(profile.sites).sorted()
+  val total = current.size + removed.size
   LazyColumn(contentPadding = contentPadding) {
     item {
       Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -191,7 +204,7 @@ fun SitesEditor(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          TextField(
             value = input,
             onValueChange = { input = it.trim(); error = false },
             placeholder = { Text("example.com") },
@@ -201,9 +214,11 @@ fun SitesEditor(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (input.isNotBlank()) add() }),
+            shape = FieldShape,
+            colors = haltFieldColors(),
             modifier = Modifier.weight(1f),
           )
-          FilledTonalButton(onClick = add, enabled = input.isNotBlank()) { Text(stringResource(R.string.add)) }
+          Button(onClick = add, enabled = input.isNotBlank(), modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.add)) }
         }
         Text(
           stringResource(R.string.sites_browsers_note),
@@ -212,11 +227,11 @@ fun SitesEditor(
         )
       }
     }
-    items(profile.sites.sorted(), key = { it }) { site ->
+    if (total > 0) item { Spacer(Modifier.height(12.dp)) }
+    itemsIndexed(current, key = { _, it -> it }) { i, site ->
       val siteField = FieldKeys.site(profile.id, site)
-      Column(Modifier.padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+      Column(Modifier.groupCard(i, total)) {
+        SiteRow(site) {
           IconButton(
             onClick = { onChange(profile.copy(sites = profile.sites - site)) },
             enabled = !isPending(siteField),
@@ -224,21 +239,34 @@ fun SitesEditor(
             Icon(Icons.Rounded.Close, stringResource(R.string.remove))
           }
         }
-        status(siteField)
+        Column(Modifier.padding(horizontal = 14.dp)) { status(siteField) }
       }
     }
     // Removed, but still in force while the removal waits: its status and Cancel stay visible.
-    items(waiting?.sites.orEmpty().minus(profile.sites).sorted(), key = { "waiting/$it" }) { site ->
-      Column(Modifier.padding(horizontal = 16.dp)) {
-        Text(
-          site,
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-        )
-        status(FieldKeys.site(profile.id, site))
+    itemsIndexed(removed, key = { _, it -> "waiting/$it" }) { i, site ->
+      Column(Modifier.groupCard(current.size + i, total)) {
+        SiteRow(site, enabled = false)
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) { status(FieldKeys.site(profile.id, site)) }
       }
     }
+  }
+}
+
+@Composable
+private fun SiteRow(site: String, enabled: Boolean = true, trailing: @Composable () -> Unit = {}) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    LeadIcon(Icons.Rounded.Language, enabled = enabled, tone = LocalHaltColors.current.icons.other)
+    Text(
+      site,
+      style = MaterialTheme.typography.titleMedium,
+      color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED),
+      modifier = Modifier.weight(1f),
+    )
+    trailing()
   }
 }
 
@@ -258,80 +286,76 @@ fun WhenEditor(
   val alwaysLocked = isPending(alwaysField)
   val windowsLocked = isPending(windowsField)
   val dayNames = stringArrayResource(R.array.days_short)
+  val weekDays = remember(LocalConfiguration.current) { Format.weekDays() }
   // The window being edited, and true for its start, false for its end.
   var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
   val tick = segmentTick()
-  Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf(true to R.string.when_always_long, false to R.string.when_scheduled_long).forEach { (always, label) ->
-      Row(
-        Modifier.fillMaxWidth().selectable(profile.alwaysOn == always, enabled = !alwaysLocked, role = Role.RadioButton) {
+  Column(modifier) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+      Segments(
+        labels = listOf(stringResource(R.string.when_always), stringResource(R.string.when_scheduled)),
+        selected = if (profile.alwaysOn) 0 else 1,
+        onSelect = { i ->
+          val always = i == 0
           if (profile.alwaysOn != always) tick()
           onChange(profile.copy(alwaysOn = always))
-        }.padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        RadioButton(selected = profile.alwaysOn == always, onClick = null, enabled = !alwaysLocked)
-        Text(
-          stringResource(label),
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (alwaysLocked) 0.38f else 1f),
-          modifier = Modifier.padding(start = 12.dp),
-        )
-      }
+        },
+        enabled = !alwaysLocked,
+      )
+      status(alwaysField)
     }
-    status(alwaysField)
     if (!profile.alwaysOn) {
-      Text(stringResource(R.string.field_days), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-      // One row, every day the same width.
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        (1..7).forEach { d ->
-          DayToggle(dayNames[d - 1], d in profile.days, !isPending(FieldKeys.day(profile.id, d)), Modifier.weight(1f)) {
+      SectionHeader(stringResource(R.string.field_days))
+      // The bar of the profile cards, tall enough to tap.
+      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        weekDays.forEachIndexed { i, d ->
+          DayToggle(dayNames[d - 1], d in profile.days, !isPending(FieldKeys.day(profile.id, d)), DayShapes[i], Modifier.weight(1f)) {
             onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d))
           }
         }
       }
-      (1..7).forEach { d -> status(FieldKeys.day(profile.id, d)) }
-      Text(stringResource(R.string.field_times), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-      profile.windows.forEachIndexed { i, w ->
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), !windowsLocked, Modifier.weight(1f)) {
-            picking = i to true
-          }
-          TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), !windowsLocked, Modifier.weight(1f)) {
-            picking = i to false
-          }
-          if (profile.windows.size > 1) {
-            IconButton(
-              onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) },
-              enabled = !windowsLocked,
-            ) {
-              Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+      Column(Modifier.padding(horizontal = 16.dp)) { weekDays.forEach { d -> status(FieldKeys.day(profile.id, d)) } }
+      SectionHeader(stringResource(R.string.field_times))
+      Group {
+        profile.windows.forEachIndexed { i, w ->
+          Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+              TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), !windowsLocked, Modifier.weight(1f)) {
+                picking = i to true
+              }
+              TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), !windowsLocked, Modifier.weight(1f)) {
+                picking = i to false
+              }
+              if (profile.windows.size > 1) {
+                IconButton(
+                  onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) },
+                  enabled = !windowsLocked,
+                  modifier = Modifier.width(40.dp),
+                ) {
+                  Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+                }
+              }
+            }
+            if (w.endMinute <= w.startMinute) {
+              Text(
+                stringResource(R.string.when_overnight),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, top = 6.dp),
+              )
             }
           }
         }
-        if (w.endMinute <= w.startMinute) {
-          Text(
-            stringResource(R.string.when_overnight),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+        AddRow(stringResource(R.string.when_add_time), enabled = !windowsLocked) {
+          // The new time starts an hour after the last one ends, or falls back to the default window.
+          val next = profile.windows.lastOrNull()?.let { last ->
+            val start = (last.endMinute + 60) % MINUTES_PER_DAY
+            TimeWindow(start, (start + 60) % MINUTES_PER_DAY)
+          } ?: TimeWindow(9 * 60, 18 * 60)
+          onChange(profile.copy(windows = profile.windows + next))
         }
+        GroupStatus { status(windowsField) }
       }
-      OutlinedButton(enabled = !windowsLocked, onClick = {
-        // The new time starts an hour after the last one ends, or falls back to the default window.
-        val next = profile.windows.lastOrNull()?.let { last ->
-          val start = (last.endMinute + 60) % MINUTES_PER_DAY
-          TimeWindow(start, (start + 60) % MINUTES_PER_DAY)
-        } ?: TimeWindow(9 * 60, 18 * 60)
-        onChange(profile.copy(windows = profile.windows + next))
-      }) {
-        Icon(Icons.Rounded.Add, null)
-        Text(stringResource(R.string.when_add_time), Modifier.padding(start = 8.dp))
-      }
-      status(windowsField)
     }
   }
   picking?.let { (index, start) ->
@@ -356,19 +380,21 @@ fun WhenEditor(
   }
 }
 
+private val DayHeight = 48.dp
+private val DayShapes = weekShapes(DayHeight)
+
 /** A day in the week row: no inner padding, so "Wed" fits even on narrow screens. */
 @Composable
-private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-  val shape = RoundedCornerShape(8.dp)
+private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, shape: Shape, modifier: Modifier, onClick: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
   Surface(
     selected = selected,
     onClick = onClick,
     enabled = enabled,
     shape = shape,
-    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-    contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    modifier = modifier.height(40.dp).alpha(if (enabled) 1f else 0.38f),
+    color = if (selected) colors.primary else LocalHaltColors.current.neutral,
+    contentColor = if (selected) colors.onPrimary else colors.onSurface,
+    modifier = modifier.height(DayHeight).alpha(if (enabled) 1f else DISABLED),
   ) {
     Box(contentAlignment = Alignment.Center) {
       Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
@@ -378,9 +404,16 @@ private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, modifi
 
 @Composable
 private fun TimeButton(label: String, value: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-  OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier, contentPadding = PaddingValues(16.dp)) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(label, style = MaterialTheme.typography.labelMedium)
+  Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = MaterialTheme.shapes.medium,
+    color = LocalHaltColors.current.field,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    modifier = modifier.alpha(if (enabled) 1f else DISABLED),
+  ) {
+    Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(value, style = MaterialTheme.typography.headlineSmall)
     }
   }
@@ -424,6 +457,7 @@ fun OptionsEditor(
         if (o == ProfileOption.DO_NOT_DISTURB && onOpenDnd != null) {
           // Tapping the text opens Do Not Disturb's page with its display settings (#66).
           SplitSwitchSettingRow(
+            icon = Icons.Rounded.DoNotDisturbOn,
             title = ChangeText.optionTitle(context, o),
             subtitle = if (on) dndEffects(context, profile) else stringResource(R.string.option_dnd_desc),
             checked = on,
@@ -433,6 +467,11 @@ fun OptionsEditor(
           )
         } else {
           SwitchSettingRow(
+            icon = when (o) {
+              ProfileOption.HIDE_NOTIFICATIONS -> Icons.Rounded.NotificationsOff
+              ProfileOption.PAUSE_PLAYBACK -> Icons.Rounded.Pause
+              else -> Icons.Rounded.DoNotDisturbOn
+            },
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(
               when (o) {
@@ -446,7 +485,7 @@ fun OptionsEditor(
             onCheckedChange = set,
           )
         }
-        Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+        GroupStatus { status(field) }
       }
     }
   }
@@ -506,7 +545,7 @@ fun AppSectionsEditor(
               Modifier
             },
           )
-          Column(Modifier.padding(horizontal = 16.dp)) { status(field) }
+          GroupStatus { status(field) }
         }
       }
     }

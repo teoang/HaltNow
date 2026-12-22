@@ -100,6 +100,27 @@ object Schedule {
     return covered
   }
 
+  /**
+   * The parts a profile blocks of the 24 hours that start on [day] (1 = Monday) at
+   * [dayStartMinute], in minutes from there, end excluded: windows that touch are one part, and
+   * one that started before counts too.
+   */
+  fun dayParts(p: Profile, day: Int, dayStartMinute: Int): List<TimeWindow> {
+    val week = weekCoverage(p)
+    val first = (day - 1) * MINUTES_PER_DAY + dayStartMinute
+    return buildList {
+      var start = -1
+      for (i in 0..MINUTES_PER_DAY) {
+        val blocked = i < MINUTES_PER_DAY && week[(first + i) % WEEK_MINUTES]
+        if (blocked && start < 0) start = i
+        if (!blocked && start >= 0) {
+          add(TimeWindow(start, i))
+          start = -1
+        }
+      }
+    }
+  }
+
   /** Whether some minute [old] blocks isn't blocked by [new] any more. */
   fun coversLess(old: Profile, new: Profile): Boolean {
     val lost = weekCoverage(old)

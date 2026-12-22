@@ -116,6 +116,7 @@ data class Backup(
   val delaySeconds: Long = Settings().delaySeconds,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
+  val mascot: Mascot = Mascot.BLOB,
   val dayStartMinute: Int = Settings().dayStartMinute,
   val lessPreciseLocation: Boolean = false,
   val vacation: Pause? = null,
@@ -135,6 +136,7 @@ data class Backup(
         delaySeconds = s.delaySeconds,
         preventBypasses = s.preventBypasses,
         theme = s.theme,
+        mascot = s.mascot,
         dayStartMinute = s.dayStartMinute,
         lessPreciseLocation = s.lessPreciseLocation,
         vacation = s.vacation,
@@ -165,6 +167,7 @@ data class Backup(
       if (s.preventBypasses) add(SetPreventBypasses(false))
       if (backup.vacation != s.vacation) add(SetVacation(backup.vacation))
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
+      if (backup.mascot != s.mascot) add(SetMascot(backup.mascot))
       if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
       if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
       if (backup.updatesWaitForDelay != s.updatesWaitForDelay) add(SetUpdatesWait(backup.updatesWaitForDelay))

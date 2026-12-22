@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,16 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -33,11 +31,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,12 +54,16 @@ import io.github.teoang.haltnow.core.Stats
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BackTopBar
+import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.ScreenScaffold
+import io.github.teoang.haltnow.ui.components.Segments
+import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
-import io.github.teoang.haltnow.ui.components.segmentTick
 
 /**
  * Statistics (a screen of the navigation bar): screen time, unlocks and blocked attempts for
@@ -78,12 +85,12 @@ fun StatsScreen(vm: MainViewModel) {
   val s = remember(log, period, today) { Stats.summary(log, period, today) }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
 
-  val labels: List<String> = remember(period, today, state.settings.dayStartMinute) {
+  val labels: List<String> = remember(context, LocalConfiguration.current, period, today, state.settings.dayStartMinute) {
     when (period) {
       // Hour slots count from the start of the day: label the clock hours 0, 6, 12, 18.
       Stats.Period.TODAY -> List(24) { i ->
         val hour = (state.settings.dayStartMinute / 60 + i) % 24
-        if (hour % 6 == 0) hour.toString() else ""
+        if (hour % 6 == 0) Format.hour(context, hour) else ""
       }
       Stats.Period.WEEK -> s.days.map { it.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()) }
       Stats.Period.MONTH -> s.days.mapIndexed { i, d -> if (i % 7 == 0 || i == s.days.lastIndex) d.dayOfMonth.toString() else "" }
@@ -104,53 +111,50 @@ fun StatsScreen(vm: MainViewModel) {
     return stringResource(vsRes, (if (d > 0) "+" else "−") + format(abs(d)))
   }
 
-  Scaffold(
+  ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = { BackTopBar(stringResource(R.string.stats_title), null, scroll) },
   ) { padding ->
     LazyColumn(
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       item("period") {
         val periods = Stats.Period.entries
         val tick = segmentTick()
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-          periods.forEachIndexed { i, p ->
-            SegmentedButton(
-              selected = p == period,
-              onClick = { if (p != period) tick(); period = p },
-              shape = SegmentedButtonDefaults.itemShape(i, periods.size),
-            ) {
-              Text(
-                stringResource(
-                  when (p) {
-                    Stats.Period.TODAY -> R.string.stats_today
-                    Stats.Period.WEEK -> R.string.stats_week
-                    Stats.Period.MONTH -> R.string.stats_month
-                  },
-                ),
-              )
-            }
-          }
-        }
+        Segments(
+          labels = periods.map {
+            stringResource(
+              when (it) {
+                Stats.Period.TODAY -> R.string.stats_today
+                Stats.Period.WEEK -> R.string.stats_week
+                Stats.Period.MONTH -> R.string.stats_month
+              },
+            )
+          },
+          selected = periods.indexOf(period),
+          onSelect = { i -> if (periods[i] != period) tick(); period = periods[i] },
+          modifier = Modifier.padding(bottom = 6.dp),
+        )
       }
       if (!access) item("access") { MissingPermissionsCard(listOf(Permission.USAGE_ACCESS)) }
       item("numbers") {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
           Number(
             title = stringResource(R.string.stats_screen_time),
             value = s.screenMs?.let { Format.hoursMinutes(context, it) },
             perDay = perDay,
             comparison = compare(s.screenMs, s.previousScreenMs) { Format.hoursMinutes(context, it) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp),
           )
           Number(
             title = stringResource(R.string.stats_unlocks),
             value = s.unlocks?.toString(),
             perDay = perDay,
             comparison = compare(s.unlocks?.toLong(), s.previousUnlocks?.toLong()) { it.toString() },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 28.dp, bottomEnd = 28.dp),
           )
         }
       }
@@ -219,8 +223,8 @@ fun StatsScreen(vm: MainViewModel) {
 private fun StatCard(content: @Composable () -> Unit) {
   Card(
     modifier = Modifier.fillMaxWidth(),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    shape = MaterialTheme.shapes.extraLarge,
+    colors = CardDefaults.cardColors(containerColor = LocalHaltColors.current.card, contentColor = MaterialTheme.colorScheme.onSurface),
+    shape = CardShape,
   ) {
     Column(Modifier.padding(16.dp)) { content() }
   }
@@ -240,13 +244,13 @@ private fun Number(
   comparison: String?,
   modifier: Modifier = Modifier,
   card: Boolean = true,
+  shape: Shape = CardShape,
 ) {
   val body: @Composable () -> Unit = {
     Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(
       value ?: stringResource(R.string.stats_no_data),
       style = if (value != null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
-      fontWeight = FontWeight.SemiBold,
     )
     val lines = listOfNotNull(if (perDay && value != null) stringResource(R.string.stats_per_day) else null, comparison)
     if (lines.isNotEmpty()) {
@@ -256,8 +260,8 @@ private fun Number(
   if (!card) return Column(modifier) { body() }
   Card(
     modifier = modifier,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    shape = MaterialTheme.shapes.extraLarge,
+    colors = CardDefaults.cardColors(containerColor = LocalHaltColors.current.card, contentColor = MaterialTheme.colorScheme.onSurface),
+    shape = shape,
   ) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) { body() }
   }
@@ -267,23 +271,24 @@ private fun Number(
 @Composable
 private fun Bars(values: List<Float?>, labels: List<String>, color: Color) {
   val max = values.filterNotNull().maxOrNull()?.takeIf { it > 0f } ?: 1f
-  val gap = if (values.size > 10) 2.dp else 8.dp
-  Row(
-    Modifier.fillMaxWidth().height(120.dp),
-    horizontalArrangement = Arrangement.spacedBy(gap),
-    verticalAlignment = Alignment.Bottom,
-  ) {
-    values.forEach { v ->
-      Box(
-        Modifier
-          .weight(1f)
-          .fillMaxHeight(((v ?: 0f) / max).coerceIn(0.02f, 1f))
-          .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-          .background(if (v == null || v == 0f) color.copy(alpha = 0.18f) else color),
-      )
-    }
-  }
-  Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+  val gap = if (values.size > 10) 3.dp else 10.dp
+  Spacer(
+    Modifier.fillMaxWidth().height(108.dp).drawBehind {
+      val space = gap.toPx()
+      val width = (size.width - space * (values.size - 1)) / values.size
+      val corner = CornerRadius(minOf(8.dp.toPx(), width / 2))
+      values.forEachIndexed { i, v ->
+        val h = (size.height * ((v ?: 0f) / max)).coerceIn(6.dp.toPx(), size.height)
+        drawRoundRect(
+          if (v == null || v == 0f) color.copy(alpha = 0.2f) else color,
+          topLeft = Offset(i * (width + space), size.height - h),
+          size = Size(width, h),
+          cornerRadius = corner,
+        )
+      }
+    },
+  )
+  Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
     labels.forEach {
       Text(
         it,
@@ -293,7 +298,8 @@ private fun Bars(values: List<Float?>, labels: List<String>, color: Color) {
         softWrap = false,
         overflow = TextOverflow.Visible,
         textAlign = TextAlign.Center,
-        modifier = Modifier.weight(1f),
+        // Wider than its bar ("12 AM"), still centered under it.
+        modifier = Modifier.weight(1f).wrapContentWidth(unbounded = true),
       )
     }
   }
@@ -302,18 +308,18 @@ private fun Bars(values: List<Float?>, labels: List<String>, color: Color) {
 @Composable
 private fun AppRow(pkg: String, label: String, fraction: Float, time: String) {
   Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-    AppIcon(pkg, size = 32.dp)
+    AppIcon(pkg, size = 38.dp)
     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-      Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Box(
         Modifier
           .padding(top = 4.dp)
           .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
-          .height(6.dp)
-          .clip(RoundedCornerShape(3.dp))
+          .height(8.dp)
+          .clip(RoundedCornerShape(4.dp))
           .background(MaterialTheme.colorScheme.primary),
       )
     }
-    Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp), textAlign = TextAlign.End)
+    Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(80.dp), textAlign = TextAlign.End)
   }
 }

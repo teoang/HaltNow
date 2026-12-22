@@ -2,33 +2,46 @@ package io.github.teoang.haltnow.ui.onboarding
 
 import android.app.AppOpsManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.LocaleList
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,11 +60,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,24 +78,23 @@ import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.guard.AdminReceiver
-import io.github.teoang.haltnow.guard.AntiTamper
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.components.BigButton
+import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.components.DelayPicker
-import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.Format
-import io.github.teoang.haltnow.ui.components.Hal
-import io.github.teoang.haltnow.ui.components.HalMood
-import io.github.teoang.haltnow.ui.components.NumberedSteps
-import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
-import java.util.Locale
 import io.github.teoang.haltnow.ui.components.LocalHaptics
-import android.view.HapticFeedbackConstants
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material.icons.rounded.Warning
+import io.github.teoang.haltnow.ui.components.NumberedSteps
+import io.github.teoang.haltnow.ui.components.SheetShape
+import io.github.teoang.haltnow.ui.components.groupShape
+import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
+import io.github.teoang.haltnow.ui.components.statusBarIcons
+import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import java.util.Locale
 
 internal enum class OnboardingStep {
   WELCOME,
@@ -299,14 +317,8 @@ internal fun OnboardingContent(
     }
   }
 
-  Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-      if (step != OnboardingStep.WELCOME) {
-        LinearProgressIndicator(
-          progress = { currentIndex.toFloat() / visibleSteps.lastIndex.coerceAtLeast(1) },
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-        )
-      }
+  RestoreStatusBar()
+  val progress = currentIndex.toFloat() / visibleSteps.lastIndex.coerceAtLeast(1)
       AnimatedContent(
         step,
         transitionSpec = {
@@ -314,45 +326,45 @@ internal fun OnboardingContent(
           slideInHorizontally { dir * it } togetherWith slideOutHorizontally { -dir * it }
         },
         label = "onboarding",
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.fillMaxSize(),
       ) { s ->
         when (s) {
           OnboardingStep.WELCOME -> Welcome(onStart = ::nextStep)
 
           OnboardingStep.FEATURES -> Page(
-            mood = HalMood.PROUD,
+            scene = FeaturesScene,
             title = stringResource(R.string.onb_features_title),
             body = stringResource(R.string.onb_features_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
           )
 
           OnboardingStep.LANGUAGE -> Page(
-            mood = HalMood.WAITING,
+            scene = LanguageScene,
             title = stringResource(R.string.onb_language_title),
             body = stringResource(R.string.onb_language_body),
             primary = stringResource(R.string.onb_language_open),
             onPrimary = actions.openLanguageSettings,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
           )
 
           OnboardingStep.PERMISSIONS_OVERVIEW -> Page(
-            mood = HalMood.NEUTRAL,
+            scene = PermissionsScene,
             title = stringResource(R.string.onb_permissions_title),
             body = stringResource(R.string.onb_permissions_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
           )
 
           OnboardingStep.ACCESSIBILITY -> {
             if (!status.accessibilityOn && showRestricted) {
               Page(
-                mood = HalMood.WAITING,
+                scene = RestrictedScene,
                 title = stringResource(R.string.onb_restricted_title),
                 body = stringResource(R.string.onb_restricted_body),
                 steps = listOf(
@@ -365,14 +377,14 @@ internal fun OnboardingContent(
                   pendingReturn = PendingReturn.APP_INFO
                   actions.openAppInfo()
                 },
-                secondary = stringResource(R.string.back),
-                onSecondary = { showRestricted = false },
+                progress = progress,
+                onBack = { showRestricted = false },
               )
             } else {
               val restrictedUnlocked = status.restricted == RestrictedState.ALLOWED
               val showRestrictedHint = !status.accessibilityOn && !restrictedUnlocked && !returnedFromAppInfo
               Page(
-                mood = if (status.accessibilityOn || restrictedUnlocked) HalMood.PROUD else HalMood.NEUTRAL,
+                scene = if (status.accessibilityOn || restrictedUnlocked) AccessibilityOnScene else AccessibilityScene,
                 title = stringResource(R.string.onb_accessibility_title),
                 body = stringResource(R.string.onb_accessibility_body),
                 steps = if (showRestrictedHint) {
@@ -396,8 +408,8 @@ internal fun OnboardingContent(
                     actions.openAccessibility()
                   }
                 },
-                secondary = stringResource(R.string.back),
-                onSecondary = ::prevStep,
+                progress = progress,
+                onBack = ::prevStep,
                 doneText = when {
                   status.accessibilityOn -> stringResource(R.string.onb_accessibility_on)
                   restrictedUnlocked -> stringResource(R.string.onb_restricted_on)
@@ -408,109 +420,108 @@ internal fun OnboardingContent(
           }
 
           OnboardingStep.NOTIFICATIONS -> Page(
-            mood = if (status.notificationsOn) HalMood.PROUD else HalMood.NEUTRAL,
+            scene = if (status.notificationsOn) NotificationsOnScene else NotificationsScene,
             title = stringResource(R.string.onb_notifications_title),
             body = stringResource(R.string.onb_notifications_body),
             primary = stringResource(if (status.notificationsOn) R.string.next else R.string.onb_notifications_open),
             onPrimary = if (status.notificationsOn) ::nextStep else actions.requestNotifications,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
             doneText = if (status.notificationsOn) stringResource(R.string.onb_notifications_on) else null,
           )
 
           OnboardingStep.BATTERY -> Page(
-            mood = if (status.batteryExcluded) HalMood.PROUD else HalMood.NEUTRAL,
+            scene = BatteryScene,
             title = stringResource(R.string.onb_battery_title),
             body = stringResource(R.string.onb_battery_body),
             primary = stringResource(if (status.batteryExcluded) R.string.next else R.string.onb_battery_open),
             onPrimary = if (status.batteryExcluded) ::nextStep else actions.requestBattery,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
             doneText = if (status.batteryExcluded) stringResource(R.string.onb_battery_on) else null,
           )
 
           OnboardingStep.USAGE_ACCESS -> Page(
-            mood = if (status.usageAccessOn) HalMood.PROUD else HalMood.NEUTRAL,
+            scene = if (status.usageAccessOn) UsageOnScene else UsageScene,
             title = stringResource(R.string.onb_usage_title),
             body = stringResource(R.string.onb_usage_body),
             primary = stringResource(if (status.usageAccessOn) R.string.next else R.string.onb_usage_open),
             onPrimary = if (status.usageAccessOn) ::nextStep else actions.requestUsageAccess,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
             doneText = if (status.usageAccessOn) stringResource(R.string.onb_usage_on) else null,
           )
 
           OnboardingStep.DELAY -> Page(
-            mood = HalMood.WAITING,
+            scene = DelayScene,
             title = stringResource(R.string.onb_delay_title),
             body = stringResource(R.string.onb_delay_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
           ) {
-            Card(
-              modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-              colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-              ),
-              shape = MaterialTheme.shapes.large,
+            Surface(
+              color = LocalHaltColors.current.outside,
+              contentColor = LocalHaltColors.current.onOutside,
+              shape = CardShape,
+              modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             ) {
-              Row(Modifier.padding(16.dp)) {
+              Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Rounded.Warning, null)
-                Text(
-                  stringResource(R.string.onb_delay_warning),
-                  style = MaterialTheme.typography.bodyLarge,
-                  modifier = Modifier.padding(start = 12.dp),
-                )
+                Text(stringResource(R.string.onb_delay_warning), style = MaterialTheme.typography.bodyMedium)
               }
             }
-            DelayPicker(delay, { delay = it }, Modifier.padding(top = 8.dp))
+            DelayPicker(delay, { delay = it })
             Text(
               stringResource(R.string.onb_delay_hint),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               textAlign = TextAlign.Center,
-              modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+              modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
           }
 
           OnboardingStep.RECAP -> {
             val allComplete = status.accessibilityOn && status.notificationsOn && status.batteryExcluded && status.usageAccessOn
             Page(
-              mood = if (allComplete) HalMood.PROUD else HalMood.WAITING,
+              scene = if (allComplete) RecapDoneScene else RecapScene,
               title = stringResource(R.string.onb_recap_title),
               body = stringResource(if (allComplete) R.string.onb_recap_body_complete else R.string.onb_recap_body_missing),
               primary = stringResource(R.string.next),
               onPrimary = ::nextStep,
               primaryEnabled = allComplete,
-              secondary = stringResource(R.string.back),
-              onSecondary = ::prevStep,
+              progress = progress,
+              onBack = ::prevStep,
             ) {
               Spacer(Modifier.height(16.dp))
-              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 RecapRow(
+                  index = 0,
                   label = stringResource(R.string.onb_recap_accessibility),
                   complete = status.accessibilityOn,
                   onFix = actions.openAccessibility,
                 )
                 RecapRow(
+                  index = 1,
                   label = stringResource(R.string.onb_recap_notifications),
                   complete = status.notificationsOn,
                   onFix = actions.requestNotifications,
                 )
                 RecapRow(
+                  index = 2,
                   label = stringResource(R.string.onb_recap_battery),
                   complete = status.batteryExcluded,
                   onFix = actions.requestBattery,
                 )
                 RecapRow(
+                  index = 3,
                   label = stringResource(R.string.onb_recap_usage),
                   complete = status.usageAccessOn,
                   onFix = actions.requestUsageAccess,
                 )
                 RecapRow(
+                  index = 4,
                   label = stringResource(R.string.onb_recap_delay, Format.delay(context, delay)),
                   complete = true,
                   onFix = null,
@@ -520,25 +531,30 @@ internal fun OnboardingContent(
           }
 
           OnboardingStep.BYPASSES -> Page(
-            mood = HalMood.PROUD,
+            scene = BypassesScene,
             title = stringResource(R.string.onb_bypasses_title),
             body = stringResource(R.string.onb_bypasses_body),
             primary = stringResource(R.string.onb_finish),
             onPrimary = { actions.onFinish(delay, wantsBypasses && status.adminOn) },
-            secondary = stringResource(R.string.back),
-            onSecondary = ::prevStep,
+            progress = progress,
+            onBack = ::prevStep,
           ) {
             Surface(
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              color = LocalHaltColors.current.field,
+              contentColor = MaterialTheme.colorScheme.onSurface,
               shape = MaterialTheme.shapes.extraLarge,
-              modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+              modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
             ) {
-              Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+              Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+              ) {
                 Column(Modifier.weight(1f)) {
                   Text(stringResource(R.string.setting_prevent_bypasses), style = MaterialTheme.typography.titleMedium)
                   Text(
                     stringResource(R.string.prevent_bypasses_desc),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
@@ -560,108 +576,150 @@ internal fun OnboardingContent(
           }
         }
       }
-    }
-  }
 }
 
 @Composable
-private fun RecapRow(label: String, complete: Boolean, onFix: (() -> Unit)?) {
+private fun RecapRow(index: Int, label: String, complete: Boolean, onFix: (() -> Unit)?) {
+  val colors = MaterialTheme.colorScheme
+  val halt = LocalHaltColors.current
   Surface(
-    color = if (complete) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.errorContainer,
-    contentColor = if (complete) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer,
-    shape = MaterialTheme.shapes.large,
+    color = if (complete) halt.field else halt.outside,
+    contentColor = if (complete) colors.onSurface else halt.onOutside,
+    shape = groupShape(index, 5),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
-      Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+      Modifier.heightIn(min = 48.dp).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Icon(
-        if (complete) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+        if (complete) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
         contentDescription = stringResource(if (complete) R.string.onb_recap_done else R.string.onb_recap_missing),
-        tint = if (complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        tint = if (complete) colors.primary else halt.onOutside,
+        modifier = Modifier.size(30.dp),
       )
-      Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+      Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
       if (!complete && onFix != null) {
-        FilledTonalButton(onClick = onFix) { Text(stringResource(R.string.missing_fix)) }
+        Button(onClick = onFix, colors = ButtonDefaults.buttonColors(containerColor = halt.onOutside, contentColor = halt.outside)) {
+          Text(stringResource(R.string.missing_fix))
+        }
       }
     }
   }
 }
 
+/** The picture on top and the sheet over its lower edge. */
+@Composable
+private fun SceneAndSheet(scene: Scene, top: @Composable () -> Unit, sheet: @Composable ColumnScope.() -> Unit) {
+  val halt = LocalHaltColors.current
+  val background = scene.colors(halt).background
+  // The clock and battery sit on the picture: light on a dark one. [RestoreStatusBar] undoes it.
+  val window = LocalActivity.current?.window
+  LaunchedEffect(window, background, halt.dark) { window?.statusBarIcons(dark = background.luminance() > 0.4f) }
+  BoxWithConstraints(Modifier.fillMaxSize().background(background)) {
+    // The sheet is as tall as its text needs, but always leaves some of the picture.
+    val tallest = maxHeight * 0.78f
+    Column(Modifier.fillMaxSize()) {
+      SceneBox(scene, Modifier.weight(1f).zIndex(-1f))
+      Surface(
+        color = LocalHaltColors.current.card,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = SheetShape,
+        modifier = Modifier.fillMaxWidth().heightIn(max = tallest + 38.dp).pullUp(38.dp),
+      ) {
+        Column(
+          Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 16.dp),
+          content = sheet,
+        )
+      }
+    }
+    Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { top() }
+  }
+}
+
+/** Gives the status bar back its theme's icons when the pictures go away. */
+@Composable
+private fun RestoreStatusBar() {
+  val window = LocalActivity.current?.window
+  val dark = LocalHaltColors.current.dark
+  DisposableEffect(window, dark) { onDispose { window?.statusBarIcons(dark = !dark) } }
+}
+
+/** Starts [by] higher than its place, over what is above it. */
+private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
+  val p = measurable.measure(constraints)
+  val up = by.roundToPx()
+  layout(p.width, (p.height - up).coerceAtLeast(0)) { p.place(0, -up) }
+}
+
 @Composable
 private fun Welcome(onStart: () -> Unit) {
-  Column(
-    Modifier.fillMaxSize().padding(32.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Spacer(Modifier.weight(1f))
-    Hal(HalMood.NEUTRAL, size = 200.dp)
-    Spacer(Modifier.height(24.dp))
-    Text(
-      stringResource(R.string.app_name),
-      style = MaterialTheme.typography.displayMedium,
-      fontWeight = FontWeight.Bold,
-      color = MaterialTheme.colorScheme.primary,
-    )
-    Spacer(Modifier.height(12.dp))
-    Text(
-      stringResource(R.string.onb_welcome_tagline),
-      style = MaterialTheme.typography.titleMedium,
-      textAlign = TextAlign.Center,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.weight(1.2f))
-    Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-      Text(stringResource(R.string.onb_get_started), style = MaterialTheme.typography.titleMedium)
-    }
+  SceneAndSheet(WelcomeScene, top = {}) {
+    Text(stringResource(R.string.onb_welcome_tagline), style = MaterialTheme.typography.headlineSmall)
+    BigButton(stringResource(R.string.onb_get_started), onStart, Modifier.padding(top = 28.dp).heightIn(min = 62.dp))
   }
 }
 
 @Composable
 private fun Page(
-  mood: HalMood,
+  scene: Scene,
   title: String,
   body: String,
   primary: String,
   onPrimary: () -> Unit,
   primaryEnabled: Boolean = true,
   steps: List<String> = emptyList(),
+  /** Null outside the first run: no Back and no progress. */
+  progress: Float? = null,
+  onBack: () -> Unit = {},
   secondary: String? = null,
   onSecondary: () -> Unit = {},
   doneText: String? = null,
   extra: @Composable () -> Unit = {},
 ) {
-  Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-      Hal(mood, size = 112.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
-      Spacer(Modifier.height(16.dp))
-      Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-      Spacer(Modifier.height(12.dp))
-      Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (steps.isNotEmpty()) {
-        Spacer(Modifier.height(20.dp))
-        NumberedSteps(steps)
-      }
-      if (doneText != null) {
-        Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-          Text(
-            doneText,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 8.dp),
+  val colors = scene.colors(LocalHaltColors.current)
+  SceneAndSheet(
+    scene,
+    top = {
+      if (progress != null) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+          IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = colors.content)
+          }
+          LinearProgressIndicator(
+            progress = { progress },
+            color = colors.content,
+            trackColor = colors.shape,
+            drawStopIndicator = {},
+            modifier = Modifier.padding(start = 8.dp).weight(1f).height(8.dp),
           )
+        }
+      }
+    },
+  ) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+      Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+      Text(
+        body,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 10.dp),
+      )
+      if (steps.isNotEmpty()) NumberedSteps(steps, Modifier.padding(top = 14.dp))
+      if (doneText != null) {
+        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Icon(Icons.Rounded.CheckCircle, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+          Text(doneText, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
       }
       extra()
     }
-    Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Button(onClick = onPrimary, enabled = primaryEnabled, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(primary) }
-      if (secondary != null) {
-        TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth()) { Text(secondary) }
+    BigButton(primary, onPrimary, Modifier.padding(top = 22.dp).heightIn(min = 60.dp), enabled = primaryEnabled)
+    if (secondary != null) {
+      TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(secondary, style = MaterialTheme.typography.titleMedium)
       }
     }
   }
@@ -670,21 +728,18 @@ private fun Page(
 /** Screen shown when Accessibility is off after setup: HaltNow can't block anything without it. */
 @Composable
 fun AccessibilityRequiredScreen() {
+  RestoreStatusBar()
   val context = LocalContext.current
-  Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-      Page(
-        mood = HalMood.NEUTRAL,
-        title = stringResource(R.string.a11y_required_title),
-        body = stringResource(R.string.a11y_required_body),
-        steps = listOf(stringResource(R.string.onb_accessibility_step1), stringResource(R.string.onb_accessibility_step2)),
-        primary = stringResource(R.string.onb_accessibility_open),
-        onPrimary = { PermissionIntents.openAccessibility(context) },
-        secondary = stringResource(R.string.onb_restricted_open),
-        onSecondary = { PermissionIntents.openAppInfo(context) },
-      )
-    }
-  }
+  Page(
+    scene = OffScene,
+    title = stringResource(R.string.a11y_required_title),
+    body = stringResource(R.string.a11y_required_body),
+    steps = listOf(stringResource(R.string.onb_accessibility_step1), stringResource(R.string.onb_accessibility_step2)),
+    primary = stringResource(R.string.onb_accessibility_open),
+    onPrimary = { PermissionIntents.openAccessibility(context) },
+    secondary = stringResource(R.string.onb_restricted_open),
+    onSecondary = { PermissionIntents.openAppInfo(context) },
+  )
 }
 
 /** Checks whether Android's primary system language is English (#68). */

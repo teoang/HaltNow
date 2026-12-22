@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui.onboarding
 
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -61,14 +62,14 @@ class OnboardingScreenTest {
 
     // 1. Welcome
     compose.onNodeWithText("Put a pause between you and everything that steals your time").assertExists()
-    compose.onNodeWithText("Back").assertDoesNotExist()
+    compose.onNodeWithContentDescription("Back").assertDoesNotExist()
     compose.onNodeWithText("Get started").performClick()
 
     // 2. Feature overview
     compose.onNodeWithText(
       "With HaltNow, you can block apps and websites, including Instagram Reels and YouTube Shorts. Set daily limits and schedule blocks by time or place.",
     ).assertExists()
-    compose.onNodeWithText("Back").assertExists()
+    compose.onNodeWithContentDescription("Back").assertExists()
     compose.onNodeWithText("Next").performClick()
 
     // 3. Language screen is skipped for English -> 4. Permissions overview (must NOT list permissions)
@@ -83,7 +84,7 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Turn on Accessibility").assertExists()
     compose.onNodeWithText("Controlled by Restricted Setting", substring = true).assertExists()
     compose.onNodeWithText("Skip for now").assertDoesNotExist()
-    compose.onNodeWithText("Back").assertExists()
+    compose.onNodeWithContentDescription("Back").assertExists()
     compose.onNodeWithText("Open Accessibility").performClick()
     assertEquals(listOf("a11y"), calls)
 
@@ -93,7 +94,7 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Skip for now").assertDoesNotExist()
 
     // Back from Allow restricted settings returns to Turn on Accessibility.
-    compose.onNodeWithText("Back").performClick()
+    compose.onNodeWithContentDescription("Back").performClick()
     compose.onNodeWithText("Turn on Accessibility").assertExists()
 
     // Tapping Open Accessibility again and returning switches back to Allow restricted settings.
@@ -115,7 +116,7 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Skip for now").assertDoesNotExist()
 
     // Tapping Back from Notifications returns to Accessibility without bouncing forward.
-    compose.onNodeWithText("Back").performClick()
+    compose.onNodeWithContentDescription("Back").performClick()
     compose.onNodeWithText("Turn on Accessibility").assertExists()
     compose.onNodeWithText("Accessibility is on").assertExists()
     compose.onNodeWithText("Next").performClick()
@@ -247,7 +248,7 @@ class OnboardingScreenTest {
     compose.onNodeWithText("HaltNow only works while your phone is set to English", substring = true).assertExists()
     compose.onNodeWithText("Next").assertDoesNotExist()
     compose.onNodeWithText("Skip for now").assertDoesNotExist()
-    compose.onNodeWithText("Back").assertExists()
+    compose.onNodeWithContentDescription("Back").assertExists()
     compose.onNodeWithText("Open language settings").performClick()
     assertEquals(1, openedLang)
 

@@ -11,16 +11,13 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,9 +29,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.ActivityOptionsCompat
@@ -48,7 +45,10 @@ import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
-import io.github.teoang.haltnow.ui.components.NumberedSteps
+import io.github.teoang.haltnow.ui.components.CardShape
+import io.github.teoang.haltnow.ui.components.Notice
+import io.github.teoang.haltnow.ui.components.StepNumber
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 /**
  * Red card listing what HaltNow is missing, each with a Fix button. Reused on Home (all missing
@@ -58,6 +58,7 @@ import io.github.teoang.haltnow.ui.components.NumberedSteps
 fun MissingPermissionsCard(
   missing: List<Permission>,
   modifier: Modifier = Modifier,
+  shape: Shape = CardShape,
   onFix: ((Permission) -> Unit)? = null,
   onFixed: () -> Unit = {},
 ) {
@@ -84,7 +85,7 @@ fun MissingPermissionsCard(
     (context.applicationContext as? HaltNowApp)?.places?.checkSettings(force = true)
     onFixed()
   }
-  MissingPermissionsList(missing, modifier) { p ->
+  MissingPermissionsList(missing, modifier, shape) { p ->
     if (onFix != null) {
       onFix(p)
       return@MissingPermissionsList
@@ -135,39 +136,34 @@ fun MissingPermissionsCard(
 internal fun MissingPermissionsList(
   missing: List<Permission>,
   modifier: Modifier = Modifier,
+  shape: Shape = CardShape,
   onFix: (Permission) -> Unit,
 ) {
-  Card(
-    modifier = modifier.fillMaxWidth(),
-    colors = CardDefaults.cardColors(
-      containerColor = MaterialTheme.colorScheme.errorContainer,
-      contentColor = MaterialTheme.colorScheme.onErrorContainer,
-    ),
-    shape = MaterialTheme.shapes.extraLarge,
+  val halt = LocalHaltColors.current
+  Notice(
+    icon = Icons.Rounded.ErrorOutline,
+    title = stringResource(R.string.missing_title),
+    container = halt.outside,
+    content = halt.onOutside,
+    shape = shape,
+    modifier = modifier,
   ) {
-    Column(Modifier.padding(20.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.ErrorOutline, null)
-        Text(
-          stringResource(R.string.missing_title),
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.padding(start = 12.dp),
-        )
+    missing.forEach { p ->
+      Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label(p)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Button(
+          onClick = { onFix(p) },
+          colors = ButtonDefaults.buttonColors(containerColor = halt.onOutside, contentColor = halt.outside),
+        ) { Text(stringResource(R.string.missing_fix)) }
       }
-      missing.forEach { p ->
-        val steps = stepsFor(p)
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(stringResource(label(p)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-          FilledTonalButton(onClick = { onFix(p) }) { Text(stringResource(R.string.missing_fix)) }
-        }
-        if (steps.isNotEmpty()) {
-          NumberedSteps(
-            steps = steps.map { stringResource(it) },
-            modifier = Modifier.padding(top = 4.dp),
-            badgeColor = MaterialTheme.colorScheme.error,
-            badgeContentColor = MaterialTheme.colorScheme.onError,
-          )
+      stepsFor(p).forEachIndexed { i, step ->
+        Row(
+          Modifier.padding(top = 7.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          StepNumber(i + 1, halt.onOutside, halt.outside, 24.dp)
+          Text(stringResource(step), style = MaterialTheme.typography.bodyMedium)
         }
       }
     }

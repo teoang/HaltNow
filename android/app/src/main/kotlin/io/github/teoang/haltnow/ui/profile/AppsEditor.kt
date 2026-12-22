@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,28 +13,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,8 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -70,12 +60,21 @@ import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.PermissionCheck
+import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
+import io.github.teoang.haltnow.ui.components.Chevron
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
+import io.github.teoang.haltnow.ui.components.GroupStatus
+import io.github.teoang.haltnow.ui.components.HaltSheet
+import io.github.teoang.haltnow.ui.components.LeadIcon
+import io.github.teoang.haltnow.ui.components.ProgressLine
 import io.github.teoang.haltnow.ui.components.SectionHeader
+import io.github.teoang.haltnow.ui.components.StepButton
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.theme.IconTone
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
 
 private const val MINUTE_MS = 60_000L
@@ -187,7 +186,7 @@ fun AppsEditor(
   }
 
   @Composable
-  fun itemRow(item: Item) {
+  fun itemRow(item: Item, modifier: Modifier = Modifier) {
     // Like every waiting change: grayed until it applies or is canceled. A category stays open:
     // its change covers many apps, and more of them can be taken out meanwhile.
     val enabled = item is Item.Category || !isPending(item.field)
@@ -198,19 +197,14 @@ fun AppsEditor(
       else picking = Pick(PickMode.BLOCK, if (item is Item.Category) "cat/${item.category.id}" else (item as Item.App).pkg)
     }
     when (item) {
-      is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, enabled, open)
-      is Item.Category -> CategoryRuleRow(profile, item, members[item.category].orEmpty(), usage, enabled, open)
+      is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, enabled, open, modifier)
+      is Item.Category -> CategoryRuleRow(profile, item, members[item.category].orEmpty(), usage, enabled, open, modifier)
     }
-    Column(Modifier.padding(horizontal = 16.dp)) { status(item.field) }
+    GroupStatus { status(item.field) }
   }
 
   @Composable
-  fun addRow(mode: PickMode) = IconRow(
-    icon = Icons.Rounded.Add,
-    title = stringResource(R.string.apps_add_more),
-    tint = MaterialTheme.colorScheme.primary,
-    onClick = { picking = Pick(mode) },
-  )
+  fun addRow(mode: PickMode, modifier: Modifier = Modifier) = AddRow(stringResource(R.string.apps_add_more), modifier) { picking = Pick(mode) }
 
   LazyColumn(state = listState, contentPadding = contentPadding) {
     // One item with the first section: an empty header would be a first item of no height, and
@@ -253,14 +247,9 @@ fun AppsEditor(
               Modifier
             },
           )
-          Column(Modifier.padding(horizontal = 16.dp)) { status(otherField) }
+          GroupStatus { status(otherField) }
           waitingItems.forEach { itemRow(it) }
-          IconRow(
-            icon = Icons.Rounded.Edit,
-            title = stringResource(R.string.edit),
-            tint = MaterialTheme.colorScheme.primary,
-            onClick = { picking = Pick(PickMode.BLOCK) },
-          )
+          AddRow(stringResource(R.string.edit), icon = Icons.Rounded.Edit) { picking = Pick(PickMode.BLOCK) }
         } else {
           items.filter { it.access == AppRule.Access.BLOCKED }.forEach { itemRow(it) }
           addRow(PickMode.BLOCK)
@@ -277,7 +266,7 @@ fun AppsEditor(
             icon = Icons.Rounded.Download,
             enabled = !isPending(newAppsField),
           )
-          Column(Modifier.padding(horizontal = 16.dp)) { status(newAppsField) }
+          GroupStatus { status(newAppsField) }
         }
       }
     }
@@ -285,13 +274,13 @@ fun AppsEditor(
       val highlightLimited = highlightReason == BlockReason.Kind.LIMIT_APP_TIME || highlightReason == BlockReason.Kind.LIMIT_APP_OPENS
       SectionHeader(stringResource(R.string.apps_limited))
       Group {
-        Column(
-          if (highlightLimited) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
-          else Modifier,
-        ) {
-          items.filter { it.access == AppRule.Access.LIMITED }.forEach { itemRow(it) }
-          addRow(PickMode.LIMIT)
+        val mark = if (highlightLimited) {
+          Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+        } else {
+          Modifier
         }
+        items.filter { it.access == AppRule.Access.LIMITED }.forEach { itemRow(it, mark) }
+        addRow(PickMode.LIMIT, mark)
       }
     }
     if (allowed.isNotEmpty()) {
@@ -306,6 +295,7 @@ fun AppsEditor(
         val total = profile.screenTimeMinutes
         IconRow(
           icon = Icons.Rounded.HourglassTop,
+          tone = LocalHaltColors.current.icons.other,
           title = stringResource(R.string.screen_time_row),
           subtitle = if (total == null) stringResource(R.string.screen_time_none) else null,
           onClick = { screenSheet = true },
@@ -317,7 +307,7 @@ fun AppsEditor(
             Modifier
           },
         )
-        Column(Modifier.padding(horizontal = 16.dp)) { status(screenField) }
+        GroupStatus { status(screenField) }
       }
       Text(
         stringResource(R.string.screen_time_hint),
@@ -333,10 +323,8 @@ fun AppsEditor(
       is Item.App -> LimitSheet(
         key = item.field,
         initial = profile.appRules[item.pkg] ?: item.rule,
-        header = {
-          AppIcon(item.pkg)
-          Text(label(item.pkg), style = MaterialTheme.typography.titleLarge)
-        },
+        title = label(item.pkg),
+        lead = { AppIcon(item.pkg) },
         onSave = { onChange(profile.copy(appRules = profile.appRules + (item.pkg to it))) },
         onRemove = { onChange(profile.copy(appRules = profile.appRules - item.pkg)) },
         onDismiss = { editing = null },
@@ -344,10 +332,8 @@ fun AppsEditor(
       is Item.Category -> LimitSheet(
         key = item.field,
         initial = profile.categoryRules[item.category.id]?.rule ?: item.rule.rule,
-        header = {
-          CategoryIcon(item.category)
-          Text(stringResource(item.category.title()), style = MaterialTheme.typography.titleLarge)
-        },
+        title = stringResource(item.category.title()),
+        lead = { CategoryIcon(item.category) },
         onSave = { r ->
           val except = profile.categoryRules[item.category.id]?.except ?: item.rule.except
           onChange(profile.copy(categoryRules = profile.categoryRules + (item.category.id to CategoryRule(r, except))))
@@ -402,7 +388,7 @@ fun AppsEditor(
     LimitSheet(
       key = "new",
       initial = AppRule.limited(DEFAULT_MINUTES, null),
-      header = { Text(stringResource(R.string.limit_sheet_title), style = MaterialTheme.typography.titleLarge) },
+      title = stringResource(R.string.limit_sheet_title),
       description = stringResource(R.string.limit_sheet_desc),
       onSave = { onChange(profile.withLimited(sel, it)) },
       onDismiss = { toLimit = null },
@@ -447,18 +433,20 @@ private fun RuleRow(
   usage: ProfileUsage?,
   enabled: Boolean,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   Row(
-    Modifier.fillMaxWidth()
+    modifier.fillMaxWidth()
       .clickable(enabled = enabled, onClick = onClick)
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
-      .padding(horizontal = 16.dp, vertical = 10.dp),
+      .heightIn(min = 64.dp)
+      .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    AppIcon(pkg)
+    AppIcon(pkg, 42.dp)
     Column(Modifier.weight(1f)) {
-      Text(label, style = MaterialTheme.typography.bodyLarge)
+      Text(label, style = MaterialTheme.typography.titleMedium)
       if (rule.access == AppRule.Access.LIMITED) {
         val m = rule.minutes
         if (m != null) UsedLine(used = usage?.msByApp?.get(pkg), limitMs = m * MINUTE_MS)
@@ -467,12 +455,13 @@ private fun RuleRow(
           Text(
             if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
             else pluralStringResource(R.plurals.limit_opens_value, o, o),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
     }
+    Chevron()
   }
 }
 
@@ -485,29 +474,31 @@ private fun CategoryRuleRow(
   usage: ProfileUsage?,
   enabled: Boolean,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val id = item.category.id
   val size = pluralStringResource(R.plurals.summary_apps, members.size, members.size)
   val out = members.filter { it.packageName in item.rule.except }.map { it.label }
   val rule = item.rule.rule
   Row(
-    Modifier.fillMaxWidth()
+    modifier.fillMaxWidth()
       .clickable(enabled = enabled, onClick = onClick)
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
-      .padding(horizontal = 16.dp, vertical = 10.dp),
+      .heightIn(min = 64.dp)
+      .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     CategoryIcon(item.category)
     Column(Modifier.weight(1f)) {
-      Text(stringResource(item.category.title()), style = MaterialTheme.typography.bodyLarge)
+      Text(stringResource(item.category.title()), style = MaterialTheme.typography.titleMedium)
       Text(
         when {
           out.isNotEmpty() -> stringResource(R.string.category_all_but, size, names(out, stringResource(R.string.apps_list_separator)))
           rule.access == AppRule.Access.LIMITED && members.size > 1 -> stringResource(R.string.category_together, size)
           else -> size
         },
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (rule.access == AppRule.Access.LIMITED) {
@@ -521,12 +512,13 @@ private fun CategoryRuleRow(
           Text(
             if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
             else pluralStringResource(R.plurals.limit_opens_value, o, o),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
     }
+    Chevron()
   }
 }
 
@@ -537,25 +529,20 @@ private fun UsedLine(used: Long?, limitMs: Long) {
   if (used == null) {
     Text(
       stringResource(R.string.limit_minutes_value, Format.duration(context, limitMs)),
-      style = MaterialTheme.typography.bodyMedium,
+      style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     return
   }
   val shown = used.coerceAtMost(limitMs)
-  LinearProgressIndicator(
-    progress = { if (limitMs == 0L) 1f else shown.toFloat() / limitMs },
-    color = MaterialTheme.colorScheme.tertiary,
-    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp).clip(CircleShape),
-    drawStopIndicator = {},
-  )
+  ProgressLine(Modifier.padding(top = 7.dp, bottom = 5.dp)) { if (limitMs == 0L) 1f else shown.toFloat() / limitMs }
   Text(
     stringResource(
       R.string.apps_minutes_used,
       if (shown < MINUTE_MS) stringResource(R.string.apps_less_than_minute) else Format.duration(context, shown),
       Format.duration(context, limitMs),
     ),
-    style = MaterialTheme.typography.bodyMedium,
+    style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
 }
@@ -566,7 +553,7 @@ private fun IconRow(
   title: String,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
-  tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+  tone: IconTone = LocalHaltColors.current.icons.soft,
   onClick: (() -> Unit)? = null,
   enabled: Boolean = true,
   below: (@Composable () -> Unit)? = null,
@@ -576,44 +563,47 @@ private fun IconRow(
     modifier.fillMaxWidth()
       .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
-      .padding(horizontal = 16.dp, vertical = 12.dp),
+      .heightIn(min = 64.dp)
+      .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint) }
+    LeadIcon(icon, tone = tone)
     Column(Modifier.weight(1f)) {
       Text(
         title,
-        style = MaterialTheme.typography.bodyLarge,
-        color = if (tint == MaterialTheme.colorScheme.primary) tint else MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
       )
       if (subtitle != null) {
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       below?.invoke()
     }
-    trailing?.invoke()
+    if (trailing != null) trailing() else if (onClick != null) Chevron()
   }
 }
 
 /** "−  30 min  +": steps through values, the lowest being "No limit" (null). */
 @Composable
 private fun Stepper(title: String, value: Int?, text: (Int) -> String, onChange: (Int?) -> Unit, step: Int, max: Int) {
-  Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    FilledTonalIconButton(onClick = {
-      val v = value ?: return@FilledTonalIconButton
-      onChange((v - step).takeIf { it > 0 })
-    }) { Text("−", style = MaterialTheme.typography.titleMedium) }
+  Row(
+    Modifier.fillMaxWidth().padding(vertical = 2.dp)
+      .background(LocalHaltColors.current.field, MaterialTheme.shapes.large)
+      .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+    StepButton(Icons.Rounded.Remove, stringResource(R.string.decrease), enabled = value != null) {
+      value?.let { v -> onChange((v - step).takeIf { it > 0 }) }
+    }
     Text(
       value?.let(text) ?: stringResource(R.string.rule_no_limit),
-      style = MaterialTheme.typography.bodyLarge,
+      style = MaterialTheme.typography.titleMedium,
       textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 24.dp).fillMaxWidth(0.28f),
+      modifier = Modifier.width(92.dp),
     )
-    FilledTonalIconButton(onClick = { onChange(((value ?: 0) + step).coerceAtMost(max)) }) {
-      Text("+", style = MaterialTheme.typography.titleMedium)
-    }
+    StepButton(Icons.Rounded.Add, stringResource(R.string.increase)) { onChange(((value ?: 0) + step).coerceAtMost(max)) }
   }
 }
 
@@ -643,76 +633,58 @@ private fun LimitSteppers(rule: AppRule, onChange: (AppRule) -> Unit) {
  * A daily limit: for the apps and categories just picked, or one already limited (then with
  * Remove). Save keeps it; closing the sheet any other way drops the edit.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LimitSheet(
   key: String,
   initial: AppRule,
-  header: @Composable () -> Unit,
+  title: String,
   onSave: (AppRule) -> Unit,
   onDismiss: () -> Unit,
   description: String? = null,
+  lead: (@Composable () -> Unit)? = null,
   onRemove: (() -> Unit)? = null,
 ) {
   var rule by remember(key) { mutableStateOf(initial) }
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { header() }
-      if (description != null) {
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Spacer(Modifier.height(12.dp))
-      LimitSteppers(rule) { rule = it }
-      Button(
+  HaltSheet(
+    title = title,
+    subtitle = description,
+    lead = lead,
+    onDismiss = onDismiss,
+    confirm = stringResource(R.string.save),
+    onConfirm = { if (rule != initial || onRemove == null) onSave(rule) },
+  ) {
+    LimitSteppers(rule) { rule = it }
+    if (onRemove != null) {
+      TextButton(
         onClick = {
-          if (rule != initial || onRemove == null) onSave(rule)
+          onRemove()
           onDismiss()
         },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-      ) { Text(stringResource(R.string.save)) }
-      if (onRemove != null) {
-        TextButton(
-          onClick = {
-            onRemove()
-            onDismiss()
-          },
-          modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.rule_remove), color = MaterialTheme.colorScheme.error) }
-      }
+        modifier = Modifier.fillMaxWidth(),
+      ) { Text(stringResource(R.string.rule_remove), color = MaterialTheme.colorScheme.error) }
     }
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScreenTimeSheet(initial: Int?, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
   val context = LocalContext.current
   var minutes by remember { mutableStateOf(initial) }
   // Like an app's rule: Save keeps the amount, closing the sheet any other way drops it.
-  val save = {
-    if (minutes != initial) onSave(minutes)
-    onDismiss()
-  }
-  ModalBottomSheet(onDismissRequest = onDismiss) {
-    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.screen_time_row), style = MaterialTheme.typography.titleLarge)
-      Text(
-        stringResource(R.string.screen_time_hint),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Spacer(Modifier.height(12.dp))
-      Stepper(
-        title = stringResource(R.string.screen_time_a_day),
-        value = minutes,
-        text = { Format.duration(context, it * MINUTE_MS) },
-        onChange = { v -> minutes = if (minutes == null && v != null) DEFAULT_SCREEN_TIME else v },
-        step = 15,
-        max = 24 * 60,
-      )
-      Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text(stringResource(R.string.save))
-      }
-    }
+  HaltSheet(
+    title = stringResource(R.string.screen_time_row),
+    subtitle = stringResource(R.string.screen_time_hint),
+    onDismiss = onDismiss,
+    confirm = stringResource(R.string.save),
+    onConfirm = { if (minutes != initial) onSave(minutes) },
+  ) {
+    Stepper(
+      title = stringResource(R.string.screen_time_a_day),
+      value = minutes,
+      text = { Format.duration(context, it * MINUTE_MS) },
+      onChange = { v -> minutes = if (minutes == null && v != null) DEFAULT_SCREEN_TIME else v },
+      step = 15,
+      max = 24 * 60,
+    )
   }
 }

@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.ui
 
+import io.github.teoang.haltnow.core.SetMascot
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
@@ -109,7 +110,7 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     is SetPreventBypasses -> Screen.Settings(SettingsHighlight.PREVENT_BYPASSES)
     is SetVacation -> Screen.Settings(SettingsHighlight.VACATION)
     is SetEmergencyModeEnabled, is SetEmergencyDuration, is SetEmergencyCooldown -> Screen.Settings(SettingsHighlight.EMERGENCY)
-    is SetTheme, is SetDayStart, is SetSkipDumbphoneCountdown -> Screen.Settings(SettingsHighlight.GENERAL)
+    is SetTheme, is SetMascot, is SetDayStart, is SetSkipDumbphoneCountdown -> Screen.Settings(SettingsHighlight.GENERAL)
     is SetLessPreciseLocation, is SetAnalytics -> Screen.Settings(SettingsHighlight.PRIVACY)
     is SetUpdatesWait, is ApproveUpdate -> Screen.Settings(SettingsHighlight.UPDATES)
     is RestoreBackup -> Screen.Settings(SettingsHighlight.BACKUP)

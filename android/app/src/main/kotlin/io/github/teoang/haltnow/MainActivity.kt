@@ -3,35 +3,57 @@ package io.github.teoang.haltnow
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import io.github.teoang.haltnow.ui.components.LocalHaptics
-import io.github.teoang.haltnow.ui.components.strongestHaptic
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.core.BlockReason
-import io.github.teoang.haltnow.telemetry.Telemetry
-import io.github.teoang.haltnow.ui.MainViewModel
-import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.ZenRules
+import io.github.teoang.haltnow.telemetry.Telemetry
+import io.github.teoang.haltnow.ui.FLOATING_BAR_SPACE
+import io.github.teoang.haltnow.ui.FloatingNavBar
+import io.github.teoang.haltnow.ui.LocalFloatingBarSpace
+import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.NavSideBar
+import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.ScreenStack
 import io.github.teoang.haltnow.ui.about.AboutScreen
+import io.github.teoang.haltnow.ui.components.LocalHaptics
+import io.github.teoang.haltnow.ui.components.screenBackground
+import io.github.teoang.haltnow.ui.components.strongestHaptic
 import io.github.teoang.haltnow.ui.home.HomeScreen
+import io.github.teoang.haltnow.ui.navOnSide
 import io.github.teoang.haltnow.ui.onboarding.AccessibilityRequiredScreen
 import io.github.teoang.haltnow.ui.onboarding.OnboardingScreen
 import io.github.teoang.haltnow.ui.pending.WaitingChangesScreen
@@ -39,19 +61,10 @@ import io.github.teoang.haltnow.ui.profile.ProfileScreen
 import io.github.teoang.haltnow.ui.profile.ProfileWizard
 import io.github.teoang.haltnow.ui.settings.SettingsPageScreen
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
+import io.github.teoang.haltnow.ui.stats.StatsScreen
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.theme.isDarkTheme
-import io.github.teoang.haltnow.ui.NavBar
-import io.github.teoang.haltnow.ui.stats.StatsScreen
 import io.github.teoang.haltnow.update.UpdateState
-import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
 
@@ -118,58 +131,86 @@ class MainActivity : ComponentActivity() {
           val update by vm.updater.state.collectAsStateWithLifecycle()
           // The navigation bar shows only on its own screens, not on the ones opened from them.
           val tab = tabOf(stack)
+          val onSide = navOnSide()
+          val sideBar = tab != null && onSide
+          val badge = update is UpdateState.Available
+          val select: (Screen) -> Unit = { target ->
+            if (tab != null && !sameTab(target, tab)) {
+              view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
+              selectTab(stack, target)
+            }
+          }
           Scaffold(
-            bottomBar = {
-              if (tab != null) {
-                NavBar(tab, settingsBadge = update is UpdateState.Available) { target ->
-                  if (!sameTab(target, tab)) {
-                    view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
-                    selectTab(stack, target)
+            contentWindowInsets = WindowInsets(0),
+            // The one background behind every screen: theirs are see-through, so it is drawn once.
+            modifier = Modifier.screenBackground(),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+          ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+              Row(Modifier.fillMaxSize()) {
+                if (sideBar) NavSideBar(tab, badge, select)
+                // On its side, a phone has the camera or the system bar left and right of the page.
+                val sides = WindowInsets.safeDrawing
+                val page = if (sideBar) {
+                  Modifier.consumeWindowInsets(sides.only(WindowInsetsSides.Start)).windowInsetsPadding(sides.only(WindowInsetsSides.End))
+                } else {
+                  Modifier.windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal))
+                }
+                Box(Modifier.weight(1f).then(page)) {
+                  ScreenStack(stack) { screen ->
+                    // By screen, not by what is on top now: a page that is leaving doesn't move.
+                    val hasBar = !onSide && (screen == Screen.Home || screen == Screen.Stats || screen is Screen.Settings)
+                    CompositionLocalProvider(LocalFloatingBarSpace provides if (hasBar) FLOATING_BAR_SPACE else 0.dp) {
+                      when (screen) {
+                        Screen.Home -> HomeScreen(
+                          vm,
+                          navigate,
+                          highlightProfileId = highlightProfileId,
+                          onHighlightConsumed = { highlightProfileId = null },
+                        )
+                        Screen.Stats -> StatsScreen(vm)
+                        Screen.Waiting -> WaitingChangesScreen(vm, back, onNavigate = { open(stack, it) })
+                        is Screen.Settings -> SettingsScreen(
+                          vm,
+                          navigate,
+                          onBack = if (tab == null) back else null,
+                          highlight = screen.highlight,
+                        )
+                        Screen.About -> AboutScreen(vm, back)
+                        is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
+                        Screen.NewProfile -> ProfileWizard(
+                          vm,
+                          onDone = { id ->
+                            highlightProfileId = id
+                            open(stack, Screen.Home)
+                          },
+                          onCancel = back,
+                        )
+                        is Screen.Profile -> ProfileScreen(
+                          vm,
+                          screen.id,
+                          back,
+                          highlight = screen.highlight,
+                          highlightReason = screen.highlightReason,
+                          onCopied = { copiedId ->
+                            highlightProfileId = copiedId
+                            open(stack, Screen.Home)
+                          },
+                        )
+                      }
+                    }
                   }
                 }
               }
-            },
-            contentWindowInsets = WindowInsets(0),
-          ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-              ScreenStack(stack) { screen ->
-                when (screen) {
-                  Screen.Home -> HomeScreen(
-                    vm,
-                    navigate,
-                    highlightProfileId = highlightProfileId,
-                    onHighlightConsumed = { highlightProfileId = null },
-                  )
-                  Screen.Stats -> StatsScreen(vm)
-                  Screen.Waiting -> WaitingChangesScreen(vm, back, onNavigate = { open(stack, it) })
-                  is Screen.Settings -> SettingsScreen(
-                    vm,
-                    navigate,
-                    onBack = if (tab == null) back else null,
-                    highlight = screen.highlight,
-                  )
-                  Screen.About -> AboutScreen(vm, back)
-                  is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
-                  Screen.NewProfile -> ProfileWizard(
-                    vm,
-                    onDone = { id ->
-                      highlightProfileId = id
-                      open(stack, Screen.Home)
-                    },
-                    onCancel = back,
-                  )
-                  is Screen.Profile -> ProfileScreen(
-                    vm,
-                    screen.id,
-                    back,
-                    highlight = screen.highlight,
-                    highlightReason = screen.highlightReason,
-                    onCopied = { copiedId ->
-                      highlightProfileId = copiedId
-                      open(stack, Screen.Home)
-                    },
-                  )
-                }
+              if (tab != null && !sideBar) {
+                FloatingNavBar(
+                  tab,
+                  badge,
+                  select,
+                  onAdd = if (tab == Screen.Home) ({ navigate(Screen.NewProfile) }) else null,
+                  modifier = Modifier.align(Alignment.BottomCenter),
+                )
               }
             }
           }

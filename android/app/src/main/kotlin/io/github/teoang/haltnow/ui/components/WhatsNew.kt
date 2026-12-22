@@ -3,42 +3,33 @@ package io.github.teoang.haltnow.ui.components
 import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -46,7 +37,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -66,12 +59,12 @@ private sealed interface NotesLoad {
 
 /** Release notes of the installed version. */
 @Composable
-fun WhatsNewDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+fun WhatsNewSheet(vm: MainViewModel, onDismiss: () -> Unit) {
   val context = LocalContext.current
   val load by produceState<NotesLoad>(NotesLoad.Loading) {
     value = NotesLoad.Loaded(vm.updater.installedNotes())
   }
-  WhatsNewDialogContent(
+  WhatsNewSheetContent(
     version = BuildConfig.VERSION_NAME,
     loading = load is NotesLoad.Loading,
     notes = (load as? NotesLoad.Loaded)?.notes,
@@ -82,7 +75,7 @@ fun WhatsNewDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-internal fun WhatsNewDialogContent(
+internal fun WhatsNewSheetContent(
   version: String,
   loading: Boolean,
   notes: ReleaseNotes?,
@@ -97,124 +90,98 @@ internal fun WhatsNewDialogContent(
   val date = notes?.publishedAt?.let { formatReleaseDate(context, it) }
   val changelogUrl = notes?.htmlUrl ?: "https://github.com/$repo/releases"
 
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          stringResource(R.string.whats_new_title, version),
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.SemiBold,
-        )
-        if (date != null) {
-          Text(
-            date,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
+  HaltSheet(
+    title = stringResource(R.string.whats_new_title, version),
+    subtitle = date,
+    onDismiss = onDismiss,
+    confirm = stringResource(R.string.close),
+    other = stringResource(R.string.whats_new_changelog),
+    onOther = { onOpenUrl(changelogUrl) },
+    contentPadding = 22.dp,
+  ) {
+    when {
+      loading -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
       }
-    },
-    text = {
-      when {
-        loading -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-          CircularProgressIndicator()
-        }
-        notes == null -> Text(
-          stringResource(R.string.about_notes_unavailable),
-          style = MaterialTheme.typography.bodyMedium,
+      notes == null -> Text(
+        stringResource(R.string.about_notes_unavailable),
+        style = MaterialTheme.typography.bodyMedium,
+      )
+      else -> {
+        val sections = parseReleaseNotes(
+          markdown = notes.body,
+          featuresHeading = featuresHeading,
+          improvementsHeading = improvementsHeading,
+          fixesHeading = fixesHeading,
         )
-        else -> {
-          val sections = parseReleaseNotes(
-            markdown = notes.body,
-            featuresHeading = featuresHeading,
-            improvementsHeading = improvementsHeading,
-            fixesHeading = fixesHeading,
-          )
-          val linkColor = MaterialTheme.colorScheme.primary
-          Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-            sections.forEachIndexed { sectionIndex, section ->
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = if (sectionIndex == 0) 0.dp else 16.dp, bottom = 10.dp),
-              ) {
-                Icon(
-                  sectionIcon(section.category),
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(20.dp),
-                )
-                Text(
-                  section.heading,
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  color = MaterialTheme.colorScheme.primary,
-                )
-              }
-              if (section.items.isEmpty()) {
-                Text(
-                  text = stringResource(R.string.whats_new_none),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(bottom = 10.dp),
-                )
-              } else {
-                section.items.forEach { item ->
-                  Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top,
-                  ) {
-                    Text(
-                      "•",
-                      style = MaterialTheme.typography.bodyMedium,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                      text = linkifyIssues(item, repo, linkColor, onOpenUrl, MaterialTheme.colorScheme.surfaceContainerHighest),
-                      style = MaterialTheme.typography.bodyMedium,
-                      color = MaterialTheme.colorScheme.onSurface,
-                      modifier = Modifier.weight(1f),
-                    )
-                  }
+        val linkColor = MaterialTheme.colorScheme.primary
+        Column {
+          sections.forEachIndexed { sectionIndex, section ->
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.padding(top = if (sectionIndex == 0) 0.dp else 16.dp, bottom = 10.dp),
+            ) {
+              Icon(
+                sectionIcon(section.category),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(
+                section.heading,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            if (section.items.isEmpty()) {
+              Text(
+                text = stringResource(R.string.whats_new_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 10.dp),
+              )
+            } else {
+              section.items.forEach { item ->
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  verticalAlignment = Alignment.Top,
+                ) {
+                  Text(
+                    "•",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    text = linkifyIssues(item, repo, linkColor, onOpenUrl, MaterialTheme.colorScheme.surfaceContainerHighest),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                  )
                 }
               }
             }
           }
         }
       }
-    },
-    dismissButton = {
-      TextButton(onClick = { onOpenUrl(changelogUrl) }) {
-        Text(stringResource(R.string.whats_new_changelog))
-      }
-    },
-    confirmButton = {
-      Button(onClick = onDismiss) {
-        Text(stringResource(R.string.close))
-      }
-    },
-  )
+    }
+  }
 }
 
 /** Home banner shown after an update, until it's opened or the app restarts (#32). */
 @Composable
-fun WhatsNewBanner(onClick: () -> Unit) {
-  Card(
-    modifier = Modifier.fillMaxWidth(),
+fun WhatsNewBanner(shape: Shape = CardShape, onClick: () -> Unit) {
+  Notice(
+    icon = Icons.Rounded.NewReleases,
+    title = stringResource(R.string.whats_new_banner_title, BuildConfig.VERSION_NAME),
+    text = stringResource(R.string.whats_new_banner_body),
+    container = MaterialTheme.colorScheme.tertiaryContainer,
+    content = MaterialTheme.colorScheme.onTertiaryContainer,
+    shape = shape,
     onClick = onClick,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-    shape = MaterialTheme.shapes.extraLarge,
-  ) {
-    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-      Icon(Icons.Rounded.NewReleases, null)
-      Column(Modifier.padding(start = 12.dp).weight(1f)) {
-        Text(stringResource(R.string.whats_new_banner_title, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.whats_new_banner_body), style = MaterialTheme.typography.bodyMedium)
-      }
-    }
-  }
+  )
 }
 
 private val HEADING_REGEX = Regex("^#{1,6}\\s+(.+)$")

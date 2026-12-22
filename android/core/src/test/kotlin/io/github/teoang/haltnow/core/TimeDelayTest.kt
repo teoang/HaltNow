@@ -279,6 +279,7 @@ class TimeDelayTest {
     assertNull(TimeDelay.submit(s, SetDayStart(s.settings.dayStartMinute), now, newId()).queued)
     assertNotNull(TimeDelay.submit(s, SetLessPreciseLocation(true), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetTheme(ThemeMode.DARK), now, newId()).queued)
+    assertNull(TimeDelay.submit(s, SetMascot(Mascot.MOCHI), now, newId()).queued)
   }
 
   @Test fun `prevent bypasses off waits when Time Delay is positive`() {
@@ -328,6 +329,16 @@ class TimeDelayTest {
     val (immediate, queued) = TimeDelay.preview(strict(work()), changes, now)
     assertEquals(listOf(changes[0]), immediate)
     assertEquals(changes[1], queued.single().change)
+  }
+
+  @Test fun `the parts of a day follow the start of the day, the evening before and the end of the week`() {
+    // Sunday to Monday night only, 22:00-06:30.
+    val p = work().copy(alwaysOn = false, days = setOf(7), windows = listOf(TimeWindow(22 * 60, 6 * 60 + 30)))
+    assertEquals(listOf(TimeWindow(22 * 60, 24 * 60)), Schedule.dayParts(p, 7, 0))
+    assertEquals(listOf(TimeWindow(0, 6 * 60 + 30)), Schedule.dayParts(p, 1, 0))
+    // The day starts at 4:00: Sunday's has the night until 4:00, Monday's the rest.
+    assertEquals(listOf(TimeWindow(18 * 60, 24 * 60)), Schedule.dayParts(p, 7, 4 * 60))
+    assertEquals(listOf(TimeWindow(0, 2 * 60 + 30)), Schedule.dayParts(p, 1, 4 * 60))
   }
 
   @Test fun `state survives a JSON round trip`() {

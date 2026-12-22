@@ -165,7 +165,12 @@ class Guard(private val service: GuardService) {
     // Also applies what is blocked right away.
     following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { onBlockingChanged() } } }
     handler.postDelayed(
-      { safe { overlay.warmUp { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0) } } },
+      {
+        safe {
+          val s = repo.state.value.settings
+          overlay.warmUp { BannerScreen(Banner.Protected, {}, {}, autoConfirmSeconds = 0, theme = s.theme) }
+        }
+      },
       400,
     )
     // Apps installed while HaltNow wasn't running: off the synchronous boot path.
@@ -576,6 +581,8 @@ class Guard(private val service: GuardService) {
         onOpenProfile = { id -> safe { closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason?.kind) } },
         onOpenApp = { safe { closeBanner(); openApp() } },
         emergency = emergency,
+        theme = state.settings.theme,
+        mascot = state.settings.mascot,
       )
     }
     // Felt once per banner (#37): a firm click for a block, a stronger double buzz for a bypass attempt.

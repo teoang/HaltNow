@@ -2,56 +2,58 @@ package io.github.teoang.haltnow.ui.components
 
 import android.content.Context
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.MoveProfile
-import io.github.teoang.haltnow.core.ApproveUpdate
-import io.github.teoang.haltnow.core.SetUpdatesWait
-import io.github.teoang.haltnow.core.UpdateHandled
+import io.github.teoang.haltnow.core.ActivateEmergencyMode
+import io.github.teoang.haltnow.core.AppAccess
+import io.github.teoang.haltnow.core.AppCategory
+import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
+import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.FinishOnboarding
+import io.github.teoang.haltnow.core.Mascot
+import io.github.teoang.haltnow.core.MoveProfile
+import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.RenamePlace
 import io.github.teoang.haltnow.core.RenameProfile
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAlwaysOn
+import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetAppRule
 import io.github.teoang.haltnow.core.SetCategoryRule
-import io.github.teoang.haltnow.core.AppCategory
-import io.github.teoang.haltnow.ui.profile.title
-import io.github.teoang.haltnow.core.SetOtherApps
-import io.github.teoang.haltnow.core.SetScreenTime
-import io.github.teoang.haltnow.core.AppAccess
-import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
-import io.github.teoang.haltnow.core.SetEnabled
-import io.github.teoang.haltnow.core.SetWindows
-import io.github.teoang.haltnow.core.SetEmoji
-import io.github.teoang.haltnow.core.SetAnalytics
-import io.github.teoang.haltnow.core.SetLessPreciseLocation
-import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetDnd
-import io.github.teoang.haltnow.core.DndKey
-import io.github.teoang.haltnow.core.Place
-import io.github.teoang.haltnow.core.RenamePlace
-import io.github.teoang.haltnow.core.SetPlaces
-import io.github.teoang.haltnow.core.SetPreventBypasses
-import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
 import io.github.teoang.haltnow.core.SetEmergencyDuration
 import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
+import io.github.teoang.haltnow.core.SetEmoji
+import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetMascot
+import io.github.teoang.haltnow.core.SetOption
+import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetPlaces
+import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
-import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
+import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
+import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.core.UpdateHandled
+import io.github.teoang.haltnow.ui.profile.title
 
 /** A change as the user reads it: what it touches, and the value it changes to. */
 data class ChangeLine(val item: String, val newValue: String)
@@ -116,6 +118,7 @@ object ChangeText {
       is SetDelay -> ChangeLine(s(R.string.setting_delay), Format.delay(context, change.seconds))
       is FinishOnboarding -> ChangeLine(s(R.string.app_name), s(R.string.value_on))
       is SetPreventBypasses -> ChangeLine(s(R.string.setting_prevent_bypasses), onOff(change.on))
+      is SetMascot -> ChangeLine(s(R.string.setting_mascot), mascotText(context, change.mascot))
       is SetTheme -> ChangeLine(s(R.string.setting_theme), themeText(context, change.theme))
       is RestoreBackup -> ChangeLine(s(R.string.change_restore), s(R.string.change_restore_value))
       is SetDayStart -> ChangeLine(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
@@ -171,6 +174,15 @@ object ChangeText {
       if (mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short,
       places.joinToString(", ") { it.label },
     )
+
+  fun mascotText(context: Context, mascot: Mascot): String = context.getString(
+    when (mascot) {
+      Mascot.BLOB -> R.string.mascot_blob
+      Mascot.FUZZY -> R.string.mascot_fuzzy
+      Mascot.HAL -> R.string.mascot_hal
+      Mascot.MOCHI -> R.string.mascot_mochi
+    },
+  )
 
   fun themeText(context: Context, t: ThemeMode) = context.getString(
     when (t) {

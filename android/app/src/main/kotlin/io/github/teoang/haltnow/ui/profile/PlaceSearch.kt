@@ -14,8 +14,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.ui.components.FieldShape
+import io.github.teoang.haltnow.ui.components.haltFieldColors
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -106,7 +108,9 @@ fun PlaceSearchField(
   var results by remember { mutableStateOf<List<PlaceResult>?>(null) }
   var job by remember { mutableStateOf<Job?>(null) }
   Column(modifier) {
-    OutlinedTextField(
+    TextField(
+      shape = FieldShape,
+      colors = haltFieldColors(),
       value = query,
       onValueChange = { query = it; results = null; job?.cancel(); job = null },
       placeholder = { Text(stringResource(R.string.place_search)) },
@@ -148,7 +152,7 @@ fun PlaceSearchField(
             }
             .padding(vertical = 10.dp, horizontal = 4.dp),
         ) {
-          Text(r.title, style = MaterialTheme.typography.bodyLarge)
+          Text(r.title, style = MaterialTheme.typography.titleMedium)
           if (r.address != r.title) {
             Text(r.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }

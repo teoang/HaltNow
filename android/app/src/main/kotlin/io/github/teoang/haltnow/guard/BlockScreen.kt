@@ -7,14 +7,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,23 +42,28 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.BlockReason.Kind
+import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.Format
-import io.github.teoang.haltnow.ui.components.Hal
-import io.github.teoang.haltnow.ui.components.HalMood
+import io.github.teoang.haltnow.ui.components.MascotImage
+import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.SheetShape
+import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
-
-/** Near black, darker than the dark theme's surface. */
-private val BANNER_BACKGROUND = Color(0xFF0B0B0D)
 
 /** Seconds before a banner with an OK button confirms itself (#74). */
 const val BANNER_AUTO_CONFIRM_SECONDS = 5
@@ -64,9 +83,10 @@ sealed interface Banner {
 }
 
 /**
- * The full-screen banner: it covers the whole screen and explains why. It never needs
- * to protect anything by itself: whatever was behind it is already closed. Always dark, whatever
- * the app's theme: a block should feel like the screen went off, not like another app.
+ * The full-screen banner: it covers the whole screen and explains why. It never needs to protect
+ * anything by itself: whatever was behind it is already closed. One solid color, the theme's own
+ * tone, with the mascot rising behind the buttons: the text and the buttons are there from the
+ * first frame, the mascot comes after.
  */
 @Composable
 fun BannerScreen(
@@ -76,48 +96,90 @@ fun BannerScreen(
   autoConfirmSeconds: Int = BANNER_AUTO_CONFIRM_SECONDS,
   emergency: EmergencyBannerAction? = null,
   onOpenApp: () -> Unit = {},
+  theme: ThemeMode = ThemeMode.SYSTEM,
+  mascot: Mascot = Mascot.BLOB,
 ) {
-  HaltNowTheme(ThemeMode.DARK) {
+  HaltNowTheme(theme) {
     Surface(
-      color = BANNER_BACKGROUND,
-      contentColor = MaterialTheme.colorScheme.onSurface,
+      color = LocalHaltColors.current.banner,
+      contentColor = LocalHaltColors.current.onBanner,
       modifier = Modifier
         .fillMaxSize()
         // Swallow every touch: nothing behind the banner can be used.
         .clickable(remember { MutableInteractionSource() }, indication = null) {},
     ) {
-      Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(
-          Modifier.widthIn(max = 480.dp).fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          when (banner) {
-            is Banner.Blocked -> Blocked(banner, onClose, onOpenProfile, onOpenApp, autoConfirmSeconds, emergency)
-            Banner.Protected -> Protected(onClose, autoConfirmSeconds)
-          }
+      Column(Modifier.fillMaxSize()) {
+        when (banner) {
+          is Banner.Blocked -> Blocked(banner, mascot, onClose, onOpenProfile, onOpenApp, autoConfirmSeconds, emergency)
+          Banner.Protected -> Protected(onClose, autoConfirmSeconds)
         }
       }
     }
   }
 }
 
-/** Hal and the message, centered in the space above the buttons. */
+/** How much of the mascot shows above the buttons, and its whole size. */
+private val PEEK = 300.dp
+private val MASCOT_SIZE = 470.dp
+
+/** The message at the top and, behind it, the mascot that rises from the buttons. */
 @Composable
-private fun ColumnScope.Message(mood: HalMood, title: String, text: String, extra: @Composable ColumnScope.() -> Unit = {}) {
-  Column(
-    Modifier.weight(1f).fillMaxWidth(),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+private fun ColumnScope.Message(mascot: Mascot, mood: Mood, title: String, text: String, extra: @Composable ColumnScope.() -> Unit = {}) {
+  val halt = LocalHaltColors.current
+  Layout(
+    modifier = Modifier.weight(1f).fillMaxWidth(),
+    content = {
+      Box(
+        Modifier.requiredSize(MASCOT_SIZE).drawWithCache {
+          val shape = scallop(18, 0.05f, size.width / 2, 230.dp.toPx(), 285.dp.toPx())
+          onDrawBehind { drawPath(shape, halt.bannerShape) }
+        },
+      ) { MascotImage(mascot, mood, size = MASCOT_SIZE, look = Offset(0f, if (mood == Mood.GUARD) -0.5f else -0.2f), tone = halt.bannerMascot) }
+      Column(
+        Modifier
+          .verticalScroll(rememberScrollState())
+          .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+          .widthIn(max = 520.dp)
+          .padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        // A long app name gets smaller letters rather than half the screen.
+        val large = title.length <= 28
+        Text(title, style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall)
+        Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+        extra()
+      }
+    },
+  ) { (mascotBox, texts), constraints ->
+    val t = texts.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val m = mascotBox.measure(Constraints())
+    layout(constraints.maxWidth, constraints.maxHeight) {
+      // Never behind the words: with a long message it peeks out less.
+      val y = maxOf(constraints.maxHeight - PEEK.roundToPx(), t.height)
+      if (constraints.maxHeight - y > 72.dp.roundToPx()) m.place((constraints.maxWidth - m.width) / 2, y)
+      t.place(0, 0)
+    }
+  }
+}
+
+/** The buttons, on a sheet that covers the lower part of the mascot. */
+@Composable
+private fun Actions(content: @Composable ColumnScope.() -> Unit) {
+  Surface(
+    color = LocalHaltColors.current.card,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    shape = SheetShape,
+    modifier = Modifier.fillMaxWidth(),
   ) {
-    Hal(mood, size = 160.dp)
-    Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-    Text(
-      text,
-      style = MaterialTheme.typography.bodyLarge,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center,
+    Column(
+      Modifier
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+        .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      content = content,
     )
-    extra()
   }
 }
 
@@ -137,17 +199,17 @@ private fun AutoConfirmOkButton(key: Any, seconds: Int, onClose: () -> Unit) {
     }
     close()
   }
-  Button(onClick = onClose, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-    Text(
-      if (remaining > 0) stringResource(R.string.banner_ok_countdown, remaining)
-      else stringResource(R.string.banner_ok),
-    )
-  }
+  BigButton(
+    if (remaining > 0) stringResource(R.string.banner_ok_countdown, remaining) else stringResource(R.string.banner_ok),
+    onClose,
+    Modifier.widthIn(max = 480.dp).heightIn(min = 62.dp),
+  )
 }
 
 @Composable
 private fun ColumnScope.Blocked(
   b: Banner.Blocked,
+  mascot: Mascot,
   onClose: () -> Unit,
   onOpenProfile: (String) -> Unit,
   onOpenApp: () -> Unit,
@@ -155,25 +217,30 @@ private fun ColumnScope.Blocked(
   emergency: EmergencyBannerAction?,
 ) {
   val context = LocalContext.current
-  Message(HalMood.WAITING, stringResource(R.string.banner_blocked_title, b.what), reasonText(context, b.reason)) {
+  Message(mascot, Mood.GUARD, stringResource(R.string.banner_blocked_title, b.what), reasonText(context, b.reason)) {
     b.reason.until?.let {
-      Text(
-        stringResource(R.string.banner_until, Format.dateTime(context, it)),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-      )
+      val halt = LocalHaltColors.current
+      Surface(color = halt.onBanner, contentColor = halt.banner, shape = CircleShape) {
+        Row(
+          Modifier.heightIn(min = 42.dp).padding(start = 13.dp, end = 18.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(Icons.Rounded.Schedule, null, Modifier.size(20.dp))
+          Text(stringResource(R.string.banner_until, Format.dateTime(context, it)), style = MaterialTheme.typography.titleMedium)
+        }
+      }
     }
     if (b.pinned) {
       Text(
         stringResource(R.string.banner_pinned_hint),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.Medium,
       )
     }
   }
   if (b.pinned) return
-  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+  Actions {
     AutoConfirmOkButton(b, autoConfirmSeconds, onClose)
     emergency?.let { em ->
       val coolingDown = em.cooldownLeftMs > 0L
@@ -181,26 +248,27 @@ private fun ColumnScope.Blocked(
         onClick = em.onActivate,
         enabled = !coolingDown,
         colors = ButtonDefaults.buttonColors(
-          containerColor = MaterialTheme.colorScheme.error,
-          contentColor = MaterialTheme.colorScheme.onError,
-          disabledContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.25f),
+          containerColor = LocalHaltColors.current.outside,
+          contentColor = LocalHaltColors.current.onOutside,
+          disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
           disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
-        modifier = Modifier.fillMaxWidth().height(52.dp),
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = 54.dp),
       ) {
         Text(
-          if (coolingDown) stringResource(R.string.banner_emergency_cooldown, Format.duration(context, em.cooldownLeftMs))
+          style = MaterialTheme.typography.titleMedium,
+          text = if (coolingDown) stringResource(R.string.banner_emergency_cooldown, Format.duration(context, em.cooldownLeftMs))
           else stringResource(R.string.banner_emergency, em.durationSeconds),
         )
       }
     }
     if (b.reason.profileNames.size > 1) {
       // Several profiles: the app, where all of them are.
-      TextButton(onClick = onOpenApp) { Text(stringResource(R.string.banner_open_app)) }
+      TextButton(onClick = onOpenApp) { Text(stringResource(R.string.banner_open_app), style = MaterialTheme.typography.titleMedium) }
     } else {
       b.reason.profileId?.let { id ->
         TextButton(onClick = { onOpenProfile(id) }) {
-          Text(stringResource(R.string.banner_open_profile, b.reason.profileName.orEmpty()))
+          Text(stringResource(R.string.banner_open_profile, b.reason.profileName.orEmpty()), style = MaterialTheme.typography.titleMedium)
         }
       }
     }
@@ -209,8 +277,9 @@ private fun ColumnScope.Blocked(
 
 @Composable
 private fun ColumnScope.Protected(onClose: () -> Unit, autoConfirmSeconds: Int) {
-  Message(HalMood.NEUTRAL, stringResource(R.string.banner_protected_title), stringResource(R.string.banner_protected_text))
-  AutoConfirmOkButton(Banner.Protected, autoConfirmSeconds, onClose)
+  // Always Hal, whoever is on Home: it is his line.
+  Message(Mascot.HAL, Mood.CALM, stringResource(R.string.banner_protected_title), stringResource(R.string.banner_protected_text))
+  Actions { AutoConfirmOkButton(Banner.Protected, autoConfirmSeconds, onClose) }
 }
 
 /** "Work", "Work and Night", "Work, Night and Study", "Work, Night and 2 more". */

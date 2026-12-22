@@ -9,17 +9,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -31,28 +33,26 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.WorkOutline
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,26 +68,31 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogProperties
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.ui.components.AppIcon
+import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.LeadIcon
+import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SectionHeader
+import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.StatusCard
+import io.github.teoang.haltnow.ui.components.ThemedDialogBars
+import io.github.teoang.haltnow.ui.components.groupCard
+import io.github.teoang.haltnow.ui.components.haltFieldColors
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
+import io.github.teoang.haltnow.ui.components.screenBackground
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
@@ -130,14 +135,9 @@ fun AppCategory.icon(): ImageVector = when (this) {
   AppCategory.PRODUCTIVITY -> Icons.Rounded.WorkOutline
 }
 
-/** A category's icon in a tinted square, the size of an app icon. */
+/** A category's icon, the size of an app icon. */
 @Composable
-fun CategoryIcon(c: AppCategory) {
-  Box(
-    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
-    contentAlignment = Alignment.Center,
-  ) { Icon(c.icon(), null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp)) }
-}
+fun CategoryIcon(c: AppCategory) = LeadIcon(c.icon())
 
 /**
  * Full screen picker of the apps to block or limit: most used today, categories (each can be
@@ -201,7 +201,7 @@ fun AppPicker(
   fun categoryName(pkg: String) = categoryOf(pkg)?.let(AppCategory::of)?.let { res.getString(it.title()) }
 
   @Composable
-  fun appRow(a: AppEntry, subtitle: String?, indent: Boolean = false) {
+  fun appRow(a: AppEntry, subtitle: String?, card: Modifier, indent: Boolean = false) = Column(card) {
     val lock = locked[a.packageName]
     val waits = stillIn[a.packageName]?.takeIf { waits(a.packageName) }
     PickRow(
@@ -211,7 +211,7 @@ fun AppPicker(
       subtitle = lock?.let { stringResource(accessTitle(it)) } ?: subtitle,
       indent = indent,
       onToggle = { sel = sel.withApp(a.packageName, it, categoryOf) },
-      leading = { AppIcon(a.packageName) },
+      leading = { AppIcon(a.packageName, if (indent) 34.dp else 42.dp) },
     )
     // The card of a waiting change, as under its row in the profile. Cancel checks the app again:
     // blocked right away on Save, while the other apps of that change keep waiting.
@@ -220,12 +220,13 @@ fun AppPicker(
         text = waits,
         action = stringResource(R.string.cancel),
         onAction = { sel = sel.withApp(a.packageName, true, categoryOf) },
-        modifier = Modifier.padding(start = if (indent) 72.dp else 16.dp, end = 16.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = if (indent) 34.dp else 14.dp, end = 14.dp, bottom = 10.dp),
       )
     }
   }
 
-  fun LazyListScope.categoryItems(c: AppCategory, list: List<AppEntry>, expandable: Boolean) {
+  /** [from] and [count]: where its rows sit in the group of cards around them. */
+  fun LazyListScope.categoryItems(c: AppCategory, list: List<AppEntry>, expandable: Boolean, from: Int, count: Int) {
     item(key = "cat/${c.id}") {
       val lock = lockedCategories[c.id]
       val freeMembers = list.filter { it.packageName !in locked }
@@ -238,6 +239,7 @@ fun AppPicker(
       val out = freeMembers.filter { !shownOn(it.packageName) }
       val size = pluralStringResource(R.plurals.summary_apps, list.size, list.size)
       CategoryRow(
+        modifier = Modifier.groupCard(from, count),
         category = c,
         state = state,
         enabled = lock == null,
@@ -255,58 +257,54 @@ fun AppPicker(
       )
     }
     if (expandable && c in open && lockedCategories[c.id] == null) {
-      items(list, key = { "cat/${c.id}/${it.packageName}" }) { appRow(it, null, indent = true) }
+      itemsIndexed(list, key = { _, a -> "cat/${c.id}/${a.packageName}" }) { i, a -> appRow(a, null, Modifier.groupCard(from + 1 + i, count), indent = true) }
     }
   }
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-    // Full screen under the system bars: their icons follow the theme like the app's.
-    val view = LocalView.current
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    SideEffect {
-      (view.parent as? DialogWindowProvider)?.window?.let { w ->
-        WindowCompat.getInsetsController(w, view).run {
-          isAppearanceLightStatusBars = !dark
-          isAppearanceLightNavigationBars = !dark
-        }
-      }
-    }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-      Scaffold(
+    ThemedDialogBars()
+    Box(Modifier.fillMaxSize().screenBackground()) {
+      ScreenScaffold(
         topBar = {
-          TopAppBar(
-            title = { Text(stringResource(if (mode == PickMode.BLOCK) R.string.picker_block_title else R.string.picker_limit_title)) },
-            navigationIcon = {
-              IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
-            },
-          )
+          Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 10.dp)) {
+            SquareIconButton(Icons.Rounded.Close, stringResource(R.string.close), onDismiss)
+            Text(
+              stringResource(if (mode == PickMode.BLOCK) R.string.picker_block_title else R.string.picker_limit_title),
+              style = MaterialTheme.typography.headlineMedium,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp).semantics { heading() },
+            )
+            TextField(
+              value = query,
+              onValueChange = { query = it },
+              leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.padding(start = 6.dp)) },
+              placeholder = { Text(stringResource(R.string.picker_search)) },
+              singleLine = true,
+              shape = CircleShape,
+              colors = haltFieldColors(MaterialTheme.colorScheme.surfaceContainerHighest),
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         },
         bottomBar = {
-          Button(
-            onClick = { onDone(sel) },
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
-          ) {
-            Text(stringResource(if (needsNext(sel)) R.string.next else R.string.save))
+          Surface(color = LocalHaltColors.current.navBar) {
+            BigButton(
+              stringResource(if (needsNext(sel)) R.string.next else R.string.save),
+              { onDone(sel) },
+              Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            )
           }
         },
       ) { padding ->
         Column(Modifier.padding(padding)) {
-          OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            placeholder = { Text(stringResource(R.string.picker_search)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-          )
           LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
             val q = query.trim()
             if (q.isNotEmpty()) {
               val cats = members.filterKeys { res.getString(it.title()).contains(q, ignoreCase = true) }
               val found = apps.filter { it.label.contains(q, ignoreCase = true) }
-              cats.forEach { (c, list) -> categoryItems(c, list, expandable = false) }
-              items(found, key = { it.packageName }) { a ->
-                appRow(a, categoryName(a.packageName)?.let { res.getString(R.string.picker_in_category, it) })
+              val count = cats.size + found.size
+              cats.entries.forEachIndexed { i, (c, list) -> categoryItems(c, list, expandable = false, i, count) }
+              itemsIndexed(found, key = { _, a -> a.packageName }) { i, a ->
+                appRow(a, categoryName(a.packageName)?.let { res.getString(R.string.picker_in_category, it) }, Modifier.groupCard(cats.size + i, count))
               }
               if (cats.isEmpty() && found.isEmpty()) {
                 item {
@@ -321,13 +319,19 @@ fun AppPicker(
             }
             if (mostUsed.isNotEmpty()) {
               item(key = "h/used") { SectionHeader(stringResource(R.string.picker_most_used)) }
-              items(mostUsed, key = { "used/${it.packageName}" }) { a ->
-                appRow(a, Format.duration(context, usageToday[a.packageName] ?: 0L))
+              itemsIndexed(mostUsed, key = { _, a -> "used/${a.packageName}" }) { i, a ->
+                appRow(a, Format.duration(context, usageToday[a.packageName] ?: 0L), Modifier.groupCard(i, mostUsed.size))
               }
             }
             if (members.isNotEmpty()) {
               item(key = "h/cats") { SectionHeader(stringResource(R.string.picker_categories)) }
-              members.forEach { (c, list) -> categoryItems(c, list, expandable = true) }
+              fun rows(c: AppCategory) = 1 + if (c in open && lockedCategories[c.id] == null) members[c].orEmpty().size else 0
+              val count = members.keys.sumOf(::rows)
+              var from = 0
+              members.forEach { (c, list) ->
+                categoryItems(c, list, expandable = true, from, count)
+                from += rows(c)
+              }
             }
             item(key = "h/all") {
               Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,7 +346,7 @@ fun AppPicker(
                   }
                   val toggleAll = rememberToggleWithHaptic { on -> sel = sel.withAll(on) }
                   Row(
-                    Modifier.padding(top = 16.dp, end = 4.dp).clip(RoundedCornerShape(20.dp))
+                    Modifier.padding(top = 12.dp, end = 18.dp).clip(RoundedCornerShape(20.dp))
                       .triStateToggleable(state = all, role = Role.Checkbox, onClick = { toggleAll(all != ToggleableState.On) })
                       .padding(start = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -353,7 +357,7 @@ fun AppPicker(
                 }
               }
             }
-            items(apps, key = { "all/${it.packageName}" }) { a -> appRow(a, null) }
+            itemsIndexed(apps, key = { _, a -> "all/${a.packageName}" }) { i, a -> appRow(a, null, Modifier.groupCard(i, apps.size)) }
           }
         }
       }
@@ -383,15 +387,16 @@ private fun PickRow(
     Modifier.fillMaxWidth()
       .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = rememberToggleWithHaptic(onToggle))
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
-      .padding(start = if (indent) 72.dp else 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+      .heightIn(min = 64.dp)
+      .padding(start = if (indent) 48.dp else 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     leading()
     Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge)
+      Text(title, style = MaterialTheme.typography.titleMedium)
       if (subtitle != null) {
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
     Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(12.dp))
@@ -409,22 +414,24 @@ private fun CategoryRow(
   expanded: Boolean,
   onExpand: (() -> Unit)?,
   onToggle: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   // A partly checked category gets checked, like an unchecked one.
   val toggle = rememberToggleWithHaptic { onToggle() }
   Row(
-    Modifier.fillMaxWidth()
+    modifier.fillMaxWidth()
       .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = { toggle(state != ToggleableState.On) })
       .semantics { stateDescription = stateText }
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
-      .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+      .heightIn(min = 64.dp)
+      .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     CategoryIcon(category)
     Column(Modifier.weight(1f)) {
-      Text(stringResource(category.title()), style = MaterialTheme.typography.bodyLarge)
-      Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(category.title()), style = MaterialTheme.typography.titleMedium)
+      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (onExpand != null) {
       IconButton(onClick = onExpand) {

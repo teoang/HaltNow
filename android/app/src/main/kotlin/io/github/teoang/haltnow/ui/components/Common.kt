@@ -8,13 +8,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -22,51 +24,92 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.BlockEngine
-import io.github.teoang.haltnow.ui.theme.LocalStatusColors
+import io.github.teoang.haltnow.ui.LocalFloatingBarSpace
+import io.github.teoang.haltnow.ui.theme.IconTone
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Every screen's frame: the tinted background is drawn once behind them all, by the activity. */
+@Composable
+fun ScreenScaffold(
+  modifier: Modifier = Modifier,
+  topBar: @Composable () -> Unit = {},
+  bottomBar: @Composable () -> Unit = {},
+  floatingActionButton: @Composable () -> Unit = {},
+  content: @Composable (PaddingValues) -> Unit,
+) {
+  val bar = LocalFloatingBarSpace.current
+  Scaffold(
+    modifier = modifier,
+    topBar = topBar,
+    bottomBar = bottomBar,
+    floatingActionButton = floatingActionButton,
+    containerColor = Color.Transparent,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    // The page goes on under the floating bar, and can scroll past it.
+    content = { p ->
+      content(if (bar == 0.dp) p else PaddingValues(top = p.calculateTopPadding(), bottom = p.calculateBottomPadding() + bar))
+    },
+  )
+}
+
+/** See-through at rest, so the background shape shows; solid once the content scrolls under it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun barColors() = TopAppBarDefaults.topAppBarColors(
+  containerColor = LocalHaltColors.current.navBar.copy(alpha = 0f),
+  scrolledContainerColor = LocalHaltColors.current.navBar,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,62 +118,60 @@ fun BackTopBar(
   /** Null on the screens of the navigation bar: they have no Back arrow. */
   onBack: (() -> Unit)?,
   scroll: TopAppBarScrollBehavior? = null,
-  onTitleClick: (() -> Unit)? = null,
-  titleClickLabel: String? = null,
-  /** Trailing icons placed on the same row as the title (aligned right). */
-  titleActions: (@Composable RowScope.() -> Unit)? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
-  // The screens of the navigation bar use the small bar, like Home: the large one leaves its
+  // The screens of the navigation bar use the small bar: the large one leaves its
   // top row empty there, with no Back arrow to fill it.
   if (onBack == null) {
-    TopAppBar(title = { Text(title, fontWeight = FontWeight.SemiBold) }, actions = actions, scrollBehavior = scroll)
+    TopAppBar(
+      title = { Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 6.dp)) },
+      actions = actions,
+      scrollBehavior = scroll,
+      colors = barColors(),
+    )
     return
   }
   LargeTopAppBar(
-    title = {
-      val titleContent: @Composable () -> Unit = {
-        if (onTitleClick != null) {
-          Row(
-            modifier = Modifier
-              .clip(RoundedCornerShape(8.dp))
-              .clickable(onClickLabel = titleClickLabel, onClick = onTitleClick)
-              .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(
-              Icons.Rounded.Edit,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-          }
-        } else {
-          Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      }
-      if (titleActions != null) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Box(Modifier.weight(1f)) { titleContent() }
-          CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-            Row(verticalAlignment = Alignment.CenterVertically, content = titleActions)
-          }
-        }
-      } else {
-        titleContent()
-      }
-    },
+    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp)) },
     navigationIcon = {
-      IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+      SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp, end = 4.dp))
     },
-    actions = actions,
+    actions = {
+      Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+    },
     scrollBehavior = scroll,
+    colors = barColors(),
   )
+}
+
+/** Only Back and the page's actions: the page shows its own big title below. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TopRow(onBack: () -> Unit, scroll: TopAppBarScrollBehavior, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
+  title = {},
+  navigationIcon = {
+    SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
+  },
+  actions = {
+    Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+  },
+  scrollBehavior = scroll,
+  colors = barColors(),
+)
+
+/** The one floating button of a screen: New profile, Done. */
+@Composable
+fun MainFab(text: String, icon: ImageVector, onClick: () -> Unit) {
+  ExtendedFloatingActionButton(
+    onClick = onClick,
+    shape = FieldShape,
+    containerColor = LocalHaltColors.current.fab,
+    contentColor = LocalHaltColors.current.onFab,
+  ) {
+    // Laid out here: the button's own text slot hides the words from screen readers.
+    Icon(icon, null)
+    Text(text, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+  }
 }
 
 @Composable
@@ -139,44 +180,118 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     text,
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
-    modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+    modifier = modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 8.dp),
   )
 }
 
-/** A rounded group of rows, Material 3 settings style. */
+private val GROUP_GAP = 2.dp
+private val GROUP_OUTER = 28.dp
+private val GROUP_INNER = 8.dp
+
+/** Marks the part of a [Group] that sits on the same card as the row above it. */
+private object SameCard
+
+/** What belongs to the row above it: its waiting change, on the same card. Empty, it takes no room. */
 @Composable
-fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    shape = RoundedCornerShape(24.dp),
-    modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
-  ) { Column(Modifier.padding(vertical = 4.dp)) { content() } }
+fun GroupStatus(content: @Composable () -> Unit) {
+  Layout(content, Modifier.layoutId(SameCard)) { measurables, constraints ->
+    val inner = constraints.copy(minHeight = 0, minWidth = 0, maxWidth = (constraints.maxWidth - 28.dp.roundToPx()).coerceAtLeast(0))
+    val placed = measurables.map { it.measure(inner) }
+    val height = placed.sumOf { it.height }
+    layout(constraints.maxWidth, if (height == 0) 0 else height + 8.dp.roundToPx()) {
+      var y = 0
+      placed.forEach { it.place(14.dp.roundToPx(), y); y += it.height }
+    }
+  }
 }
 
 /**
- * Nested Material 3 card for sub-options that belong to the row above inside a [Group].
- * Indented under the parent row's content so the hierarchy reads at a glance.
+ * A group of rows: each one on its own card, 2 dp apart, with large corners only at the two ends
+ * of the group. One layout pass and no extra composition: the cards are drawn behind the rows, and
+ * each row is clipped to its card.
  */
 @Composable
-fun SubOptions(
-  modifier: Modifier = Modifier,
-  indent: Dp = 56.dp,
-  content: @Composable ColumnScope.() -> Unit,
-) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    shape = RoundedCornerShape(16.dp),
-    modifier = modifier.fillMaxWidth().padding(start = indent, end = 16.dp, top = 2.dp, bottom = 12.dp),
-  ) { Column(Modifier.padding(vertical = 2.dp), content = content) }
+fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val card = LocalHaltColors.current.card
+  // Top and bottom of every card, filled while placing and read while drawing.
+  val cards = remember { mutableStateOf(IntArray(0), neverEqualPolicy()) }
+  Layout(
+    content,
+    modifier.fillMaxWidth().padding(horizontal = 16.dp).drawWithCache {
+      val outer = CornerRadius(GROUP_OUTER.toPx())
+      val inner = CornerRadius(GROUP_INNER.toPx())
+      val edges = cards.value
+      val path = Path()
+      for (i in edges.indices step 2) {
+        val top = if (i == 0) outer else inner
+        val bottom = if (i == edges.size - 2) outer else inner
+        path.addRoundRect(RoundRect(Rect(0f, edges[i].toFloat(), size.width, edges[i + 1].toFloat()), top, top, bottom, bottom))
+      }
+      onDrawBehind { drawPath(path, card) }
+    },
+  ) { measurables, constraints ->
+    val gap = GROUP_GAP.roundToPx()
+    val placed = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+    val same = BooleanArray(placed.size) { measurables[it].layoutId === SameCard }
+    // The card each part is on: a part with no height starts none.
+    val edges = ArrayList<Int>()
+    val y = IntArray(placed.size)
+    var at = 0
+    placed.forEachIndexed { i, p ->
+      if (p.height > 0) {
+        if (same[i] && edges.isNotEmpty()) {
+          y[i] = at
+          at += p.height
+          edges[edges.lastIndex] = at
+        } else {
+          if (edges.isNotEmpty()) at += gap
+          y[i] = at
+          edges += at
+          at += p.height
+          edges += at
+        }
+      }
+    }
+    layout(constraints.maxWidth, at) {
+      cards.value = edges.toIntArray()
+      placed.forEachIndexed { i, p ->
+        if (p.height == 0) {
+          p.place(0, 0)
+        } else {
+          val first = y[i] == 0
+          val last = y[i] + p.height == at
+          val starts = !same[i]
+          val ends = last || edges.contains(y[i] + p.height)
+          val top = if (first) GROUP_OUTER else if (starts) GROUP_INNER else 0.dp
+          val bottom = if (last) GROUP_OUTER else if (ends) GROUP_INNER else 0.dp
+          p.placeWithLayer(0, y[i]) {
+            clip = true
+            shape = RoundedCornerShape(top, top, bottom, bottom)
+          }
+        }
+      }
+    }
+  }
 }
 
 @Composable
-fun SubOptionsDivider(modifier: Modifier = Modifier) {
-  HorizontalDivider(
-    modifier = modifier.padding(horizontal = 16.dp),
-    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-  )
+fun Chevron() = Icon(
+  Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+  null,
+  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+@Composable
+private fun RowScope.RowText(title: String, subtitle: String?, alpha: Float, titleColor: Color = MaterialTheme.colorScheme.onSurface) {
+  Column(Modifier.weight(1f)) {
+    Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor.copy(alpha = alpha))
+    if (subtitle != null) {
+      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+    }
+  }
 }
+
+private fun Modifier.rowPadding() = heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 11.dp)
 
 @Composable
 fun SettingRow(
@@ -184,27 +299,42 @@ fun SettingRow(
   modifier: Modifier = Modifier,
   subtitle: String? = null,
   icon: ImageVector? = null,
+  iconTone: IconTone = LocalHaltColors.current.icons.soft,
   enabled: Boolean = true,
   onClick: (() -> Unit)? = null,
+  /** Off for rows that act right here instead of opening something. */
+  chevron: Boolean = onClick != null,
   trailing: (@Composable () -> Unit)? = null,
 ) {
   Row(
     modifier
       .fillMaxWidth()
       .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
-      .padding(horizontal = 16.dp, vertical = 14.dp),
+      .rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    val alpha = if (enabled) 1f else 0.38f
-    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
-    Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-      if (subtitle != null) {
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+    if (icon != null) LeadIcon(icon, enabled = enabled, tone = iconTone)
+    RowText(title, subtitle, if (enabled) 1f else DISABLED)
+    if (trailing != null || chevron) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        trailing?.invoke()
+        if (chevron) Chevron()
       }
     }
-    trailing?.invoke()
+  }
+}
+
+/** The last row of a list: adds one more to it, or edits it. */
+@Composable
+fun AddRow(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.Add, enabled: Boolean = true, onClick: () -> Unit) {
+  Row(
+    modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick).rowPadding(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    LeadIcon(icon, enabled = enabled, tone = LocalHaltColors.current.icons.strong)
+    RowText(text, null, if (enabled) 1f else DISABLED, MaterialTheme.colorScheme.primary)
   }
 }
 
@@ -217,10 +347,10 @@ fun SwitchSettingRow(
   modifier: Modifier = Modifier,
   subtitle: String? = null,
   icon: ImageVector? = null,
+  iconTone: IconTone = LocalHaltColors.current.icons.soft,
   enabled: Boolean = true,
 ) {
   val toggle = rememberToggleWithHaptic(onCheckedChange)
-  val alpha = if (enabled) 1f else 0.38f
   Row(
     modifier
       .fillMaxWidth()
@@ -230,17 +360,12 @@ fun SwitchSettingRow(
         role = Role.Switch,
         onValueChange = toggle,
       )
-      .padding(horizontal = 16.dp, vertical = 14.dp),
+      .rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
-    Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-      if (subtitle != null) {
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
-      }
-    }
+    if (icon != null) LeadIcon(icon, enabled = enabled, tone = iconTone)
+    RowText(title, subtitle, if (enabled) 1f else DISABLED)
     Switch(checked = checked, onCheckedChange = null, enabled = enabled)
   }
 }
@@ -263,22 +388,17 @@ fun SplitSwitchSettingRow(
   val toggle = rememberToggleWithHaptic(onCheckedChange)
   Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
     Row(
-      Modifier.weight(1f).clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+      Modifier.weight(1f).clickable(onClick = onClick).heightIn(min = 64.dp).padding(start = 14.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(16.dp),
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-      Column(Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        if (subtitle != null) {
-          Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
+      if (icon != null) LeadIcon(icon)
+      RowText(title, subtitle, 1f)
     }
-    VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
     Box(
       Modifier.fillMaxHeight().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggle)
-        .padding(horizontal = 16.dp),
+        .padding(horizontal = 14.dp),
       contentAlignment = Alignment.Center,
     ) { Switch(checked = checked, onCheckedChange = null, enabled = enabled) }
   }
@@ -320,85 +440,60 @@ fun AppIcon(packageName: String, size: Dp = 40.dp) {
   }
 }
 
-/** What a profile's status row shows (#80): at most one indicator, nothing for a profile that is off. */
-enum class StatusLabel { BLOCKING, OUTSIDE_SCHEDULE, OUTSIDE_AREA, PAUSED }
-
 /**
- * The switch says whether a profile is on, so an off profile has no label. [paused]: blocking
- * is suspended for every profile (Vacation Mode, Emergency Mode), which replaces the rest.
+ * The one label a profile that is on can have (#80): it is paused, until when if [text] says so.
+ * Blocking is the solid card, and outside its hours or its places the card is just not solid.
  */
-fun statusLabel(status: BlockEngine.Status, paused: Boolean): StatusLabel? = when {
-  status == BlockEngine.Status.OFF -> null
-  paused -> StatusLabel.PAUSED
-  status == BlockEngine.Status.BLOCKING -> StatusLabel.BLOCKING
-  status == BlockEngine.Status.ON_OUTSIDE_AREA -> StatusLabel.OUTSIDE_AREA
-  else -> StatusLabel.OUTSIDE_SCHEDULE
+@Composable
+fun PausedChip(text: String? = null) {
+  Surface(
+    color = LocalHaltColors.current.neutral,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    shape = RoundedCornerShape(8.dp),
+  ) {
+    Text(
+      text ?: stringResource(R.string.status_paused),
+      style = MaterialTheme.typography.labelMedium,
+      modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+    )
+  }
 }
 
-/** A profile's status (#80): a green "Blocking" chip, a red "Outside schedule" or "Outside area" one, or a grey "Paused". */
+/** How many changes wait inside what a row opens. */
 @Composable
-fun StatusChip(status: BlockEngine.Status, paused: Boolean = false) {
-  val label = statusLabel(status, paused) ?: return
-  val sc = LocalStatusColors.current
-  val (bg, fg, text) = when (label) {
-    StatusLabel.PAUSED -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, R.string.status_paused)
-    StatusLabel.BLOCKING -> Triple(sc.active, sc.onActive, R.string.status_blocking)
-    StatusLabel.OUTSIDE_SCHEDULE -> Triple(sc.outside, sc.onOutside, R.string.status_on_outside)
-    StatusLabel.OUTSIDE_AREA -> Triple(sc.outside, sc.onOutside, R.string.status_outside_area)
-  }
-  Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(8.dp)) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      when (label) {
-        StatusLabel.PAUSED -> {
-          Icon(Icons.Rounded.Pause, null, Modifier.size(14.dp))
-          Box(Modifier.size(4.dp))
-        }
-        StatusLabel.BLOCKING -> {
-          Box(Modifier.size(8.dp).clip(CircleShape).background(fg))
-          Box(Modifier.size(6.dp))
-        }
-        StatusLabel.OUTSIDE_SCHEDULE, StatusLabel.OUTSIDE_AREA -> {}
-      }
-      Text(stringResource(text), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+fun CountBadge(count: Int) {
+  val halt = LocalHaltColors.current
+  Surface(color = halt.waiting, contentColor = halt.onWaiting, shape = CircleShape) {
+    Box(Modifier.defaultMinSize(24.dp, 24.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+      Text(count.toString(), style = MaterialTheme.typography.labelLarge)
     }
   }
 }
 
+/** Numbered step instructions (used in onboarding and guided sheets), as a group of small cards. */
 @Composable
-fun CountBadge(count: Int, color: Color = MaterialTheme.colorScheme.error) {
-  Surface(color = color, contentColor = MaterialTheme.colorScheme.onError, shape = CircleShape) {
-    Text(count.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-  }
-}
-
-/** Numbered step instructions with circular badges (used in onboarding and guided sheets). */
-@Composable
-fun NumberedSteps(
-  steps: List<String>,
-  modifier: Modifier = Modifier,
-  badgeColor: Color = MaterialTheme.colorScheme.primaryContainer,
-  badgeContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-) {
-  Column(modifier) {
+fun NumberedSteps(steps: List<String>, modifier: Modifier = Modifier) {
+  val colors = MaterialTheme.colorScheme
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     steps.forEachIndexed { i, text ->
-      Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-        Surface(
-          color = badgeColor,
-          contentColor = badgeContentColor,
-          shape = CircleShape,
-          modifier = Modifier.size(28.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Text("${i + 1}", style = MaterialTheme.typography.labelLarge)
-          }
-        }
-        Text(
-          text,
-          style = MaterialTheme.typography.bodyLarge,
-          modifier = Modifier.padding(start = 12.dp, top = 2.dp),
-        )
+      Row(
+        Modifier.fillMaxWidth()
+          .background(LocalHaltColors.current.field, groupShape(i, steps.size))
+          .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        StepNumber(i + 1, colors.primary, colors.onPrimary, 30.dp)
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
       }
     }
+  }
+}
+
+@Composable
+fun StepNumber(number: Int, color: Color, contentColor: Color, size: Dp) {
+  Box(Modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
+    Text(number.toString(), style = MaterialTheme.typography.labelLarge, color = contentColor)
   }
 }
 

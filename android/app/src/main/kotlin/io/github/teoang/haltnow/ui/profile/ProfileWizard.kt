@@ -5,32 +5,31 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,9 +37,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
@@ -52,6 +55,11 @@ import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.SubpageStack
+import io.github.teoang.haltnow.ui.components.BigButton
+import io.github.teoang.haltnow.ui.components.BigOutlinedButton
+import io.github.teoang.haltnow.ui.components.ScreenScaffold
+import io.github.teoang.haltnow.ui.components.SquareIconButton
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.util.UUID
 import kotlinx.serialization.json.Json
 
@@ -93,41 +101,42 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   }
   BackHandler(onBack = back)
 
-  Scaffold(
+  ScreenScaffold(
     topBar = {
-      Column {
-        TopAppBar(
-          title = { Text(stringResource(if (dndDisplay) R.string.option_dnd else R.string.new_profile)) },
-          navigationIcon = {
-            if (dndDisplay) {
-              IconButton(onClick = { dndDisplay = false }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
-              }
-            } else {
-              IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
-            }
-          },
-        )
-        if (!dndDisplay) {
-          LinearProgressIndicator(
-            progress = { (index + 1f) / WizardStep.entries.size },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-          )
+      Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 22.dp, top = 8.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        if (dndDisplay) {
+          SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), { dndDisplay = false })
+          Text(stringResource(R.string.option_dnd), style = MaterialTheme.typography.headlineSmall)
+        } else {
+          SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onCancel)
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(stringResource(R.string.new_profile), style = MaterialTheme.typography.titleSmall)
+            StepsBar(index + 1, WizardStep.entries.size)
+          }
         }
       }
     },
     bottomBar = {
-      Surface(tonalElevation = 3.dp) {
+      Surface(color = LocalHaltColors.current.navBar) {
         Row(
           Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           if (dndDisplay) {
-            Spacer(Modifier.weight(1f))
-            Button(onClick = { dndDisplay = false }) { Text(stringResource(R.string.done)) }
+            BigButton(stringResource(R.string.done), { dndDisplay = false })
           } else {
-            TextButton(onClick = back) { Text(stringResource(if (index == 0) R.string.cancel else R.string.back)) }
-            Spacer(Modifier.weight(1f))
+            TextButton(onClick = back, modifier = Modifier.heightIn(min = 56.dp), contentPadding = PaddingValues(horizontal = 24.dp)) {
+              Text(
+                stringResource(if (index == 0) R.string.cancel else R.string.back),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+            val wide = Modifier.weight(1f)
             // One button in the same spot (#39): a light Skip while nothing is chosen, a filled
             // Next once something is.
             val empty = step.skippable && when (step) {
@@ -140,20 +149,24 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
               else -> false
             }
             if (empty) {
-              OutlinedButton(onClick = { index++ }) { Text(stringResource(R.string.skip)) }
+              BigOutlinedButton(stringResource(R.string.skip), { index++ }, wide)
             } else if (step == WizardStep.OPTIONS) {
-              Button(
+              BigButton(
+                stringResource(R.string.create_profile),
                 enabled = profile.name.isNotBlank(),
+                modifier = wide,
                 onClick = {
                   vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim()), state.savedPlaces()))
                   onDone(profile.id)
                 },
-              ) { Text(stringResource(R.string.create_profile)) }
+              )
             } else {
-              Button(
+              BigButton(
+                stringResource(R.string.next),
+                { index++ },
+                wide,
                 enabled = step != WizardStep.NAME || profile.name.isNotBlank(),
-                onClick = { index++ },
-              ) { Text(stringResource(R.string.next)) }
+              )
             }
           }
         }
@@ -172,24 +185,30 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
       val title: @Composable () -> Unit = {
         Text(
           stringResource(s.title),
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.padding(top = 16.dp),
+          style = MaterialTheme.typography.headlineMedium,
+          modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp).semantics { heading() },
         )
       }
-      val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)
+      // The top bar is see-through: the lists start under it instead of scrolling behind it.
+      val belowBar = Modifier.padding(top = padding.calculateTopPadding())
+      val listPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)
       when (s) {
         WizardStep.NAME -> Column(
           Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           title()
-          Text(stringResource(R.string.wizard_name_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            stringResource(R.string.wizard_name_hint),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp),
+          )
           NameEditor(profile, { profile = it })
           EmojiPicker(profile.emoji, { profile = profile.copy(emoji = it) })
         }
-        WizardStep.APPS -> AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed)
-        WizardStep.SITES -> SitesEditor(profile, { profile = it }, listPadding, header = title)
+        WizardStep.APPS -> Box(belowBar) { AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed) }
+        WizardStep.SITES -> Box(belowBar) { SitesEditor(profile, { profile = it }, listPadding, header = title) }
         WizardStep.APP_SECTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 16.dp)) { title() }
           AppSectionsEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
@@ -225,6 +244,20 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           }
         }
       }
+    }
+  }
+}
+
+/** One segment per step, filled up to the current one. */
+@Composable
+private fun StepsBar(done: Int, steps: Int) {
+  val colors = MaterialTheme.colorScheme
+  Row(
+    Modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo(done.toFloat(), 0f..steps.toFloat()) },
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    repeat(steps) { i ->
+      Spacer(Modifier.weight(1f).height(8.dp).background(if (i < done) colors.primary else colors.surfaceContainerHighest, CircleShape))
     }
   }
 }

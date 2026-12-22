@@ -58,6 +58,8 @@ Turning a profile off, unblocking an app, uninstalling with `Prevent bypasses mo
 
 ## Install
 
+You need Android 17 or newer, with the phone in English.
+
 1. Download [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) on your phone and open it.
 2. If Android asks, allow your browser to install apps.
 3. Follow the setup. Updates then arrive inside the app.
@@ -68,31 +70,7 @@ What you block and how you use your phone stay on your phone. There's no account
 
 ## Questions
 
-<details>
-<summary><b>Why does it need Accessibility and "Allow restricted settings"?</b></summary>
-<br>
-Accessibility lets HaltNow see which app or website is open, so it can block it. It doesn't read your messages or what you type. Android asks you to tap <b>Allow restricted settings</b> once because the app doesn't come from the Play Store.
-</details>
-
-<details>
-<summary><b>Why isn't it on the Play Store?</b></summary>
-<br>
-Google Play restricts the same Android features that make HaltNow hard to bypass.
-</details>
-
-<details>
-<summary><b>How do I uninstall it?</b></summary>
-<br>
-In <b>Settings</b>, tap <b>Uninstall HaltNow</b>. If <b>Prevent bypasses mode</b> is on, turn it off first and wait for your delay.
-</details>
-
-<details>
-<summary><b>Which phones does it work on?</b></summary>
-<br>
-Android 17 or newer, with the phone in English. It's built and tested on Pixel phones.
-</details>
-
-The website explains [every permission](https://teoang.github.io/HaltNow/#perm), one by one.
+How the delay works, how to turn a profile off, what each permission is for: the [website answers them all](https://teoang.github.io/HaltNow/#questions).
 
 ## License
 

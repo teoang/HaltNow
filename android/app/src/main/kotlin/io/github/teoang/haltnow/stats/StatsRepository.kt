@@ -71,6 +71,9 @@ class StatsRepository(
     return excluded
   }
 
+  /** How long ago today started, at the start of the day chosen in Settings. */
+  fun elapsedToday(): Long = repo.now().let { it - startOf(today(it)) }
+
   /**
    * Reads today's screen time and unlocks (only what happened since the last call) and returns
    * today's stats, or null without usage access. Saves at most every few minutes, or with [save].

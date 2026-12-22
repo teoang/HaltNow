@@ -677,13 +677,14 @@ class Guard(private val service: GuardService) {
   // ---- Time ----
 
   /**
-   * Today's screen time for Statistics and the ongoing notification, which shows minutes.
+   * Today's screen time and unlocks, for Statistics and the ongoing notification.
    */
   private fun refreshStats(save: Boolean = false) {
     app.scope.launch(Dispatchers.IO) {
       safe {
         val today = app.stats.refreshToday(save)
-        ProtectionService.showScreenTime(service, today?.screenMs)
+        val elapsed = app.stats.elapsedToday()
+        ProtectionService.showToday(service, today?.let { ProtectionService.Today(it.screenMs, it.unlocks, elapsed) })
         // A new day: save the one that just ended in full.
         val day = app.stats.today().toString()
         if (statsDay != null && day != statsDay) app.stats.backfill()

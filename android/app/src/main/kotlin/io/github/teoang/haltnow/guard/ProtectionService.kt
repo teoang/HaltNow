@@ -13,6 +13,7 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.components.Format
+import kotlin.math.roundToInt
 
 /**
  * A foreground service that runs while the accessibility service does (#30). It does no work of
@@ -50,7 +51,7 @@ class ProtectionService : Service() {
   }
 
   private fun enter(type: Int): Boolean = runCatching {
-    startForeground(ID, notification(this, shownMs), type)
+    startForeground(ID, notification(this, shown), type)
     foreground = true
   }.onFailure { Log.w("HaltNow", "Protection service not started", it) }.isSuccess
 
@@ -62,8 +63,8 @@ class ProtectionService : Service() {
   companion object {
     private const val ID = 300
 
-    /** Today's screen time in the notification, null without usage access. */
-    @Volatile private var shownMs: Long? = null
+    /** Today's numbers in the notification, null without usage access. */
+    @Volatile private var shown: Today? = null
 
     // Main thread only: the accessibility service and this service both run there.
     private var instance: ProtectionService? = null
@@ -79,14 +80,14 @@ class ProtectionService : Service() {
     }
 
     /**
-     * Shows today's screen time in the ongoing notification, in rounded minutes: nothing is
-     * posted while the displayed minute stays the same.
+     * Shows today's screen time and unlocks in the ongoing notification: nothing is posted until
+     * the displayed minute or the unlocks change. The averages are as of then.
      */
-    fun showScreenTime(context: Context, ms: Long?) {
-      if (roundedMinutes(ms) == roundedMinutes(shownMs)) return
-      shownMs = ms
+    fun showToday(context: Context, today: Today?) {
+      if (roundedMinutes(today?.screenMs) == roundedMinutes(shown?.screenMs) && today?.unlocks == shown?.unlocks) return
+      shown = today
       if (!GuardService.isEnabled(context)) return
-      runCatching { context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, ms)) }
+      runCatching { context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, today)) }
         .onFailure { Log.w("HaltNow", "Protection notification not updated", it) }
     }
 
@@ -110,7 +111,7 @@ class ProtectionService : Service() {
       if (s != null && foreground) s.stopNow()
     }
 
-    private fun notification(context: Context, screenMs: Long?): Notification {
+    private fun notification(context: Context, today: Today?): Notification {
       val open = PendingIntent.getActivity(
         context, ID, Intent(context, MainActivity::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -118,16 +119,33 @@ class ProtectionService : Service() {
       return Notification.Builder(context, HaltNowApp.CHANNEL_PROTECTION)
         .setSmallIcon(R.drawable.ic_stat_haltnow)
         .setContentTitle(context.getString(R.string.protection_notification_title))
-        .setContentText(screenMs?.let { screenTimeText(context, it) } ?: context.getString(R.string.protection_notification_text))
+        .setContentText(today?.let { text(context, it, short = true) } ?: context.getString(R.string.protection_notification_text))
+        // Closed there is room for the short text only; opened, the whole sentence.
+        .apply { if (today != null) style = Notification.BigTextStyle().bigText(text(context, today, short = false)) }
         .setContentIntent(open)
         .setOngoing(true)
         .setShowWhen(false)
         .build()
     }
 
-    /** Notification text: "2 h 14 min of screen time today", "Less than 1 min of screen time today". */
-    private fun screenTimeText(context: Context, ms: Long): String =
-      if (ms < 30_000) context.getString(R.string.screen_time_today_none)
-      else context.getString(R.string.screen_time_today, Format.hoursMinutes(context, ms))
+    /**
+     * "Screen on 3 h 22 min (19%), unlocked 24 times (1.4/h)", or [short] "3 h 22 min (19%) ·
+     * 24 unlocks (1.4/h)". Both averages are over the day so far.
+     */
+    private fun text(context: Context, today: Today, short: Boolean): String {
+      val time = Format.hoursMinutes(context, today.screenMs)
+      val percent = (today.screenMs * 100.0 / today.elapsedMs.coerceAtLeast(1)).roundToInt().coerceIn(0, 100)
+      val unlocks = context.resources.getQuantityString(
+        if (short) R.plurals.today_unlocks_short else R.plurals.today_unlocks, today.unlocks, today.unlocks,
+      )
+      // Not in the first hour of the day, when a few unlocks would read as dozens an hour.
+      val rate = if (today.unlocks == 0 || today.elapsedMs < HOUR_MS) "" else " " + context.getString(R.string.today_rate, today.unlocks * HOUR_MS.toDouble() / today.elapsedMs)
+      return context.getString(if (short) R.string.today_short else R.string.today_long, time, percent, unlocks + rate)
+    }
+
+    private const val HOUR_MS = 3_600_000L
   }
+
+  /** Today so far: screen time, unlocks, and how long ago the day started. */
+  data class Today(val screenMs: Long, val unlocks: Int, val elapsedMs: Long)
 }

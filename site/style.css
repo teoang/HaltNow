@@ -324,6 +324,7 @@ summary span{flex:1}summary small{display:block;font-size:16px;font-weight:500;c
 summary svg{flex:none;transition:transform .25s}[open]>summary svg{transform:rotate(180deg)}
 details p{padding-bottom:22px;max-width:40em;text-wrap:pretty}
 details p a{text-decoration:underline;text-underline-offset:3px}
+details ul{margin:0;padding:0 0 22px 1.2em;list-style:disc}
 .without{font-weight:600;color:#45543f;margin-top:-12px}
 /* 10. the end */
 #end{background:var(--forest);color:var(--mint);text-align:center;padding-bottom:0}

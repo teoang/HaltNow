@@ -12,52 +12,106 @@
 
 </div>
 
-## How it works
+## Why HaltNow
 
-<img align="right" src=".github/assets/block.webp" width="230" alt="Opening YouTube: HaltNow covers it with a page that says YouTube is blocked">
+App blockers on the Play Store can only go so far.
+
+Android doesn't really give normal apps a way to block other apps, let alone hide Reels or Shorts. The only thing that works well is the accessibility API, which was made for people with disabilities. Google does let blockers use it, but [there's a catch](https://support.google.com/googleplay/android-developer/answer/16558241): they can't use it to stop you from turning them off or uninstalling them, unless it's for parental control or a work phone.
+
+That's a problem, because a blocker you can delete in five seconds is easy to get around.
+
+That's why HaltNow is on GitHub and not on the Play Store.
+
+- **Your data stays with you.** There's no account and no HaltNow server. It only goes online for updates and for the map when you choose a place. Crash reports are off unless you turn them on.
+- **Open source.** Anyone can read the code. You can even [build the app yourself](REPRODUCIBLE_BUILDS.md) and check it's the same one you downloaded.
+
+## Main feature
+
+<img align="right" src=".github/assets/block.webp" width="160" alt="Opening YouTube: HaltNow covers it with a page that says YouTube is blocked">
 
 Most blockers have an off button, and in a weak moment you press it. HaltNow puts time between you and that button.
 
-You choose a `Time delay`, up to 7 days. Then there are three rules:
+That time is the `Time delay`: how long you have to wait before a change that loosens your rules takes effect. You choose it, from a few seconds to 7 days.
 
-| | When you… | HaltNow… |
-|---|---|---|
-| **R1** | make a rule stricter | applies it **at once** |
-| **R2** | make a rule looser | applies it **after your delay** |
-| **R3** | change your mind while waiting | cancels it in one tap |
+Say your delay is 1 hour and you want to unblock YouTube. You make the change in HaltNow, but YouTube stays blocked for another hour, then unblocks by itself. If you change your mind while you wait, you can cancel it.
 
-Turning a profile off, unblocking an app, uninstalling with `Prevent bypasses mode` on: it's always **R2**.
+Making a rule stricter never has to wait. Shortening the delay does, so you can't use that to skip it.
 
 <br clear="right">
 
-## What you can block
+## Features
 
 <img src=".github/assets/screens.webp" width="100%" alt="Five screens: your profiles, days and hours, a change that waits, Dumbphone mode, and the page shown when you try to uninstall">
 
-| | |
-|---|---|
-| **Apps** | Block, limit or allow each one, and choose what happens to all the others |
-| **Categories** | Social media, Video, Games, AI and ten more, each in one tap |
-| **Websites** | A whole site, or only part of it |
-| **Parts of apps** | YouTube Shorts, Instagram Reels, WhatsApp Updates and Communities |
-| **Days, hours, places** | A profile can run at night, on weekdays or only at home |
-| **Daily limits** | Minutes or opens a day, or total screen time |
-| **`Dumbphone mode`** | Only calls, messages and maps, from 15 minutes to 3 hours |
-| **Notifications and sound** | Hide those of blocked apps, stop what they're playing, turn on Do Not Disturb |
-| **New apps** | Blocked until you allow them |
+You put your rules in profiles, like "Work" or "Sleep". Each one has its own apps, times and places.
+
+**What to block**
+
+- **`Apps`:** block an app, limit it or always allow it. You also choose what happens to all the others.
+- **`Categories`:** block a whole group at once, including the apps you install later.
+  - `Social media`
+  - `Video`
+  - `Music & audio`
+  - `Productivity`
+  - `Messaging`
+  - `Forums`
+  - `Browsers`
+  - `News`
+  - `Games`
+  - `Shopping`
+  - `Dating`
+  - `Betting`
+  - `AI`
+  - `Payments`
+- **`Daily limits`:** give an app some minutes a day, or a number of opens. When you've used them up, it's blocked until the next day. You can also give one limit to a whole category, shared by its apps.
+- **`Screen time`:** one limit for the whole phone, all apps together.
+- **`Websites`:** block a site, just one part of it, or everything except the sites you pick.
+- **YouTube:** block `YouTube Shorts`, `YouTube Subscriptions` or both. It works in the app and on the website. The rest of YouTube still works.
+- **Instagram:** block `Instagram Reels`. It works in the app and on the website. The rest of Instagram still works.
+- **WhatsApp:** block `WhatsApp Updates`, `WhatsApp Communities` or both. The rest of WhatsApp still works.
+- **`Apps installed later`:** you can include or exclude the other apps you'll install later. If you include them, they start out blocked.
+
+**When and where**
+
+- **`When`:** pick the days and as many time slots as you need, or keep a profile on all the time.
+- **`Where`:** block only in the places you choose, like the office or the gym, or everywhere except those places.
+
+**Fewer distractions**
+
+- **`Dumbphone mode`:** block everything except calls, messages and maps. You choose for how long, from 15 minutes to 3 hours. You can also start it by holding the app icon.
+- **`Hide notifications from blocked apps`:** they disappear, and come back when the block ends.
+- **`Pause playback`:** a blocked app can't keep playing audio or video in the background.
+- **`Do Not Disturb`:** turn it on while a profile is blocking, with the options you want.
+  - `Allow all notifications`
+  - `Grayscale`
+  - `Keep the screen dark`
+  - `Dim the wallpaper`
+  - `Enable dark theme`
+
+**Taking a break**
+
+- **`Pause`:** stops one profile for a while, then it starts again by itself. Pausing has to wait for your delay.
+- **`Vacation mode`:** stops every profile between two dates, but HaltNow stays protected. Turning it on has to wait for your delay.
+- **`Emergency mode`:** opens everything for up to a minute, then you can't use it again for hours. It's off at first, and turning it on in `Settings` has to wait for your delay.
+- **Calls:** your phone app is never blocked.
+
+**Everything else**
+
+- **`Statistics`:** see your screen time, how often you unlock the phone, what you tried to open and the apps you use most.
+- **`Copy profile`:** start from one you already have instead of doing it all again.
+- **`Backup and restore`:** save your profiles and settings to a file, and load them on another phone.
+- **`Theme`:** light, dark or the same as your phone.
+- **`Mascot`:** choose who keeps you company on `Home` and when something is blocked.
+- **Emoji:** give each profile its own.
+- **Updates:** new versions arrive inside the app.
 
 [Every feature, with things to try](https://teoang.github.io/HaltNow/features.html)
 
-## Hard to get around, safe to live with
+## HaltNow is hard to get around
 
-| | |
-|---|---|
-| **`Prevent bypasses mode`** | Guards the Android settings that could stop, reset or uninstall HaltNow |
-| **`Pause`** | Stops one profile for a while, after your delay (**R2**), then it starts again by itself |
-| **`Vacation mode`** | The same for every profile, between two dates, with the guard still up |
-| **`Emergency mode`** | Opens everything for up to a minute, then makes you wait hours. Optional |
-| **Calls** | Your phone app is never blocked |
-| **Restarts** | Blocks and countdowns are still there |
+- **`Time delay`:** loosening a rule always has to wait.
+- **`Prevent bypasses mode`:** guards the Android settings that could stop, reset or uninstall HaltNow. Turning it off has to wait for your delay.
+- **Restarts:** blocks and countdowns are still there after you restart the phone.
 
 ## Install
 
@@ -67,14 +121,392 @@ You need Android 17 or newer, with the phone in English.
 2. If Android asks, allow your browser to install apps.
 3. Follow the setup. Updates then arrive inside the app: see [what's new](https://teoang.github.io/HaltNow/news.html).
 
-The APK is [reproducible](REPRODUCIBLE_BUILDS.md): anyone can rebuild it from this code and check it's the same file.
+## FAQ
 
-## Questions
+### Using it
 
-- [Using it](https://teoang.github.io/HaltNow/faq.html#stuck)
-- [Phones and installing](https://teoang.github.io/HaltNow/faq.html#phones)
-- [Privacy](https://teoang.github.io/HaltNow/privacy.html#privacy)
-- [Permissions](https://teoang.github.io/HaltNow/privacy.html#perm)
+<details>
+<summary><b>How does the delay work?</b></summary>
+<br>
+
+The `Time delay` is how long you have to wait before a change that loosens your rules takes effect. You choose it, from a few seconds to 7 days.
+
+Say your delay is 1 hour and you want to unblock YouTube. You make the change in HaltNow, but YouTube stays blocked for another hour, then unblocks by itself. If you change your mind while you wait, you can cancel it.
+
+Making a rule stricter never has to wait. Shortening the delay does, so you can't use that to skip it.
+
+</details>
+
+<details>
+<summary><b>What if I want to turn off a profile?</b></summary>
+<br>
+
+Tap its switch. It turns off when your delay is over, and until then you can change your mind in one tap. If you only need a break, `Pause` works the same way, and the profile starts again by itself.
+
+</details>
+
+<details>
+<summary><b>What if I really need a blocked app?</b></summary>
+<br>
+
+Turn on `Emergency mode` before you need it: it adds a button to the block page that opens everything for up to a minute. Then you can't use it again for 1 to 24 hours. You choose both.
+
+</details>
+
+<details>
+<summary><b>What if there's an emergency?</b></summary>
+<br>
+
+You can always make a call: HaltNow never blocks your phone app. Android's Safety app and Settings always open too, except for the few settings that `Prevent bypasses mode` protects.
+
+</details>
+
+<details>
+<summary><b>Yes, but what if I manage to do XYZ and bypass HaltNow?</b></summary>
+<br>
+
+Turn on `Prevent bypasses mode`. Try it, you won't be able to.
+
+</details>
+
+<details>
+<summary><b>Can I get out of a block by restarting the phone?</b></summary>
+<br>
+
+No. When the phone comes back on, your blocks and countdowns are still there.
+
+</details>
+
+<details>
+<summary><b>Which browsers does it work with?</b></summary>
+<br>
+
+- Chrome, also Beta, Dev and Canary
+- Firefox, also Beta
+- Firefox Focus
+- Brave, also Beta
+- Edge
+- Opera
+- Samsung Internet
+- DuckDuckGo
+- Vivaldi
+- Kiwi Browser
+
+While you're blocking a website, HaltNow blocks all the other browsers, so you can't use them to get around it.
+
+</details>
+
+<details>
+<summary><b>Does it work without internet?</b></summary>
+<br>
+
+Yes. HaltNow only goes online to check for updates, and to load the map or look up an address when you choose a place.
+
+</details>
+
+<details>
+<summary><b>Can I use it to control someone else's phone?</b></summary>
+<br>
+
+It's not made for that. There's no password: whoever has the phone can change the rules, they just have to wait for the delay.
+
+</details>
+
+<details>
+<summary><b>I set the delay too long. Now what?</b></summary>
+<br>
+
+You can choose a shorter one, but you have to wait for the current delay first. If your delay is 3 days and you change it to 1 hour, it becomes 1 hour after 3 days.
+
+</details>
+
+<details>
+<summary><b>How do I uninstall it?</b></summary>
+<br>
+
+In `Settings`, tap `Uninstall HaltNow`. If `Prevent bypasses mode` is on, turn it off first and wait for your delay.
+
+</details>
+
+### Phones and installing
+
+<details>
+<summary><b>Which phones does it work on?</b></summary>
+<br>
+
+Android 17 or newer, with the phone in English. It's built and tested on Pixel phones.
+
+</details>
+
+<details>
+<summary><b>Is there an iPhone version?</b></summary>
+<br>
+
+No, only Android.
+
+</details>
+
+<details>
+<summary><b>Why does my phone have to be in English?</b></summary>
+<br>
+
+For now HaltNow only works in English. More languages are on the way.
+
+</details>
+
+<details>
+<summary><b>How do I install it?</b></summary>
+<br>
+
+Download `HaltNow.apk` on your phone and open it. If Android asks, allow your browser to install apps. The setup takes you through the rest.
+
+</details>
+
+<details>
+<summary><b>Can I install it with Advanced Protection on?</b></summary>
+<br>
+
+No. Android's Advanced Protection blocks apps that don't come from the Play Store, and HaltNow is one of them.
+
+</details>
+
+<details>
+<summary><b>Can I move everything to a new phone?</b></summary>
+<br>
+
+Yes, in two ways:
+
+1. With Android's backup: if it's on, your profiles and settings come back when you install HaltNow on the new phone.
+2. With a file: in `Settings`, open `Backup and restore`, save it and load it on the new phone.
+
+Either way, your profiles start off, so you can check them before turning them on.
+
+</details>
+
+<details>
+<summary><b>My blocks stop working after a while. Why?</b></summary>
+<br>
+
+Some phones close apps in the background to save battery, and HaltNow with them. First, check that HaltNow is excluded from battery optimization.
+
+If it still happens, look for your phone on [Don't kill my app](https://dontkillmyapp.com), a site by Urbandroid Team. It explains which settings to change for each brand.
+
+</details>
+
+<details>
+<summary><b>Why isn't it on the Play Store?</b></summary>
+<br>
+
+Because of [Google's rules](https://support.google.com/googleplay/android-developer/answer/16558241). A blocker on the Play Store can't use accessibility to stop you from turning it off or uninstalling it. HaltNow does that when `Prevent bypasses mode` is on, so it's on GitHub instead.
+
+</details>
+
+<details>
+<summary><b>What are beta versions?</b></summary>
+<br>
+
+New versions, earlier, with a few more bugs. Turn them on in `Settings`, under `Updates`.
+
+</details>
+
+### Privacy
+
+<details>
+<summary><b>How can I trust the app?</b></summary>
+<br>
+
+You don't have to. Get your favorite coding agent, install its GitHub plugin, sign in to it, and send your agent this:
+
+> Use the GitHub plugin. Clone this repo only to answer the question below, then delete it: https://github.com/teoang/HaltNow
+>
+> I'd like to use this app, but it asks for many permissions that, according to the developer, are necessary. Can you please explain to me whether that's right?
+
+</details>
+
+<details>
+<summary><b>What leaves my phone?</b></summary>
+<br>
+
+Nothing about how you use it, unless you choose otherwise below. There's no account, no ads and no server of ours. HaltNow goes online to check GitHub for updates, and to load the map or look up an address when you choose a place.
+
+</details>
+
+<details>
+<summary><b>What happens to my location?</b></summary>
+<br>
+
+HaltNow never sends it to us. To find where you are, it uses Google Play services and Google's Location Accuracy, which follow Google's own privacy policy.
+
+If you turn on `Privacy-preserving location`, HaltNow asks Android instead. On many phones, though, Google still provides it.
+
+When you choose a place, the map comes from OpenFreeMap or Esri. What you search for goes to your phone's search service, usually Google.
+
+</details>
+
+<details>
+<summary><b>Is it free?</b></summary>
+<br>
+
+Yes, all of it. There are no ads and nothing to pay for.
+
+</details>
+
+<details>
+<summary><b>How do you make money?</b></summary>
+<br>
+
+This is just a fun side project, and I don't plan to make a living from it.
+
+</details>
+
+<details>
+<summary><b>Can I read the code?</b></summary>
+<br>
+
+Yes, [all of it](https://github.com/teoang/HaltNow). HaltNow is open source under the GPL-3.0 license: you can change it and share your own version, as long as you share its code too.
+
+</details>
+
+<details>
+<summary><b>How do I know the APK comes from that code?</b></summary>
+<br>
+
+From version 0.2.15, you can check it in two ways:
+
+1. Quick: GitHub signs a statement of which code each APK was built from. One command verifies it.
+2. Thorough: rebuild the APK yourself and get the same file, byte by byte. GitHub does this too, after publishing each new version.
+
+[How to do both](REPRODUCIBLE_BUILDS.md)
+
+</details>
+
+<details>
+<summary><b>And the crash reports?</b></summary>
+<br>
+
+Off by default. If you turn on `Help improve HaltNow`, Google Firebase gets crash reports, the features you use and a few numbers, like the length of your delay. Never the names of your apps, websites, places or rules.
+
+</details>
+
+<details>
+<summary><b>What about Android backups?</b></summary>
+<br>
+
+If backup is on in Android, your profiles and settings are saved to your own Google account, like those of other apps. Statistics aren't included. You can turn it off in Android's settings.
+
+</details>
+
+### Permissions
+
+HaltNow only asks for a permission when it needs it, and tells you why.
+
+<details>
+<summary><b>Accessibility</b></summary>
+<br>
+
+HaltNow uses it to see which app or website is open and block it. With `Prevent bypasses mode` on, it also stops anyone from switching off the protection. HaltNow doesn't read your messages or what you type.
+
+HaltNow asks you during setup.
+
+Without it, HaltNow can't block anything.
+
+</details>
+
+<details>
+<summary><b>Allow restricted settings</b></summary>
+<br>
+
+Android asks for it before you can turn on Accessibility, because HaltNow doesn't come from the Play Store. You do it once, in `App info`.
+
+HaltNow asks you during setup, if Android blocks Accessibility.
+
+Without it, you can't turn on Accessibility.
+
+</details>
+
+<details>
+<summary><b>Usage access</b></summary>
+<br>
+
+HaltNow uses it to see how long you spend in each app.
+
+HaltNow asks you during setup.
+
+Without it, daily limits and statistics don't work.
+
+</details>
+
+<details>
+<summary><b>Battery optimization</b></summary>
+<br>
+
+HaltNow uses it to keep running in the background. Android can stop apps to save battery, and this tells it to leave HaltNow alone.
+
+HaltNow asks you during setup.
+
+Without it, Android may stop HaltNow now and then, and your blocks with it.
+
+</details>
+
+<details>
+<summary><b>Notifications</b></summary>
+<br>
+
+HaltNow uses it to show you countdowns, today's screen time and new updates.
+
+HaltNow asks you during setup.
+
+Without it, your blocks still work, but you don't see any of that.
+
+</details>
+
+<details>
+<summary><b>Notification access</b></summary>
+<br>
+
+HaltNow uses it to hide notifications from blocked apps, pause what's playing and turn on Do Not Disturb. All of it happens on your phone.
+
+HaltNow asks you when you turn on one of those options.
+
+Without it, those three options don't work.
+
+</details>
+
+<details>
+<summary><b>Location, all the time</b></summary>
+<br>
+
+HaltNow uses it to know when you get to one of your places, even with the screen off. Your location is never sent to us.
+
+HaltNow asks you when you add a place.
+
+Without it, places don't work, but everything else does.
+
+</details>
+
+<details>
+<summary><b>Device admin</b></summary>
+<br>
+
+HaltNow uses it to stop Android from uninstalling it. That's all: it can't lock or erase your phone.
+
+HaltNow asks you when you turn on `Prevent bypasses mode`.
+
+Without it, HaltNow is easier to uninstall, but everything else works.
+
+</details>
+
+<details>
+<summary><b>Install unknown apps</b></summary>
+<br>
+
+HaltNow uses it to install its own updates, which it downloads from GitHub.
+
+HaltNow asks you when you install the first update.
+
+Without it, you have to update by hand.
+
+</details>
 
 ## License
 

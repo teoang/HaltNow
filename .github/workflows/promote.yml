@@ -38,6 +38,10 @@ jobs:
           [ -n "$TAG" ] || { echo "No beta to promote"; exit 1; }
           [ "$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)" = "true" ] \
             || { echo "$TAG is not a beta"; exit 1; }
+          # A mistyped version must not bring everyone back to an old one.
+          STABLE=$(gh release view --json tagName -q .tagName)
+          [ "$(printf '%s\n' "$STABLE" "$TAG" | sort -V | tail -1)" = "$TAG" ] \
+            || { echo "$TAG is older than the stable release, $STABLE"; exit 1; }
           # The notes written by hand on the beta stay as they are.
           gh release edit "$TAG" \
             --title "HaltNow ${TAG#v}" \

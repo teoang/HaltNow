@@ -108,18 +108,18 @@ kotlin {
   jvmToolchain(21)
 }
 
-/** Puts the repo's LICENSE.md in the APK assets, shown by About → License. */
+/** Puts the repo's license files in the APK assets, shown by About → License. */
 abstract class CopyLicense : DefaultTask() {
-  @get:InputFile abstract val license: RegularFileProperty
+  @get:InputFiles abstract val licenses: ConfigurableFileCollection
   @get:OutputDirectory abstract val outDir: DirectoryProperty
 
   @TaskAction fun run() {
-    license.get().asFile.copyTo(outDir.file("LICENSE.md").get().asFile, overwrite = true)
+    licenses.forEach { it.copyTo(outDir.file(it.name).get().asFile, overwrite = true) }
   }
 }
 
 val copyLicense = tasks.register<CopyLicense>("copyLicense") {
-  license.set(rootProject.layout.projectDirectory.file("../LICENSE.md"))
+  licenses.from(repoRoot.resolve("LICENSE-EXCEPTIONS.md"), repoRoot.resolve("LICENSE.md"))
 }
 
 // google-services.json only knows the release package: dev builds (".dev") get no Firebase

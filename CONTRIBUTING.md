@@ -9,9 +9,7 @@ Thanks for wanting to help! Bug reports, translations, fixes and ideas are all w
 
 ## License of the code
 
-HaltNow is **source-available, not open source**. It is published under the [PolyForm Strict License 1.0.0](LICENSE.md): you can read the code and use the app for noncommercial purposes, but you can't distribute the software or modified versions of it.
-
-As an exception, you may fork and modify the code **only to prepare a contribution** to this repository.
+HaltNow is **open source** under the [GNU GPL 3.0](LICENSE.md), with a few [additional terms](LICENSE-EXCEPTIONS.md): a permission to combine it with the Google libraries it uses, and another name and icon for modified versions. Your contribution is published under the same terms.
 
 ## Contributor terms
 

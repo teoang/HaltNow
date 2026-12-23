@@ -94,7 +94,7 @@ fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
       Group {
         SettingRow(
           stringResource(R.string.about_license),
-          subtitle = "PolyForm Strict 1.0.0",
+          subtitle = "GPL-3.0",
           icon = Icons.Rounded.Gavel,
           onClick = { sheet = Sheet.LICENSE },
         )
@@ -110,7 +110,14 @@ fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
       value = when (s) {
         Sheet.NOTES -> null
         Sheet.LICENSE -> withContext(Dispatchers.IO) {
-          runCatching { context.assets.open("LICENSE.md").use { it.readBytes().decodeToString() } }.getOrDefault("")
+          runCatching {
+            listOf("LICENSE-EXCEPTIONS.md", "LICENSE.md").joinToString("\n\n") { name ->
+              context.assets.open(name).use { it.readBytes().decodeToString() }
+            }
+              // The GPL text comes with fixed-width lines: let paragraphs wrap on the phone instead.
+              .replace(Regex("(?m)^ +"), "")
+              .replace(Regex("(?<=\\S)\n(?=\\S)"), " ")
+          }.getOrDefault("")
         }
         Sheet.PRIVACY -> privacy
       }

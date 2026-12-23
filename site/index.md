@@ -7,7 +7,7 @@ Most blockers have an off button, and in a weak moment you press it. HaltNow put
 - Platform: Android 17 or newer, with the phone in English. Built and tested on Pixel phones.
 - Price: free, with no ads and no account.
 - Where to get it: an APK on GitHub. It is not on the Play Store.
-- License: source-available, PolyForm Strict 1.0.0. You can read and use the code, not redistribute it or release modified versions.
+- License: open source, GPL-3.0. You can use, change and share it; if you share your own version, share its code too, with another name and icon.
 - Privacy: no server of its own. Crash reports and usage numbers are off by default.
 
 ## How it works
@@ -146,7 +146,7 @@ This is just a fun side project, and I don’t plan to make a living from it.
 
 #### Can I read the code?
 
-Yes, [all of it](https://github.com/teoang/HaltNow). The PolyForm Strict license lets you read and use it, not redistribute it or release modified versions.
+Yes, [all of it](https://github.com/teoang/HaltNow). HaltNow is open source under the GPL-3.0 license: you can change it and share your own version, as long as you share its code too.
 
 #### How do I know the APK comes from that code?
 
@@ -255,5 +255,5 @@ Without it, you update by hand.
 - [What’s new](https://teoang.github.io/HaltNow/news.html): the latest versions, betas included
 - [Full release notes](https://github.com/teoang/HaltNow/blob/main/CHANGELOG.md): every version
 - [Download the latest APK](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk)
-- [License](https://github.com/teoang/HaltNow/blob/main/LICENSE.md): PolyForm Strict 1.0.0
+- [License](https://github.com/teoang/HaltNow/blob/main/LICENSE.md): GPL-3.0
 - [Report a problem](https://github.com/teoang/HaltNow/issues)

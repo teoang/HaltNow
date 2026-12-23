@@ -78,6 +78,6 @@ The APK is [reproducible](REPRODUCIBLE_BUILDS.md): anyone can rebuild it from th
 
 ## License
 
-HaltNow is source-available under the [PolyForm Strict License 1.0.0](LICENSE.md): you can read it and use it, not redistribute it or release modified versions. Fonts and emoji are listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
+HaltNow is open source under the [GNU GPL 3.0](LICENSE.md), with a few [additional terms](LICENSE-EXCEPTIONS.md): you can use, change and share it. If you share your own version, share its code under the same license and give it another name and icon. Fonts and emoji are listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Found a bug? [Open an issue](https://github.com/teoang/HaltNow/issues). Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).

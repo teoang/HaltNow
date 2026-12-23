@@ -528,7 +528,7 @@
   <string name="banner_pinned_hint">This app is pinned. To unpin it, swipe up and hold, or touch and hold Back and Overview.</string>
     <string name="banner_ok">OK</string>
     <string name="banner_ok_countdown">OK (%1$d)</string>
-    <string name="banner_emergency">Emergency mode (%1$d s)</string>
+    <string name="banner_emergency">Emergency mode</string>
     <string name="banner_emergency_cooldown">Emergency mode · %1$s left</string>
     <string name="banner_open_profile">Open %1$s</string>
     <string name="banner_open_app">Open HaltNow</string>

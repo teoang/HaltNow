@@ -173,7 +173,7 @@ private val Brown = Color(0xFF6E3900)
 /** The warnings: full colors, so that no wallpaper, not even an orange or a red one, hides them. */
 private val Orange = Color(0xFFFFBF78)
 private val OnOrange = Color(0xFF3A1C00)
-private val Red = Color(0xFFBA1A1A)
+internal val Red = Color(0xFFBA1A1A)
 
 /** Too close to tell apart when one is a card on the other. */
 private fun near(a: Color, b: Color): Boolean {

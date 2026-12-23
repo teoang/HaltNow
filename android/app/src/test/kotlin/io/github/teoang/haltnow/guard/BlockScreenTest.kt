@@ -1,5 +1,11 @@
 package io.github.teoang.haltnow.guard
 
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -50,6 +56,28 @@ class BlockScreenTest {
     assertEquals(1, closed)
   }
 
+  @Test fun `turning the phone does not restart the countdown`() {
+    var closed = 0
+    var turned by mutableStateOf(false)
+    compose.mainClock.autoAdvance = false
+    compose.setContent {
+      val upright = LocalConfiguration.current
+      val sideways = Configuration(upright).apply { screenWidthDp = 900; screenHeightDp = 400 }
+      CompositionLocalProvider(LocalConfiguration provides if (turned) sideways else upright) {
+        BannerScreen(Banner.Protected, onClose = { closed++ }, onOpenProfile = {})
+      }
+    }
+    compose.mainClock.advanceTimeByFrame()
+    compose.mainClock.advanceTimeBy(2_000)
+    compose.onNodeWithText("OK (3)").assertExists()
+    turned = true
+    compose.mainClock.advanceTimeByFrame()
+    compose.mainClock.advanceTimeByFrame()
+    compose.onNodeWithText("OK (3)").assertExists()
+    compose.mainClock.advanceTimeBy(3_000)
+    assertEquals(1, closed)
+  }
+
   @Test fun `#74 pinned banner has no OK button and does not auto-confirm`() {
     var closed = 0
     val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"), pinned = true)
@@ -72,10 +100,10 @@ class BlockScreenTest {
         onClose = {},
         onOpenProfile = {},
         autoConfirmSeconds = 0,
-        emergency = EmergencyBannerAction(durationSeconds = 30, cooldownLeftMs = 0L, onActivate = { activated++ }),
+        emergency = EmergencyBannerAction(cooldownLeftMs = 0L, onActivate = { activated++ }),
       )
     }
-    compose.onNodeWithText("Emergency mode (30 s)").assertIsEnabled().performClick()
+    compose.onNodeWithText("Emergency mode").assertIsEnabled().performClick()
     assertEquals(1, activated)
   }
 
@@ -89,7 +117,6 @@ class BlockScreenTest {
         onOpenProfile = {},
         autoConfirmSeconds = 0,
         emergency = EmergencyBannerAction(
-          durationSeconds = 30,
           cooldownLeftMs = 2 * 3_600_000L,
           onActivate = { activated++ },
         ),

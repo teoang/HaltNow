@@ -59,6 +59,7 @@ class Guard(private val service: GuardService) {
   private val installed = app.installedApps
   private val handler = Handler(Looper.getMainLooper())
   private val overlay = OverlayHost(service)
+  private val emergencyFrame = EmergencyFrame(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
   private val alwaysAllowed: Set<String> get() = installed.alwaysAllowed()
@@ -110,6 +111,7 @@ class Guard(private val service: GuardService) {
             refreshStats(save = true)
             handler.removeCallbacks(placesTick)
             handler.removeCallbacks(dumbphoneMinute)
+            emergencyFrame.hide()
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
@@ -197,6 +199,7 @@ class Guard(private val service: GuardService) {
     handler.removeCallbacks(limitCheck)
     repo.flushUsage()
     overlay.destroy()
+    emergencyFrame.hide()
     anti.stop()
     app.places.stop()
   }
@@ -228,6 +231,7 @@ class Guard(private val service: GuardService) {
     recheck()
     handler.post(placesTick)
     showDumbphoneTime()
+    showEmergencyFrame()
   }
 
   /** Checks what is on screen without waiting for its next event. */
@@ -243,6 +247,7 @@ class Guard(private val service: GuardService) {
     refreshStats()
     handler.post(placesTick)
     showDumbphoneTime()
+    showEmergencyFrame()
   }
 
   private fun showDumbphoneTime() {
@@ -251,6 +256,11 @@ class Guard(private val service: GuardService) {
     DumbphoneLiveUpdate.sync(service, repo.state.value, now)
     val end = repo.state.value.activeQuickBlock(now)?.endsAt ?: return
     if (isScreenOn()) handler.postDelayed(dumbphoneMinute, (end - now - 1) % 60_000 + 1)
+  }
+
+  /** Never over a banner: a protected screen is covered during Emergency mode too. */
+  private fun showEmergencyFrame() {
+    if (overlay.isShown || !isScreenOn()) emergencyFrame.hide() else emergencyFrame.sync(repo.state.value)
   }
 
   private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
@@ -565,7 +575,6 @@ class Guard(private val service: GuardService) {
     val now = repo.now()
     val emergency = if (b is Banner.Blocked && state.settings.emergencyModeEnabled) {
       EmergencyBannerAction(
-        durationSeconds = state.settings.emergencyDurationSeconds,
         cooldownLeftMs = state.emergencyCooldownLeft(now),
         onActivate = {
           safe {
@@ -590,6 +599,7 @@ class Guard(private val service: GuardService) {
         onColor = { overlay.coverColor = it },
       )
     }
+    showEmergencyFrame()
     // Felt once per banner (#37): a firm click for a block, a stronger double buzz for a bypass attempt.
     if (fresh) {
       triggerBannerFeedback(
@@ -607,6 +617,7 @@ class Guard(private val service: GuardService) {
     if ((banner as? Banner.Blocked)?.pinned == true && isPinned()) return
     banner = null
     overlay.hide()
+    showEmergencyFrame()
     // If something blocked is still in front (Home didn't work), block it again.
     handler.postDelayed({ safe { anti.recheck(); evaluate() } }, 150)
   }

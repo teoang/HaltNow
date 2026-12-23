@@ -1,0 +1,188 @@
+package io.github.teoang.haltnow.guard
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.RoundedCorner
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import androidx.compose.ui.graphics.toArgb
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.ui.theme.Red
+
+/**
+ * While Emergency mode is on: a blinking red line around the screen and a pill with the seconds left, over
+ * any app. It only draws: every touch goes to the app underneath. The window exists only while it
+ * is shown, and it takes itself away when the time is over, whatever else happens.
+ */
+class EmergencyFrame(private val context: Context, private val now: () -> Long) {
+
+  private val wm = context.getSystemService(WindowManager::class.java)
+  private var endsAt = 0L
+
+  internal var view: FrameView? = null
+    private set
+
+  private val tick = Runnable { update() }
+
+  /** Shows, updates or removes the frame for [state]. */
+  fun sync(state: AppState) {
+    val e = state.emergency
+    if (e == null || !state.inEmergency(now())) return hide()
+    endsAt = e.endsAt
+    if (view == null) {
+      val v = FrameView(context)
+      try {
+        wm.addView(v, params())
+        view = v
+      } catch (_: Exception) {
+        // The service is going away.
+        return
+      }
+    }
+    update()
+  }
+
+  fun hide() {
+    val v = view ?: return
+    view = null
+    v.removeCallbacks(tick)
+    try {
+      wm.removeViewImmediate(v)
+    } catch (_: Exception) {}
+  }
+
+  private fun update() {
+    val v = view ?: return
+    v.removeCallbacks(tick)
+    val left = endsAt - now()
+    if (left <= 0) return hide()
+    // Rounded up: it starts from the full duration, and 1 is the last one shown.
+    v.text = context.getString(R.string.emergency_duration_value, ((left + 999) / 1000).toInt())
+    v.postDelayed(tick, (left - 1) % 1000 + 1)
+  }
+
+  private fun params() = WindowManager.LayoutParams(
+    WindowManager.LayoutParams.MATCH_PARENT,
+    WindowManager.LayoutParams.MATCH_PARENT,
+    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+      WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+      WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+      WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+    PixelFormat.TRANSLUCENT,
+  ).apply {
+    gravity = Gravity.TOP or Gravity.START
+    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    fitInsetsTypes = 0
+    windowAnimations = 0
+    title = "HaltNow Emergency mode"
+  }
+
+  /** A plain view: nothing here is worth starting Compose for. */
+  internal class FrameView(context: Context) : View(context) {
+
+    var text = ""
+      set(value) {
+        if (field == value) return
+        field = value
+        invalidate()
+      }
+
+    private val dp = resources.displayMetrics.density
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = LINE_DP * dp
+      color = Red.toArgb()
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Red.toArgb() }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.WHITE
+      textAlign = Paint.Align.CENTER
+      textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics)
+      typeface = resources.getFont(R.font.google_sans_flex)
+      fontVariationSettings = "'wght' 600"
+      // Digits of the same width: the pill doesn't wobble every second.
+      fontFeatureSettings = "tnum"
+    }
+    private val outline = Path()
+    private var top = 0
+
+    /** Only the line blinks, slowly: the seconds in the pill stay easy to read. */
+    private val blink = ValueAnimator.ofInt(255, BLINK_MIN_ALPHA).apply {
+      duration = BLINK_MS
+      repeatCount = ValueAnimator.INFINITE
+      repeatMode = ValueAnimator.REVERSE
+      addUpdateListener {
+        line.alpha = it.animatedValue as Int
+        invalidate()
+      }
+    }
+
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    override fun onAttachedToWindow() {
+      super.onAttachedToWindow()
+      // With animations off on the phone, the line stays still and solid.
+      if (ValueAnimator.areAnimatorsEnabled()) blink.start()
+    }
+
+    override fun onDetachedFromWindow() {
+      blink.cancel()
+      super.onDetachedFromWindow()
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+      layOut(insets)
+      return super.onApplyWindowInsets(insets)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+      layOut(rootWindowInsets)
+    }
+
+    private fun layOut(insets: WindowInsets?) {
+      top = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())?.top ?: 0
+      val half = line.strokeWidth / 2
+      // The line follows the corners of the screen itself.
+      fun radius(position: Int) = ((insets?.getRoundedCorner(position)?.radius ?: 0) - half).coerceAtLeast(0f)
+      val tl = radius(RoundedCorner.POSITION_TOP_LEFT)
+      val tr = radius(RoundedCorner.POSITION_TOP_RIGHT)
+      val br = radius(RoundedCorner.POSITION_BOTTOM_RIGHT)
+      val bl = radius(RoundedCorner.POSITION_BOTTOM_LEFT)
+      outline.reset()
+      outline.addRoundRect(
+        half, half, width - half, height - half,
+        floatArrayOf(tl, tl, tr, tr, br, br, bl, bl),
+        Path.Direction.CW,
+      )
+      invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+      canvas.drawPath(outline, line)
+      val m = label.fontMetrics
+      val h = m.descent - m.ascent + 2 * 6 * dp
+      val w = label.measureText(text) + 2 * 16 * dp
+      val x = width / 2f
+      val y = top + 6 * dp
+      canvas.drawRoundRect(x - w / 2, y, x + w / 2, y + h, h / 2, h / 2, fill)
+      canvas.drawText(text, x, y + 6 * dp - m.ascent, label)
+    }
+
+    private companion object {
+      const val LINE_DP = 5f
+      const val BLINK_MS = 900L
+      const val BLINK_MIN_ALPHA = 30
+    }
+  }
+}

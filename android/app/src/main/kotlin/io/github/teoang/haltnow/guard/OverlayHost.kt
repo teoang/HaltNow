@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.guard
 
 import android.accessibilityservice.AccessibilityService
+import android.content.pm.ActivityInfo
 import android.graphics.PixelFormat
 import android.os.Bundle
 import android.os.VibrationAttributes
@@ -60,6 +61,10 @@ class OverlayHost(private val service: AccessibilityService) {
   // 1 px, not 0: a window brought back from zero size is never drawn again.
   private val parked = params(1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
   private val covering = params(WindowManager.LayoutParams.MATCH_PARENT, 0)
+  /** [covering], but turning with the phone and not with what is behind it. See [turnWithPhone]. */
+  private val turning = params(WindowManager.LayoutParams.MATCH_PARENT, 0).apply {
+    screenOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+  }
   private var opaque = false
 
   /**
@@ -151,6 +156,7 @@ class OverlayHost(private val service: AccessibilityService) {
     fill()
     try {
       h.setBackgroundColor(coverColor)
+      if (!opaque) turnWithPhone(h)
       wm.updateViewLayout(h, if (opaque) aboveNavigationBar() else covering)
       this.opaque = opaque
       if (!isShown) {
@@ -167,6 +173,22 @@ class OverlayHost(private val service: AccessibilityService) {
         this.content = content
       }
     } catch (_: Exception) {}
+  }
+
+  /**
+   * Most Home screens are portrait only: with the phone held sideways, the banner would turn with
+   * them and lie on its side. Turning the screen takes time, so it is asked for only once the
+   * cover has been drawn: the block never waits for it.
+   */
+  private fun turnWithPhone(h: FrameLayout) {
+    h.viewTreeObserver.registerFrameCommitCallback {
+      h.post {
+        if (!isShown || opaque || h !== host) return@post
+        try {
+          wm.updateViewLayout(h, turning)
+        } catch (_: Exception) {}
+      }
+    }
   }
 
   /** A vibration from the cover, following the phone's touch vibration setting (#37). */

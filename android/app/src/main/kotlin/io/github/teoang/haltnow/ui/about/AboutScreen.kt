@@ -52,7 +52,10 @@ import io.github.teoang.haltnow.ui.startActivitySafely
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Sheet { NOTES, LICENSE, PRIVACY }
+/** The Privacy page of the website: the only place where the privacy text is written. */
+private const val PRIVACY_URL = "https://teoang.github.io/HaltNow/privacy.html"
+
+private enum class Sheet { NOTES, LICENSE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,32 +101,27 @@ fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
           icon = Icons.Rounded.Gavel,
           onClick = { sheet = Sheet.LICENSE },
         )
-        SettingRow(stringResource(R.string.about_privacy), icon = Icons.Rounded.PrivacyTip, onClick = { sheet = Sheet.PRIVACY })
+        SettingRow(stringResource(R.string.about_privacy), icon = Icons.Rounded.PrivacyTip, onClick = { open(PRIVACY_URL) })
       }
     }
   }
 
   if (sheet == Sheet.NOTES) WhatsNewSheet(vm, onDismiss = { sheet = null })
-  sheet?.takeIf { it != Sheet.NOTES }?.let { s ->
-    val privacy = stringResource(R.string.privacy_text)
-    val text by produceState<String?>(null, s) {
-      value = when (s) {
-        Sheet.NOTES -> null
-        Sheet.LICENSE -> withContext(Dispatchers.IO) {
-          runCatching {
-            listOf("LICENSE-EXCEPTIONS.md", "LICENSE.md").joinToString("\n\n") { name ->
-              context.assets.open(name).use { it.readBytes().decodeToString() }
-            }
-              // The GPL text comes with fixed-width lines: let paragraphs wrap on the phone instead.
-              .replace(Regex("(?m)^ +"), "")
-              .replace(Regex("(?<=\\S)\n(?=\\S)"), " ")
-          }.getOrDefault("")
-        }
-        Sheet.PRIVACY -> privacy
+  if (sheet == Sheet.LICENSE) {
+    val text by produceState<String?>(null) {
+      value = withContext(Dispatchers.IO) {
+        runCatching {
+          listOf("LICENSE-EXCEPTIONS.md", "LICENSE.md").joinToString("\n\n") { name ->
+            context.assets.open(name).use { it.readBytes().decodeToString() }
+          }
+            // The GPL text comes with fixed-width lines: let paragraphs wrap on the phone instead.
+            .replace(Regex("(?m)^ +"), "")
+            .replace(Regex("(?<=\\S)\n(?=\\S)"), " ")
+        }.getOrDefault("")
       }
     }
     HaltSheet(
-      title = stringResource(if (s == Sheet.LICENSE) R.string.about_license else R.string.about_privacy),
+      title = stringResource(R.string.about_license),
       onDismiss = { sheet = null },
       confirm = stringResource(R.string.close),
       other = null,

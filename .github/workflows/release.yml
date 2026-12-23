@@ -1,6 +1,7 @@
 name: Release
 
-# Every push to main builds a signed APK and publishes it as a beta (a GitHub pre-release).
+# Every push to main builds a signed APK, checks that its public source gives the same one, and
+# publishes it as a beta (a GitHub pre-release).
 # promote.yml turns a tested beta into the stable release, without rebuilding it.
 # The in-app updater and the README button both download the asset named HaltNow.apk;
 # the README button follows the stable release only.
@@ -16,22 +17,17 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      # For the attestation: GitHub's proof of which workflow is asking, and saving the result.
-      id-token: write
-      attestations: write
     outputs:
-      version: ${{ steps.publish.outputs.version }}
+      version: ${{ steps.version.outputs.version }}
     env:
       HALTNOW_BUILD_NUMBER: ${{ github.run_number }}
     defaults:
@@ -75,39 +71,65 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk HaltNow.apk
           rm -f "$RUNNER_TEMP/release.jks"
 
-      # GitHub's signed statement that this APK came out of this workflow, from this commit.
-      # Before publishing: a release never goes out without one.
-      - name: Attest where the APK was built
-        uses: actions/attest@v4
-        with:
-          subject-path: android/HaltNow.apk
-
-      - name: Publish release
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Read the version
+        id: version
         run: |
           MAJOR=$(grep '^major=' version.properties | cut -d= -f2)
           MINOR=$(grep '^minor=' version.properties | cut -d= -f2)
           RUN_OFFSET=$(grep '^runOffset=' version.properties | cut -d= -f2)
           PATCH=$(( HALTNOW_BUILD_NUMBER - RUN_OFFSET ))
           [ "$PATCH" -ge 0 ] || PATCH=0
-          VERSION="${MAJOR}.${MINOR}.${PATCH}"
-          TAG="v${VERSION}"
+          echo "version=${MAJOR}.${MINOR}.${PATCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Set the APK aside
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: android/HaltNow.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # Rebuilds the APK from its public source on clean machines: if one differs, nothing is published.
+  verify:
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      artifact: apk
+
+  release:
+    needs: [build, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For the attestation: GitHub's proof of which workflow is asking, and saving the result.
+      id-token: write
+      attestations: write
+    steps:
+      - name: Get the verified APK
+        uses: actions/download-artifact@v8
+        with:
+          name: apk
+
+      # GitHub's signed statement that this APK came out of this workflow, from this commit.
+      # Before publishing: a release never goes out without one.
+      - name: Attest where the APK was built
+        uses: actions/attest@v4
+        with:
+          subject-path: HaltNow.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
           # No notes from commits: they are written in CHANGELOG.md, and changelog.yml copies them here.
-          gh release create "$TAG" HaltNow.apk \
+          gh release create "v$VERSION" HaltNow.apk \
             --title "HaltNow ${VERSION} beta" \
             --notes "" \
             --target "$GITHUB_SHA" \
             --prerelease \
             --latest=false
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-  # Rebuilds the beta from its public source on a clean machine: red if it isn't the same APK.
-  verify:
-    needs: release
-    permissions:
-      contents: read
-    uses: ./.github/workflows/verify.yml
-    with:
-      version: ${{ needs.release.outputs.version }}

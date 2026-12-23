@@ -4,7 +4,7 @@ The code of HaltNow is public, and you can check that the APK you install was bu
 
 ## Who checks it
 
-- **GitHub, on every beta.** After publishing it, the [`Release`](https://github.com/teoang/HaltNow/actions/workflows/release.yml) workflow rebuilds it on a second, clean machine that has no signing key and no secrets. If the two files differ, the run turns red. A stable release is the same file as the beta it comes from.
+- **GitHub, on every beta.** Before publishing it, the [`Release`](https://github.com/teoang/HaltNow/actions/workflows/release.yml) workflow rebuilds it on three clean machines that have no signing key and no secrets. If one of them gets a different file, the beta isn't published. A stable release is the same file as the beta it comes from.
 - **You.** The same script runs on your computer.
 
 ## Quick check: where the APK was built

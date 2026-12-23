@@ -111,6 +111,7 @@ def main():
     parser = argparse.ArgumentParser(description="Check that a HaltNow release was built from its public source.")
     parser.add_argument("version", help="release to check, e.g. 0.2.15")
     parser.add_argument("--apk", type=Path, help="check this APK instead of downloading the release's")
+    parser.add_argument("--commit", help="build this commit instead of the release's tag, before it is published")
     parser.add_argument("--keep", type=Path, help="copy the rebuilt, unsigned APK here")
     args = parser.parse_args()
     version = args.version.removeprefix("v")
@@ -138,8 +139,11 @@ def main():
             sys.exit(f"Not signed with HaltNow's key: {signers}")
 
         source = tmp / "source"
-        subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1",
-                        "--branch", f"v{version}", REPO, str(source)], check=True)
+        source.mkdir()
+        wanted = args.commit or f"refs/tags/v{version}"
+        for step in (["init", "--quiet"], ["fetch", "--quiet", "--depth", "1", REPO, wanted],
+                     ["-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"]):
+            subprocess.run(["git", "-C", str(source), *step], check=True)
         commit = output("git", "-C", str(source), "rev-parse", "HEAD").strip()
         print(f"Building {version} from commit {commit}", flush=True)
         project = source / "android"

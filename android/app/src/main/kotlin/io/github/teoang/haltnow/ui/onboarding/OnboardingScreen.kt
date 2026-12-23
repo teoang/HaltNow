@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -60,6 +64,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +76,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -90,6 +98,7 @@ import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.components.SheetShape
 import io.github.teoang.haltnow.ui.components.groupShape
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.statusBarIcons
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
@@ -296,6 +305,7 @@ internal fun OnboardingContent(
   }
   val currentIndex = visibleSteps.indexOf(step).coerceAtLeast(0)
 
+  val sideways = isSideways()
   fun nextStep() {
     val next = visibleSteps.getOrNull(currentIndex + 1) ?: return
     if (next == OnboardingStep.LANGUAGE && status.english) {
@@ -455,6 +465,7 @@ internal fun OnboardingContent(
           OnboardingStep.DELAY -> Page(
             scene = DelayScene,
             title = stringResource(R.string.onb_delay_title),
+            aboveButtons = if (sideways) ({ DelayPicker(delay, { delay = it }, Modifier.padding(bottom = 12.dp), low = true) }) else null,
             body = stringResource(R.string.onb_delay_body),
             primary = stringResource(R.string.next),
             onPrimary = ::nextStep,
@@ -472,12 +483,12 @@ internal fun OnboardingContent(
                 Text(stringResource(R.string.onb_delay_warning), style = MaterialTheme.typography.bodyMedium)
               }
             }
-            DelayPicker(delay, { delay = it })
+            if (!sideways) DelayPicker(delay, { delay = it })
             Text(
               stringResource(R.string.onb_delay_hint),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
+              textAlign = if (sideways) TextAlign.Start else TextAlign.Center,
               modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
           }
@@ -494,39 +505,15 @@ internal fun OnboardingContent(
               progress = progress,
               onBack = ::prevStep,
             ) {
-              Spacer(Modifier.height(16.dp))
-              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RecapRow(
-                  index = 0,
-                  label = stringResource(R.string.onb_recap_accessibility),
-                  complete = status.accessibilityOn,
-                  onFix = actions.openAccessibility,
-                )
-                RecapRow(
-                  index = 1,
-                  label = stringResource(R.string.onb_recap_notifications),
-                  complete = status.notificationsOn,
-                  onFix = actions.requestNotifications,
-                )
-                RecapRow(
-                  index = 2,
-                  label = stringResource(R.string.onb_recap_battery),
-                  complete = status.batteryExcluded,
-                  onFix = actions.requestBattery,
-                )
-                RecapRow(
-                  index = 3,
-                  label = stringResource(R.string.onb_recap_usage),
-                  complete = status.usageAccessOn,
-                  onFix = actions.requestUsageAccess,
-                )
-                RecapRow(
-                  index = 4,
-                  label = stringResource(R.string.onb_recap_delay, Format.delay(context, delay)),
-                  complete = true,
-                  onFix = null,
-                )
-              }
+              RecapRows(
+                listOf(
+                  Recap(stringResource(R.string.onb_recap_accessibility), status.accessibilityOn, actions.openAccessibility),
+                  Recap(stringResource(R.string.onb_recap_notifications), status.notificationsOn, actions.requestNotifications),
+                  Recap(stringResource(R.string.onb_recap_battery), status.batteryExcluded, actions.requestBattery),
+                  Recap(stringResource(R.string.onb_recap_usage), status.usageAccessOn, actions.requestUsageAccess),
+                  Recap(stringResource(R.string.onb_recap_delay, Format.delay(context, delay)), complete = true, onFix = null),
+                ),
+              )
             }
           }
 
@@ -578,15 +565,41 @@ internal fun OnboardingContent(
       }
 }
 
+private class Recap(val label: String, val complete: Boolean, val onFix: (() -> Unit)?)
+
+/** One under the other; sideways, two by two with the long middle one alone, so they all fit. */
 @Composable
-private fun RecapRow(index: Int, label: String, complete: Boolean, onFix: (() -> Unit)?) {
+private fun RecapRows(rows: List<Recap>) {
+  Column(Modifier.padding(top = if (isSideways()) 12.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    if (isSideways()) {
+      val outer = 28.dp
+      val inner = 8.dp
+      Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        RecapRow(rows[0], RoundedCornerShape(outer, inner, inner, inner), Modifier.weight(1f).fillMaxHeight())
+        RecapRow(rows[1], RoundedCornerShape(inner, outer, inner, inner), Modifier.weight(1f).fillMaxHeight())
+      }
+      RecapRow(rows[2], RoundedCornerShape(inner), Modifier.fillMaxWidth())
+      Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        RecapRow(rows[3], RoundedCornerShape(inner, inner, inner, outer), Modifier.weight(1f).fillMaxHeight())
+        RecapRow(rows[4], RoundedCornerShape(inner, inner, outer, inner), Modifier.weight(1f).fillMaxHeight())
+      }
+    } else {
+      rows.forEachIndexed { i, r -> RecapRow(r, groupShape(i, rows.size), Modifier.fillMaxWidth()) }
+    }
+  }
+}
+
+@Composable
+private fun RecapRow(row: Recap, shape: Shape, modifier: Modifier) {
+  val complete = row.complete
+  val onFix = row.onFix
   val colors = MaterialTheme.colorScheme
   val halt = LocalHaltColors.current
   Surface(
     color = if (complete) halt.field else halt.outside,
     contentColor = if (complete) colors.onSurface else halt.onOutside,
-    shape = groupShape(index, 5),
-    modifier = Modifier.fillMaxWidth(),
+    shape = shape,
+    modifier = modifier,
   ) {
     Row(
       Modifier.heightIn(min = 48.dp).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
@@ -599,7 +612,7 @@ private fun RecapRow(index: Int, label: String, complete: Boolean, onFix: (() ->
         tint = if (complete) colors.primary else halt.onOutside,
         modifier = Modifier.size(30.dp),
       )
-      Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+      Text(row.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
       if (!complete && onFix != null) {
         Button(onClick = onFix, colors = ButtonDefaults.buttonColors(containerColor = halt.onOutside, contentColor = halt.outside)) {
           Text(stringResource(R.string.missing_fix))
@@ -609,17 +622,66 @@ private fun RecapRow(index: Int, label: String, complete: Boolean, onFix: (() ->
   }
 }
 
-/** The picture on top and the sheet over its lower edge. */
+/**
+ * The picture on top and the sheet over its lower edge. With the phone sideways, the words are on
+ * the left and the picture stands on the buttons on the right, like the block banner.
+ * [progress] is null outside the first run: no Back and no progress. [gap]: between words and buttons.
+ * [aboveButtons] is only for the phone sideways: it takes room from the picture.
+ */
 @Composable
-private fun SceneAndSheet(scene: Scene, top: @Composable () -> Unit, sheet: @Composable ColumnScope.() -> Unit) {
+private fun SceneAndSheet(
+  scene: Scene,
+  progress: Float?,
+  onBack: () -> Unit,
+  gap: Dp,
+  aboveButtons: (@Composable () -> Unit)? = null,
+  words: @Composable ColumnScope.() -> Unit,
+  buttons: @Composable ColumnScope.() -> Unit,
+) {
   val halt = LocalHaltColors.current
-  val background = scene.colors(halt).background
+  val sideways = isSideways()
+  val sceneColors = scene.colors(halt)
   // The clock and battery sit on the picture: light on a dark one. [RestoreStatusBar] undoes it.
+  // Sideways they sit on the sheet.
+  val behindBar = if (sideways) halt.card else sceneColors.background
   val window = LocalActivity.current?.window
-  LaunchedEffect(window, background, halt.dark) { window?.statusBarIcons(dark = background.luminance() > 0.4f) }
-  BoxWithConstraints(Modifier.fillMaxSize().background(background)) {
-    // The sheet is as tall as its text needs, but always leaves some of the picture.
-    val tallest = maxHeight * 0.78f
+  LaunchedEffect(window, behindBar, halt.dark) { window?.statusBarIcons(dark = behindBar.luminance() > 0.4f) }
+  if (sideways) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = halt.card, contentColor = colors.onSurface) {
+      Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Left))) {
+        Column(Modifier.weight(1.15f).fillMaxHeight()) {
+          // As tall on the pages without Back, so every title starts at the same height.
+          Box(Modifier.fillMaxWidth().height(48.dp)) {
+            if (progress != null) BackAndProgress(progress, onBack, colors.primary, halt.field, Modifier.padding(start = 12.dp, end = 24.dp))
+          }
+          Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState())
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+              .padding(start = 28.dp, end = 24.dp, bottom = 2.dp),
+            content = words,
+          )
+        }
+        Column(Modifier.weight(0.9f).fillMaxHeight()) {
+          SceneBox(scene, Modifier.weight(1f).clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)).background(sceneColors.background))
+          Column(
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Right))
+              .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 16.dp),
+          ) {
+            aboveButtons?.invoke()
+            buttons()
+          }
+        }
+      }
+    }
+    return
+  }
+  BoxWithConstraints(Modifier.fillMaxSize().background(sceneColors.background)) {
+    // The sheet is as tall as its text needs, but always leaves some of the picture, and room for
+    // Back and the progress in a low window, like half of a split screen.
+    val bar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    // The sheet's top is 38 dp higher than this: it is pulled up over the picture.
+    val tallest = min(maxHeight * 0.78f, maxHeight - bar - 54.dp - 38.dp)
     Column(Modifier.fillMaxSize()) {
       SceneBox(scene, Modifier.weight(1f).zIndex(-1f))
       Surface(
@@ -631,11 +693,37 @@ private fun SceneAndSheet(scene: Scene, top: @Composable () -> Unit, sheet: @Com
         Column(
           Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .padding(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 16.dp),
-          content = sheet,
-        )
+        ) {
+          Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = words)
+          Spacer(Modifier.height(gap))
+          buttons()
+        }
       }
     }
-    Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { top() }
+    if (progress != null) {
+      BackAndProgress(
+        progress,
+        onBack,
+        sceneColors.content,
+        sceneColors.shape,
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+          .padding(start = 12.dp, end = 24.dp, top = 6.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun BackAndProgress(progress: Float, onBack: () -> Unit, color: Color, track: Color, modifier: Modifier) {
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = color) }
+    LinearProgressIndicator(
+      progress = { progress },
+      color = color,
+      trackColor = track,
+      drawStopIndicator = {},
+      modifier = Modifier.padding(start = 8.dp).weight(1f).height(8.dp),
+    )
   }
 }
 
@@ -656,10 +744,19 @@ private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
 
 @Composable
 private fun Welcome(onStart: () -> Unit) {
-  SceneAndSheet(WelcomeScene, top = {}) {
-    Text(stringResource(R.string.onb_welcome_tagline), style = MaterialTheme.typography.headlineSmall)
-    BigButton(stringResource(R.string.onb_get_started), onStart, Modifier.padding(top = 28.dp).heightIn(min = 62.dp))
-  }
+  SceneAndSheet(
+    WelcomeScene,
+    progress = null,
+    onBack = {},
+    gap = 28.dp,
+    words = {
+      Text(
+        stringResource(R.string.onb_welcome_tagline),
+        style = if (isSideways()) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
+      )
+    },
+    buttons = { BigButton(stringResource(R.string.onb_get_started), onStart, Modifier.heightIn(min = 62.dp)) },
+  )
 }
 
 @Composable
@@ -677,37 +774,25 @@ private fun Page(
   secondary: String? = null,
   onSecondary: () -> Unit = {},
   doneText: String? = null,
+  aboveButtons: (@Composable () -> Unit)? = null,
   extra: @Composable () -> Unit = {},
 ) {
-  val colors = scene.colors(LocalHaltColors.current)
+  val sideways = isSideways()
   SceneAndSheet(
     scene,
-    top = {
-      if (progress != null) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = colors.content)
-          }
-          LinearProgressIndicator(
-            progress = { progress },
-            color = colors.content,
-            trackColor = colors.shape,
-            drawStopIndicator = {},
-            modifier = Modifier.padding(start = 8.dp).weight(1f).height(8.dp),
-          )
-        }
-      }
-    },
-  ) {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    progress,
+    onBack,
+    gap = 22.dp,
+    aboveButtons = aboveButtons,
+    words = {
       Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
       Text(
         body,
-        style = MaterialTheme.typography.bodyLarge,
+        style = if (sideways) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 10.dp),
+        modifier = Modifier.padding(top = if (sideways) 6.dp else 10.dp),
       )
-      if (steps.isNotEmpty()) NumberedSteps(steps, Modifier.padding(top = 14.dp))
+      if (steps.isNotEmpty()) NumberedSteps(steps, Modifier.padding(top = if (sideways) 10.dp else 14.dp))
       if (doneText != null) {
         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           Icon(Icons.Rounded.CheckCircle, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
@@ -715,14 +800,16 @@ private fun Page(
         }
       }
       extra()
-    }
-    BigButton(primary, onPrimary, Modifier.padding(top = 22.dp).heightIn(min = 60.dp), enabled = primaryEnabled)
-    if (secondary != null) {
-      TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(secondary, style = MaterialTheme.typography.titleMedium)
+    },
+    buttons = {
+      BigButton(primary, onPrimary, Modifier.heightIn(min = 60.dp), enabled = primaryEnabled)
+      if (secondary != null) {
+        TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+          Text(secondary, style = MaterialTheme.typography.titleMedium)
+        }
       }
-    }
-  }
+    },
+  )
 }
 
 /** Screen shown when Accessibility is off after setup: HaltNow can't block anything without it. */

@@ -5,16 +5,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -25,11 +34,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.launch
@@ -37,6 +52,9 @@ import kotlinx.coroutines.launch
 /**
  * The one window of the app: it comes up from the bottom with a title, what there is to choose
  * and two buttons side by side. Only the clock and the calendar, Android's own, stay in the middle.
+ *
+ * On a phone held sideways it is a low, wide window instead, with the buttons next to the title:
+ * there is width to spare and no height.
  *
  * The title and the buttons stay put while the content scrolls. [confirm] is the main button (none
  * when a row of the content is the choice) and [other] the one on its left, which just closes the
@@ -59,7 +77,7 @@ fun HaltSheet(
   onOther: (() -> Unit)? = null,
   /** 0 when the content is made of [Group]s, which have their own. */
   contentPadding: Dp = 16.dp,
-  content: @Composable ColumnScope.() -> Unit = {},
+  content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val colors = MaterialTheme.colorScheme
   val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -73,47 +91,101 @@ fun HaltSheet(
       scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
     }
   }
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.surface) {
-    Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Row(
-        Modifier.padding(horizontal = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-      ) {
-        lead?.invoke()
-        Column(Modifier.weight(1f)) {
-          Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-          if (subtitle != null) Text(withNames(subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
+  val heading: @Composable RowScope.() -> Unit = {
+    lead?.invoke()
+    Column(Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+      if (subtitle != null) Text(withNames(subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    }
+  }
+  val buttons: @Composable (Modifier, @Composable RowScope.() -> Modifier) -> Unit = { modifier, each ->
+    Row(
+      // As tall as the taller one: a long label takes two lines.
+      modifier.height(IntrinsicSize.Min),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (other != null) {
+        BigButton(
+          other,
+          { if (onOther != null) onOther() else close {} },
+          each().fillMaxHeight(),
+          colors = ButtonDefaults.buttonColors(LocalHaltColors.current.card, colors.onSurface),
+        )
       }
-      Column(
-        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-      )
-      Row(
-        // As tall as the taller one: a long label takes two lines.
-        Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        if (other != null) {
-          BigButton(
-            other,
-            { if (onOther != null) onOther() else close {} },
-            Modifier.weight(1f).fillMaxHeight(),
-            colors = ButtonDefaults.buttonColors(LocalHaltColors.current.card, colors.onSurface),
-          )
-        }
-        if (confirm != null) {
-          BigButton(
-            confirm,
-            { close(onConfirm) },
-            Modifier.weight(1f).fillMaxHeight(),
-            enabled = confirmEnabled,
-            colors = if (danger) ButtonDefaults.buttonColors(colors.error, colors.onError) else ButtonDefaults.buttonColors(),
-          )
-        }
+      if (confirm != null) {
+        BigButton(
+          confirm,
+          { close(onConfirm) },
+          each().fillMaxHeight(),
+          enabled = confirmEnabled,
+          colors = if (danger) ButtonDefaults.buttonColors(colors.error, colors.onError) else ButtonDefaults.buttonColors(),
+        )
       }
     }
   }
+  val low = isSideways()
+  val width = lowSheetWidth()
+  // One sheet for both, or turning the phone would close it and open another.
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheet,
+    sheetMaxWidth = if (low) width else BottomSheetDefaults.SheetMaxWidth,
+    // Low, the window drawn inside is what shows: round all around and off the bottom edge.
+    containerColor = if (low) Color.Transparent else colors.surface,
+    contentColor = colors.onSurface,
+    dragHandle = if (low) null else ({ BottomSheetDefaults.DragHandle() }),
+  ) {
+    if (low) {
+      // The keyboard leaves room for the field alone: the title and the buttons come back when it closes.
+      val typing = content != null && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+      Surface(Modifier.padding(bottom = 6.dp).fillMaxWidth(), shape = CardShape, color = colors.surface) {
+        Column(Modifier.padding(vertical = if (typing) 8.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          if (!typing) {
+            Row(
+              Modifier.padding(start = 22.dp, end = 16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+              heading()
+              // Each as wide as its label needs, and together never most of the row: the title needs room too.
+              buttons(Modifier.widthIn(max = width * 0.6f)) { Modifier.widthIn(min = 104.dp).width(IntrinsicSize.Max) }
+            }
+          }
+          if (content != null) {
+            Column(
+              Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = contentPadding),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              content = content,
+            )
+          }
+        }
+      }
+    } else {
+      Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(
+          Modifier.padding(horizontal = 22.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          content = heading,
+        )
+        if (content != null) {
+          Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = contentPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+          )
+        }
+        buttons(Modifier.padding(horizontal = 16.dp)) { Modifier.weight(1f) }
+      }
+    }
+  }
+}
+
+/** The widest a low window can be: it is centered, so it stays clear of the camera on both sides. */
+@Composable
+private fun lowSheetWidth(): Dp {
+  val insets = WindowInsets.safeDrawing.asPaddingValues()
+  val direction = LocalLayoutDirection.current
+  val side = max(insets.calculateLeftPadding(direction), insets.calculateRightPadding(direction))
+  return min(760.dp, LocalConfiguration.current.screenWidthDp.dp - side * 2)
 }

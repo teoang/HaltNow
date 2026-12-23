@@ -94,6 +94,7 @@
 
     <!-- Home -->
     <string name="new_profile">New profile</string>
+    <string name="profiles_title">Profiles</string>
     <string name="no_profiles_title">No profiles yet</string>
     <string name="no_profiles_body">A profile says what to block and when. Create your first one: it starts off, so you can adjust it freely.</string>
     <string name="status_blocking">Blocking</string>
@@ -369,6 +370,9 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <!-- The page of Time delay, Prevent bypasses mode, Vacation mode and Emergency mode, next to the list of Settings -->
+    <string name="settings_protection">Protection</string>
+    <string name="settings_protection_summary">Time delay: %1$s</string>
     <string name="section_updates">Updates</string>
     <string name="section_privacy">Privacy</string>
     <string name="setting_analytics">Help improve HaltNow</string>

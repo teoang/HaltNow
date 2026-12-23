@@ -3,7 +3,9 @@ package io.github.teoang.haltnow.ui.stats
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,9 +42,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -58,8 +62,10 @@ import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.Segments
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.navOnSide
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.time.format.TextStyle
 import java.util.Locale
@@ -111,122 +117,162 @@ fun StatsScreen(vm: MainViewModel) {
     return stringResource(vsRes, (if (d > 0) "+" else "−") + format(abs(d)))
   }
 
-  ScreenScaffold(
-    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = { BackTopBar(stringResource(R.string.stats_title), null, scroll) },
-  ) { padding ->
-    LazyColumn(
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      item("period") {
-        val periods = Stats.Period.entries
-        val tick = segmentTick()
-        Segments(
-          labels = periods.map {
-            stringResource(
-              when (it) {
-                Stats.Period.TODAY -> R.string.stats_today
-                Stats.Period.WEEK -> R.string.stats_week
-                Stats.Period.MONTH -> R.string.stats_month
-              },
-            )
+  val periods = Stats.Period.entries
+  val tick = segmentTick()
+  val picker: @Composable (Modifier) -> Unit = { modifier ->
+    Segments(
+      labels = periods.map {
+        stringResource(
+          when (it) {
+            Stats.Period.TODAY -> R.string.stats_today
+            Stats.Period.WEEK -> R.string.stats_week
+            Stats.Period.MONTH -> R.string.stats_month
           },
-          selected = periods.indexOf(period),
-          onSelect = { i -> if (periods[i] != period) tick(); period = periods[i] },
-          modifier = Modifier.padding(bottom = 6.dp),
         )
-      }
-      if (!access) item("access") { MissingPermissionsCard(listOf(Permission.USAGE_ACCESS)) }
-      item("numbers") {
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-          Number(
-            title = stringResource(R.string.stats_screen_time),
-            value = s.screenMs?.let { Format.hoursMinutes(context, it) },
-            perDay = perDay,
-            comparison = compare(s.screenMs, s.previousScreenMs) { Format.hoursMinutes(context, it) },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp),
-          )
-          Number(
-            title = stringResource(R.string.stats_unlocks),
-            value = s.unlocks?.toString(),
-            perDay = perDay,
-            comparison = compare(s.unlocks?.toLong(), s.previousUnlocks?.toLong()) { it.toString() },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 28.dp, bottomEnd = 28.dp),
-          )
-        }
-      }
-      item("blocked") {
-        val total = s.blocked.values.sum()
-        val hasData = s.screenMs != null || s.blocked.isNotEmpty()
-        StatCard {
-          Number(
-            title = stringResource(R.string.stats_blocked),
-            value = if (hasData) total.toString() else null,
-            perDay = perDay,
-            comparison = compare(if (hasData) total.toLong() else null, s.previousBlocked?.toLong()) { it.toString() },
-            card = false,
-          )
-          if (total > 0) {
-            Text(
-              stringResource(
-                R.string.stats_blocked_split,
-                s.blocked[BlockGroup.APP] ?: 0,
-                s.blocked[BlockGroup.SITE] ?: 0,
-                s.blocked[BlockGroup.SHORT_VIDEO] ?: 0,
-              ),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+      },
+      selected = periods.indexOf(period),
+      onSelect = { i -> if (periods[i] != period) tick(); period = periods[i] },
+      modifier = modifier,
+    )
+  }
+  val hasData = s.screenMs != null || s.blocked.isNotEmpty()
+  val totalBlocked = s.blocked.values.sum()
+  val screenTime = Metric(
+    title = stringResource(R.string.stats_screen_time),
+    value = s.screenMs?.let { Format.hoursMinutes(context, it) },
+    comparison = compare(s.screenMs, s.previousScreenMs) { Format.hoursMinutes(context, it) },
+    bars = s.screenBars.map { it?.toFloat() },
+    color = MaterialTheme.colorScheme.primary,
+  )
+  val unlocks = Metric(
+    title = stringResource(R.string.stats_unlocks),
+    value = s.unlocks?.toString(),
+    comparison = compare(s.unlocks?.toLong(), s.previousUnlocks?.toLong()) { it.toString() },
+    bars = s.unlockBars.map { it?.toFloat() },
+    color = MaterialTheme.colorScheme.primary,
+  )
+  val blocked = Metric(
+    title = stringResource(R.string.stats_blocked),
+    value = if (hasData) totalBlocked.toString() else null,
+    comparison = compare(if (hasData) totalBlocked.toLong() else null, s.previousBlocked?.toLong()) { it.toString() },
+    bars = s.blockedBars.map { it?.toFloat() },
+    color = MaterialTheme.colorScheme.tertiary,
+    detail = if (totalBlocked > 0) {
+      stringResource(
+        R.string.stats_blocked_split,
+        s.blocked[BlockGroup.APP] ?: 0,
+        s.blocked[BlockGroup.SITE] ?: 0,
+        s.blocked[BlockGroup.SHORT_VIDEO] ?: 0,
+      )
+    } else {
+      null
+    },
+  )
+  val topApps: @Composable (Modifier, Int) -> Unit = { modifier, columns ->
+    StatCard(modifier) {
+      ChartTitle(stringResource(R.string.stats_top_apps))
+      val max = s.topApps.first().second.coerceAtLeast(1L)
+      s.topApps.chunked(columns).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+          row.forEach { (pkg, ms) ->
+            Box(Modifier.weight(1f)) { AppRow(pkg, vm.label(pkg), ms.toFloat() / max, Format.hoursMinutes(context, ms)) }
           }
-          Spacer(Modifier.height(12.dp))
-          Bars(s.blockedBars.map { it?.toFloat() }, labels, MaterialTheme.colorScheme.tertiary)
+          repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
       }
-      item("screen_chart") {
-        StatCard {
-          ChartTitle(stringResource(if (perDay) R.string.stats_by_day_screen else R.string.stats_by_hour_screen))
-          Bars(s.screenBars.map { it?.toFloat() }, labels, MaterialTheme.colorScheme.primary)
+    }
+  }
+
+  BoxWithConstraints {
+    val wide = navOnSide()
+    val text = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // As many cards side by side as fit without breaking their numbers.
+    val columns = if (wide) ((maxWidth - 32.dp) / (CARD_WIDTH * text)).toInt().coerceIn(1, 3) else 1
+    val pickerInBar = wide && maxWidth >= 540.dp * text
+    ScreenScaffold(
+      modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+      topBar = {
+        BackTopBar(stringResource(R.string.stats_title), null, scroll) {
+          if (pickerInBar) picker(Modifier.padding(end = 16.dp).width(324.dp * text))
         }
-      }
-      item("unlock_chart") {
-        StatCard {
-          ChartTitle(stringResource(if (perDay) R.string.stats_by_day_unlocks else R.string.stats_by_hour_unlocks))
-          Bars(s.unlockBars.map { it?.toFloat() }, labels, MaterialTheme.colorScheme.primary)
-        }
-      }
-      if (s.topApps.isNotEmpty()) {
-        item("top_apps") {
-          StatCard {
-            ChartTitle(stringResource(R.string.stats_top_apps))
-            val max = s.topApps.first().second.coerceAtLeast(1L)
-            s.topApps.forEach { (pkg, ms) -> AppRow(pkg, vm.label(pkg), ms.toFloat() / max, Format.hoursMinutes(context, ms)) }
+      },
+    ) { padding ->
+      LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        if (!pickerInBar) item("period") { picker(Modifier.padding(bottom = 6.dp)) }
+        if (!access) item("access") { MissingPermissionsCard(listOf(Permission.USAGE_ACCESS)) }
+        if (wide) {
+          val cards = buildList<@Composable (Modifier) -> Unit> {
+            listOf(screenTime, unlocks, blocked).forEach { m -> add { MetricCard(m, perDay, labels, it) } }
+            // Two by two, the apps take the fourth place.
+            if (columns == 2 && s.topApps.isNotEmpty()) add { topApps(it, 1) }
           }
+          cards.chunked(columns).forEachIndexed { i, row ->
+            item("cards$i") {
+              Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+              }
+            }
+          }
+          if (columns != 2 && s.topApps.isNotEmpty()) item("top_apps") { topApps(Modifier, if (columns == 3) 2 else 1) }
+        } else {
+          item("numbers") {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+              NumberCard(screenTime, perDay, RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp), Modifier.weight(1f).fillMaxHeight())
+              NumberCard(unlocks, perDay, RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 28.dp, bottomEnd = 28.dp), Modifier.weight(1f).fillMaxHeight())
+            }
+          }
+          item("blocked") { MetricCard(blocked, perDay, labels) }
+          item("screen_chart") {
+            StatCard {
+              ChartTitle(stringResource(if (perDay) R.string.stats_by_day_screen else R.string.stats_by_hour_screen))
+              Bars(screenTime.bars, labels, screenTime.color)
+            }
+          }
+          item("unlock_chart") {
+            StatCard {
+              ChartTitle(stringResource(if (perDay) R.string.stats_by_day_unlocks else R.string.stats_by_hour_unlocks))
+              Bars(unlocks.bars, labels, unlocks.color)
+            }
+          }
+          if (s.topApps.isNotEmpty()) item("top_apps") { topApps(Modifier, 1) }
         }
-      }
-      item("private") {
-        Text(
-          stringResource(R.string.stats_private),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
+        item("private") {
+          Text(
+            stringResource(R.string.stats_private),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          )
+        }
       }
     }
   }
 }
 
+private val CARD_WIDTH = 230.dp
+
+/** One thing counted: its number for the period, how it changed, and a bar per hour or day. */
+private class Metric(
+  val title: String,
+  val value: String?,
+  val comparison: String?,
+  val bars: List<Float?>,
+  val color: Color,
+  val detail: String? = null,
+)
+
 @Composable
-private fun StatCard(content: @Composable () -> Unit) {
+private fun StatCard(modifier: Modifier = Modifier, shape: Shape = CardShape, content: @Composable ColumnScope.() -> Unit) {
   Card(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = modifier.fillMaxWidth(),
     colors = CardDefaults.cardColors(containerColor = LocalHaltColors.current.card, contentColor = MaterialTheme.colorScheme.onSurface),
-    shape = CardShape,
+    shape = shape,
   ) {
-    Column(Modifier.padding(16.dp)) { content() }
+    Column(Modifier.fillMaxHeight().padding(16.dp), content = content)
   }
 }
 
@@ -235,45 +281,44 @@ private fun ChartTitle(text: String) {
   Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
 }
 
+/** A number and its chart. In a row the charts line up at the bottom, however long the text above. */
+@Composable
+private fun MetricCard(metric: Metric, perDay: Boolean, labels: List<String>, modifier: Modifier = Modifier) {
+  StatCard(modifier) {
+    Number(metric, perDay)
+    Spacer(Modifier.weight(1f))
+    // Lower on a phone held sideways, so the whole card is in view.
+    Bars(metric.bars, labels, metric.color, Modifier.padding(top = 12.dp), if (isSideways()) 84.dp else 108.dp)
+  }
+}
+
+@Composable
+private fun NumberCard(metric: Metric, perDay: Boolean, shape: Shape, modifier: Modifier) {
+  StatCard(modifier, shape) { Number(metric, perDay) }
+}
+
 /** A big number with its title, "per day" for week and month, and the change from the period before. */
 @Composable
-private fun Number(
-  title: String,
-  value: String?,
-  perDay: Boolean,
-  comparison: String?,
-  modifier: Modifier = Modifier,
-  card: Boolean = true,
-  shape: Shape = CardShape,
-) {
-  val body: @Composable () -> Unit = {
-    Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(
-      value ?: stringResource(R.string.stats_no_data),
-      style = if (value != null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
-    )
-    val lines = listOfNotNull(if (perDay && value != null) stringResource(R.string.stats_per_day) else null, comparison)
-    if (lines.isNotEmpty()) {
-      Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-  }
-  if (!card) return Column(modifier) { body() }
-  Card(
-    modifier = modifier,
-    colors = CardDefaults.cardColors(containerColor = LocalHaltColors.current.card, contentColor = MaterialTheme.colorScheme.onSurface),
-    shape = shape,
-  ) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) { body() }
-  }
+private fun Number(metric: Metric, perDay: Boolean) {
+  val small = MaterialTheme.typography.bodySmall
+  val soft = MaterialTheme.colorScheme.onSurfaceVariant
+  Text(metric.title, style = MaterialTheme.typography.bodyMedium, color = soft)
+  Text(
+    metric.value ?: stringResource(R.string.stats_no_data),
+    style = if (metric.value != null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+  )
+  val lines = listOfNotNull(if (perDay && metric.value != null) stringResource(R.string.stats_per_day) else null, metric.comparison)
+  if (lines.isNotEmpty()) Text(lines.joinToString(" · "), style = small, color = soft)
+  if (metric.detail != null) Text(metric.detail, style = small, color = soft)
 }
 
 /** Bar chart: one bar per value, empty slots (no data) faint, labels under the bars. */
 @Composable
-private fun Bars(values: List<Float?>, labels: List<String>, color: Color) {
+private fun Bars(values: List<Float?>, labels: List<String>, color: Color, modifier: Modifier = Modifier, height: Dp = 108.dp) {
   val max = values.filterNotNull().maxOrNull()?.takeIf { it > 0f } ?: 1f
   val gap = if (values.size > 10) 3.dp else 10.dp
   Spacer(
-    Modifier.fillMaxWidth().height(108.dp).drawBehind {
+    modifier.fillMaxWidth().height(height).drawBehind {
       val space = gap.toPx()
       val width = (size.width - space * (values.size - 1)) / values.size
       val corner = CornerRadius(minOf(8.dp.toPx(), width / 2))

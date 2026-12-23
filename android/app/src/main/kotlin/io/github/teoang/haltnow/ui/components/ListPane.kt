@@ -1,0 +1,121 @@
+package io.github.teoang.haltnow.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+
+/** A line of [ListPane]: [icon] in front, [waiting] changes counted at the end. */
+class PaneItem(
+  val key: String,
+  val title: String,
+  val subtitle: String,
+  val selected: Boolean = false,
+  val waiting: Int = 0,
+  val icon: (@Composable () -> Unit)? = null,
+  val onClick: () -> Unit,
+)
+
+/**
+ * What can be opened, on the left of what is open when the window is wide enough: the profiles, or
+ * the pages of Settings. One tap goes from one to the other; it takes the place of the navigation bar.
+ */
+@Composable
+fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit) {
+  val halt = LocalHaltColors.current
+  val colors = MaterialTheme.colorScheme
+  // Opened far down the list, the open one is still in sight.
+  val list = rememberLazyListState(items.indexOfFirst { it.selected }.coerceAtLeast(0))
+  val insets = WindowInsets.safeDrawing
+  Column(
+    Modifier
+      .fillMaxHeight()
+      .background(halt.navBar)
+      .windowInsetsPadding(insets.only(WindowInsetsSides.Start + WindowInsetsSides.Top))
+      .width(262.dp)
+      .padding(horizontal = 12.dp),
+  ) {
+    Row(
+      Modifier.padding(bottom = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack)
+      Text(
+        title,
+        style = MaterialTheme.typography.headlineSmall,
+        color = colors.onSurface,
+        modifier = Modifier.semantics { heading() },
+      )
+    }
+    LazyColumn(
+      Modifier.weight(1f).selectableGroup(),
+      state = list,
+      contentPadding = PaddingValues(bottom = insets.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 12.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      items(items, key = { it.key }) { item ->
+        val content = if (item.selected) colors.onPrimary else colors.onSurface
+        Row(
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (item.selected) colors.primary else halt.card)
+            .selectable(selected = item.selected, role = Role.Tab, onClick = { if (!item.selected) item.onClick() })
+            .heightIn(min = 58.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          item.icon?.invoke()
+          Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+              item.subtitle,
+              style = MaterialTheme.typography.bodySmall,
+              color = if (item.selected) content else colors.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (item.waiting > 0) CountBadge(item.waiting)
+        }
+      }
+    }
+  }
+}

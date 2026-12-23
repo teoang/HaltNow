@@ -5,19 +5,21 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,9 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
@@ -40,7 +44,15 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
  * with Cancel while it waits. It goes away when the change applies (#16).
  */
 @Composable
-fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier, showValue: Boolean = true, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun FieldStatus(
+  vm: MainViewModel,
+  field: String,
+  modifier: Modifier = Modifier,
+  showValue: Boolean = true,
+  color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+  /** For a narrow tile: smaller text and no icon. */
+  narrow: Boolean = false,
+) {
   val state by vm.state.collectAsStateWithLifecycle()
   val pending = state.pendingOn(field)
   // Kept while the card animates out after the change applies.
@@ -67,31 +79,41 @@ fun FieldStatus(vm: MainViewModel, field: String, modifier: Modifier = Modifier,
         )
       }
       StatusCard(
-        text = stringResource(
-          R.string.locked_for,
-          Format.countdown(context, Format.remaining(shown.appliesAt, shown.createdAt, now)),
-        ),
+        text = stringResource(R.string.locked_for, Format.waiting(context, shown, now)),
         action = stringResource(R.string.cancel),
         onAction = { if (pending != null) vm.cancel(pending.id) },
+        narrow = narrow,
       )
     }
   }
 }
 
+/**
+ * One slim row at any width: the text takes a second line before Cancel is moved. Cancel can be
+ * touched a little above and below the row too, so nothing here clips it.
+ */
 @Composable
-fun StatusCard(text: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
+fun StatusCard(text: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier, narrow: Boolean = false) {
   val colors = LocalHaltColors.current
-  val bg: Color = colors.waiting
-  val fg: Color = colors.onWaiting
-  Surface(color = bg, contentColor = fg, shape = FieldShape, modifier = modifier.fillMaxWidth()) {
-    Row(
-      Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Icon(Icons.Rounded.HourglassTop, null, Modifier.size(20.dp))
-      Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-      if (action != null) TextButton(onClick = onAction) { Text(action, color = fg) }
+  val style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+  val shape = RoundedCornerShape(14.dp)
+  Row(
+    modifier.fillMaxWidth().background(colors.waiting, shape).heightIn(min = 34.dp).padding(start = 10.dp, end = if (action != null) 2.dp else 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(if (narrow) 2.dp else 6.dp),
+  ) {
+    // In a narrow tile its room goes to the text: the color already says that something waits.
+    if (!narrow) Icon(Icons.Rounded.HourglassTop, null, Modifier.size(16.dp), tint = colors.onWaiting)
+    Text(text, style = style, color = colors.onWaiting, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+    if (action != null) {
+      Text(
+        action,
+        style = style,
+        color = colors.onWaiting,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onAction).padding(horizontal = if (narrow) 6.dp else 10.dp, vertical = 7.dp),
+      )
     }
   }
 }

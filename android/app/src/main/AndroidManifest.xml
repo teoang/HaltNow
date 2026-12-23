@@ -59,8 +59,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.HaltNow">
 
+        <!-- Turned or resized, it lays itself out again and keeps what is open: sheets, dialogs, unsaved edits. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

@@ -92,6 +92,10 @@ private fun unselected(scheme: ColorScheme) = lerp(scheme.onSurfaceVariant, sche
 @Composable
 fun navOnSide(): Boolean = LocalWindowInfo.current.containerDpSize.width >= 600.dp
 
+/** From here a list and what is open from it fit side by side: Material's expanded width, 840 dp. */
+@Composable
+fun twoPanes(): Boolean = LocalWindowInfo.current.containerDpSize.width >= 840.dp
+
 private val BAR_HEIGHT = 68.dp
 private val BAR_MARGIN = 4.dp
 

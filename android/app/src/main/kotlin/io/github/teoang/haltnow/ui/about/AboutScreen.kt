@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -57,7 +56,7 @@ private enum class Sheet { NOTES, LICENSE, PRIVACY }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
   val context = LocalContext.current
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   var sheet by remember { mutableStateOf<Sheet?>(null) }
@@ -71,7 +70,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = { TopRow(onBack, scroll) },
   ) { padding ->
-    Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+    Column(Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(bottom = padding.calculateBottomPadding() + 24.dp)) {
       Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val icon = remember { ContextCompat.getDrawable(context, R.mipmap.ic_launcher)!!.toBitmap(256, 256).asImageBitmap() }
         Image(icon, null, Modifier.size(104.dp).clip(RoundedCornerShape(34.dp)))

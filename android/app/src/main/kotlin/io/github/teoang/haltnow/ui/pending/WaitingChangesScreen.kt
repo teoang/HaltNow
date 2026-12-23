@@ -167,10 +167,7 @@ fun WaitingChangesScreen(
               )
             }
             StatusCard(
-              text = stringResource(
-                R.string.locked_for,
-                Format.countdown(context, Format.remaining(p.appliesAt, p.createdAt, now)),
-              ),
+              text = stringResource(R.string.locked_for, Format.waiting(context, p, now)),
               action = stringResource(R.string.cancel),
               onAction = { vm.cancel(p.id) },
               modifier = Modifier.padding(top = 10.dp),

@@ -25,20 +25,20 @@ import io.github.teoang.haltnow.core.TimeDelay
  * time, and Reset back to zero.
  */
 @Composable
-fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun DelayPicker(seconds: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier, low: Boolean = false) {
   val context = LocalContext.current
   val tick = segmentTick()
   Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Text(
       Format.delay(context, seconds),
-      style = MaterialTheme.typography.displayMedium,
+      style = if (low) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,
       color = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+      modifier = if (low) Modifier.padding(bottom = 6.dp) else Modifier.padding(top = 6.dp, bottom = 14.dp),
     )
     // The same 3 × 2 grid in the Settings dialog and in the first run.
     val full = seconds >= TimeDelay.MAX_SECONDS
     val add = { s: Long -> tick(); onChange((seconds + s).coerceAtMost(TimeDelay.MAX_SECONDS)) }
-    val button = Modifier.heightIn(min = 52.dp)
+    val button = Modifier.heightIn(min = if (low) 48.dp else 52.dp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AddButton(stringResource(R.string.delay_add_day), !full, button.weight(1f)) { add(86_400) }

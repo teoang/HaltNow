@@ -65,6 +65,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -100,6 +102,16 @@ fun Modifier.screenBackground(): Modifier {
       drawPath(path, shape)
     }
   }
+}
+
+/**
+ * A phone held sideways: too low for the words above the buttons, so they go side by side. Android's
+ * own limits: 480 dp high, and 600 dp wide, or half of a split screen would get two columns too.
+ */
+@Composable
+fun isSideways(): Boolean {
+  val c = LocalConfiguration.current
+  return c.screenWidthDp >= 600 && c.screenHeightDp < 480
 }
 
 /** The corners of every card; the fields and tiles inside one are less round. */
@@ -394,9 +406,14 @@ fun HeaderScrim(height: Dp, header: SceneColors, sheet: Color, onHeader: () -> B
 
 /** The status bar next to the side bar, in its color: one light or dark clock fits both. */
 @Composable
-fun StatusBarStrip(height: Dp, cutout: Density.() -> Int) {
+fun StatusBarStrip(height: Dp) {
   val color = LocalHaltColors.current.navBar
-  Spacer(Modifier.fillMaxWidth().height(height).drawBehind { drawRect(color, size = Size(size.width + cutout(), size.height)) })
+  val edge = LocalBarEdge.current
+  DisposableEffect(edge) {
+    edge.solid = 1f
+    onDispose { edge.solid = 0f }
+  }
+  Spacer(Modifier.fillMaxWidth().height(height).onSizeChanged { edge.height = it.height }.background(color))
 }
 
 /** A card with something to know or to do: an icon, a title, a line of text, an arrow if it opens something. */

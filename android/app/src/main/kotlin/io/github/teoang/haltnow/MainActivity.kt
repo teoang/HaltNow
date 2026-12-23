@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.NavSideBar
 import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.ScreenStack
+import io.github.teoang.haltnow.ui.SettingsHighlight
+import io.github.teoang.haltnow.ui.SettingsPage
 import io.github.teoang.haltnow.ui.about.AboutScreen
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.screenBackground
@@ -57,13 +60,18 @@ import io.github.teoang.haltnow.ui.navOnSide
 import io.github.teoang.haltnow.ui.onboarding.AccessibilityRequiredScreen
 import io.github.teoang.haltnow.ui.onboarding.OnboardingScreen
 import io.github.teoang.haltnow.ui.pending.WaitingChangesScreen
+import io.github.teoang.haltnow.ui.profile.ProfileListPane
 import io.github.teoang.haltnow.ui.profile.ProfileScreen
 import io.github.teoang.haltnow.ui.profile.ProfileWizard
+import io.github.teoang.haltnow.ui.settings.SettingsListPane
 import io.github.teoang.haltnow.ui.settings.SettingsPageScreen
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
+import io.github.teoang.haltnow.ui.settings.rememberLeaveActions
+import io.github.teoang.haltnow.ui.settings.settingsPageOf
 import io.github.teoang.haltnow.ui.stats.StatsScreen
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.theme.isDarkTheme
+import io.github.teoang.haltnow.ui.twoPanes
 import io.github.teoang.haltnow.update.UpdateState
 
 class MainActivity : ComponentActivity() {
@@ -126,13 +134,32 @@ class MainActivity : ComponentActivity() {
           val top = stack.last()
           LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
           val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-          BackHandler(enabled = stack.size > 1, onBack = back)
           val navigate: (Screen) -> Unit = { stack.add(it) }
           val update by vm.updater.state.collectAsStateWithLifecycle()
           // The navigation bar shows only on its own screens, not on the ones opened from them.
           val tab = tabOf(stack)
           val onSide = navOnSide()
-          val sideBar = tab != null && onSide
+          val panes = twoPanes()
+          // Like an open profile: the list of Settings takes the place of the navigation bar.
+          val settingsPane = panes && isSettings(top)
+          val sideBar = tab != null && onSide && !settingsPane
+          val leaveSettings: () -> Unit = {
+            while (stack.size > 1 && isSettings(stack.last())) stack.removeAt(stack.lastIndex)
+          }
+          // Next to their list the pages are all at the same level; only Emergency mode opens from one of them.
+          val paneBack = if (settingsPane && top != Screen.SettingsSub(SettingsPage.EMERGENCY)) leaveSettings else back
+          BackHandler(enabled = stack.size > 1, onBack = paneBack)
+          var settingsPulse by remember { mutableIntStateOf(0) }
+          val openSettings: (Screen) -> Unit = { target ->
+            settingsPulse++
+            leaveSettings()
+            // Under a page there is always Settings, to go back to once the window is narrow.
+            if (target !is Screen.Settings) stack.add(Screen.Settings())
+            stack.add(target)
+          }
+          // Above both layouts of Settings, so turning the phone doesn't close their sheets.
+          val leave = rememberLeaveActions(vm) { openSettings(Screen.Settings(SettingsHighlight.PREVENT_BYPASSES)) }
+          val openProfile = (top as? Screen.Profile)?.id?.takeIf { panes }
           val badge = update is UpdateState.Available
           val select: (Screen) -> Unit = { target ->
             if (tab != null && !sameTab(target, tab)) {
@@ -150,9 +177,21 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
               Row(Modifier.fillMaxSize()) {
                 if (sideBar) NavSideBar(tab, badge, select)
+                if (openProfile != null) {
+                  ProfileListPane(vm, openProfile, onSelect = { stack[stack.lastIndex] = Screen.Profile(it) }, onBack = back)
+                }
+                if (settingsPane) {
+                  SettingsListPane(
+                    vm,
+                    top,
+                    onOpen = openSettings,
+                    leave = leave,
+                    onBack = leaveSettings,
+                  )
+                }
                 // On its side, a phone has the camera or the system bar left and right of the page.
                 val sides = WindowInsets.safeDrawing
-                val page = if (sideBar) {
+                val page = if (sideBar || openProfile != null || settingsPane) {
                   Modifier.consumeWindowInsets(sides.only(WindowInsetsSides.Start)).windowInsetsPadding(sides.only(WindowInsetsSides.End))
                 } else {
                   Modifier.windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal))
@@ -171,14 +210,25 @@ class MainActivity : ComponentActivity() {
                         )
                         Screen.Stats -> StatsScreen(vm)
                         Screen.Waiting -> WaitingChangesScreen(vm, back, onNavigate = { open(stack, it) })
-                        is Screen.Settings -> SettingsScreen(
-                          vm,
-                          navigate,
-                          onBack = if (tab == null) back else null,
-                          highlight = screen.highlight,
-                        )
-                        Screen.About -> AboutScreen(vm, back)
-                        is Screen.SettingsSub -> SettingsPageScreen(vm, screen.page, back)
+                        is Screen.Settings -> {
+                          val page = if (panes) settingsPageOf(screen) else null
+                          if (page != null) {
+                            SettingsPageScreen(vm, page, onBack = null)
+                          } else {
+                            SettingsScreen(
+                              vm,
+                              navigate,
+                              onBack = if (tab == null && !panes) back else null,
+                              highlight = screen.highlight,
+                              pulse = settingsPulse,
+                              pane = panes,
+                              leave = leave,
+                            )
+                          }
+                        }
+                        Screen.About -> AboutScreen(vm, if (panes) null else back)
+                        is Screen.SettingsSub ->
+                          SettingsPageScreen(vm, screen.page, if (panes && screen.page != SettingsPage.EMERGENCY) null else back)
                         Screen.NewProfile -> ProfileWizard(
                           vm,
                           onDone = { id ->
@@ -193,6 +243,7 @@ class MainActivity : ComponentActivity() {
                           back,
                           highlight = screen.highlight,
                           highlightReason = screen.highlightReason,
+                          pane = panes,
                           onCopied = { copiedId ->
                             highlightProfileId = copiedId
                             open(stack, Screen.Home)
@@ -203,7 +254,7 @@ class MainActivity : ComponentActivity() {
                   }
                 }
               }
-              if (tab != null && !sideBar) {
+              if (tab != null && !onSide) {
                 FloatingNavBar(
                   tab,
                   badge,
@@ -240,6 +291,8 @@ class MainActivity : ComponentActivity() {
       else -> null
     }
   }
+
+  private fun isSettings(s: Screen) = s is Screen.Settings || s is Screen.SettingsSub || s == Screen.About
 
   private fun sameTab(a: Screen, b: Screen) = a == b || (a is Screen.Settings && b is Screen.Settings)
 

@@ -52,7 +52,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +68,7 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
 import io.github.teoang.haltnow.ui.components.SheetShape
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -130,13 +130,6 @@ fun BannerScreen(
 /** How much of the mascot shows above the buttons, and its whole size. */
 private val PEEK = 300.dp
 private val MASCOT_SIZE = 470.dp
-
-/** A phone held sideways: too low for the words above the buttons, so they go side by side. */
-@Composable
-private fun isSideways(): Boolean {
-  val c = LocalConfiguration.current
-  return c.screenWidthDp > c.screenHeightDp && c.screenHeightDp < 480
-}
 
 /**
  * The words at the top, the [actions] at the bottom and the mascot rising from behind them. With the

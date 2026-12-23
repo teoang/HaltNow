@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,10 +24,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -69,6 +74,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -147,7 +153,7 @@ import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,11 +180,11 @@ fun HomeScreen(
     Permissions.missing(PermissionCheck.granted(context), state)
   }
   // Drag to reorder (#61): the order changes locally while dragging and is saved on drop.
-  val listState = rememberLazyListState()
+  val listState = rememberLazyGridState()
   ScrollToTopWhenShown(missing.isNotEmpty(), listState)
   val haptic = LocalHapticFeedback.current
   var order by remember(state.profiles) { mutableStateOf(state.profiles) }
-  val reorder = rememberReorderableLazyListState(listState) { from, to ->
+  val reorder = rememberReorderableLazyGridState(listState) { from, to ->
     val f = order.indexOfFirst { it.id == from.key }
     val t = order.indexOfFirst { it.id == to.key }
     if (f >= 0 && t >= 0) {
@@ -267,23 +273,48 @@ fun HomeScreen(
   val cutout: Density.() -> Int = { if (side) insets.getRight(this, direction) else 0 }
   LightStatusBar(onHeader && !side)
 
+  var pausing by remember { mutableStateOf<String?>(null) }
+  // Here and not in its card, which can end up off the screen when the phone is turned.
+  pausing?.let(state::profile)?.let { profile ->
+    val lengths = profileLengths(now) { UsageFromEvents.nextDayStart(state, it, conditions.zone) }
+    PauseSheet(
+      title = stringResource(R.string.profile_pause_title, profile.name),
+      body = stringResource(R.string.profile_pause_body),
+      lead = {
+        val emoji = profile.emoji?.takeIf { it.isNotEmpty() }
+        if (emoji != null) EmojiImage(emoji, 44.dp) else LeadIcon(Icons.Rounded.Pause)
+      },
+      lengths = lengths,
+      defaultLength = lengths.lastIndex,
+      now = now,
+      onDismiss = { pausing = null },
+      onSave = { p -> vm.submit(SetPause(profile.id, p)) },
+    )
+  }
+
+  val wholeRow: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+
+  val bar = insets.asPaddingValues().calculateTopPadding()
   ScreenScaffold(
+    // On the page and not on the list, which would be cut beside the camera.
+    modifier = Modifier.headerAndSheet(header, sheet, bar, cutout) { bar.toPx() + headerLeft() },
     // With the floating bar, New profile is the button next to it.
     floatingActionButton = { if (side) MainFab(stringResource(R.string.new_profile), Icons.Rounded.Add) { navigate(Screen.NewProfile) } },
   ) { padding ->
-    LazyColumn(
+    LazyVerticalGrid(
+      // Wide windows have room for square cards, as many per row as fit; an upright phone has one long card per row.
+      columns = if (side) GridCells.Adaptive(SQUARE_CARD * LocalDensity.current.fontScale.coerceAtLeast(1f)) else GridCells.Fixed(1),
       state = listState,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       contentPadding = PaddingValues(
         top = padding.calculateTopPadding(),
         bottom = padding.calculateBottomPadding() + if (side) 96.dp else 4.dp,
         start = 16.dp,
         end = 16.dp,
       ),
-      modifier = Modifier.fillMaxSize().headerAndSheet(header, sheet, padding.calculateTopPadding(), cutout) {
-        padding.calculateTopPadding().toPx() + headerLeft()
-      },
+      modifier = Modifier.fillMaxSize(),
     ) {
-      item("header") {
+      item("header", span = wholeRow) {
         Row(
           // Cut at the bottom, where the sheet starts: the mascot stands behind it.
           Modifier.padding(bottom = 16.dp).fillMaxWidth().height(headerHeight).clipToBounds().padding(horizontal = 6.dp),
@@ -310,13 +341,13 @@ fun HomeScreen(
           }
         }
       }
-      itemsIndexed(notices, key = { _, n -> n.first }) { i, notice ->
+      itemsIndexed(notices, key = { _, n -> n.first }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, notice ->
         Box(Modifier.padding(bottom = if (i == notices.lastIndex) 6.dp else 3.dp)) { notice.second(groupShape(i, notices.size)) }
       }
       // Always above the profiles, so it stays in reach however many there are.
-      item("quick") { Box(Modifier.padding(bottom = 6.dp)) { QuickBlockCard(vm, state, now) } }
+      item("quick", span = wholeRow) { Box(Modifier.padding(bottom = 6.dp)) { QuickBlockCard(vm, state, now) } }
       if (state.profiles.isEmpty()) {
-        item("empty") { EmptyProfiles(state.settings.mascot) }
+        item("empty", span = wholeRow) { EmptyProfiles(state.settings.mascot) }
       } else {
         itemsIndexed(order, key = { _, p -> p.id }) { i, p ->
           ReorderableItem(reorder, key = p.id) { dragging ->
@@ -331,10 +362,11 @@ fun HomeScreen(
               canPause = !vacation,
               now = now,
               dayStartMinute = state.settings.dayStartMinute,
-              nextDay = { UsageFromEvents.nextDayStart(state, it, conditions.zone) },
               togglePending = state.pendingOn(FieldKeys.enabled(p.id)) != null,
               pausePending = state.pendingOn(FieldKeys.pause(p.id)) != null,
               dragging = dragging,
+              square = side,
+              onPause = { pausing = p.id },
               shape = CardShape,
               highlight = { if (p.id == highlightedId) copyHighlight.value else 0f },
               onClick = { navigate(Screen.Profile(p.id)) },
@@ -353,7 +385,7 @@ fun HomeScreen(
       }
     }
     if (side) {
-      StatusBarStrip(padding.calculateTopPadding(), cutout)
+      StatusBarStrip(padding.calculateTopPadding())
     } else {
       HeaderScrim(padding.calculateTopPadding(), header, sheet, { onHeader }) { listState.canScrollBackward }
     }
@@ -363,13 +395,22 @@ fun HomeScreen(
 
 /**
  * Scrolls back to item 0 when a top banner appears while the user is already near the top, so
- * LazyColumn's key-anchoring on the item below doesn't hide the new banner behind the TopAppBar.
+ * the grid's key-anchoring on the item below doesn't hide the new banner behind the TopAppBar.
  */
 @Composable
-internal fun ScrollToTopWhenShown(visible: Boolean, listState: LazyListState) {
+internal fun ScrollToTopWhenShown(visible: Boolean, listState: LazyGridState) {
   LaunchedEffect(visible) {
     if (visible && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
   }
+}
+
+private val SQUARE_CARD = 200.dp
+
+/** As tall as it is wide, or taller when what is inside needs it. */
+private fun Modifier.squareAtLeast() = layout { measurable, constraints ->
+  val side = constraints.maxWidth.coerceAtLeast((SQUARE_CARD + 24.dp).roundToPx())
+  val placeable = measurable.measure(constraints.copy(minHeight = side.coerceAtMost(constraints.maxHeight)))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 @Composable
@@ -381,12 +422,12 @@ private fun ProfileCard(
   canPause: Boolean,
   now: Long,
   dayStartMinute: Int,
-  /** Where the Pause dialog ends by default: the start of the next day. */
-  /** The start of the day after the given time. */
-  nextDay: (Long) -> Long,
   togglePending: Boolean,
   pausePending: Boolean,
   dragging: Boolean,
+  /** For a grid: the icon and the switch on top, the text below them, the times at the bottom. */
+  square: Boolean,
+  onPause: () -> Unit,
   shape: Shape,
   highlight: () -> Float,
   onClick: () -> Unit,
@@ -398,7 +439,6 @@ private fun ProfileCard(
   val halt = LocalHaltColors.current
   val colors = MaterialTheme.colorScheme
   val pause = profile.pause?.takeIf { profile.enabled && it.isSet(now) }
-  var pauseSheet by remember { mutableStateOf(false) }
   // Three looks beyond the switch (#28): blocking now (solid), on, off (muted). A paused profile
   // stays on, so only its text fades.
   val content = when {
@@ -408,6 +448,107 @@ private fun ProfileCard(
   }
   val detail = if (blocking) halt.onBlocking else colors.onSurfaceVariant
   val fade = if (paused && profile.enabled) 0.6f else 1f
+  val (what, whenText, place) = remember(profile, context) { summary(context, profile) }
+  // The same pieces in both shapes of the card; only where they go changes.
+  val emoji: @Composable () -> Unit = {
+    profile.emoji?.takeIf { it.isNotEmpty() }?.let { EmojiImage(it, 40.dp, Modifier.alpha(fade)) }
+  }
+  val name: @Composable (Modifier) -> Unit = {
+    Text(
+      profile.name,
+      style = MaterialTheme.typography.titleLarge,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      modifier = it.alpha(fade),
+    )
+  }
+  val controls: @Composable () -> Unit = {
+    // Pause when on; Resume (immediate) while a pause is scheduled or running.
+    if (profile.enabled && canPause) {
+      IconButton(
+        onClick = { if (pause != null) vm.submit(SetPause(profile.id, null)) else onPause() },
+        enabled = !pausePending && !togglePending,
+        modifier = Modifier.height(36.dp),
+      ) {
+        Icon(
+          if (pause != null) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+          stringResource(if (pause != null) R.string.profile_resume else R.string.profile_pause),
+        )
+      }
+    }
+    CardSwitch(
+      checked = profile.enabled,
+      enabled = !togglePending,
+      blocking = blocking,
+      onCheckedChange = rememberToggleWithHaptic { vm.submit(SetEnabled(profile.id, it)) },
+    )
+  }
+  val details: @Composable () -> Unit = {
+    Column(Modifier.alpha(fade), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      // On one line when they fit, else the place goes below.
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Detail(Icons.Rounded.Block, what, detail)
+        Detail(Icons.Rounded.Place, place, detail)
+      }
+      if (profile.alwaysOn && !square) Detail(Icons.Rounded.Schedule, whenText, detail)
+    }
+  }
+  // When comes last on every card, as a line or as these bars, so the lines above never move.
+  val times: @Composable () -> Unit = {
+    if (profile.alwaysOn) {
+      if (square) Box(Modifier.alpha(fade)) { Detail(Icons.Rounded.Schedule, whenText, detail) }
+    } else {
+      val part = when {
+        blocking -> halt.blockingTrack
+        profile.enabled -> colors.primary
+        else -> colors.outline
+      }
+      WeekStrip(
+        profile.days,
+        now = now,
+        dayStartMinute = dayStartMinute,
+        spoken = whenText,
+        // Halfway to the card, or the letters would be hard to read on it.
+        track = if (blocking) lerp(halt.blocking, halt.blockingLine, 0.5f) else halt.neutral,
+        onTrack = content,
+        part = part,
+        onPart = when {
+          blocking -> halt.blockingThumb
+          profile.enabled -> colors.onPrimary
+          else -> halt.card
+        },
+        todayLine = content,
+        modifier = Modifier.alpha(fade).padding(top = 8.dp),
+      )
+      DayStrip(
+        profile,
+        now = now,
+        dayStartMinute = dayStartMinute,
+        track = if (blocking) halt.blockingLine else halt.neutral,
+        part = part,
+        nowLine = content,
+        behind = if (blocking) halt.blocking else halt.card,
+        modifier = Modifier.alpha(fade).padding(top = 3.dp),
+      )
+    }
+  }
+  val pauseText: @Composable () -> Unit = {
+    val ownPause = pause?.takeIf { it.covers(now) && canPause }
+    // Outside its hours or its place the card is just not solid: only a pause is spelled out.
+    if (paused && status != BlockEngine.Status.OFF) {
+      Box(Modifier.padding(top = 7.dp)) {
+        PausedChip(ownPause?.let { stringResource(R.string.profile_paused_until, Format.dateTime(context, it.endsAt)) })
+      }
+    }
+    if (pause != null && ownPause == null) {
+      Text(
+        if (pause.covers(now)) stringResource(R.string.profile_paused_until, Format.dateTime(context, pause.endsAt))
+        else stringResource(R.string.profile_pause_scheduled, Format.dateTime(context, pause.startsAt), Format.dateTime(context, pause.endsAt)),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 4.dp),
+      )
+    }
+  }
   // Not Card(onClick): its clickable Surface adds Material3's internal childSemantics node,
   // which throws "visitAncestors called on an unattached node" when the item is detached while
   // dragging with auto-scroll. Semantics run whenever an accessibility service is on, and
@@ -426,124 +567,39 @@ private fun ProfileCard(
         .drawBehind { highlight().let { if (it > 0f) drawRect(pulse, alpha = it) } }
         .clickable(onClick = onClick)
         .semantics { customActions = moveActions }
-        .padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 11.dp),
+        .then(if (square) Modifier.squareAtLeast().padding(14.dp) else Modifier.padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 11.dp)),
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(42.dp).alpha(fade), contentAlignment = Alignment.Center) {
-          profile.emoji?.takeIf { it.isNotEmpty() }?.let { EmojiImage(it, 40.dp) }
+      if (square) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          emoji()
+          Spacer(Modifier.weight(1f))
+          controls()
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-          Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-              profile.name,
-              style = MaterialTheme.typography.titleLarge,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f).alpha(fade),
-            )
-            // Pause when on; Resume (immediate) while a pause is scheduled or running.
-            if (profile.enabled && canPause) {
-              IconButton(
-                onClick = { if (pause != null) vm.submit(SetPause(profile.id, null)) else pauseSheet = true },
-                enabled = !pausePending && !togglePending,
-                modifier = Modifier.height(36.dp),
-              ) {
-                Icon(
-                  if (pause != null) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                  stringResource(if (pause != null) R.string.profile_resume else R.string.profile_pause),
-                )
-              }
+        name(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp))
+        details()
+        pauseText()
+        Spacer(Modifier.weight(1f))
+        times()
+      } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.width(42.dp), contentAlignment = Alignment.Center) { emoji() }
+          Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+              name(Modifier.weight(1f))
+              controls()
             }
-            CardSwitch(
-              checked = profile.enabled,
-              enabled = !togglePending,
-              blocking = blocking,
-              onCheckedChange = rememberToggleWithHaptic { vm.submit(SetEnabled(profile.id, it)) },
-            )
-          }
-          val (what, times, place) = remember(profile, context) { summary(context, profile) }
-          Column(Modifier.alpha(fade), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // On one line when they fit, else the place goes below.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Detail(Icons.Rounded.Block, what, detail)
-              Detail(Icons.Rounded.Place, place, detail)
-            }
-            // When comes last on every card, as this line or as the bars below, so the lines above never move.
-            if (profile.alwaysOn) Detail(Icons.Rounded.Schedule, times, detail)
-          }
-          if (!profile.alwaysOn) {
-            val part = when {
-              blocking -> halt.blockingTrack
-              profile.enabled -> colors.primary
-              else -> colors.outline
-            }
-            WeekStrip(
-              profile.days,
-              now = now,
-              dayStartMinute = dayStartMinute,
-              spoken = times,
-              // Halfway to the card, or the letters would be hard to read on it.
-              track = if (blocking) lerp(halt.blocking, halt.blockingLine, 0.5f) else halt.neutral,
-              onTrack = content,
-              part = part,
-              onPart = when {
-                blocking -> halt.blockingThumb
-                profile.enabled -> colors.onPrimary
-                else -> halt.card
-              },
-              todayLine = content,
-              modifier = Modifier.alpha(fade).padding(top = 8.dp),
-            )
-            DayStrip(
-              profile,
-              now = now,
-              dayStartMinute = dayStartMinute,
-              track = if (blocking) halt.blockingLine else halt.neutral,
-              part = part,
-              nowLine = content,
-              behind = if (blocking) halt.blocking else halt.card,
-              modifier = Modifier.alpha(fade).padding(top = 3.dp),
-            )
-          }
-          val ownPause = pause?.takeIf { it.covers(now) && canPause }
-          // Outside its hours or its place the card is just not solid: only a pause is spelled out.
-          if (paused && status != BlockEngine.Status.OFF) {
-            Box(Modifier.padding(top = 7.dp)) {
-              PausedChip(ownPause?.let { stringResource(R.string.profile_paused_until, Format.dateTime(context, it.endsAt)) })
-            }
-          }
-          if (pause != null && ownPause == null) {
-            Text(
-              if (pause.covers(now)) stringResource(R.string.profile_paused_until, Format.dateTime(context, pause.endsAt))
-              else stringResource(R.string.profile_pause_scheduled, Format.dateTime(context, pause.startsAt), Format.dateTime(context, pause.endsAt)),
-              style = MaterialTheme.typography.labelLarge,
-              modifier = Modifier.padding(top = 4.dp),
-            )
+            details()
+            times()
+            pauseText()
           }
         }
       }
       // Changes to the profile as a whole; edits inside it stay in the profile screen (#45).
-      val field = Modifier.padding(start = 4.dp, top = 4.dp)
-      FieldStatus(vm, FieldKeys.enabled(profile.id), field, color = detail)
-      FieldStatus(vm, FieldKeys.deleteProfile(profile.id), field, color = detail)
-      FieldStatus(vm, FieldKeys.pause(profile.id), field, color = detail)
+      val field = Modifier.padding(start = if (square) 0.dp else 4.dp, top = 4.dp)
+      FieldStatus(vm, FieldKeys.enabled(profile.id), field, color = detail, narrow = square)
+      FieldStatus(vm, FieldKeys.deleteProfile(profile.id), field, color = detail, narrow = square)
+      FieldStatus(vm, FieldKeys.pause(profile.id), field, color = detail, narrow = square)
     }
-  }
-  if (pauseSheet) {
-    val lengths = profileLengths(now, nextDay)
-    PauseSheet(
-      title = stringResource(R.string.profile_pause_title, profile.name),
-      body = stringResource(R.string.profile_pause_body),
-      lead = {
-        val emoji = profile.emoji?.takeIf { it.isNotEmpty() }
-        if (emoji != null) EmojiImage(emoji, 44.dp) else LeadIcon(Icons.Rounded.Pause)
-      },
-      lengths = lengths,
-      defaultLength = lengths.lastIndex,
-      now = now,
-      onDismiss = { pauseSheet = false },
-      onSave = { p -> vm.submit(SetPause(profile.id, p)) },
-    )
   }
 }
 

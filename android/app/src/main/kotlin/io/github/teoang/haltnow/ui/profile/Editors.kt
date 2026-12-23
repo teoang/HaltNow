@@ -1,7 +1,6 @@
 package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
-import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,10 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,7 +91,7 @@ import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.Segments
 import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
-import io.github.teoang.haltnow.ui.components.TimePickerTicks
+import io.github.teoang.haltnow.ui.components.TimeDialog
 import io.github.teoang.haltnow.ui.components.groupCard
 import io.github.teoang.haltnow.ui.components.haltFieldColors
 import io.github.teoang.haltnow.ui.components.segmentTick
@@ -360,22 +355,16 @@ fun WhenEditor(
   }
   picking?.let { (index, start) ->
     val w = profile.windows.getOrNull(index) ?: return@let
-    val initial = if (start) w.startMinute else w.endMinute
-    val tp = rememberTimePickerState(initial / 60, initial % 60, DateFormat.is24HourFormat(context))
-    TimePickerTicks(tp)
-    AlertDialog(
-      onDismissRequest = { picking = null },
-      title = { Text(stringResource(if (start) R.string.field_start else R.string.field_end)) },
-      text = { TimePicker(tp) },
-      confirmButton = {
-        TextButton(onClick = {
-          val m = tp.hour * 60 + tp.minute
-          val edited = if (start) w.copy(startMinute = m) else w.copy(endMinute = m)
-          onChange(profile.copy(windows = profile.windows.mapIndexed { j, old -> if (j == index) edited else old }))
-          picking = null
-        }) { Text(stringResource(R.string.save)) }
+    TimeDialog(
+      initial = if (start) w.startMinute else w.endMinute,
+      title = stringResource(if (start) R.string.field_start else R.string.field_end),
+      confirm = stringResource(R.string.save),
+      onDismiss = { picking = null },
+      onPicked = { m ->
+        val edited = if (start) w.copy(startMinute = m) else w.copy(endMinute = m)
+        onChange(profile.copy(windows = profile.windows.mapIndexed { j, old -> if (j == index) edited else old }))
+        picking = null
       },
-      dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.cancel)) } },
     )
   }
 }

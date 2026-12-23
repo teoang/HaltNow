@@ -3,6 +3,7 @@ package io.github.teoang.haltnow.ui.components
 import android.content.Context
 import android.text.format.DateFormat
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.TimeWindow
 import java.time.Instant
 import java.time.ZoneId
@@ -45,6 +46,13 @@ object Format {
    * Live countdown omitting zero units (#60): "2 d 3 h 5 s", "5 h", "1 h 5 min", "9 s", "0 s".
    */
   fun countdown(context: Context, ms: Long): String = delay(context, (ms.coerceAtLeast(0) + 999) / 1000)
+
+  /**
+   * The countdown of a waiting change, the same wherever it is shown. A line never breaks between
+   * a number and its unit.
+   */
+  fun waiting(context: Context, change: PendingChange, now: Long): String =
+    countdown(context, remaining(change.appliesAt, change.createdAt, now)).replace(Regex("(?<=\\d) "), "\u00A0")
 
   /**
    * Remaining milliseconds for a pending change, clamped to [createdAt] so a UI clock lagging

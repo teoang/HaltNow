@@ -1,10 +1,6 @@
 package io.github.teoang.haltnow.ui.settings
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
-import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,16 +56,12 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbTwilight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,7 +75,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -128,7 +121,6 @@ import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.guard.AdminReceiver
-import io.github.teoang.haltnow.guard.AppReset
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
@@ -152,7 +144,6 @@ import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
-import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.components.PauseSheet
 import io.github.teoang.haltnow.ui.components.ProgressLine
 import io.github.teoang.haltnow.ui.components.RestoreBackupSheet
@@ -162,13 +153,14 @@ import io.github.teoang.haltnow.ui.components.Segments
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.StepSlider
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
-import io.github.teoang.haltnow.ui.components.TimePickerTicks
+import io.github.teoang.haltnow.ui.components.TimeDialog
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.vacationLengths
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
-import io.github.teoang.haltnow.ui.startActivitySafely
+import io.github.teoang.haltnow.ui.navOnSide
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.update.UPDATE_FIELD
@@ -176,11 +168,14 @@ import io.github.teoang.haltnow.update.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@Composable
+private fun tilesStacked(): Boolean = LocalDensity.current.fontScale > 1.3f
+
 /** Two tiles side by side, as tall as the taller one; one above the other when the text is large. */
 @Composable
 private fun TilePair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
   val outside = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-  if (LocalDensity.current.fontScale > 1.3f) {
+  if (tilesStacked()) {
     Column(outside, verticalArrangement = Arrangement.spacedBy(6.dp)) {
       first(Modifier.fillMaxWidth())
       second(Modifier.fillMaxWidth())
@@ -213,6 +208,8 @@ private fun SettingTile(
   enabled: Boolean = true,
   big: String? = null,
   trailing: (@Composable () -> Unit)? = null,
+  /** The change that waits for this setting: inside its tile, so it's clear whose it is. */
+  status: @Composable () -> Unit = {},
 ) {
   Column(
     modifier.clip(CardShape).background(container).then(pulse).then(action)
@@ -224,14 +221,17 @@ private fun SettingTile(
       Spacer(Modifier.weight(1f))
       trailing?.invoke()
     }
-    Column(Modifier.alpha(if (enabled) 1f else DISABLED)) {
-      if (big != null) {
-        // "12 h" is large, "1 day 12 h 30 min" still fits on its line.
-        val type = MaterialTheme.typography
-        Text(big, style = if (big.length <= 5) type.displayMedium else if (big.length <= 9) type.headlineMedium else type.titleLarge, color = content)
+    Column {
+      Column(Modifier.alpha(if (enabled) 1f else DISABLED)) {
+        if (big != null) {
+          // "12 h" is large, "1 day 12 h 30 min" still fits on its line.
+          val type = MaterialTheme.typography
+          Text(big, style = if (big.length <= 5) type.displayMedium else if (big.length <= 9) type.headlineMedium else type.titleLarge, color = content)
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium, color = content)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = detail, modifier = Modifier.padding(top = 2.dp))
       }
-      Text(title, style = MaterialTheme.typography.titleMedium, color = content)
-      Text(text, style = MaterialTheme.typography.bodySmall, color = detail, modifier = Modifier.padding(top = 2.dp))
+      status()
     }
   }
 }
@@ -249,6 +249,8 @@ private fun ProtectionTile(
   /** The pulse that points to it, from 0 to 1: read only while drawing. */
   highlight: () -> Float,
   modifier: Modifier = Modifier,
+  /** The change that waits for it, below the mascot. */
+  status: @Composable () -> Unit = {},
 ) {
   val halt = LocalHaltColors.current
   val pulse = MaterialTheme.colorScheme.primaryContainer
@@ -256,43 +258,50 @@ private fun ProtectionTile(
   val shape = if (checked) halt.blockingLine else halt.neutral
   val title = stringResource(R.string.setting_prevent_bypasses)
   val desc = stringResource(R.string.prevent_bypasses_desc)
-  Box(
+  Column(
     modifier
       .clip(CardShape)
-      .drawWithCache {
-        val path = scallop(12, 0.06f, size.width - 50.dp.toPx(), size.height - 50.dp.toPx(), 92.dp.toPx())
-        onDrawWithContent {
-          drawRect(background)
-          drawPath(path, shape, alpha = 0.55f)
-          drawContent()
-          drawRect(pulse, alpha = highlight() * 0.5f)
-        }
+      .drawWithContent {
+        drawRect(background)
+        drawContent()
+        drawRect(pulse, alpha = highlight() * 0.5f)
       }
       .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = rememberToggleWithHaptic(onCheckedChange)),
   ) {
-    // Cut at the bottom by the tile, as if it stood behind its edge.
-    MascotImage(
-      mascot,
-      if (checked) Mood.GUARD else Mood.SLEEP,
-      Modifier.align(Alignment.BottomEnd).offset(y = 11.dp),
-      size = 106.dp,
-      look = Offset(-0.7f, 0f),
-      tone = (if (checked) halt.mascotsOnDark else halt.mascots).getValue(mascot),
-      enter = false,
-    )
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-      Text(
-        title,
-        style = MaterialTheme.typography.titleLarge,
-        color = if (checked) halt.onBlocking else MaterialTheme.colorScheme.onSurface,
-        // The text the tile has no room for is still read out.
-        modifier = Modifier.semantics { contentDescription = "$title. $desc" },
+    Box(
+      // Alone on its line it has no neighbor to be as tall as: a weight would leave it no height.
+      (if (tilesStacked()) Modifier else Modifier.weight(1f)).heightIn(min = 196.dp).fillMaxWidth()
+        .drawWithCache {
+          val path = scallop(12, 0.06f, size.width - 50.dp.toPx(), size.height - 50.dp.toPx(), 92.dp.toPx())
+          onDrawBehind { drawPath(path, shape, alpha = 0.55f) }
+        }
+        .clipToBounds(),
+    ) {
+      // Cut at the bottom by the tile, or by what waits, as if it stood behind the edge.
+      MascotImage(
+        mascot,
+        if (checked) Mood.GUARD else Mood.SLEEP,
+        Modifier.align(Alignment.BottomEnd).offset(y = 11.dp),
+        size = 106.dp,
+        look = Offset(-0.7f, 0f),
+        tone = (if (checked) halt.mascotsOnDark else halt.mascots).getValue(mascot),
+        enter = false,
       )
-      // As tall as the mascot, so the title never runs over its face.
-      Box(Modifier.height(82.dp), contentAlignment = Alignment.BottomStart) {
-        CardSwitch(checked, enabled, blocking = checked, onCheckedChange = null)
+      Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Text(
+          title,
+          style = MaterialTheme.typography.titleLarge,
+          color = if (checked) halt.onBlocking else MaterialTheme.colorScheme.onSurface,
+          // The text the tile has no room for is still read out.
+          modifier = Modifier.semantics { contentDescription = "$title. $desc" },
+        )
+        // As tall as the mascot, so the title never runs over its face.
+        Box(Modifier.height(82.dp), contentAlignment = Alignment.BottomStart) {
+          CardSwitch(checked, enabled, blocking = checked, onCheckedChange = null)
+        }
       }
     }
+    Box(Modifier.padding(horizontal = 15.dp)) { status() }
   }
 }
 
@@ -304,6 +313,11 @@ fun SettingsScreen(
   /** Null when Settings is a tab of the navigation bar; set when pushed on top of another screen. */
   onBack: (() -> Unit)? = null,
   highlight: SettingsHighlight? = null,
+  /** Grows each time [highlight] is asked for again while it is already on screen. */
+  pulse: Int = 0,
+  /** [SettingsListPane] is on the left: only the protections are here. */
+  pane: Boolean = false,
+  leave: LeaveActions = rememberLeaveActions(vm) {},
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
@@ -317,8 +331,6 @@ fun SettingsScreen(
 
   var delaySheet by remember { mutableStateOf(false) }
   var vacationSheet by remember { mutableStateOf(false) }
-  var resetSheet by remember { mutableStateOf(false) }
-  var uninstallSheet by remember { mutableStateOf(false) }
 
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     if (AdminReceiver.isActive(context)) vm.submit(SetPreventBypasses(true))
@@ -326,13 +338,10 @@ fun SettingsScreen(
   val scrollState = rememberScrollState()
   val highlightBringIntoView = remember { BringIntoViewRequester() }
   val highlightAnim = remember { Animatable(0f) }
-  var activeHighlight by remember(highlight) { mutableStateOf(highlight) }
-  var highlightTick by remember(highlight) { mutableIntStateOf(if (highlight != null) 1 else 0) }
   // Android Settings-style scroll and highlight pulse when arriving from Home, Waiting changes,
   // or Reset / Uninstall sheets.
-  LaunchedEffect(activeHighlight, highlightTick) {
-    val target = activeHighlight ?: return@LaunchedEffect
-    if (highlightTick == 0) return@LaunchedEffect
+  LaunchedEffect(highlight, pulse) {
+    val target = highlight ?: return@LaunchedEffect
     highlightAnim.snapTo(0f)
     delay(250)
     if (target == SettingsHighlight.PREVENT_BYPASSES) scrollState.animateScrollTo(0)
@@ -346,7 +355,7 @@ fun SettingsScreen(
 
   @Composable
   fun highlightModifier(target: SettingsHighlight): Modifier =
-    if (activeHighlight == target) {
+    if (highlight == target) {
       Modifier
         .bringIntoViewRequester(highlightBringIntoView)
         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlightAnim.value))
@@ -356,7 +365,7 @@ fun SettingsScreen(
 
   ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = { BackTopBar(stringResource(R.string.settings_title), onBack, scroll) },
+    topBar = { BackTopBar(stringResource(if (pane) R.string.settings_protection else R.string.settings_title), onBack, scroll) },
   ) { padding ->
     Column(
       Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(scrollState).padding(bottom = padding.calculateBottomPadding() + 24.dp),
@@ -368,17 +377,14 @@ fun SettingsScreen(
           title = stringResource(page.title),
           subtitle = pageSummary(vm, page),
           icon = page.icon,
-          iconTone = when (page) {
-            SettingsPage.PRIVACY -> tones.strong
-            SettingsPage.UPDATES -> tones.other
-            SettingsPage.BACKUP -> tones.quiet
-            else -> tones.soft
-          },
+          iconTone = page.tone,
           onClick = { navigate(Screen.SettingsSub(page)) },
           trailing = if (waiting > 0) ({ CountBadge(waiting) }) else null,
           modifier = highlightModifier(page.highlight()),
         )
       }
+      // Two tiles side by side on an upright phone, or next to the list on its side, have little room.
+      val narrow = !tilesStacked() && (!navOnSide() || pane && isSideways())
       TilePair(
         first = { tile ->
           // Like every waiting change: grayed until it applies or is canceled.
@@ -397,6 +403,7 @@ fun SettingsScreen(
             minHeight = 196.dp,
             action = Modifier.clickable(enabled = enabled, role = Role.Button) { delaySheet = true },
             pulse = highlightModifier(SettingsHighlight.DELAY),
+            status = { FieldStatus(vm, FieldKeys.DELAY, Modifier.padding(top = 6.dp), color = tones.waiting.content, narrow = narrow) },
             modifier = tile,
           )
         },
@@ -412,16 +419,21 @@ fun SettingsScreen(
                 else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
               }
             },
-            highlight = { if (activeHighlight == SettingsHighlight.PREVENT_BYPASSES) highlightAnim.value else 0f },
-            modifier = tile.heightIn(min = 196.dp)
-              .then(if (activeHighlight == SettingsHighlight.PREVENT_BYPASSES) Modifier.bringIntoViewRequester(highlightBringIntoView) else Modifier),
+            highlight = { if (highlight == SettingsHighlight.PREVENT_BYPASSES) highlightAnim.value else 0f },
+            status = {
+              FieldStatus(
+                vm,
+                FieldKeys.PREVENT_BYPASSES,
+                Modifier.padding(top = 6.dp, bottom = 10.dp),
+                color = if (s.preventBypasses) LocalHaltColors.current.onBlocking else MaterialTheme.colorScheme.onSurfaceVariant,
+                narrow = narrow,
+              )
+            },
+            modifier = tile
+              .then(if (highlight == SettingsHighlight.PREVENT_BYPASSES) Modifier.bringIntoViewRequester(highlightBringIntoView) else Modifier),
           )
         },
       )
-      Column(Modifier.padding(horizontal = 16.dp)) {
-        FieldStatus(vm, FieldKeys.DELAY)
-        FieldStatus(vm, FieldKeys.PREVENT_BYPASSES)
-      }
       Spacer(Modifier.height(6.dp))
       TilePair(
         first = { tile ->
@@ -440,6 +452,7 @@ fun SettingsScreen(
             enabled = enabled,
             action = Modifier.toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = toggle),
             pulse = highlightModifier(SettingsHighlight.VACATION),
+            status = { FieldStatus(vm, FieldKeys.VACATION, Modifier.padding(top = 6.dp), narrow = narrow) },
             trailing = { CardSwitch(on, enabled, blocking = false, onCheckedChange = null) },
             modifier = tile,
           )
@@ -460,47 +473,38 @@ fun SettingsScreen(
           )
         },
       )
-      Column(Modifier.padding(horizontal = 16.dp)) { FieldStatus(vm, FieldKeys.VACATION) }
 
-      Spacer(Modifier.height(12.dp))
-      Group {
-        SettingsPage.entries.filter { it != SettingsPage.EMERGENCY }.forEach { PageRow(it) }
-      }
+      // Beside the page, in their own list, when there is room.
+      if (!pane) {
+        Spacer(Modifier.height(12.dp))
+        Group {
+          SettingsPage.entries.filter { it != SettingsPage.EMERGENCY }.forEach { PageRow(it) }
+        }
 
-      Spacer(Modifier.height(12.dp))
-      Group {
-        SettingRow(
-          title = stringResource(R.string.about_title),
-          subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
-          icon = Icons.Rounded.Info,
-          iconTone = tones.quiet,
-          onClick = { navigate(Screen.About) },
-        )
-        SettingRow(
-          title = stringResource(R.string.setting_reset),
-          subtitle = stringResource(R.string.reset_desc),
-          icon = Icons.Rounded.CleaningServices,
-          iconTone = tones.waiting,
-          onClick = {
-            if (s.preventBypasses) haptic(HapticFeedbackConstants.REJECT)
-            resetSheet = true
-          },
-        )
-        SettingRow(
-          title = stringResource(R.string.setting_uninstall),
-          subtitle = stringResource(R.string.uninstall_desc),
-          icon = Icons.Rounded.Delete,
-          iconTone = tones.danger,
-          onClick = {
-            if (s.preventBypasses) {
-              haptic(HapticFeedbackConstants.REJECT)
-              uninstallSheet = true
-            } else {
-              AdminReceiver.remove(context)
-              openUninstall(context)
-            }
-          },
-        )
+        Spacer(Modifier.height(12.dp))
+        Group {
+          SettingRow(
+            title = stringResource(R.string.about_title),
+            subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
+            icon = Icons.Rounded.Info,
+            iconTone = tones.quiet,
+            onClick = { navigate(Screen.About) },
+          )
+          SettingRow(
+            title = stringResource(R.string.setting_reset),
+            subtitle = stringResource(R.string.reset_desc),
+            icon = Icons.Rounded.CleaningServices,
+            iconTone = tones.waiting,
+            onClick = leave.reset,
+          )
+          SettingRow(
+            title = stringResource(R.string.setting_uninstall),
+            subtitle = stringResource(R.string.uninstall_desc),
+            icon = Icons.Rounded.Delete,
+            iconTone = tones.danger,
+            onClick = leave.uninstall,
+          )
+        }
       }
     }
   }
@@ -513,7 +517,7 @@ fun SettingsScreen(
       onDismiss = { delaySheet = false },
       confirm = stringResource(R.string.save),
       onConfirm = { if (value != s.delaySeconds) vm.submit(SetDelay(value)) },
-    ) { DelayPicker(value, { value = it }) }
+    ) { DelayPicker(value, { value = it }, low = isSideways()) }
   }
   if (vacationSheet) {
     PauseSheet(
@@ -527,57 +531,6 @@ fun SettingsScreen(
       onSave = { v -> vm.submit(SetVacation(v)) },
     )
   }
-  if (resetSheet) {
-    if (s.preventBypasses) {
-      PreventBypassesFirst(
-        title = stringResource(R.string.reset_sheet_title),
-        then = stringResource(R.string.reset_step2),
-        onDismiss = { resetSheet = false },
-        onGo = {
-          activeHighlight = SettingsHighlight.PREVENT_BYPASSES
-          highlightTick++
-        },
-      )
-    } else {
-      HaltSheet(
-        title = stringResource(R.string.reset_sheet_title),
-        subtitle = stringResource(R.string.reset_sheet_body_now),
-        onDismiss = { resetSheet = false },
-        confirm = stringResource(R.string.reset),
-        onConfirm = {
-          haptic(HapticFeedbackConstants.CONFIRM)
-          AppReset.perform(context)
-        },
-        danger = true,
-      )
-    }
-  }
-  if (uninstallSheet) {
-    PreventBypassesFirst(
-      title = stringResource(R.string.uninstall_sheet_title),
-      then = stringResource(R.string.uninstall_step2),
-      onDismiss = { uninstallSheet = false },
-      onGo = {
-        activeHighlight = SettingsHighlight.PREVENT_BYPASSES
-        highlightTick++
-      },
-    )
-  }
-}
-
-/** Reset and Uninstall wait for Prevent bypasses mode to be off: where to turn it off, and what to do [then]. */
-@Composable
-private fun PreventBypassesFirst(title: String, then: String, onDismiss: () -> Unit, onGo: () -> Unit) {
-  HaltSheet(title = title, onDismiss = onDismiss, confirm = stringResource(R.string.go_to_prevent_bypasses), onConfirm = onGo) {
-    NumberedSteps(listOf(stringResource(R.string.prevent_bypasses_step1), then))
-  }
-}
-
-private fun openUninstall(context: Context) {
-  context.startActivitySafely(
-    Intent(Intent.ACTION_DELETE, Uri.fromParts("package", context.packageName, null)),
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-  )
 }
 
 @Composable
@@ -667,7 +620,7 @@ private fun UpdatesSection(vm: MainViewModel) {
 }
 
 /** What a Settings subpage is called, shows and holds. */
-private val SettingsPage.title: Int
+internal val SettingsPage.title: Int
   get() = when (this) {
     SettingsPage.EMERGENCY -> R.string.setting_emergency_mode
     SettingsPage.GENERAL -> R.string.settings_general
@@ -676,13 +629,24 @@ private val SettingsPage.title: Int
     SettingsPage.BACKUP -> R.string.settings_backup_restore
   }
 
-private val SettingsPage.icon: ImageVector
+internal val SettingsPage.icon: ImageVector
   get() = when (this) {
     SettingsPage.EMERGENCY -> Icons.Rounded.Warning
     SettingsPage.GENERAL -> Icons.Rounded.Tune
     SettingsPage.PRIVACY -> Icons.Rounded.Lock
     SettingsPage.UPDATES -> Icons.Rounded.SystemUpdate
     SettingsPage.BACKUP -> Icons.Rounded.SettingsBackupRestore
+  }
+
+internal val SettingsPage.tone: IconTone
+  @Composable get() = LocalHaltColors.current.icons.let {
+    when (this) {
+      SettingsPage.EMERGENCY -> it.danger
+      SettingsPage.GENERAL -> it.soft
+      SettingsPage.PRIVACY -> it.strong
+      SettingsPage.UPDATES -> it.other
+      SettingsPage.BACKUP -> it.quiet
+    }
   }
 
 private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
@@ -704,7 +668,7 @@ internal val SettingsPage.fields: Set<String>
   }
 
 @Composable
-private fun pageSummary(vm: MainViewModel, page: SettingsPage): String {
+internal fun pageSummary(vm: MainViewModel, page: SettingsPage): String {
   val state by vm.state.collectAsStateWithLifecycle()
   val s = state.settings
   return when (page) {
@@ -739,14 +703,14 @@ private fun updateStatus(u: UpdateState, waiting: Boolean): String = when (u) {
 /** A subpage of Settings, with its own Back arrow and no navigation bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: () -> Unit) {
+fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: (() -> Unit)?) {
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = { BackTopBar(stringResource(page.title), onBack, scroll) },
   ) { padding ->
     Column(
-      Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp),
+      Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(bottom = padding.calculateBottomPadding() + 24.dp),
     ) {
       when (page) {
         SettingsPage.EMERGENCY -> EmergencyPage(vm)
@@ -880,20 +844,15 @@ private fun GeneralPage(vm: MainViewModel) {
     )
   }
   if (dayStartDialog) {
-    val tp = rememberTimePickerState(s.dayStartMinute / 60, s.dayStartMinute % 60, DateFormat.is24HourFormat(context))
-    TimePickerTicks(tp)
-    AlertDialog(
-      onDismissRequest = { dayStartDialog = false },
-      title = { Text(stringResource(R.string.setting_day_start)) },
-      text = { TimePicker(tp) },
-      confirmButton = {
-        TextButton(onClick = {
-          dayStartDialog = false
-          val m = tp.hour * 60 + tp.minute
-          if (m != s.dayStartMinute) vm.submit(SetDayStart(m))
-        }) { Text(stringResource(R.string.save)) }
+    TimeDialog(
+      initial = s.dayStartMinute,
+      title = stringResource(R.string.setting_day_start),
+      confirm = stringResource(R.string.save),
+      onDismiss = { dayStartDialog = false },
+      onPicked = { m ->
+        dayStartDialog = false
+        if (m != s.dayStartMinute) vm.submit(SetDayStart(m))
       },
-      dismissButton = { TextButton(onClick = { dayStartDialog = false }) { Text(stringResource(R.string.cancel)) } },
     )
   }
 }

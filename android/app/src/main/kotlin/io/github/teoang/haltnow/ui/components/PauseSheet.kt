@@ -1,25 +1,36 @@
 package io.github.teoang.haltnow.ui.components
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -34,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -108,13 +120,27 @@ fun PauseSheet(
       onSelect = { if (length != it) tick(); length = it },
       check = false,
     )
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val from: @Composable (Shape, Modifier) -> Unit = { shape, modifier ->
       TimeRow(
         label = stringResource(R.string.pause_from),
         value = if (start == opened) stringResource(R.string.pause_now) else Format.dateTime(context, start),
-        shape = groupShape(0, 2),
+        shape = shape,
+        modifier = modifier,
       ) { picking = true }
-      TimeRow(stringResource(R.string.pause_until), Format.dateTime(context, end), groupShape(1, 2)) { picking = false }
+    }
+    val until: @Composable (Shape, Modifier) -> Unit = { shape, modifier ->
+      TimeRow(stringResource(R.string.pause_until), Format.dateTime(context, end), shape, modifier) { picking = false }
+    }
+    if (isSideways()) {
+      Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        from(RoundedCornerShape(28.dp, 8.dp, 8.dp, 28.dp), Modifier.weight(1f).fillMaxHeight())
+        until(RoundedCornerShape(8.dp, 28.dp, 28.dp, 8.dp), Modifier.weight(1f).fillMaxHeight())
+      }
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        from(groupShape(0, 2), Modifier)
+        until(groupShape(1, 2), Modifier)
+      }
     }
   }
   picking?.let { isStart ->
@@ -132,9 +158,9 @@ fun PauseSheet(
 }
 
 @Composable
-private fun TimeRow(label: String, value: String, shape: Shape, onClick: () -> Unit) {
+private fun TimeRow(label: String, value: String, shape: Shape, modifier: Modifier = Modifier, onClick: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clip(shape).background(LocalHaltColors.current.card)
+    modifier.fillMaxWidth().clip(shape).background(LocalHaltColors.current.card)
       .clickable(role = Role.Button, onClick = onClick)
       .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -161,6 +187,43 @@ internal object NotBefore {
     date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli() >= notBefore - notBefore % 60_000L
 }
 
+/** With the phone sideways, Material's dialog hides the first weeks: here the date and buttons go beside the month. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SidewaysDateDialog(
+  state: DatePickerState,
+  onDismiss: () -> Unit,
+  confirm: @Composable () -> Unit,
+  dismiss: @Composable () -> Unit,
+) {
+  BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Surface(shape = DatePickerDefaults.shape, color = DatePickerDefaults.colors().containerColor) {
+      Row(Modifier.widthIn(max = 640.dp).heightIn(max = 372.dp)) {
+        Column(Modifier.width(250.dp).fillMaxHeight().padding(start = 24.dp, end = 8.dp, top = 24.dp, bottom = 16.dp)) {
+          ProvideTextStyle(MaterialTheme.typography.labelLarge) { DatePickerDefaults.DatePickerTitle(state.displayMode) }
+          ProvideTextStyle(MaterialTheme.typography.headlineLarge) {
+            DatePickerDefaults.DatePickerHeadline(
+              state.selectedDateMillis,
+              state.displayMode,
+              remember { DatePickerDefaults.dateFormatter() },
+              Modifier.padding(top = 10.dp),
+              MaterialTheme.colorScheme.onSurface,
+            )
+          }
+          Spacer(Modifier.weight(1f))
+          Row(Modifier.offset(x = (-12).dp)) {
+            dismiss()
+            confirm()
+          }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+          DatePicker(state, title = null, headline = null, showModeToggle = false)
+        }
+      }
+    }
+  }
+}
+
 /** Date first, then time. Nothing before [notBefore] can be picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,27 +240,22 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
         override fun isSelectableYear(year: Int) = NotBefore.year(year, notBefore, zone)
       },
     )
-    DatePickerDialog(
-      onDismissRequest = onDismiss,
-      confirmButton = {
-        TextButton(onClick = {
-          date = ds.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: local.toLocalDate()
-        }) { Text(stringResource(R.string.next)) }
-      },
-      dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    ) { DatePicker(ds) }
+    val confirm = @Composable {
+      TextButton(onClick = {
+        date = ds.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: local.toLocalDate()
+      }) { Text(stringResource(R.string.next)) }
+    }
+    val dismiss = @Composable { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    if (isSideways()) SidewaysDateDialog(ds, onDismiss, confirm, dismiss)
+    else DatePickerDialog(onDismissRequest = onDismiss, confirmButton = confirm, dismissButton = dismiss) { DatePicker(ds) }
   } else {
-    val tp = rememberTimePickerState(local.hour, local.minute, DateFormat.is24HourFormat(context))
-    TimePickerTicks(tp)
-    AlertDialog(
-      onDismissRequest = onDismiss,
-      text = { TimePicker(tp) },
-      confirmButton = {
-        TextButton(enabled = NotBefore.time(date!!, tp.hour, tp.minute, notBefore, zone), onClick = {
-          onPicked(date!!.atTime(LocalTime.of(tp.hour, tp.minute)).atZone(zone).toInstant().toEpochMilli())
-        }) { Text(stringResource(R.string.done)) }
-      },
-      dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    val day = date!!
+    TimeDialog(
+      initial = local.hour * 60 + local.minute,
+      confirm = stringResource(R.string.done),
+      onDismiss = onDismiss,
+      onPicked = { m -> onPicked(day.atTime(LocalTime.of(m / 60, m % 60)).atZone(zone).toInstant().toEpochMilli()) },
+      allowed = { m -> NotBefore.time(day, m / 60, m % 60, notBefore, zone) },
     )
   }
 }

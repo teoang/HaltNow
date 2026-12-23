@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
@@ -93,12 +94,14 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.LightStatusBar
 import io.github.teoang.haltnow.ui.components.MainFab
 import io.github.teoang.haltnow.ui.components.PausedChip
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SquareIconButton
+import io.github.teoang.haltnow.ui.components.StatusBarStrip
 import io.github.teoang.haltnow.ui.components.headerAndSheet
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.scallop
@@ -162,6 +165,8 @@ fun ProfileScreen(
   highlight: ProfileHighlight? = null,
   highlightReason: BlockReason.Kind? = null,
   onCopied: (String) -> Unit = {},
+  /** Next to [ProfileListPane], which has the way back: no Back arrow and no Done here. */
+  pane: Boolean = false,
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
   val apps by vm.apps.collectAsStateWithLifecycle()
@@ -228,15 +233,17 @@ fun ProfileScreen(
     val insets = WindowInsets.safeDrawing
     val direction = LocalLayoutDirection.current
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    if (page == PAGE_ROOT) LightStatusBar(onHeader)
+    // Next to the list the clock is on the list's light color, so the strip on top is light here too.
+    val cutout: Density.() -> Int = { insets.getRight(this, direction) }
+    if (page == PAGE_ROOT) LightStatusBar(onHeader && !pane)
     ScreenScaffold(
       modifier = if (page == PAGE_ROOT) {
         Modifier.headerAndSheet(
           header,
           sheet,
           bar,
-          cutout = { insets.getRight(this, direction) },
-          cutoutLeft = { insets.getLeft(this, direction) },
+          cutout = cutout,
+          cutoutLeft = { if (pane) 0 else insets.getLeft(this, direction) },
         ) { bar.toPx() + headerLeft() }
       } else {
         Modifier.nestedScroll(scroll.nestedScrollConnection)
@@ -252,7 +259,7 @@ fun ProfileScreen(
       },
       // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
       floatingActionButton = {
-        MainFab(stringResource(R.string.done), Icons.Rounded.Check) {
+        if (!pane || page != PAGE_ROOT) MainFab(stringResource(R.string.done), Icons.Rounded.Check) {
           when {
             dndDisplay -> dndDisplay = false
             section != null -> section = null
@@ -277,7 +284,7 @@ fun ProfileScreen(
             waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending, usage = usage, usageToday = usageToday,
             lockedFor = { field ->
               state.pendingOn(field)?.let {
-                stringResource(R.string.locked_for, Format.countdown(LocalContext.current, Format.remaining(it.appliesAt, it.createdAt, now)))
+                stringResource(R.string.locked_for, Format.waiting(LocalContext.current, it, now))
               }
             },
             highlightReason = pendingInnerReason?.takeIf { highlightSectionFor(it) == ProfileHighlight.APPS },
@@ -329,6 +336,7 @@ fun ProfileScreen(
                 onCopied(copy.id)
               },
               onDelete = { confirmDelete = true },
+              pane = pane,
               modifier = Modifier.onSizeChanged { headerHeight = it.height },
             )
             Spacer(Modifier.height(18.dp))
@@ -373,7 +381,7 @@ fun ProfileScreen(
               }
             }
           }
-          HeaderScrim(bar, header, sheet, { onHeader }) { rootScroll.canScrollBackward }
+          if (pane) StatusBarStrip(bar) else HeaderScrim(bar, header, sheet, { onHeader }) { rootScroll.canScrollBackward }
         }
       }
     }
@@ -407,8 +415,15 @@ fun ProfileScreen(
       onConfirm = { edit(draft.copy(name = name.trim(), emoji = emoji)) },
       confirmEnabled = name.isNotBlank(),
     ) {
-      NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji)
-      EmojiPicker(emoji, { emoji = it })
+      if (isSideways()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Column(Modifier.weight(0.8f)) { NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji) }
+          Column(Modifier.weight(1.2f)) { EmojiPicker(emoji, { emoji = it }) }
+        }
+      } else {
+        NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji)
+        EmojiPicker(emoji, { emoji = it })
+      }
     }
   }
 }
@@ -428,6 +443,8 @@ private fun ProfileHeader(
   onCopy: () -> Unit,
   onDelete: () -> Unit,
   modifier: Modifier = Modifier,
+  /** Lower, on one row: next to the list a phone on its side has little height. */
+  pane: Boolean = false,
 ) {
   val context = LocalContext.current
   val halt = LocalHaltColors.current
@@ -438,19 +455,24 @@ private fun ProfileHeader(
   val paused = state.isPaused(saved, now)
   val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val isPending = { field: String -> state.pendingOn(field) != null }
-  Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp)) {
-    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, container = colors.shape, content = colors.content)
-      Spacer(Modifier.weight(1f))
-      SquareIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
-      SquareIconButton(
-        Icons.Rounded.Delete,
-        stringResource(R.string.delete_profile),
-        onDelete,
-        enabled = !isPending(FieldKeys.deleteProfile(saved.id)),
-        container = colors.shape,
-        content = colors.content,
-      )
+  val actions: @Composable () -> Unit = {
+    SquareIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
+    SquareIconButton(
+      Icons.Rounded.Delete,
+      stringResource(R.string.delete_profile),
+      onDelete,
+      enabled = !isPending(FieldKeys.deleteProfile(saved.id)),
+      container = colors.shape,
+      content = colors.content,
+    )
+  }
+  Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (pane) 6.dp else 0.dp, bottom = if (pane) 12.dp else 22.dp)) {
+    if (!pane) {
+      Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, container = colors.shape, content = colors.content)
+        Spacer(Modifier.weight(1f))
+        actions()
+      }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(
@@ -464,17 +486,17 @@ private fun ProfileHeader(
       ) {
         draft.emoji?.takeIf { it.isNotEmpty() }?.let { emoji ->
           Box(
-            Modifier.size(88.dp).drawWithCache {
+            Modifier.size(if (pane) 64.dp else 88.dp).drawWithCache {
               val shape = scallop(9, 0.06f, size.width / 2, size.height / 2, size.width / 2)
               onDrawBehind { drawPath(shape, halt.blockingLine) }
             },
             contentAlignment = Alignment.Center,
-          ) { EmojiImage(emoji, 54.dp) }
+          ) { EmojiImage(emoji, if (pane) 40.dp else 54.dp) }
         }
         Column(Modifier.weight(1f)) {
           Text(
             draft.name,
-            style = MaterialTheme.typography.headlineLarge,
+            style = if (pane) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
             color = colors.content,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -497,6 +519,7 @@ private fun ProfileHeader(
           }
         }
       }
+      if (pane) actions()
       val label = saved.name
       Box(Modifier.semantics { contentDescription = label }) {
         CardSwitch(

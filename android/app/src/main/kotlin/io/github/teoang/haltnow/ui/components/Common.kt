@@ -2,6 +2,8 @@ package io.github.teoang.haltnow.ui.components
 
 import android.util.LruCache
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,12 +14,14 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -41,20 +45,29 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -65,6 +78,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -95,18 +111,21 @@ fun ScreenScaffold(
   content: @Composable (PaddingValues) -> Unit,
 ) {
   val bar = LocalFloatingBarSpace.current
-  Scaffold(
-    modifier = modifier,
-    topBar = topBar,
-    bottomBar = bottomBar,
-    floatingActionButton = floatingActionButton,
-    containerColor = Color.Transparent,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    // The page goes on under the floating bar, and can scroll past it.
-    content = { p ->
-      content(if (bar == 0.dp) p else PaddingValues(top = p.calculateTopPadding(), bottom = p.calculateBottomPadding() + bar))
-    },
-  )
+  val edge = remember { BarEdge() }
+  CompositionLocalProvider(LocalBarEdge provides edge) {
+    Scaffold(
+      modifier = modifier.barIntoCutout(edge),
+      topBar = topBar,
+      bottomBar = bottomBar,
+      floatingActionButton = floatingActionButton,
+      containerColor = Color.Transparent,
+      contentColor = MaterialTheme.colorScheme.onSurface,
+      // The page goes on under the floating bar, and can scroll past it.
+      content = { p ->
+        content(if (bar == 0.dp) p else PaddingValues(top = p.calculateTopPadding(), bottom = p.calculateBottomPadding() + bar))
+      },
+    )
+  }
 }
 
 /** See-through at rest, so the background shape shows; solid once the content scrolls under it. */
@@ -116,6 +135,42 @@ private fun barColors() = TopAppBarDefaults.topAppBarColors(
   containerColor = LocalHaltColors.current.navBar.copy(alpha = 0f),
   scrolledContainerColor = LocalHaltColors.current.navBar,
 )
+
+/** The bar on top of a page, as seen by what draws it beside the camera: how tall, and how solid from 0 to 1. */
+internal class BarEdge {
+  var height by mutableIntStateOf(0)
+  var solid by mutableFloatStateOf(0f)
+}
+
+internal val LocalBarEdge = staticCompositionLocalOf { BarEdge() }
+
+/**
+ * Sideways the camera leaves a strip beside the page: the bar's color goes on over it, up to the
+ * edge of the screen. Drawn outside the page's Scaffold, which cuts whatever goes past its own edges.
+ */
+@Composable
+private fun Modifier.barIntoCutout(edge: BarEdge): Modifier {
+  val color = LocalHaltColors.current.navBar
+  val insets = WindowInsets.safeDrawing
+  val alpha by animateFloatAsState(edge.solid, label = "bar")
+  // On the left only when the page starts right after the camera: not next to the menu or the list of profiles.
+  var left by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+  return onGloballyPositioned { left = it.positionInWindow().x }.drawBehind {
+    val before = insets.getLeft(this, layoutDirection).toFloat()
+    val after = insets.getRight(this, layoutDirection).toFloat()
+    val height = edge.height.toFloat()
+    if (left <= before) drawRect(color, Offset(-left, 0f), Size(left, height), alpha)
+    drawRect(color, Offset(size.width, 0f), Size(after, height), alpha)
+  }
+}
+
+/** Tells the page how tall and how solid its bar is, for the strip beside the camera. */
+@Composable
+private fun barEdge(solid: () -> Float): Modifier {
+  val edge = LocalBarEdge.current
+  LaunchedEffect(edge) { snapshotFlow(solid).collect { edge.solid = it } }
+  return Modifier.onSizeChanged { edge.height = it.height }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,6 +185,7 @@ fun BackTopBar(
   // top row empty there, with no Back arrow to fill it.
   if (onBack == null) {
     TopAppBar(
+      modifier = barEdge { if ((scroll?.state?.overlappedFraction ?: 0f) > 0.01f) 1f else 0f },
       title = { Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 6.dp)) },
       actions = actions,
       scrollBehavior = scroll,
@@ -138,6 +194,7 @@ fun BackTopBar(
     return
   }
   LargeTopAppBar(
+    modifier = barEdge { FastOutLinearInEasing.transform(scroll?.state?.collapsedFraction ?: 0f) },
     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp)) },
     navigationIcon = {
       SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp, end = 4.dp))
@@ -150,13 +207,13 @@ fun BackTopBar(
   )
 }
 
-/** Only Back and the page's actions: the page shows its own big title below. */
+/** Only Back, if any, and the page's actions: the page shows its own big title below. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TopRow(onBack: () -> Unit, scroll: TopAppBarScrollBehavior, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
+fun TopRow(onBack: (() -> Unit)?, scroll: TopAppBarScrollBehavior, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
   title = {},
   navigationIcon = {
-    SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
+    if (onBack != null) SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
   },
   actions = {
     Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
@@ -497,18 +554,23 @@ fun withNames(text: String): AnnotatedString {
 /** Numbered step instructions (used in onboarding and guided sheets), as a group of small cards. */
 @Composable
 fun NumberedSteps(steps: List<String>, modifier: Modifier = Modifier) {
+  val low = isSideways()
   val colors = MaterialTheme.colorScheme
   Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     steps.forEachIndexed { i, text ->
       Row(
         Modifier.fillMaxWidth()
           .background(LocalHaltColors.current.field, groupShape(i, steps.size))
-          .padding(horizontal = 14.dp, vertical = 11.dp),
+          .padding(horizontal = 14.dp, vertical = if (low) 4.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         StepNumber(i + 1, colors.primary, colors.onPrimary, 30.dp)
-        Text(withNames(text), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+          withNames(text),
+          style = if (low) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.weight(1f),
+        )
       }
     }
   }

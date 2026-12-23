@@ -22,14 +22,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -51,6 +66,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +89,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -111,6 +128,7 @@ import io.github.teoang.haltnow.ui.components.StepSlider
 import io.github.teoang.haltnow.ui.components.ThemedDialogBars
 import io.github.teoang.haltnow.ui.components.groupShape
 import io.github.teoang.haltnow.ui.components.haltFieldColors
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.home.findActivity
@@ -658,216 +676,276 @@ private fun PlacePicker(
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     ThemedDialogBars()
-    Surface(Modifier.fillMaxSize()) {
-      Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
-          modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-        ) {
-          SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onDismiss)
-          Text(stringResource(R.string.place_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-        }
-        PlaceSearchField(
-          geocoder = geocoder,
-          currentName = label,
-          onPick = { lat, lng, name ->
-            val target = LatLng(lat, lng)
-            center = target
-            label = name
-            editing = false
-            map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
+    val header = @Composable {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+      ) {
+        SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onDismiss)
+        Text(stringResource(R.string.place_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+      }
+    }
+    val search = @Composable {
+      PlaceSearchField(
+        geocoder = geocoder,
+        currentName = label,
+        onPick = { lat, lng, name ->
+          val target = LatLng(lat, lng)
+          center = target
+          label = name
+          editing = false
+          map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
+        },
+        modifier = if (isSideways()) Modifier else Modifier.padding(top = 6.dp, bottom = 10.dp),
+      )
+    }
+    // [edges] keeps the buttons on the map clear of the camera and the system bars.
+    val mapArea = @Composable { modifier: Modifier, edges: Modifier ->
+      Box(
+        modifier
+          .clipToBounds()
+          .onSizeChanged { mapSizePx = it },
+      ) {
+        MapLibreView(
+          editing = editing,
+          circleCenter = overlay.placeCenter,
+          circleRadiusPx = overlay.placeRadiusPx,
+          minHitRadiusPx = minHitRadiusPx,
+          onReady = { m ->
+            map = m
+            m.uiSettings.isRotateGesturesEnabled = false
+            m.uiSettings.isTiltGesturesEnabled = false
+            // The logo and the "i" button would cover the attribution drawn below.
+            m.uiSettings.isLogoEnabled = false
+            m.uiSettings.isAttributionEnabled = false
+            val start = center
+            if (start != null) {
+              m.cameraPosition = CameraPosition.Builder()
+                .target(start)
+                .zoom(zoomForRadius(start.latitude, radius, viewportDp()))
+                .build()
+            } else {
+              m.cameraPosition = CameraPosition.Builder().target(LatLng(41.9, 12.5)).zoom(5.0).build()
+              goToMe(animate = false)
+            }
+            m.addOnCameraMoveListener { reproject() }
+            m.addOnCameraIdleListener { reproject() }
+            reproject()
           },
-          modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+          onDragCircle = { newCenter ->
+            center = newCenter
+            reproject()
+          },
+          onTapMap = { tapped ->
+            val m = map ?: return@MapLibreView
+            val c = overlay.placeCenter
+            if (c == null) {
+              center = tapped
+              tick()
+              return@MapLibreView
+            }
+            val pt = m.projection.toScreenLocation(tapped)
+            val inside = isPointInCircle(pt.x, pt.y, c.x, c.y, overlay.placeRadiusPx, minHitRadiusPx)
+            val next = nextEditingStateOnTap(editing, inside)
+            if (next != editing) {
+              editing = next
+              tick()
+            }
+          },
         )
-        Box(
-          Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .clipToBounds()
-            .onSizeChanged { mapSizePx = it },
-        ) {
-          MapLibreView(
-            editing = editing,
-            circleCenter = overlay.placeCenter,
-            circleRadiusPx = overlay.placeRadiusPx,
-            minHitRadiusPx = minHitRadiusPx,
-            onReady = { m ->
-              map = m
-              m.uiSettings.isRotateGesturesEnabled = false
-              m.uiSettings.isTiltGesturesEnabled = false
-              // The logo and the "i" button would cover the attribution drawn below.
-              m.uiSettings.isLogoEnabled = false
-              m.uiSettings.isAttributionEnabled = false
-              val start = center
-              if (start != null) {
-                m.cameraPosition = CameraPosition.Builder()
-                  .target(start)
-                  .zoom(zoomForRadius(start.latitude, radius, viewportDp()))
-                  .build()
+        // Place circle anchored to its coordinates on the map, plus the live user location dot.
+        val primary = MaterialTheme.colorScheme.primary
+        Canvas(Modifier.fillMaxSize()) {
+          overlay.placeCenter?.let { c ->
+            val r = overlay.placeRadiusPx
+            if (r > 0f) {
+              drawCircle(primary.copy(alpha = if (editing) 0.24f else 0.16f), r, c)
+              val dash = if (editing) {
+                PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 6.dp.toPx()))
               } else {
-                m.cameraPosition = CameraPosition.Builder().target(LatLng(41.9, 12.5)).zoom(5.0).build()
-                goToMe(animate = false)
+                null
               }
-              m.addOnCameraMoveListener { reproject() }
-              m.addOnCameraIdleListener { reproject() }
-              reproject()
-            },
-            onDragCircle = { newCenter ->
-              center = newCenter
-              reproject()
-            },
-            onTapMap = { tapped ->
-              val m = map ?: return@MapLibreView
-              val c = overlay.placeCenter
-              if (c == null) {
-                center = tapped
-                tick()
-                return@MapLibreView
-              }
-              val pt = m.projection.toScreenLocation(tapped)
-              val inside = isPointInCircle(pt.x, pt.y, c.x, c.y, overlay.placeRadiusPx, minHitRadiusPx)
-              val next = nextEditingStateOnTap(editing, inside)
-              if (next != editing) {
-                editing = next
-                tick()
-              }
-            },
-          )
-          // Place circle anchored to its coordinates on the map, plus the live user location dot.
-          val primary = MaterialTheme.colorScheme.primary
-          Canvas(Modifier.fillMaxSize()) {
-            overlay.placeCenter?.let { c ->
-              val r = overlay.placeRadiusPx
-              if (r > 0f) {
-                drawCircle(primary.copy(alpha = if (editing) 0.24f else 0.16f), r, c)
-                val dash = if (editing) {
-                  PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 6.dp.toPx()))
-                } else {
-                  null
-                }
-                // Light halo underneath keeps the circle readable over dark satellite tiles.
-                drawCircle(
-                  Color.White.copy(alpha = if (editing) 0.85f else 0.65f),
-                  r,
-                  c,
-                  style = Stroke(width = (if (editing) 4.5.dp else 3.5.dp).toPx(), pathEffect = dash),
-                )
-                drawCircle(
-                  primary,
-                  r,
-                  c,
-                  style = Stroke(width = (if (editing) 2.5.dp else 2.dp).toPx(), pathEffect = dash),
-                )
-              }
-              if (editing) {
-                drawCircle(Color.Black.copy(alpha = 0.22f), 12.dp.toPx(), c)
-                drawCircle(Color.White, 10.5.dp.toPx(), c)
-                drawCircle(primary, 7.5.dp.toPx(), c)
-                drawCircle(Color.White, 2.5.dp.toPx(), c)
-              } else {
-                drawCircle(Color.White, 7.dp.toPx(), c)
-                drawCircle(primary, 5.dp.toPx(), c)
-              }
-            }
-            overlay.userDot?.let { u ->
-              if (overlay.userAccuracyPx > 8.dp.toPx()) {
-                drawCircle(USER_DOT_BLUE.copy(alpha = 0.14f), overlay.userAccuracyPx, u)
-                drawCircle(USER_DOT_BLUE.copy(alpha = 0.35f), overlay.userAccuracyPx, u, style = Stroke(width = 1.dp.toPx()))
-              }
-              drawCircle(Color.Black.copy(alpha = 0.25f), 9.5.dp.toPx(), u)
-              drawCircle(Color.White, 8.5.dp.toPx(), u)
-              drawCircle(USER_DOT_BLUE, 6.dp.toPx(), u)
-            }
-          }
-          if (center != null) {
-            Surface(
-              shape = CircleShape,
-              color = if (editing) {
-                MaterialTheme.colorScheme.primaryContainer
-              } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-              },
-              contentColor = if (editing) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-              } else {
-                MaterialTheme.colorScheme.onSurface
-              },
-              shadowElevation = 2.dp,
-              modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp)
-                .then(
-                  if (editing) Modifier.clickable { editing = false; tick() } else Modifier,
-                ),
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-              ) {
-                Text(
-                  stringResource(if (editing) R.string.place_drag_to_move else R.string.place_tap_to_move),
-                  style = MaterialTheme.typography.labelMedium,
-                )
-                if (editing) {
-                  Icon(Icons.Rounded.Check, stringResource(R.string.done), modifier = Modifier.size(16.dp))
-                }
-              }
-            }
-          }
-          Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-          ) {
-            FilledTonalIconButton(onClick = { tick(); satellite = !satellite }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
-              Icon(
-                if (satellite) Icons.Rounded.Map else Icons.Rounded.SatelliteAlt,
-                stringResource(if (satellite) R.string.place_map_standard else R.string.place_map_satellite),
+              // Light halo underneath keeps the circle readable over dark satellite tiles.
+              drawCircle(
+                Color.White.copy(alpha = if (editing) 0.85f else 0.65f),
+                r,
+                c,
+                style = Stroke(width = (if (editing) 4.5.dp else 3.5.dp).toPx(), pathEffect = dash),
+              )
+              drawCircle(
+                primary,
+                r,
+                c,
+                style = Stroke(width = (if (editing) 2.5.dp else 2.dp).toPx(), pathEffect = dash),
               )
             }
-            FilledTonalIconButton(onClick = { goToMe(animate = true) }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
-              Icon(Icons.Rounded.MyLocation, stringResource(R.string.place_my_location))
+            if (editing) {
+              drawCircle(Color.Black.copy(alpha = 0.22f), 12.dp.toPx(), c)
+              drawCircle(Color.White, 10.5.dp.toPx(), c)
+              drawCircle(primary, 7.5.dp.toPx(), c)
+              drawCircle(Color.White, 2.5.dp.toPx(), c)
+            } else {
+              drawCircle(Color.White, 7.dp.toPx(), c)
+              drawCircle(primary, 5.dp.toPx(), c)
             }
           }
-          Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-            shape = RoundedCornerShape(4.dp),
-            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-          ) {
-            Text(
-              if (satellite) "© Esri" else "© OpenFreeMap · © OpenStreetMap",
-              style = MaterialTheme.typography.labelSmall,
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+          overlay.userDot?.let { u ->
+            if (overlay.userAccuracyPx > 8.dp.toPx()) {
+              drawCircle(USER_DOT_BLUE.copy(alpha = 0.14f), overlay.userAccuracyPx, u)
+              drawCircle(USER_DOT_BLUE.copy(alpha = 0.35f), overlay.userAccuracyPx, u, style = Stroke(width = 1.dp.toPx()))
+            }
+            drawCircle(Color.Black.copy(alpha = 0.25f), 9.5.dp.toPx(), u)
+            drawCircle(Color.White, 8.5.dp.toPx(), u)
+            drawCircle(USER_DOT_BLUE, 6.dp.toPx(), u)
           }
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
-          StepSlider(radius, MIN_RADIUS_M..2000, step = 10) {
-            radius = it
-          }
-          TextField(
-            shape = FieldShape,
-            colors = haltFieldColors(),
-            value = label,
-            onValueChange = { label = it.take(PLACE_NAME_MAX) },
-            label = { Text(stringResource(R.string.place_name)) },
-            leadingIcon = { Icon(Icons.Rounded.LocationOn, null) },
-            isError = duplicateName,
-            supportingText = if (duplicateName) ({ Text(stringResource(R.string.place_name_duplicate)) }) else null,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-          BigButton(
-            stringResource(R.string.save),
-            {
-              center?.let { c ->
-                onSave(Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString()))
-              }
+        if (center != null) {
+          Surface(
+            shape = CircleShape,
+            color = if (editing) {
+              MaterialTheme.colorScheme.primaryContainer
+            } else {
+              MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
             },
-            enabled = center != null && !duplicateName,
+            contentColor = if (editing) {
+              MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+              MaterialTheme.colorScheme.onSurface
+            },
+            shadowElevation = 2.dp,
+            modifier = Modifier
+              .align(Alignment.TopCenter)
+              .then(edges)
+              .padding(top = 12.dp)
+              .then(
+                if (editing) Modifier.clickable { editing = false; tick() } else Modifier,
+              ),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+              Text(
+                stringResource(if (editing) R.string.place_drag_to_move else R.string.place_tap_to_move),
+                style = MaterialTheme.typography.labelMedium,
+              )
+              if (editing) {
+                Icon(Icons.Rounded.Check, stringResource(R.string.done), modifier = Modifier.size(16.dp))
+              }
+            }
+          }
+        }
+        Column(
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.align(Alignment.BottomEnd).then(edges).padding(16.dp),
+        ) {
+          FilledTonalIconButton(onClick = { tick(); satellite = !satellite }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
+            Icon(
+              if (satellite) Icons.Rounded.Map else Icons.Rounded.SatelliteAlt,
+              stringResource(if (satellite) R.string.place_map_standard else R.string.place_map_satellite),
+            )
+          }
+          FilledTonalIconButton(onClick = { goToMe(animate = true) }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.MyLocation, stringResource(R.string.place_my_location))
+          }
+        }
+        Surface(
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.align(Alignment.BottomStart).then(edges).padding(8.dp),
+        ) {
+          Text(
+            if (satellite) "© Esri" else "© OpenFreeMap · © OpenStreetMap",
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
           )
+        }
+      }
+    }
+    val radiusField = @Composable {
+      Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
+      StepSlider(radius, MIN_RADIUS_M..2000, step = 10) {
+        radius = it
+      }
+    }
+    val nameField = @Composable {
+      TextField(
+        shape = FieldShape,
+        colors = haltFieldColors(),
+        value = label,
+        onValueChange = { label = it.take(PLACE_NAME_MAX) },
+        label = { Text(stringResource(R.string.place_name)) },
+        leadingIcon = { Icon(Icons.Rounded.LocationOn, null) },
+        isError = duplicateName,
+        supportingText = if (duplicateName) ({ Text(stringResource(R.string.place_name_duplicate)) }) else null,
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+    val save = @Composable {
+      BigButton(
+        stringResource(R.string.save),
+        {
+          center?.let { c ->
+            onSave(Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString()))
+          }
+        },
+        enabled = center != null && !duplicateName,
+      )
+    }
+    // Turning the phone moves these two instead of making new ones: the map keeps its zoom, the search its text.
+    val latestMapArea by rememberUpdatedState(mapArea)
+    val latestSearch by rememberUpdatedState(search)
+    val movingMap = remember { movableContentOf { modifier: Modifier, edges: Modifier -> latestMapArea(modifier, edges) } }
+    val movingSearch = remember { movableContentOf { latestSearch() } }
+    Surface(Modifier.fillMaxSize()) {
+      if (isSideways()) {
+        // Below each other they leave no room for the map: it goes beside them.
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        Row(Modifier.fillMaxSize()) {
+          movingMap(
+            Modifier.weight(1.2f).fillMaxHeight(),
+            Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Left + WindowInsetsSides.Vertical)),
+          )
+          Column(
+            Modifier.weight(1f).fillMaxHeight()
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Right + WindowInsetsSides.Bottom))
+              .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+          ) {
+            // The title goes level with the clock, or the radius doesn't fit. Close can't: taps there go to the status bar.
+            val statusBar = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+            Box(Modifier.height(max(statusBar, 40.dp)), contentAlignment = Alignment.CenterStart) {
+              Text(stringResource(R.string.place_title), style = MaterialTheme.typography.headlineSmall)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onDismiss, Modifier.padding(top = 4.dp))
+                Box(Modifier.weight(1f)) { movingSearch() }
+              }
+              nameField()
+              radiusField()
+            }
+            // As in HaltSheet: the keyboard leaves room for the field alone.
+            if (WindowInsets.ime.getBottom(density) == 0) {
+              Spacer(Modifier.height(8.dp))
+              save()
+            }
+          }
+        }
+      } else {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+          Column(Modifier.padding(horizontal = 16.dp)) {
+            header()
+            movingSearch()
+          }
+          movingMap(Modifier.weight(1f).fillMaxWidth(), Modifier)
+          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            radiusField()
+            nameField()
+            save()
+          }
         }
       }
     }

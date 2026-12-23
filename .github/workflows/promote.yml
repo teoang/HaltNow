@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  # To start the website's workflow.
+  actions: write
 
 concurrency:
   group: release
@@ -42,3 +44,7 @@ jobs:
             --prerelease=false \
             --latest
           echo "Promoted $TAG"
+
+      # The website says which version is stable. A failure here doesn't undo the promotion.
+      - name: Update the website
+        run: gh workflow run pages.yml --ref main

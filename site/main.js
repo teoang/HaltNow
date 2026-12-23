@@ -1,8 +1,11 @@
-// The page works without this file. With it, the monsters look at you, the films play and you can try things out.
+// The pages work without this file. With it, the monsters look at you, the films play and you can try things out.
+// Every page loads the same scripts: each part runs only where its section is.
 const $ = (s, p = document) => p.querySelector(s), $$ = (s, p = document) => [...p.querySelectorAll(s)]
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const two = n => String(Math.floor(n)).padStart(2, '0')
 const mood = (m, v) => { if (m) m.dataset.mood = v }
+const settled = () => setTimeout(() => document.documentElement.classList.add('loaded'), 300)
+document.readyState === 'complete' ? settled() : addEventListener('load', settled)
 
 // ---- what is on screen now: monsters look and blink, films play, shapes turn, only there
 const near = new Set()
@@ -26,21 +29,19 @@ if (!calm) {
   }
   setTimeout(blink, 2500)
 }
-const links = $$('.bar a[href^="#"]'), spots = links.map(a => $(a.hash)); let here = -1, due = 0
+let due = 0
 function read() {
   due = 0
   if (!calm) document.documentElement.style.setProperty('--turn', (scrollY * .03).toFixed(1))
-  const now = spots.reduce((best, s, i) => links[i].offsetParent && s.getBoundingClientRect().top < innerHeight * .5 ? i : best, 0)
-  if (now !== here) { here = now; links.forEach((a, i) => i === now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')) }
 }
 addEventListener('scroll', () => { due ||= requestAnimationFrame(read) }, { passive: true }); read()
 
 // ---- every time you try to turn something off, for the last line of the page
 let tried = 0
-const attempt = () => { const t = $('#tally'); tried++; dispatchEvent(new Event('tried')); t.hidden = false; t.textContent = `You tried to get around it ${tried === 1 ? 'once' : tried === 2 ? 'twice' : tried + ' times'} on this page. It’s still on.` }
+const attempt = () => { const t = $('#tally'); tried++; dispatchEvent(new Event('tried')); if (!t) return; t.hidden = false; t.textContent = `You tried to get around it ${tried === 1 ? 'once' : tried === 2 ? 'twice' : tried + ' times'} on this page. It’s still on.` }
 
 // ---- the switch in the title: Hal puts it back
-{
+if ($('.big')) {
   const box = $('.big'), sw = $('button', box), nope = $('.nope', box), hal = $('.pusher', box), LINES = ['Nope.', 'Nice try.', 'Still on.', 'Not today.', 'Sorry, Dave.', 'All day long.']
   let n = 0, busy = false; const wait = ms => new Promise(r => setTimeout(r, calm ? ms / 3 : ms))
   sw.onclick = async () => {
@@ -64,7 +65,7 @@ document.addEventListener('pointerdown', e => {
 // ---- films
 function roll(v) { if (near.has(v) && !v.hidden && !calm) v.play().catch(() => {}); else v.pause() }
 $$('video').forEach(v => { if (calm) v.controls = true; seen.observe(v) })
-const first = $('[data-loop]'); first.onended = () => setTimeout(() => roll(first), 1400)
+const first = $('[data-loop]'); if (first) first.onended = () => setTimeout(() => roll(first), 1400)
 const tabs = $$('[data-film]'), films = $$('#watch video')
 function film(n, focus) {
   tabs.forEach((t, i) => { t.setAttribute('aria-selected', i === n); t.tabIndex = i === n ? 0 : -1; t.style.setProperty('--p', 0) })
@@ -76,7 +77,7 @@ tabs.forEach((t, i) => {
   t.onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); film((i + d + tabs.length) % tabs.length, true) } }
 })
 films.forEach((v, i) => { v.ontimeupdate = () => tabs[i].style.setProperty('--p', v.duration ? v.currentTime / v.duration : 0); v.onended = () => { if (!calm) setTimeout(() => { if (!v.hidden) film((i + 1) % films.length) }, 900) } })
-film(0)
+if (films.length) film(0)
 
 // ---- the delay: chosen once, and then everything on the page that gets looser waits for it, as in the app
 const NAMES = { 30: '30 seconds', 1800: '30 minutes', 43200: '12 hours', 604800: '7 days' }, LONG = 10 // seconds it takes here
@@ -103,7 +104,7 @@ function later(host, done, undo) {
   tick(); $('button', row).focus({ preventScroll: true })
   return drop
 }
-{
+if ($('.profile')) {
   const card = $('.profile'), sw = $('.switch', card), wait = $('.wait'), left = $('#left'), line = $('.locked>i'), says = $('#says'), fuzz = $('.perch')
   let end = 0
   function set(state, words) {
@@ -128,7 +129,7 @@ function later(host, done, undo) {
 }
 
 // ---- the day
-{
+if ($('#day')) {
   const day = $('#day'), dial = $('#dial'), rows = Object.fromEntries($$('[data-p]').map(l => [l.dataset.p, l]))
   const SKY = [[0, '16233f'], [5, '1d2f55'], [6.5, 'ffd3b0'], [9, 'c9e9f2'], [16, 'c9e9f2'], [19, 'ffc999'], [21, '2b3560'], [24, '16233f']]
   const rgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))
@@ -158,7 +159,7 @@ function cover(page, done) {
 }
 
 // ---- Dumbphone mode
-{
+if ($('#quiet')) {
   const box = $('#quiet'), page = $('.page', box), mins = $('#mins'); let timer = 0, drop = null
   const stop = () => { drop?.(); drop = null; $('#stop').disabled = false; clearInterval(timer); box.classList.remove('on'); $('.off', box).hidden = false; $('.dumb .on', box).hidden = true; page.hidden = true }
   $$('[data-min]').forEach(b => { b.onclick = () => {
@@ -177,7 +178,7 @@ function cover(page, done) {
 }
 
 // ---- getting rid of HaltNow
-{
+if ($('#hal')) {
   const box = $('#hal'), icon = $('.halt', box), drops = $('.drops', box), bin = $('.un', box), dialog = $('.dialog', box), page = $('.page', box), says = $('#hal-says'), hal = $('.mon', page)
   const LINES = ['That was a good try.', 'Same icon. Same answer.', 'I can do this all night, Dave.', 'You are very determined. So am I.']
   let tries = 0, x = 0, y = 0, held = false, busy = false

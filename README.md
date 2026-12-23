@@ -37,13 +37,16 @@ Turning a profile off, unblocking an app, uninstalling with `Prevent bypasses mo
 | | |
 |---|---|
 | **Apps** | Block, limit or allow each one, and choose what happens to all the others |
+| **Categories** | Social media, Video, Games, AI and ten more, each in one tap |
 | **Websites** | A whole site, or only part of it |
 | **Parts of apps** | YouTube Shorts, Instagram Reels, WhatsApp Updates and Communities |
 | **Days, hours, places** | A profile can run at night, on weekdays or only at home |
 | **Daily limits** | Minutes or opens a day, or total screen time |
 | **`Dumbphone mode`** | Only calls, messages and maps, from 15 minutes to 3 hours |
-| **Notifications and sound** | Hide those of blocked apps, stop what they're playing |
+| **Notifications and sound** | Hide those of blocked apps, stop what they're playing, turn on Do Not Disturb |
 | **New apps** | Blocked until you allow them |
+
+[Every feature, with things to try](https://teoang.github.io/HaltNow/features.html)
 
 ## Hard to get around, safe to live with
 
@@ -52,7 +55,7 @@ Turning a profile off, unblocking an app, uninstalling with `Prevent bypasses mo
 | **`Prevent bypasses mode`** | Guards the Android settings that could stop, reset or uninstall HaltNow |
 | **`Pause`** | Stops one profile for a while, after your delay (**R2**), then it starts again by itself |
 | **`Vacation mode`** | The same for every profile, between two dates, with the guard still up |
-| **`Emergency mode`** | Opens everything for a few seconds, then makes you wait hours. Optional |
+| **`Emergency mode`** | Opens everything for up to a minute, then makes you wait hours. Optional |
 | **Calls** | Your phone app is never blocked |
 | **Restarts** | Blocks and countdowns are still there |
 
@@ -62,16 +65,16 @@ You need Android 17 or newer, with the phone in English.
 
 1. Download [`HaltNow.apk`](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk) on your phone and open it.
 2. If Android asks, allow your browser to install apps.
-3. Follow the setup. Updates then arrive inside the app.
+3. Follow the setup. Updates then arrive inside the app: see [what's new](https://teoang.github.io/HaltNow/news.html).
 
 The APK is [reproducible](REPRODUCIBLE_BUILDS.md): anyone can rebuild it from this code and check it's the same file.
 
 ## Questions
 
-- [Using it](https://teoang.github.io/HaltNow/#stuck)
-- [Phones and installing](https://teoang.github.io/HaltNow/#phones)
-- [Privacy](https://teoang.github.io/HaltNow/#privacy)
-- [Permissions](https://teoang.github.io/HaltNow/#perm)
+- [Using it](https://teoang.github.io/HaltNow/faq.html#stuck)
+- [Phones and installing](https://teoang.github.io/HaltNow/faq.html#phones)
+- [Privacy](https://teoang.github.io/HaltNow/privacy.html#privacy)
+- [Permissions](https://teoang.github.io/HaltNow/privacy.html#perm)
 
 ## License
 

@@ -24,11 +24,16 @@ Turning a profile off, unblocking an app, and uninstalling with `Prevent bypasse
 
 ## Links
 
-- [Website](https://teoang.github.io/HaltNow/): the page for people, with things to try
-- [Full text of the website](https://teoang.github.io/HaltNow/index.md): everything on the page, in Markdown
+- [Website](https://teoang.github.io/HaltNow/): the pages for people, with things to try
+- [Features](https://teoang.github.io/HaltNow/features.html): every feature, each group followed by its demos
+- [Privacy and permissions](https://teoang.github.io/HaltNow/privacy.html)
+- [Questions](https://teoang.github.io/HaltNow/faq.html): using it, phones and installing
+- [Contact](https://teoang.github.io/HaltNow/contact.html)
+- [Full text of the website](https://teoang.github.io/HaltNow/index.md): everything in one file, in Markdown
 - [Source code](https://github.com/teoang/HaltNow): the whole Android app, in Kotlin
 - [README](https://github.com/teoang/HaltNow/blob/main/README.md)
-- [What’s new](https://github.com/teoang/HaltNow/blob/main/CHANGELOG.md): release notes of every version
+- [What’s new](https://teoang.github.io/HaltNow/news.html): the latest versions, betas included
+- [Full release notes](https://github.com/teoang/HaltNow/blob/main/CHANGELOG.md): every version
 - [Download the latest APK](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk)
 - [License](https://github.com/teoang/HaltNow/blob/main/LICENSE.md): PolyForm Strict 1.0.0
 - [Report a problem](https://github.com/teoang/HaltNow/issues)

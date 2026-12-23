@@ -1,8 +1,8 @@
 # Changelog
 
 Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section is copied
-to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`, and the app
-shows them in `What's new`. Use `### New features`, `### Improvements` and `### Bug fixes`.
+to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
+them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
 ## 0.2.14 — 2026-12-22
 

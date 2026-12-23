@@ -1,7 +1,9 @@
-name: Landing page
+name: Website
 
 # Publishes site/ to GitHub Pages. It never builds or releases the app:
-# release.yml ignores site/** and this file, so site edits publish no beta.
+# release.yml only runs for changes under android/, so site edits publish no beta.
+# It also runs when the release notes change, and promote.yml starts it when a beta becomes
+# stable: the What's new page shows both.
 # Needs Settings → Pages → Source: "GitHub Actions" on the repo.
 on:
   push:
@@ -10,6 +12,8 @@ on:
       - 'site/**'
       - '.github/assets/**'
       - '.github/workflows/pages.yml'
+      - 'CHANGELOG.md'
+      - '.github/scripts/build_news.py'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +40,12 @@ jobs:
           cp -R site/. _site/
           rm -f _site/.gitkeep
           cp .github/assets/* _site/assets/
+
+      - name: Fill the What's new page
+        if: hashFiles('site/news.html') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/build_news.py CHANGELOG.md _site/news.html
 
       - uses: actions/configure-pages@v6
 

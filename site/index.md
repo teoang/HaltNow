@@ -22,33 +22,55 @@ You choose a `Time delay`, from seconds to 7 days. Then there are three rules:
 
 Turning a profile off, unblocking an app, and uninstalling with `Prevent bypasses mode` on are all R2.
 
-## What you can block
+## Features
 
-| What | How |
-|---|---|
-| Apps | Block, limit or allow each one, and choose what happens to all the others |
-| Websites | A whole site, or only part of it |
-| Parts of apps | YouTube Shorts, Instagram Reels, WhatsApp Updates and Communities |
-| Days, hours, places | A profile can run at night, on weekdays or only at a place, such as home |
-| Daily limits | Minutes or opens a day, for one app, a category or the entire phone |
-| `Dumbphone mode` | Only calls, messages and maps, from 15 minutes to 3 hours |
-| Notifications and sound | Hide the notifications of blocked apps, stop what they’re playing, turn on Do Not Disturb |
-| New apps | Blocked until you allow them |
+### What you block
 
-HaltNow also shows screen time, unlocks and the times you tried to open something blocked. Statistics never leave the phone.
+- **Apps**: Block, limit or allow each app, and choose what happens to all the others.
+- **Categories**: Social media, Video, Games, AI and ten more. One tap covers the whole group, and the apps you install later.
+- **Daily limits**: Minutes or opens a day, for one app or for a category that shares them.
+- **Screen time**: One daily limit for all apps together. When it runs out, every app is blocked for the rest of the day.
+- **Websites**: A whole site, only part of it, or every site except the ones you pick.
+- **Block YouTube Shorts**: In the app and on the website. YouTube Subscriptions can go too.
+- **Block Instagram Reels**: In the app and on the website. The rest of Instagram stays.
+- **Block WhatsApp Updates**: Status and channels. Communities has a switch of its own. Your chats stay.
+- **Block new apps**: What you install later starts out blocked, until you allow it.
 
-## Ways out
+### When and where
 
-| What | How |
-|---|---|
-| `Pause` | Stops one profile for a while, after your delay (R2). It starts again by itself |
-| `Vacation mode` | The same for every profile, between two dates, with the protection still on |
-| `Emergency mode` | Optional. Opens everything for a few seconds, then makes you wait hours |
-| Calls | The phone app is never blocked |
+- **Days and times**: Pick the days, and as many times a day as you need.
+- **Always while on**: No schedule: it blocks for as long as the profile is on.
+- **Where**: Block only at a place, or everywhere except there. Profiles can share places.
 
-## Protection
+### Peace and quiet
 
-`Prevent bypasses mode` guards the Android settings that could stop, reset or uninstall HaltNow. It is optional, and turning it off waits for your delay (R2). Blocks and countdowns are still there after a restart.
+- **Dumbphone mode**: Only calls, messages and maps, from 15 minutes to 3 hours. You can start it from the app icon.
+- **Hide notifications**: Those of blocked apps disappear, and come back when the profile stops blocking.
+- **Pause playback**: Stops audio and video that blocked apps play in the background.
+- **Do Not Disturb**: Each profile has its own: who can reach you, and display settings like grayscale.
+
+### What makes it hold
+
+- **Time delay**: From seconds to 7 days. Stricter applies at once, looser waits.
+- **Waiting changes**: See everything that’s about to get looser, and cancel it in one tap.
+- **Prevent bypasses mode**: Guards the Android settings that could stop, reset or uninstall HaltNow. It is optional, and turning it off waits for your delay.
+- **Restarts**: Blocks and countdowns are still there when the phone comes back on.
+
+### Ways out
+
+- **Pause**: Stops one profile for a while, after your delay. It starts again by itself.
+- **Vacation mode**: Rests every profile between two dates. The protection stays on.
+- **Emergency mode**: Opens everything for up to a minute, then makes you wait hours. Off until you turn it on.
+- **Calls**: Your phone app is never blocked.
+
+### Yours to keep
+
+- **Statistics**: Screen time, unlocks, blocked attempts and your most used apps. They never leave your phone.
+- **Copy profile**: Start from one you already have. Each can have its own emoji.
+- **Mascot**: Blob, Fuzzy, Hal or Mochi. They’re on Home, and there when something is blocked.
+- **Theme**: Light, dark, or the same as your phone.
+- **Backup and restore**: Save your profiles and settings to a file, and load them on another phone.
+- **Updates**: They arrive inside the app. They can wait for your delay too.
 
 ## Questions
 
@@ -222,11 +244,16 @@ Without it, you update by hand.
 
 ## Links
 
-- [Website](https://teoang.github.io/HaltNow/): the page for people, with things to try
-- [Full text of the website](https://teoang.github.io/HaltNow/index.md): everything on the page, in Markdown
+- [Website](https://teoang.github.io/HaltNow/): the pages for people, with things to try
+- [Features](https://teoang.github.io/HaltNow/features.html): every feature, each group followed by its demos
+- [Privacy and permissions](https://teoang.github.io/HaltNow/privacy.html)
+- [Questions](https://teoang.github.io/HaltNow/faq.html): using it, phones and installing
+- [Contact](https://teoang.github.io/HaltNow/contact.html)
+- [Full text of the website](https://teoang.github.io/HaltNow/index.md): everything in one file, in Markdown
 - [Source code](https://github.com/teoang/HaltNow): the whole Android app, in Kotlin
 - [README](https://github.com/teoang/HaltNow/blob/main/README.md)
-- [What’s new](https://github.com/teoang/HaltNow/blob/main/CHANGELOG.md): release notes of every version
+- [What’s new](https://teoang.github.io/HaltNow/news.html): the latest versions, betas included
+- [Full release notes](https://github.com/teoang/HaltNow/blob/main/CHANGELOG.md): every version
 - [Download the latest APK](https://github.com/teoang/HaltNow/releases/latest/download/HaltNow.apk)
 - [License](https://github.com/teoang/HaltNow/blob/main/LICENSE.md): PolyForm Strict 1.0.0
 - [Report a problem](https://github.com/teoang/HaltNow/issues)

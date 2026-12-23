@@ -94,7 +94,7 @@ jobs:
           [ "$PATCH" -ge 0 ] || PATCH=0
           VERSION="${MAJOR}.${MINOR}.${PATCH}"
           TAG="v${VERSION}"
-          # No notes from commits: they are written by hand on the release page.
+          # No notes from commits: they are written in CHANGELOG.md, and changelog.yml copies them here.
           gh release create "$TAG" HaltNow.apk \
             --title "HaltNow ${VERSION} beta" \
             --notes "" \

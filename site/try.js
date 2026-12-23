@@ -8,7 +8,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- a feed with no last page, until Hal finds one
-{
+if ($('#trap')) {
   const box = $('#trap'), feed = $('.feed', box), begin = $('.begin', box), page = $('.page', box), says = $('#trap-says'), pal = $('.pal', box), LAST = feed.children.length - 1
   const WORDS = { 3: 'That was quick. One more?', 6: 'You haven’t really picked any of these.', 9: 'Fuzzy could do this until morning.' }
   let t0 = 0, on = false, seen = 0
@@ -30,7 +30,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- hours a day, days a year. It stays on the page
-{
+if ($('#hours')) {
   const r = $('#hours'), bars = $$('.months i')
   r.oninput = () => {
     const h = +r.value, d = Math.round(h * 365 / 24), t = `${Math.floor(h)} h${h % 1 ? ' 30 min' : ''}`
@@ -42,7 +42,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- two switches
-{
+if ($('#duel')) {
   const [a, b] = [$('.side-a'), $('.side-b')], sa = $('.switch', a), sb = $('.switch', b), pa = $('p', a), pb = $('p', b)
   const put = (box, s, on) => { s.setAttribute('aria-checked', on); box.classList.toggle('on', on) }
   sa.onclick = () => { const on = sa.getAttribute('aria-checked') !== 'true'; put(a, sa, on); pa.textContent = on ? 'Back on. Until the next weak moment.' : 'Off. One tap, and everything is back.' }
@@ -55,7 +55,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- from 23:40 to the morning after
-{
+if ($('#morning')) {
   const box = $('#morning'), r = $('#night'), m = $('.bed .mon', box), bubble = $('.bubble', box)
   const LINES = [[0, 'Just turn it off. One video.', 'hungry'], [25, 'Come on. I’m an adult.', 'hungry'], [60, 'Fine. I’ll wait for it.', 'drowsy'], [100, 'Zzz', 'sleep'], [430, 'Hm? What did I ask for?', 'drowsy'], [465, 'Oh. Cancel that, please.', 'calm'], [490, 'Slept great. Thanks, me.', 'happy']]
   r.oninput = () => {
@@ -70,7 +70,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- the town: a profile starts when you get to its place
-{
+if ($('.map')) {
   const map = $('.map'), me = $('.me', map), says = $('#town-says'), spots = $$('.spot', map), apps = $$('.town [data-n]')
   const RULES = { home: ['At home, House mode blocks 3 apps.', ['Video', 'Feed', 'Arcade']], work: ['At the office, Work blocks 6 apps.', ['Video', 'Gallery', 'Feed', 'Shop', 'Arcade', 'News']], gym: ['At the gym, only music is left.', ['Video', 'Gallery', 'Feed', 'Mail', 'Shop', 'Arcade', 'News']] }
   let x = 17, y = 62, here = null, held = false
@@ -90,7 +90,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- three taps, one profile, drawn like the cards of the app
-{
+if ($('#quiz')) {
   const box = $('#quiz'), steps = $$('[data-q]', box), dots = $$('.dots i', box), ready = $('.ready', box), card = $('.pcard', box), pal = $('.pal', box), name = $('.top b', card), pic = $('img', card), days = $$('.wk button', card), bars = $$('.hours u', card)
   const SAY = { what: { video: '3 apps', feed: '4 apps', game: 'All games', all: 'All apps except 3' }, when: { night: '', work: '', any: 'Always while on' }, where: { home: 'Only at Home', office: 'Only at Office', any: 'Anywhere' } }
   const HINT = { what: 'Which apps?', when: 'When?', where: 'Where?' }, HOURS = { night: [[0, 6.5], [22, 24]], work: [[8.5, 12.5], [13.5, 17.5]] }, tog = $('.tog', card), rest = $('.rest', card), says = $('.tells', box), FIRST = 'It’s on. Try to turn it off.', host = card
@@ -121,7 +121,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- ten seconds of not doing it
-{
+if ($('#urge')) {
   const box = $('#urge'), b = $('#hold'), says = $('#urge-says'), m = $('.mon', b), label = $('span', b), TIME = 10000
   let left = 1, held = false, last = 0, done = false
   const step = t => {
@@ -142,7 +142,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- notifications over what you read, until a profile starts
-{
+if ($('#noise')) {
   const box = $('#noise'), desk = $('.desk', box), list = $$('.pings li', box), s = $('#hush'), SPOTS = [[2, 4], [52, 30], [18, 58], [58, 2], [4, 36], [44, 66], [26, 14], [60, 50], [10, 74]]
   let n = 0, timer = 0, seen = false
   const quiet = () => s.getAttribute('aria-checked') === 'true'
@@ -161,17 +161,17 @@ const mix = (stops, x) => { // colours along a scale
   const h = new Date().getHours()
   if (h >= 23 || h < 6 || new URLSearchParams(location.search).has('night')) {
     const AT = { blob: 'translate(100 46)', fuzz: 'translate(100 48) scale(.95)', hal: 'translate(100 32) scale(1.1)', mochi: 'translate(60 54) rotate(-14) scale(.66)' }
-    $$('#top .mon, .crowd .mon').forEach(m => {
+    $$('#top .mon, .pagehead .mon, .crowd .mon').forEach(m => {
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('transform', AT[['blob', 'fuzz', 'hal', 'mochi'].find(k => m.classList.contains(k))])
       g.innerHTML = '<path d="M-44 0C-38-38-14-62 20-60C48-58 66-38 70-8C54-26 46-28 40-24Q44-12 44 0Z" fill="#33508F"/><path d="M-24-32Q4-40 36-28M-6-52Q12-54 34-46" fill="none" stroke="#AEBCFF" stroke-width="7" stroke-linecap="round"/><circle cx="70" cy="-2" r="12" fill="#fff6e4"/><rect x="-52" y="-9" width="104" height="19" rx="9.500" fill="#fff6e4"/>'
       m.append(g); if (!m.classList.contains('pusher')) mood(m, 'drowsy')
     })
-    $('.awake').hidden = false
+    const awake = $('.awake'); if (awake) awake.hidden = false
   }
 }
 
 // ---- a postcard of your visit, drawn here and never sent
-{
+if ($('.post-card')) {
   const box = $('.post-card'), c = $('#postcard'), x = c.getContext('2d'), save = $('#save-card'), share = $('#share-card'); let turn = 0
   const picture = m => { // the monster as a picture: what CSS does to it has to be written down first
     const k = m.cloneNode(true), a = $$('*', m), b = $$('*', k)
@@ -180,7 +180,8 @@ const mix = (stops, x) => { // colours along a scale
     const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(k)); return im.decode().then(() => im)
   }
   async function draw() {
-    const mine = ++turn, who = $('[name=guard]:checked'), name = who.parentNode.textContent.trim(), im = await picture($(`.who[data-who=${who.value}] .mon`)); await document.fonts.ready
+    // the monster chosen in Features, or Hal on the pages where nobody is chosen
+    const mine = ++turn, who = $('[name=guard]:checked'), name = who ? who.parentNode.textContent.trim() : 'Hal', im = await picture(who ? $(`.who[data-who=${who.value}] .mon`) : $('.crowd .hal')); await document.fonts.ready
     if (mine !== turn) return
     const font = (w, s) => { x.font = `${w} ${s}px "Google Sans Flex", sans-serif` }, n = tried
     x.fillStyle = '#a6dba0'; x.fillRect(0, 0, 1200, 750); x.save(); x.translate(890, 480); x.fillStyle = '#96cc91'; x.beginPath()
@@ -199,7 +200,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- the whole website, blocked for five seconds
-{
+if ($('#closed')) {
   const d = $('#closed'), ok = $('.ok', d), open = $('#block-site'); let n = 0, t = 0
   open.onclick = () => {
     n = 5; ok.textContent = 'OK (5)'; d.showModal(); document.documentElement.classList.add('shut-in'); clearInterval(t)
@@ -211,7 +212,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- the whole website in Dumbphone mode, for twenty seconds: only the words are left
-{
+if ($('#mute-site')) {
   const b = $('#mute-site'), bar = $('#dumbbar'), root = document.documentElement
   b.onclick = () => {
     let n = 20; root.classList.add('mute'); bar.hidden = false; $('#dumb-s').textContent = n; b.disabled = true; b.textContent = 'Only words are left. Scroll around'; $$('video').forEach(v => v.pause())
@@ -220,7 +221,7 @@ const mix = (stops, x) => { // colours along a scale
 }
 
 // ---- the message for your own coding agent
-{
+if ($('#copy')) {
   const b = $('#copy'), text = $$('#prompt p').map(p => p.textContent).join('\n\n'), was = b.textContent
   b.onclick = async () => {
     try { await navigator.clipboard.writeText(text); b.textContent = 'Copied' } catch { getSelection().selectAllChildren($('#prompt')); b.textContent = 'Selected, now copy it' }

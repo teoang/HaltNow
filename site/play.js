@@ -4,7 +4,7 @@ import { week, $, $$, calm, two, mood, delay, NAMES, later, cover } from './main
 const hop = a => { if (!calm) a.animate([{ transform: 'none' }, { transform: 'translateY(-14%)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }) }
 
 // ---- pause one profile. It's 22:41 on this phone; a pause counts from its start, and has to wait for the delay like in the app
-{
+if ($('.pause')) {
   const box = $('.pause'), card = $('.live', box), sub = $('p', card), button = $('.pz', box), veil = $('.veil', box), says = $('#pause-says'), pal = $('.pal', box)
   const NOW = 22 * 60 + 41, LATER = 24 * 60 + 20 * 60, RULE = sub.textContent
   let len = 60, start = NOW, state = 'on', timer = 0
@@ -54,7 +54,7 @@ const hop = a => { if (!calm) a.animate([{ transform: 'none' }, { transform: 'tr
 }
 
 // ---- twenty seconds, in real time
-{
+if ($('.crisis')) {
   const box = $('.crisis'), page = $('.page', box), reel = $('.reel', box), pill = $('.pill span', box), red = $('#sos'), says = $('#sos-says'), pal = $('.pal', box)
   let rest = 0, timer = 0, name = 'Video'
   const block = () => { $('h3', page).textContent = `${name} is blocked`; cover(page, () => { says.textContent = 'Closed. Try opening an app.' }) }
@@ -73,7 +73,7 @@ const hop = a => { if (!calm) a.animate([{ transform: 'none' }, { transform: 'tr
 }
 
 // ---- vacation: every profile, between two dates
-{
+if ($('.trip')) {
   const box = $('.trip'), grid = $('.days', box), go = $('#leave'), out = $('#range'), days = $$('[data-d]', grid), crew = $$('.tan .mon', box)
   let a = 10, b = 18, held = false, half = false, state = 'home', drop = null
   const show = () => { const [x, y] = [Math.min(a, b), Math.max(a, b)]; days.forEach(e => { const d = +e.dataset.d; e.className = d < x || d > y ? '' : 'in' + (d === x ? ' first' : '') + (d === y ? ' last' : ''); e.setAttribute('aria-pressed', d >= x && d <= y) }); out.textContent = x === y ? `${x} July, one day` : `${x} to ${y} July, ${y - x + 1} days` }
@@ -91,7 +91,7 @@ const hop = a => { if (!calm) a.animate([{ transform: 'none' }, { transform: 'tr
 }
 
 // ---- one more video
-{
+if ($('.limit')) {
   const box = $('.limit'), deck = $('.deck', box), shut = $('.shut', box), out = $('output', box), more = $('#more-clips'); let n = 1
   const WORDS = ['One more video', 'Just one more', 'Okay, the last one', 'This one is short', 'Really the last one']
   const show = () => { const used = n * 5; deck.style.setProperty('--n', n - 1); out.textContent = `${used} of 30 min`; box.style.setProperty('--used', used / 30); shut.hidden = used < 30; box.classList.toggle('done', used >= 30); more.textContent = used >= 30 ? 'Wait until tomorrow' : WORDS[n - 1] }
@@ -106,7 +106,7 @@ $$('.parts .switch').forEach(s => { s.onclick = () => {
 } })
 
 // ---- websites: what you type stays here, nothing is opened or sent
-{
+if ($('.url')) {
   const box = $('.url'), input = $('#url'), tag = $('em', box)
   const check = () => {
     const t = input.value.trim().toLowerCase().replace(/^https?:\/\//, ''), [host, ...path] = t.split('/'), is = d => host === d || host.endsWith('.' + d)
@@ -117,7 +117,7 @@ $$('.parts .switch').forEach(s => { s.onclick = () => {
 }
 
 // ---- new apps
-{
+if ($('.rack')) {
   const rack = $('.rack'), get = $('#install'), NEW = [['Candy Pop', '#E0567A'], ['Clips', '#23262B'], ['Swipe', '#D9822B'], ['Farm Story', '#3E9A57'], ['Deals', '#7C5CD6']]; let n = 0
   get.onclick = () => {
     const [name, c] = NEW[n++ % NEW.length], row = document.createElement('div'); row.className = 'got'
@@ -130,7 +130,7 @@ $$('.parts .switch').forEach(s => { s.onclick = () => {
 }
 
 // ---- statistics
-{
+if ($('.stats')) {
   const box = $('.stats'), chart = $('.chart', box), kinds = $$('[data-k]', box), ranges = $$('[data-r]', box)
   const HOUR = [[4, 0, 0, 0, 0, 0, 6, 18, 12, 5, 8, 14, 22, 16, 6, 4, 9, 15, 21, 26, 12, 4, 0, 0], [1, 0, 0, 0, 0, 0, 2, 5, 4, 2, 3, 4, 6, 4, 2, 2, 3, 4, 5, 6, 3, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 1, 2, 0, 0, 0, 1, 2, 3, 6, 4, 2, 0, 0]]
   const WEEK = [[251, 232, 244, 218, 205, 226, 202], [71, 66, 69, 60, 58, 61, 57], [38, 41, 33, 30, 27, 29, 24]], wob = [0, 9, -5, 12, 3, -8, 6, -3, 10, -6]

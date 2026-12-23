@@ -126,6 +126,16 @@ This is just a fun side project, and I don’t plan to make a living from it.
 
 Yes, [all of it](https://github.com/teoang/HaltNow). The PolyForm Strict license lets you read and use it, not redistribute it or release modified versions.
 
+#### How do I know the APK comes from that code?
+
+From version 0.2.15, you can check it in two ways:
+
+1) Quick: GitHub signs a statement of which code each APK was built from. One command verifies it.
+
+2) Thorough: rebuild the APK yourself and get the same file, byte by byte. GitHub does this too, after publishing each new version.
+
+[How to do both](https://github.com/teoang/HaltNow/blob/main/REPRODUCIBLE_BUILDS.md)
+
 #### And the crash reports?
 
 Off by default. If you turn on **Help improve HaltNow**, Google Firebase gets crash reports, the features you use and a few numbers, like the length of your delay. Never the names of your apps, websites, places or rules.

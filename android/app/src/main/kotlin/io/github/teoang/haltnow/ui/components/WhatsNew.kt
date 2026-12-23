@@ -56,6 +56,9 @@ private sealed interface NotesLoad {
   data class Loaded(val notes: ReleaseNotes?) : NotesLoad
 }
 
+/** The What's new page of the website: the latest versions, betas included. */
+private const val CHANGELOG_URL = "https://teoang.github.io/HaltNow/news.html"
+
 /** Release notes of the installed version. */
 @Composable
 fun WhatsNewSheet(vm: MainViewModel, onDismiss: () -> Unit) {
@@ -87,7 +90,6 @@ internal fun WhatsNewSheetContent(
   val improvementsHeading = stringResource(R.string.whats_new_improvements)
   val fixesHeading = stringResource(R.string.whats_new_fixes)
   val date = notes?.publishedAt?.let { formatReleaseDate(context, it) }
-  val changelogUrl = notes?.htmlUrl ?: "https://github.com/$repo/releases"
 
   HaltSheet(
     title = stringResource(R.string.whats_new_title, version),
@@ -95,7 +97,7 @@ internal fun WhatsNewSheetContent(
     onDismiss = onDismiss,
     confirm = stringResource(R.string.close),
     other = stringResource(R.string.whats_new_changelog),
-    onOther = { onOpenUrl(changelogUrl) },
+    onOther = { onOpenUrl(CHANGELOG_URL) },
     contentPadding = 22.dp,
   ) {
     when {

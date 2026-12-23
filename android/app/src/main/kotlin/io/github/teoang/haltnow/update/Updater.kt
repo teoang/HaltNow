@@ -33,7 +33,7 @@ import okhttp3.Request
 data class Release(val tag: String, val version: AppVersion, val notes: String, val apkUrl: String, val pageUrl: String)
 
 /** Notes and metadata for a release shown in "What's new". */
-data class ReleaseNotes(val body: String, val publishedAt: String? = null, val htmlUrl: String? = null)
+data class ReleaseNotes(val body: String, val publishedAt: String? = null)
 
 sealed interface UpdateState {
   data object Idle : UpdateState
@@ -164,7 +164,7 @@ class Updater(private val context: Context) {
       val text = get("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/tags/v${BuildConfig.VERSION_NAME}")
       val r = json.decodeFromString(GhRelease.serializer(), text)
       val body = r.body?.takeIf { it.isNotBlank() } ?: return@withContext null
-      ReleaseNotes(body = body, publishedAt = r.publishedAt, htmlUrl = r.htmlUrl)
+      ReleaseNotes(body = body, publishedAt = r.publishedAt)
     } catch (_: Exception) {
       null
     }

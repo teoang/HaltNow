@@ -24,12 +24,15 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,19 +51,25 @@ class PaneItem(
   val selected: Boolean = false,
   val waiting: Int = 0,
   val icon: (@Composable () -> Unit)? = null,
+  val enabled: Boolean = true,
   val onClick: () -> Unit,
 )
 
 /**
  * What can be opened, on the left of what is open when the window is wide enough: the profiles, or
- * the pages of Settings. One tap goes from one to the other; it takes the place of the navigation bar.
+ * the pages of Settings, or the steps of a new profile. One tap goes from one to the other; it takes the place of the navigation bar.
  */
 @Composable
-fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit) {
+fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit, close: Boolean = false) {
   val halt = LocalHaltColors.current
   val colors = MaterialTheme.colorScheme
-  // Opened far down the list, the open one is still in sight.
-  val list = rememberLazyListState(items.indexOfFirst { it.selected }.coerceAtLeast(0))
+  // Opened far down the list, or from outside it as Next does, the open one is still in sight.
+  val open = items.indexOfFirst { it.selected }.coerceAtLeast(0)
+  val list = rememberLazyListState(open)
+  LaunchedEffect(open) {
+    val whole = list.layoutInfo.run { visibleItemsInfo.filter { it.offset >= 0 && it.offset + it.size <= viewportEndOffset - afterContentPadding } }
+    if (whole.isNotEmpty() && whole.none { it.index == open }) list.animateScrollToItem((open - 2).coerceAtLeast(0))
+  }
   val insets = WindowInsets.safeDrawing
   Column(
     Modifier
@@ -75,7 +84,11 @@ fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit) {
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack)
+      if (close) {
+        SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onBack)
+      } else {
+        SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack)
+      }
       Text(
         title,
         style = MaterialTheme.typography.headlineSmall,
@@ -96,7 +109,8 @@ fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(if (item.selected) colors.primary else halt.card)
-            .selectable(selected = item.selected, role = Role.Tab, onClick = { if (!item.selected) item.onClick() })
+            .alpha(if (item.enabled) 1f else DISABLED)
+            .selectable(selected = item.selected, enabled = item.enabled, role = Role.Tab, onClick = { if (!item.selected) item.onClick() })
             .heightIn(min = 58.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
           verticalAlignment = Alignment.CenterVertically,

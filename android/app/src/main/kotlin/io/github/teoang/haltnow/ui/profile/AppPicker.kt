@@ -1,35 +1,49 @@
 package io.github.teoang.haltnow.ui.profile
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
@@ -43,9 +57,9 @@ import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,11 +72,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -72,6 +93,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -88,10 +113,11 @@ import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.StatusCard
 import io.github.teoang.haltnow.ui.components.ThemedDialogBars
-import io.github.teoang.haltnow.ui.components.groupCard
 import io.github.teoang.haltnow.ui.components.haltFieldColors
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.screenBackground
+import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 private const val MOST_USED = 5
@@ -140,7 +166,7 @@ fun AppCategory.icon(): ImageVector = when (this) {
 fun CategoryIcon(c: AppCategory) = LeadIcon(c.icon())
 
 /**
- * Full screen picker of the apps to block or limit: most used today, categories (each can be
+ * Full screen picker of the apps to block or limit: most used today, categories (tiles, each can be
  * opened to uncheck single apps) and every app. Typing in the search field shows one list of the
  * matching apps and categories. Checks stay the same wherever an app shows.
  *
@@ -172,7 +198,12 @@ fun AppPicker(
   var sel by remember { mutableStateOf(initial) }
   var query by rememberSaveable { mutableStateOf("") }
   val focusCategory = focus?.removePrefix("cat/")?.takeIf { focus.startsWith("cat/") }?.let(AppCategory::of)
-  var open by remember { mutableStateOf(setOfNotNull(focusCategory)) }
+  // One at a time: a category's apps open right under its tile.
+  var open by remember { mutableStateOf(focusCategory) }
+  val maxColumns = appColumns()
+  // Two apps on their own fill the line instead of leaving a hole.
+  fun columnsFor(count: Int) = maxColumns.coerceAtMost(count.coerceAtLeast(1))
+  val tileColumns = tileColumns()
   val listState = rememberLazyListState()
   val context = LocalContext.current
   val res = LocalResources.current
@@ -185,15 +216,30 @@ fun AppPicker(
   // The focused row's index in the list as it first shows: categories closed but the focused one.
   LaunchedEffect(Unit) {
     if (focus == null) return@LaunchedEffect
-    var index = if (mostUsed.isNotEmpty()) 1 + mostUsed.size else 0
+    var index = if (mostUsed.isNotEmpty()) 1 + lines(mostUsed.size, columnsFor(mostUsed.size)) else 0
     if (members.isNotEmpty()) index += 1
     if (focusCategory != null) {
       val at = members.keys.indexOf(focusCategory)
-      if (at >= 0) listState.scrollToItem(index + at)
+      if (at >= 0) listState.scrollToItem(index + at / tileColumns)
       return@LaunchedEffect
     }
     val at = apps.indexOfFirst { it.packageName == focus }
-    if (at >= 0) listState.scrollToItem(index + members.size + 1 + at)
+    if (at >= 0) listState.scrollToItem(index + lines(members.size, tileColumns) + 1 + at / columnsFor(apps.size))
+  }
+  // Opened near the bottom, its apps would be below the edge: the list moves up as far as it
+  // takes to show them, never past the tile itself.
+  LaunchedEffect(open) {
+    val c = open ?: return@LaunchedEffect
+    val at = members.keys.indexOf(c)
+    if (at < 0) return@LaunchedEffect
+    withFrameNanos { }
+    val info = listState.layoutInfo
+    val tile = info.visibleItemsInfo.find { it.key == tileKey(at / tileColumns) } ?: return@LaunchedEffect
+    val last = tile.index + members.getValue(c).size.let { lines(it, columnsFor(it)) }
+    val end = info.viewportEndOffset - info.afterContentPadding
+    val bottom = info.visibleItemsInfo.find { it.index == last }?.let { it.offset + it.size }
+    val hidden = if (bottom == null) tile.offset else (bottom - end).coerceAtMost(tile.offset)
+    if (hidden > 0) listState.animateScrollBy(hidden.toFloat())
   }
   // Unchecked by a change that waits, and not checked again here.
   fun waits(pkg: String) = pkg in stillIn && !sel.isSelected(pkg, categoryOf)
@@ -201,7 +247,7 @@ fun AppPicker(
   fun categoryName(pkg: String) = categoryOf(pkg)?.let(AppCategory::of)?.let { res.getString(it.title()) }
 
   @Composable
-  fun appRow(a: AppEntry, subtitle: String?, card: Modifier, indent: Boolean = false) = Column(card) {
+  fun appRow(a: AppEntry, subtitle: String?, card: Modifier, columns: Int) = Column(card) {
     val lock = locked[a.packageName]
     val waits = stillIn[a.packageName]?.takeIf { waits(a.packageName) }
     PickRow(
@@ -209,9 +255,8 @@ fun AppPicker(
       enabled = lock == null && waits == null,
       title = a.label,
       subtitle = lock?.let { stringResource(accessTitle(it)) } ?: subtitle,
-      indent = indent,
       onToggle = { sel = sel.withApp(a.packageName, it, categoryOf) },
-      leading = { AppIcon(a.packageName, if (indent) 34.dp else 42.dp) },
+      leading = { AppIcon(a.packageName, 42.dp) },
     )
     // The card of a waiting change, as under its row in the profile. Cancel checks the app again:
     // blocked right away on Save, while the other apps of that change keep waiting.
@@ -220,92 +265,174 @@ fun AppPicker(
         text = waits,
         action = stringResource(R.string.cancel),
         onAction = { sel = sel.withApp(a.packageName, true, categoryOf) },
-        modifier = Modifier.padding(start = if (indent) 34.dp else 14.dp, end = 14.dp, bottom = 10.dp),
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+        narrow = columns > 1,
       )
     }
   }
 
-  /** [from] and [count]: where its rows sit in the group of cards around them. */
-  fun LazyListScope.categoryItems(c: AppCategory, list: List<AppEntry>, expandable: Boolean, from: Int, count: Int) {
-    item(key = "cat/${c.id}") {
-      val lock = lockedCategories[c.id]
-      val freeMembers = list.filter { it.packageName !in locked }
-      val on = freeMembers.count { shownOn(it.packageName) }
-      val state = when {
-        lock != null || on == 0 -> ToggleableState.Off
-        on == freeMembers.size -> ToggleableState.On
+  /** Apps side by side as one group of cards. */
+  fun LazyListScope.appLines(prefix: String, list: List<AppEntry>, subtitle: (AppEntry) -> String?) {
+    val columns = columnsFor(list.size)
+    items(lines(list.size, columns), key = { "$prefix/${list[it * columns].packageName}" }) { line ->
+      val from = line * columns
+      TileLine(columns, 2.dp, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).padding(start = 16.dp, end = 16.dp, bottom = 2.dp)) { col, cell ->
+        list.getOrNull(from + col)?.let { a ->
+          appRow(a, subtitle(a), cell.clip(gridShape(from + col, list.size, columns)).background(LocalHaltColors.current.card), columns)
+        }
+      }
+    }
+  }
+
+  /**
+   * Categories as tiles. The open one grows down into a panel as wide as the page that holds its
+   * apps, like the tab of a folder: same color, so what is checked shows on both.
+   */
+  fun LazyListScope.categoryTiles(shown: Map<AppCategory, List<AppEntry>>) {
+    val cats = shown.keys.toList()
+    fun freeMembers(c: AppCategory) = shown.getValue(c).filter { it.packageName !in locked }
+    fun state(c: AppCategory): ToggleableState {
+      val members = freeMembers(c)
+      val on = members.count { shownOn(it.packageName) }
+      return when {
+        c.id in lockedCategories || on == 0 -> ToggleableState.Off
+        on == members.size -> ToggleableState.On
         else -> ToggleableState.Indeterminate
       }
-      val out = freeMembers.filter { !shownOn(it.packageName) }
-      val size = pluralStringResource(R.plurals.summary_apps, list.size, list.size)
-      CategoryRow(
-        modifier = Modifier.groupCard(from, count),
-        category = c,
-        state = state,
-        enabled = lock == null,
-        subtitle = when {
-          lock != null -> stringResource(accessTitle(lock))
-          state == ToggleableState.Indeterminate && out.size <= 2 ->
-            stringResource(R.string.category_all_but, size, out.joinToString(stringResource(R.string.apps_list_separator)) { it.label })
-          state == ToggleableState.Indeterminate -> stringResource(R.string.picker_selected_of, on, freeMembers.size)
-          else -> size
-        },
-        stateText = stringResource(R.string.picker_selected_of, on, freeMembers.size),
-        expanded = c in open,
-        onExpand = if (expandable && lock == null) ({ open = if (c in open) open - c else open + c }) else null,
-        onToggle = { sel = sel.withCategory(c.id, state != ToggleableState.On, freeMembers.map { it.packageName }) },
-      )
     }
-    if (expandable && c in open && lockedCategories[c.id] == null) {
-      itemsIndexed(list, key = { _, a -> "cat/${c.id}/${a.packageName}" }) { i, a -> appRow(a, null, Modifier.groupCard(from + 1 + i, count), indent = true) }
+    cats.chunked(tileColumns).forEachIndexed { line, row ->
+      item(key = tileKey(line)) {
+        TileLine(tileColumns, TILE_GAP, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).padding(horizontal = 16.dp)) { col, cell ->
+          val c = row.getOrNull(col) ?: return@TileLine
+          val lock = lockedCategories[c.id]
+          val members = freeMembers(c)
+          val on = members.count { shownOn(it.packageName) }
+          val state = state(c)
+          CategoryTile(
+            category = c,
+            state = state,
+            enabled = lock == null,
+            count = when {
+              lock != null -> stringResource(accessTitle(lock))
+              state == ToggleableState.Indeterminate -> stringResource(R.string.picker_part_of, on, members.size)
+              else -> shown.getValue(c).size.let { pluralStringResource(R.plurals.summary_apps, it, it) }
+            },
+            stateText = stringResource(R.string.picker_selected_of, on, members.size),
+            open = c == open,
+            first = col == 0,
+            last = col == tileColumns - 1,
+            onOpen = if (lock == null) ({ open = if (c == open) null else c }) else null,
+            onToggle = { sel = sel.withCategory(c.id, state != ToggleableState.On, members.map { it.packageName }) },
+            modifier = cell,
+          )
+        }
+      }
+      val c = row.find { it == open && it.id !in lockedCategories } ?: return@forEachIndexed
+      val list = shown.getValue(c)
+      val columns = columnsFor(list.size)
+      val count = lines(list.size, columns)
+      items(count, key = { "cat/${c.id}/${list[it * columns].packageName}" }) { i ->
+        val from = i * columns
+        val top = i == 0
+        val bottom = i == count - 1
+        val color by animateColorAsState(tileColor(state(c)), label = "folder")
+        val inside by animateColorAsState(
+          LocalHaltColors.current.let { if (state(c) == ToggleableState.Off) it.field else it.card },
+          label = "sheet",
+        )
+        val col = row.indexOf(c)
+        TileLine(
+          columns,
+          2.dp,
+          Modifier.animateItem()
+            .padding(start = 16.dp, end = 16.dp, bottom = if (bottom) TILE_GAP else 0.dp)
+            .background(
+              color,
+              RoundedCornerShape(
+                // Straight where the tile comes down into it.
+                topStart = if (top && col != 0) TILE_CORNER else 0.dp,
+                topEnd = if (top && col != tileColumns - 1) TILE_CORNER else 0.dp,
+                bottomStart = if (bottom) TILE_CORNER else 0.dp,
+                bottomEnd = if (bottom) TILE_CORNER else 0.dp,
+              ),
+            )
+            .padding(start = 6.dp, end = 6.dp, top = if (top) 6.dp else 0.dp, bottom = if (bottom) 6.dp else 2.dp),
+        ) { at, cell ->
+          list.getOrNull(from + at)?.let { a ->
+            appRow(a, null, cell.clip(gridShape(from + at, list.size, columns, outer = TILE_CORNER - 6.dp)).background(inside), columns)
+          }
+        }
+      }
     }
+  }
+
+  val low = isSideways()
+  val title = stringResource(if (mode == PickMode.BLOCK) R.string.picker_block_title else R.string.picker_limit_title)
+  val save = @Composable { modifier: Modifier -> BigButton(stringResource(if (needsNext(sel)) R.string.next else R.string.save), { onDone(sel) }, modifier) }
+  val search = @Composable { modifier: Modifier, hint: String ->
+    TextField(
+      value = query,
+      onValueChange = { query = it },
+      leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.padding(start = 6.dp)) },
+      placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      singleLine = true,
+      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+      shape = CircleShape,
+      colors = haltFieldColors(MaterialTheme.colorScheme.surfaceContainerHighest),
+      modifier = modifier.fillMaxWidth(),
+    )
   }
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     ThemedDialogBars()
     Box(Modifier.fillMaxSize().screenBackground()) {
       ScreenScaffold(
+        barWhileTyping = true,
         topBar = {
-          Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 10.dp)) {
-            SquareIconButton(Icons.Rounded.Close, stringResource(R.string.close), onDismiss)
-            Text(
-              stringResource(if (mode == PickMode.BLOCK) R.string.picker_block_title else R.string.picker_limit_title),
-              style = MaterialTheme.typography.headlineMedium,
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp).semantics { heading() },
-            )
-            TextField(
-              value = query,
-              onValueChange = { query = it },
-              leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.padding(start = 6.dp)) },
-              placeholder = { Text(stringResource(R.string.picker_search)) },
-              singleLine = true,
-              shape = CircleShape,
-              colors = haltFieldColors(MaterialTheme.colorScheme.surfaceContainerHighest),
-              modifier = Modifier.fillMaxWidth(),
-            )
+          if (low) {
+            // One row, or no app would fit below it.
+            Row(
+              Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              SquareIconButton(Icons.Rounded.Close, stringResource(R.string.close), onDismiss)
+              search(Modifier.weight(1f), title)
+              save(Modifier.widthIn(min = 120.dp).width(IntrinsicSize.Max))
+            }
+          } else {
+            Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 10.dp)) {
+              Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SquareIconButton(Icons.Rounded.Close, stringResource(R.string.close), onDismiss)
+                Text(
+                  title,
+                  style = MaterialTheme.typography.headlineSmall,
+                  modifier = Modifier.padding(start = 12.dp).semantics { heading() },
+                )
+              }
+              search(Modifier, stringResource(R.string.picker_search))
+            }
           }
         },
         bottomBar = {
-          Surface(color = LocalHaltColors.current.navBar) {
-            BigButton(
-              stringResource(if (needsNext(sel)) R.string.next else R.string.save),
-              { onDone(sel) },
-              Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+          if (!low) {
+            Surface(color = LocalHaltColors.current.navBar) {
+              save(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp))
+            }
           }
         },
       ) { padding ->
-        Column(Modifier.padding(padding)) {
-          LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+        // The last row scrolls past the system bar.
+        Column(Modifier.padding(top = padding.calculateTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+          LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) {
             val q = query.trim()
             if (q.isNotEmpty()) {
               val cats = members.filterKeys { res.getString(it.title()).contains(q, ignoreCase = true) }
               val found = apps.filter { it.label.contains(q, ignoreCase = true) }
-              val count = cats.size + found.size
-              cats.entries.forEachIndexed { i, (c, list) -> categoryItems(c, list, expandable = false, i, count) }
-              itemsIndexed(found, key = { _, a -> a.packageName }) { i, a ->
-                appRow(a, categoryName(a.packageName)?.let { res.getString(R.string.picker_in_category, it) }, Modifier.groupCard(cats.size + i, count))
-              }
+              categoryTiles(cats)
+              if (cats.isNotEmpty() && found.isNotEmpty()) item(key = "found/gap") { Spacer(Modifier.height(8.dp)) }
+              appLines("found", found) { a -> categoryName(a.packageName)?.let { res.getString(R.string.picker_in_category, it) } }
               if (cats.isEmpty() && found.isEmpty()) {
                 item {
                   Text(
@@ -319,22 +446,14 @@ fun AppPicker(
             }
             if (mostUsed.isNotEmpty()) {
               item(key = "h/used") { SectionHeader(stringResource(R.string.picker_most_used)) }
-              itemsIndexed(mostUsed, key = { _, a -> "used/${a.packageName}" }) { i, a ->
-                appRow(a, Format.duration(context, usageToday[a.packageName] ?: 0L), Modifier.groupCard(i, mostUsed.size))
-              }
+              appLines("used", mostUsed) { Format.duration(context, usageToday[it.packageName] ?: 0L) }
             }
             if (members.isNotEmpty()) {
-              item(key = "h/cats") { SectionHeader(stringResource(R.string.picker_categories)) }
-              fun rows(c: AppCategory) = 1 + if (c in open && lockedCategories[c.id] == null) members[c].orEmpty().size else 0
-              val count = members.keys.sumOf(::rows)
-              var from = 0
-              members.forEach { (c, list) ->
-                categoryItems(c, list, expandable = true, from, count)
-                from += rows(c)
-              }
+              item(key = "h/cats") { SectionHeader(stringResource(R.string.picker_categories), Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) }
+              categoryTiles(members)
             }
             item(key = "h/all") {
-              Row(verticalAlignment = Alignment.CenterVertically) {
+              Row(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null), verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader(stringResource(R.string.picker_all_apps, apps.size), Modifier.weight(1f))
                 // Everything blocked is the profile's "all apps" rule: only when blocking.
                 if (mode == PickMode.BLOCK) {
@@ -357,7 +476,7 @@ fun AppPicker(
                 }
               }
             }
-            itemsIndexed(apps, key = { _, a -> "all/${a.packageName}" }) { i, a -> appRow(a, null, Modifier.groupCard(i, apps.size)) }
+            appLines("all", apps) { null }
           }
         }
       }
@@ -379,7 +498,6 @@ private fun PickRow(
   enabled: Boolean,
   title: String,
   subtitle: String?,
-  indent: Boolean,
   onToggle: (Boolean) -> Unit,
   leading: @Composable () -> Unit,
 ) {
@@ -388,7 +506,7 @@ private fun PickRow(
       .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = rememberToggleWithHaptic(onToggle))
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
       .heightIn(min = 64.dp)
-      .padding(start = if (indent) 48.dp else 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+      .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
@@ -403,44 +521,153 @@ private fun PickRow(
   }
 }
 
-/** A category: the row checks all its apps, the chevron shows them to uncheck single ones. */
+private val TILE_GAP = 6.dp
+private val TILE_CORNER = 22.dp
+
+private fun tileKey(line: Int) = "tiles/$line"
+
+/** How many lines [count] things take, [columns] on each. */
+private fun lines(count: Int, columns: Int) = (count + columns - 1) / columns
+
+/** Apps side by side: as many as leave room for the name, fewer with larger text. */
 @Composable
-private fun CategoryRow(
+private fun appColumns(): Int = columnsOf(240, 1..3)
+
+@Composable
+private fun tileColumns(): Int = columnsOf(110, 2..6)
+
+@Composable
+private fun columnsOf(width: Int, range: IntRange): Int {
+  val c = LocalConfiguration.current
+  return ((c.screenWidthDp - 32) / (width * c.fontScale.coerceAtLeast(1f))).toInt().coerceIn(range)
+}
+
+/** Corners of the card at [index] of [count] in a grid that reads as one group (see [groupShape]). */
+private fun gridShape(index: Int, count: Int, columns: Int, outer: Dp = 28.dp, inner: Dp = 8.dp): RoundedCornerShape {
+  val left = index % columns == 0
+  val right = index % columns == columns - 1 || index == count - 1
+  val top = index < columns
+  val bottom = index + columns >= count
+  fun corner(end: Boolean) = if (end) outer else inner
+  return RoundedCornerShape(corner(top && left), corner(top && right), corner(bottom && right), corner(bottom && left))
+}
+
+/** One line of a grid: [columns] cells as wide and as high as each other. A missing one leaves its place empty. */
+@Composable
+private fun TileLine(columns: Int, gap: Dp, modifier: Modifier = Modifier, cell: @Composable (Int, Modifier) -> Unit) {
+  Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+    repeat(columns) { col -> Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) { cell(col, Modifier) } }
+  }
+}
+
+@Composable
+private fun tileColor(state: ToggleableState): Color = when (state) {
+  ToggleableState.On -> MaterialTheme.colorScheme.primary
+  ToggleableState.Indeterminate -> MaterialTheme.colorScheme.primaryContainer
+  ToggleableState.Off -> LocalHaltColors.current.card
+}
+
+/**
+ * A category: the tile checks all its apps, the line at its bottom opens them. [first] and [last]
+ * are the ends of its line, where the open tile and its panel share a straight side.
+ */
+@Composable
+private fun CategoryTile(
   category: AppCategory,
   state: ToggleableState,
   enabled: Boolean,
-  subtitle: String,
+  count: String,
   stateText: String,
-  expanded: Boolean,
-  onExpand: (() -> Unit)?,
+  open: Boolean,
+  first: Boolean,
+  last: Boolean,
+  onOpen: (() -> Unit)?,
   onToggle: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   // A partly checked category gets checked, like an unchecked one.
   val toggle = rememberToggleWithHaptic { onToggle() }
-  Row(
-    modifier.fillMaxWidth()
+  val scheme = MaterialTheme.colorScheme
+  val color by animateColorAsState(tileColor(state), label = "tile")
+  val content = when (state) {
+    ToggleableState.On -> scheme.onPrimary
+    ToggleableState.Indeterminate -> scheme.onPrimaryContainer
+    ToggleableState.Off -> scheme.onSurface
+  }
+  val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+  val base = if (open) 0.dp else TILE_CORNER
+  Column(
+    modifier
+      .padding(bottom = if (open) 0.dp else TILE_GAP)
+      .drawBehind { if (open) drawFillets(color, TILE_GAP.toPx(), start = !first, end = !last) }
+      .clip(RoundedCornerShape(TILE_CORNER, TILE_CORNER, base, base))
+      .background(color)
       .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = { toggle(state != ToggleableState.On) })
       .semantics { stateDescription = stateText }
       .alpha(if (enabled) 1f else DISABLED_ALPHA)
-      .heightIn(min = 64.dp)
-      .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(bottom = if (open) TILE_GAP else 0.dp),
   ) {
-    CategoryIcon(category)
-    Column(Modifier.weight(1f)) {
-      Text(stringResource(category.title()), style = MaterialTheme.typography.titleMedium)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+      // On the lighter tile the usual circle would be the color of the tile.
+      if (state == ToggleableState.Indeterminate) {
+        LeadIcon(category.icon(), tone = IconTone(LocalHaltColors.current.card, scheme.onSurface))
+      } else {
+        CategoryIcon(category)
+      }
+      TriStateCheckbox(
+        state = state,
+        onClick = null,
+        enabled = enabled,
+        colors = if (state == ToggleableState.On) {
+          CheckboxDefaults.colors(checkedColor = scheme.onPrimary, checkmarkColor = scheme.primary)
+        } else {
+          CheckboxDefaults.colors()
+        },
+        modifier = Modifier.padding(4.dp),
+      )
     }
-    if (onExpand != null) {
-      IconButton(onClick = onExpand) {
+    Text(
+      stringResource(category.title()),
+      style = MaterialTheme.typography.titleSmall,
+      color = content,
+      modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp),
+    )
+    Spacer(Modifier.weight(1f))
+    Row(
+      Modifier.fillMaxWidth()
+        .then(
+          if (onOpen == null) Modifier
+          else Modifier.clickable(role = Role.Button, onClick = onOpen),
+        )
+        .heightIn(min = 40.dp)
+        .padding(start = 12.dp, end = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(count, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = content)
+      if (onOpen != null) {
         Icon(
-          if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-          stringResource(if (expanded) R.string.picker_hide_apps else R.string.picker_show_apps),
+          Icons.Rounded.ExpandMore,
+          stringResource(if (open) R.string.picker_hide_apps else R.string.picker_show_apps),
+          Modifier.size(22.dp).rotate(turn),
+          tint = content,
         )
       }
     }
-    TriStateCheckbox(state = state, onClick = null, enabled = enabled, modifier = Modifier.padding(12.dp))
   }
+}
+
+/** The curves where an open tile widens into its panel, outside its two bottom corners. */
+private fun DrawScope.drawFillets(color: Color, r: Float, start: Boolean, end: Boolean) {
+  val ltr = layoutDirection == LayoutDirection.Ltr
+  fun fillet(x: Float, side: Float) = drawPath(
+    Path().apply {
+      moveTo(x, size.height - r)
+      quadraticTo(x, size.height, x + side * r, size.height)
+      lineTo(x, size.height)
+      close()
+    },
+    color,
+  )
+  if (if (ltr) start else end) fillet(0f, -1f)
+  if (if (ltr) end else start) fillet(size.width, 1f)
 }

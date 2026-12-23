@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -130,6 +129,7 @@ import io.github.teoang.haltnow.ui.components.groupShape
 import io.github.teoang.haltnow.ui.components.haltFieldColors
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.segmentTick
+import io.github.teoang.haltnow.ui.components.typingSideways
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.home.findActivity
 import io.github.teoang.haltnow.ui.home.shouldOpenLocationSettings
@@ -927,8 +927,7 @@ private fun PlacePicker(
               nameField()
               radiusField()
             }
-            // As in HaltSheet: the keyboard leaves room for the field alone.
-            if (WindowInsets.ime.getBottom(density) == 0) {
+            if (!typingSideways()) {
               Spacer(Modifier.height(8.dp))
               save()
             }

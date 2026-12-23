@@ -154,6 +154,7 @@ import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.StepSlider
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.components.TimeDialog
+import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.scallop
@@ -704,7 +705,7 @@ private fun updateStatus(u: UpdateState, waiting: Boolean): String = when (u) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: (() -> Unit)?) {
-  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val scroll = backBarScroll()
   ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = { BackTopBar(stringResource(page.title), onBack, scroll) },

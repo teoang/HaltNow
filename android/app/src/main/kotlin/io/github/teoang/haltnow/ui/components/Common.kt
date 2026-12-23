@@ -14,15 +14,19 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,14 +112,21 @@ fun ScreenScaffold(
   topBar: @Composable () -> Unit = {},
   bottomBar: @Composable () -> Unit = {},
   floatingActionButton: @Composable () -> Unit = {},
+  /** Only for a bar that holds the field itself: any other makes room for it, see [typingSideways]. */
+  barWhileTyping: Boolean = false,
   content: @Composable (PaddingValues) -> Unit,
 ) {
+  val typing = typingSideways()
+  val showBar = !typing || barWhileTyping
   val bar = LocalFloatingBarSpace.current
   val edge = remember { BarEdge() }
   CompositionLocalProvider(LocalBarEdge provides edge) {
     Scaffold(
-      modifier = modifier.barIntoCutout(edge),
-      topBar = topBar,
+      modifier = modifier.then(if (typing) Modifier.imePadding() else Modifier).then(if (showBar) Modifier.barIntoCutout(edge) else Modifier),
+      topBar = {
+        // Without its bar the page would scroll behind the clock.
+        if (showBar) topBar() else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(LocalHaltColors.current.navBar))
+      },
       bottomBar = bottomBar,
       floatingActionButton = floatingActionButton,
       containerColor = Color.Transparent,
@@ -172,6 +183,12 @@ private fun barEdge(solid: () -> Float): Modifier {
   return Modifier.onSizeChanged { edge.height = it.height }
 }
 
+/** For [BackTopBar]: upright the big title shrinks into the bar, sideways the bar is already one row and stays. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun backBarScroll(): TopAppBarScrollBehavior =
+  if (isSideways()) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackTopBar(
@@ -188,6 +205,24 @@ fun BackTopBar(
       modifier = barEdge { if ((scroll?.state?.overlappedFraction ?: 0f) > 0.01f) 1f else 0f },
       title = { Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 6.dp)) },
       actions = actions,
+      scrollBehavior = scroll,
+      colors = barColors(),
+    )
+    return
+  }
+  // On its side a phone has no height for a title of its own: it goes next to Back, as it does upright after scrolling.
+  if (isSideways()) {
+    TopAppBar(
+      modifier = barEdge { if ((scroll?.state?.overlappedFraction ?: 0f) > 0.01f) 1f else 0f },
+      title = {
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+      },
+      navigationIcon = {
+        SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
+      },
+      actions = {
+        Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+      },
       scrollBehavior = scroll,
       colors = barColors(),
     )

@@ -207,6 +207,7 @@
     <string name="picker_select_all">Select all</string>
     <string name="picker_in_category">In %1$s</string>
     <string name="picker_selected_of">%1$d of %2$d selected</string>
+    <string name="picker_part_of">%1$d of %2$d</string>
     <string name="picker_show_apps">Show apps</string>
     <string name="picker_hide_apps">Hide apps</string>
     <string name="picker_no_results">No apps or categories found</string>

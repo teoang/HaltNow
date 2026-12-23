@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -49,6 +48,7 @@ import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.StatusCard
+import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.screenForChange
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
@@ -63,7 +63,7 @@ fun WaitingChangesScreen(
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val scroll = backBarScroll()
   val pending = state.pending.sortedBy { it.appliesAt }
   // A waiting restore drops everything still in the queue when it applies.
   val restoreAt = pending.firstOrNull { it.change is RestoreBackup }?.appliesAt

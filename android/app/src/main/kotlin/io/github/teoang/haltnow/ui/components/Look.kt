@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +44,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -112,6 +115,18 @@ fun Modifier.screenBackground(): Modifier {
 fun isSideways(): Boolean {
   val c = LocalConfiguration.current
   return c.screenWidthDp >= 600 && c.screenHeightDp < 480
+}
+
+/**
+ * Whether the keyboard is open on a phone on its side. It takes half of the screen: titles, bars
+ * and buttons leave what is left to the field, and come back when it closes.
+ */
+@Composable
+fun typingSideways(): Boolean {
+  val ime = WindowInsets.ime
+  val density = LocalDensity.current
+  val open by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+  return open && isSideways()
 }
 
 /** The corners of every card; the fields and tiles inside one are less round. */

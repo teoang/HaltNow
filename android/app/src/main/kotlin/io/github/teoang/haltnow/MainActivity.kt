@@ -191,7 +191,10 @@ class MainActivity : ComponentActivity() {
                 }
                 // On its side, a phone has the camera or the system bar left and right of the page.
                 val sides = WindowInsets.safeDrawing
-                val page = if (sideBar || openProfile != null || settingsPane) {
+                val page = if (panes && top == Screen.NewProfile) {
+                  // Its list of steps goes up to the edge, as the others do.
+                  Modifier.windowInsetsPadding(sides.only(WindowInsetsSides.End))
+                } else if (sideBar || openProfile != null || settingsPane) {
                   Modifier.consumeWindowInsets(sides.only(WindowInsetsSides.Start)).windowInsetsPadding(sides.only(WindowInsetsSides.End))
                 } else {
                   Modifier.windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal))

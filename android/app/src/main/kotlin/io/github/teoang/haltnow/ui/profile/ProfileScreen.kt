@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -52,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +94,6 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
-import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.LightStatusBar
 import io.github.teoang.haltnow.ui.components.MainFab
 import io.github.teoang.haltnow.ui.components.PausedChip
@@ -102,23 +101,37 @@ import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.StatusBarStrip
+import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.components.headerAndSheet
+import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.highlightOptionFor
 import io.github.teoang.haltnow.ui.highlightSectionFor
+import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.theme.SceneColors
 import java.util.UUID
 import kotlinx.coroutines.delay
 
-private enum class Section(val title: Int, val prefix: String) {
-  APPS(R.string.field_apps, "app"),
-  SITES(R.string.field_sites, "site"),
-  APP_SECTIONS(R.string.section_app_sections, "shorts"),
-  WHEN(R.string.field_when, "when"),
-  PLACE(R.string.field_place, "place"),
-  OPTIONS(R.string.wizard_options, "option"),
+internal enum class Section(val title: Int, val prefix: String, val icon: ImageVector) {
+  APPS(R.string.field_apps, "app", Icons.Rounded.Apps),
+  SITES(R.string.field_sites, "site", Icons.Rounded.Language),
+  APP_SECTIONS(R.string.section_app_sections, "shorts", Icons.Rounded.SmartDisplay),
+  WHEN(R.string.field_when, "when", Icons.Rounded.Schedule),
+  PLACE(R.string.field_place, "place", Icons.Rounded.Place),
+  OPTIONS(R.string.wizard_options, "option", Icons.Rounded.Tune),
+}
+
+@Composable
+internal fun Section.tone(): IconTone {
+  val icons = LocalHaltColors.current.icons
+  return when (this) {
+    Section.APPS, Section.WHEN -> icons.soft
+    Section.SITES, Section.PLACE -> icons.other
+    Section.APP_SECTIONS -> icons.strong
+    Section.OPTIONS -> icons.quiet
+  }
 }
 
 /** Fields of a section, to count its waiting changes. */
@@ -221,7 +234,7 @@ fun ProfileScreen(
 
   // Each subpage keeps its own scroll and top-bar state while a child page is open (#67).
   SubpageStack(subpageStack) { page ->
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = backBarScroll()
     val halt = LocalHaltColors.current
     val header = halt.scenePrimary
     val sheet = MaterialTheme.colorScheme.surface
@@ -236,6 +249,7 @@ fun ProfileScreen(
     // Next to the list the clock is on the list's light color, so the strip on top is light here too.
     val cutout: Density.() -> Int = { insets.getRight(this, direction) }
     if (page == PAGE_ROOT) LightStatusBar(onHeader && !pane)
+    val hasDone = !isSideways() && (!pane || page != PAGE_ROOT)
     ScreenScaffold(
       modifier = if (page == PAGE_ROOT) {
         Modifier.headerAndSheet(
@@ -258,8 +272,9 @@ fun ProfileScreen(
         }
       },
       // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
+      // Sideways Back is just as close, and Done would cover the switches.
       floatingActionButton = {
-        if (!pane || page != PAGE_ROOT) MainFab(stringResource(R.string.done), Icons.Rounded.Check) {
+        if (hasDone) MainFab(stringResource(R.string.done), Icons.Rounded.Check) {
           when {
             dndDisplay -> dndDisplay = false
             section != null -> section = null
@@ -269,9 +284,12 @@ fun ProfileScreen(
       },
     ) { padding ->
       // Room for the Done button below the last row.
-      val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp)
+      val bottom = padding.calculateBottomPadding() + if (hasDone) 96.dp else 16.dp
+      val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = bottom)
+      // The space at the bottom scrolls too, or the page would be cut above the system bar.
+      val subpage = Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(bottom = bottom)
       when {
-        page == PAGE_DND_DISPLAY -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        page == PAGE_DND_DISPLAY -> Column(subpage) {
           DndDisplayEditor(draft, edit, status, isPending)
         }
         section == Section.APPS -> {
@@ -292,10 +310,10 @@ fun ProfileScreen(
           )
         }
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved, isPending = isPending)
-        section == Section.WHEN -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        section == Section.WHEN -> Column(subpage) {
           WhenEditor(draft, edit, status, isPending = isPending)
         }
-        section == Section.PLACE -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        section == Section.PLACE -> Column(subpage) {
           PlacesEditor(
             draft,
             state.savedPlaces(),
@@ -306,10 +324,10 @@ fun ProfileScreen(
             lessPreciseLocation = state.settings.lessPreciseLocation,
           )
         }
-        section == Section.OPTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        section == Section.OPTIONS -> Column(subpage) {
           OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)
         }
-        section == Section.APP_SECTIONS -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+        section == Section.APP_SECTIONS -> Column(subpage) {
           AppSectionsEditor(
             draft,
             edit,
@@ -321,7 +339,7 @@ fun ProfileScreen(
           )
         }
         else -> {
-          Column(Modifier.verticalScroll(rootScroll).padding(top = bar, bottom = padding.calculateBottomPadding() + 96.dp)) {
+          Column(Modifier.verticalScroll(rootScroll).padding(top = bar, bottom = bottom)) {
             ProfileHeader(
               vm,
               saved,
@@ -354,20 +372,8 @@ fun ProfileScreen(
                 SettingRow(
                   title = stringResource(s.title),
                   subtitle = sectionSummary(context, s, draft, vm::label),
-                  icon = when (s) {
-                    Section.APPS -> Icons.Rounded.Apps
-                    Section.SITES -> Icons.Rounded.Language
-                    Section.APP_SECTIONS -> Icons.Rounded.SmartDisplay
-                    Section.WHEN -> Icons.Rounded.Schedule
-                    Section.PLACE -> Icons.Rounded.Place
-                    Section.OPTIONS -> Icons.Rounded.Tune
-                  },
-                  iconTone = when (s) {
-                    Section.APPS, Section.WHEN -> halt.icons.soft
-                    Section.SITES, Section.PLACE -> halt.icons.other
-                    Section.APP_SECTIONS -> halt.icons.strong
-                    Section.OPTIONS -> halt.icons.quiet
-                  },
+                  icon = s.icon,
+                  iconTone = s.tone(),
                   onClick = { section = s },
                   trailing = if (waiting > 0) ({ CountBadge(waiting) }) else null,
                   modifier = if (highlighted) {
@@ -533,7 +539,7 @@ private fun ProfileHeader(
   }
 }
 
-private fun sectionSummary(context: Context, s: Section, p: Profile, label: (String) -> String): String = when (s) {
+internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (String) -> String): String = when (s) {
   Section.APPS -> appsSummary(context, p, label)
   Section.SITES -> when {
     p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -36,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -136,8 +134,7 @@ fun HaltSheet(
     dragHandle = if (low) null else ({ BottomSheetDefaults.DragHandle() }),
   ) {
     if (low) {
-      // The keyboard leaves room for the field alone: the title and the buttons come back when it closes.
-      val typing = content != null && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+      val typing = content != null && typingSideways()
       Surface(Modifier.padding(bottom = 6.dp).fillMaxWidth(), shape = CardShape, color = colors.surface) {
         Column(Modifier.padding(vertical = if (typing) 8.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
           if (!typing) {

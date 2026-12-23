@@ -82,8 +82,13 @@ def label(blocks):
     return f"<small>{html.escape(plain(when[0].upper() + when[1:]), quote=False)}</small>" if when else ""
 
 
+def anchor(question):
+    """The question's own link: "Is it free?" -> faq.html#is-it-free."""
+    return re.sub(r"[^a-z0-9]+", "-", re.sub("[\u2019']", "", question.lower())).strip("-")
+
+
 def topic_html(intro, questions):
-    items = (f"<details><summary><span>{html.escape(q, quote=False)}{label(blocks)}</span>"
+    items = (f"<details id={anchor(q)}><summary><span>{html.escape(q, quote=False)}{label(blocks)}</span>"
              f"{ARROW}</summary>{''.join(block_html(b) for b in blocks if not WHEN.fullmatch(b))}</details>" for q, blocks in questions)
     return (f"<p>{inline(intro)}</p>" if intro else "") + "".join(items)
 
@@ -122,6 +127,9 @@ def main():
         placed += names
         text = text.replace(DATA_MARK, data([(n, topics[n]) for n in names]))
         page.write_text(TOPIC_MARK.sub(lambda m: topic_html(*topics[m[1]]), text), encoding="utf-8")
+        ids = re.findall(r"\bid=[\"']?([\w-]+)", page.read_text(encoding="utf-8"))
+        if len(ids) != len(set(ids)):
+            sys.exit(f"{page}: two questions with the same link: {sorted({i for i in ids if ids.count(i) > 1})}")
     if sorted(placed) != sorted(topics):
         sys.exit(f"The pages show {sorted(placed)}, the README's FAQ has {sorted(topics)}")
     index = site / "index.md"

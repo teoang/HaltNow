@@ -150,3 +150,11 @@ if ($('.stats')) {
   }
   kinds.forEach((b, i) => { b.onclick = () => { k = i; draw() } }); ranges.forEach((b, i) => { b.onclick = () => { r = i; draw() } }); draw()
 }
+
+// Every question has its own link: it opens that question, and opening one puts its link in the address bar.
+const linked = () => { const q = document.getElementById(location.hash.slice(1)); if (q?.matches('details')) { q.open = true; q.scrollIntoView() } }
+document.querySelectorAll('details[id]').forEach(q => q.addEventListener('toggle', () => {
+  if (q.open) history.replaceState(null, '', '#' + q.id)
+  else if (location.hash === '#' + q.id) history.replaceState(null, '', location.pathname + location.search)
+}))
+addEventListener('hashchange', linked); linked()

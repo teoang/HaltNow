@@ -4,6 +4,39 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.15 — 2026-12-23
+
+### New features
+- A whole new look, based on Google's Material 3 Expressive, with a new app icon
+- Choose your `Mascot` in `Settings` > `General`: `Blob`, `Fuzzy`, `Hal` or `Mochi`
+- While `Emergency mode` is on, a red line around the screen and a countdown show how many seconds are left, over any app
+- `Copy profile`
+- `Satellite view` and your live position when you choose a place
+- `Cancel all` waiting changes at once
+- Your profiles and settings are included in Android's backup
+- HaltNow is now open source, under the GPL-3.0 license
+- You can check that the app you install was built from the public code
+
+### Improvements
+- The whole app works better with the phone sideways and on large screens
+- Places are much more reliable, use less battery and also work while `Location Accuracy` is off
+- Changing a place's position or radius now updates it in every profile that uses it
+- New map with a dark theme
+- The block banner shows faster, and blocks start and end right on time
+- More reliable blocking in split screen
+- Screen time in `Statistics` is closer to Digital Wellbeing
+- The ongoing notification also shows how much of your day the screen was on, and how many times you unlocked your phone
+- Restored profiles start off, so you can review them first
+- `Changelog` and `Privacy` now open on the website
+- Stronger `Prevent bypasses mode`
+
+### Bug fixes
+- Fixed daily limits after a clock change
+- Fixed blocks around daylight saving time changes
+- Fixed some permission screens blocked by `Prevent bypasses mode`
+- Fixed profile times that could be saved empty
+- Fixed a crash when tapping `Uninstall HaltNow` if HaltNow was no longer a device admin app
+
 ## 0.2.14 — 2026-12-22
 
 ### New features

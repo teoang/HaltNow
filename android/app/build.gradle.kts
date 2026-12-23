@@ -1,3 +1,5 @@
+import com.google.firebase.crashlytics.buildtools.gradle.tasks.InjectMappingFileIdTask
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -90,6 +92,11 @@ android {
     buildConfig = true
     resValues = true
   }
+  // An encrypted dependency list only Google Play can read: nobody else could check it.
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = false
+  }
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -119,6 +126,30 @@ val copyLicense = tasks.register<CopyLicense>("copyLicense") {
 // config, so Firebase can't start in them at all.
 tasks.configureEach {
   if (name == "processDebugGoogleServices") enabled = false
+}
+
+// Reproducible builds (see REPRODUCIBLE_BUILDS.md): Crashlytics puts a random mapping file ID in
+// every APK. CI builds derive it from the build number instead, unique per release, so anyone can
+// rebuild the same bytes. Local builds share build number 1 and keep the random ID.
+if (ciBuildNumber != null) {
+  val mappingFileId = MessageDigest.getInstance("SHA-256")
+    .digest("io.github.teoang.haltnow:$ciBuildNumber".toByteArray())
+    .joinToString("") { "%02x".format(it) }
+    .take(32)
+  tasks.withType<InjectMappingFileIdTask>().configureEach {
+    inputs.property("fixedMappingFileId", mappingFileId)
+    doLast {
+      val task = this as InjectMappingFileIdTask
+      // The upload task reads the ID from this file, the app from the generated resource.
+      val idFile = task.mappingFileIdFile.get().asFile
+      val randomId = idFile.readText()
+      val resource = task.resourceDir.file("values/com_google_firebase_crashlytics_mappingfileid.xml").get().asFile
+      val xml = resource.readText()
+      check(randomId.isNotBlank() && randomId in xml) { "Crashlytics changed how it stores the mapping file ID" }
+      resource.writeText(xml.replace(randomId, mappingFileId))
+      idFile.writeText(mappingFileId)
+    }
+  }
 }
 
 androidComponents {

@@ -25,6 +25,13 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For the attestation: GitHub's proof of which workflow is asking, and saving the result.
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
     env:
       HALTNOW_BUILD_NUMBER: ${{ github.run_number }}
     defaults:
@@ -68,7 +75,15 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk HaltNow.apk
           rm -f "$RUNNER_TEMP/release.jks"
 
+      # GitHub's signed statement that this APK came out of this workflow, from this commit.
+      # Before publishing: a release never goes out without one.
+      - name: Attest where the APK was built
+        uses: actions/attest@v4
+        with:
+          subject-path: android/HaltNow.apk
+
       - name: Publish release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -86,3 +101,13 @@ jobs:
             --target "$GITHUB_SHA" \
             --prerelease \
             --latest=false
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # Rebuilds the beta from its public source on a clean machine: red if it isn't the same APK.
+  verify:
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify.yml
+    with:
+      version: ${{ needs.release.outputs.version }}

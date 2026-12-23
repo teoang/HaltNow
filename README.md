@@ -64,6 +64,8 @@ You need Android 17 or newer, with the phone in English.
 2. If Android asks, allow your browser to install apps.
 3. Follow the setup. Updates then arrive inside the app.
 
+The APK is [reproducible](REPRODUCIBLE_BUILDS.md): anyone can rebuild it from this code and check it's the same file.
+
 ## Questions
 
 - [Using it](https://teoang.github.io/HaltNow/#stuck)

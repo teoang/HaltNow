@@ -18,6 +18,7 @@ import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.data.StateRepository
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
+import io.github.teoang.haltnow.guard.CrashRestart
 import io.github.teoang.haltnow.guard.DumbphoneCountdown
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.EdgeAlarm
@@ -76,6 +77,7 @@ class HaltNowApp : Application() {
   override fun onCreate() {
     super.onCreate()
     instance = this
+    CrashRestart.install(this)
     // Firebase and Statistics backfill need credential-encrypted storage (and aren't needed on
     // the lock screen), so both wait for the first unlock after a reboot.
     UnlockGate({ getSystemService(UserManager::class.java).isUserUnlocked }, ::onUserUnlocked).run {

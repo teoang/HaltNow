@@ -122,7 +122,7 @@ fun settingsPageOf(screen: Screen): SettingsPage? = when (screen) {
 /** Reset and Uninstall, from the list of Settings or from the one beside the page. */
 class LeaveActions(val reset: () -> Unit, val uninstall: () -> Unit)
 
-/** Holds their sheets too. [onPreventBypasses] shows where to turn Prevent bypasses mode off. */
+/** Holds their sheets too. [onPreventBypasses] shows where to turn Strict mode off. */
 @Composable
 fun rememberLeaveActions(vm: MainViewModel, onPreventBypasses: () -> Unit): LeaveActions {
   val state by vm.state.collectAsStateWithLifecycle()
@@ -178,7 +178,7 @@ fun rememberLeaveActions(vm: MainViewModel, onPreventBypasses: () -> Unit): Leav
   )
 }
 
-/** Reset and Uninstall wait for Prevent bypasses mode to be off: where to turn it off, and what to do [then]. */
+/** Reset and Uninstall wait for Strict mode to be off: where to turn it off, and what to do [then]. */
 @Composable
 private fun PreventBypassesFirst(title: String, then: String, onDismiss: () -> Unit, onGo: () -> Unit) {
   HaltSheet(title = title, onDismiss = onDismiss, confirm = stringResource(R.string.go_to_prevent_bypasses), onConfirm = onGo) {

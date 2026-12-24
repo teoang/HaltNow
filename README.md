@@ -110,7 +110,7 @@ You put your rules in profiles, like "Work" or "Sleep". Each one has its own app
 ## HaltNow is hard to get around
 
 - **`Time delay`:** loosening a rule always has to wait.
-- **`Prevent bypasses mode`:** guards the Android settings that could stop, reset or uninstall HaltNow. Turning it off has to wait for your delay.
+- **`Strict mode`:** guards the Android settings that could stop, reset or uninstall HaltNow. Turning it off has to wait for your delay.
 - **Restarts:** blocks and countdowns are still there after you restart the phone.
 
 ## Install
@@ -157,7 +157,7 @@ Turn on `Emergency mode` before you need it: it adds a button to the block page 
 <summary><b>What if there's an emergency?</b></summary>
 <br>
 
-You can always make a call: HaltNow never blocks your phone app. Android's Safety app and Settings always open too, except for the few settings that `Prevent bypasses mode` protects.
+You can always make a call: HaltNow never blocks your phone app. Android's Safety app and Settings always open too, except for the few settings that `Strict mode` protects.
 
 </details>
 
@@ -165,7 +165,7 @@ You can always make a call: HaltNow never blocks your phone app. Android's Safet
 <summary><b>Yes, but what if I manage to do XYZ and bypass HaltNow?</b></summary>
 <br>
 
-Turn on `Prevent bypasses mode`. Try it, you won't be able to.
+Turn on `Strict mode`. Try it, you won't be able to.
 
 </details>
 
@@ -224,7 +224,7 @@ You can choose a shorter one, but you have to wait for the current delay first. 
 <summary><b>How do I uninstall it?</b></summary>
 <br>
 
-In `Settings`, tap `Uninstall HaltNow`. If `Prevent bypasses mode` is on, turn it off first and wait for your delay.
+In `Settings`, tap `Uninstall HaltNow`. If `Strict mode` is on, turn it off first and wait for your delay.
 
 </details>
 
@@ -297,7 +297,7 @@ If it still happens, look for your phone on [Don't kill my app](https://dontkill
 <summary><b>Why isn't it on the Play Store?</b></summary>
 <br>
 
-Because of [Google's rules](https://support.google.com/googleplay/android-developer/answer/16558241). A blocker on the Play Store can't use accessibility to stop you from turning it off or uninstalling it. HaltNow does that when `Prevent bypasses mode` is on, so it's on GitHub instead.
+Because of [Google's rules](https://support.google.com/googleplay/android-developer/answer/16558241). A blocker on the Play Store can't use accessibility to stop you from turning it off or uninstalling it. HaltNow does that when `Strict mode` is on, so it's on GitHub instead.
 
 </details>
 
@@ -404,7 +404,7 @@ HaltNow only asks for a permission when it needs it, and tells you why.
 <summary><b>Accessibility</b></summary>
 <br>
 
-HaltNow uses it to see which app or website is open and block it. With `Prevent bypasses mode` on, it also stops anyone from switching off the protection. HaltNow doesn't read your messages or what you type.
+HaltNow uses it to see which app or website is open and block it. With `Strict mode` on, it also stops anyone from switching off the protection. HaltNow doesn't read your messages or what you type.
 
 HaltNow asks you during setup.
 
@@ -490,7 +490,7 @@ Without it, places don't work, but everything else does.
 
 HaltNow uses it to stop Android from uninstalling it. That's all: it can't lock or erase your phone.
 
-HaltNow asks you when you turn on `Prevent bypasses mode`.
+HaltNow asks you when you turn on `Strict mode`.
 
 Without it, HaltNow is easier to uninstall, but everything else works.
 

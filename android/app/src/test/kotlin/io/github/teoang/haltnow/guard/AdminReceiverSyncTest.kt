@@ -34,13 +34,13 @@ class AdminReceiverSyncTest {
     assertTrue(AdminReceiver.isActive(app))
   }
 
-  @Test fun `keeps Device Admin when Prevent bypasses is on after onboarding`() {
+  @Test fun `keeps Device Admin when Strict mode is on after onboarding`() {
     activateAdmin()
     AdminReceiver.sync(app, AppState(settings = Settings(onboardingDone = true, preventBypasses = true)))
     assertTrue(AdminReceiver.isActive(app))
   }
 
-  @Test fun `removes Device Admin when Prevent bypasses is off after onboarding`() {
+  @Test fun `removes Device Admin when Strict mode is off after onboarding`() {
     activateAdmin()
     AdminReceiver.sync(app, AppState(settings = Settings(onboardingDone = true, preventBypasses = false)))
     assertFalse(AdminReceiver.isActive(app))

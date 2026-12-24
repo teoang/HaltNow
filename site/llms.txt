@@ -20,7 +20,7 @@ You choose a `Time delay`, from seconds to 7 days. Then there are three rules:
 | R2 | make a rule looser | applies it after your delay |
 | R3 | change your mind while waiting | cancels it in one tap |
 
-Turning a profile off, unblocking an app, and uninstalling with `Prevent bypasses mode` on are all R2.
+Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on are all R2.
 
 ## Links
 

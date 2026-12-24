@@ -151,7 +151,7 @@ class TamperTest {
         settings,
         "Activate device admin app?",
         "HaltNow",
-        "While HaltNow is a device admin, it can't be uninstalled. Turn off Prevent bypasses mode in HaltNow Settings first.",
+        "While HaltNow is a device admin, it can't be uninstalled. Turn off Strict mode in HaltNow Settings first.",
         "Activating this admin app will allow the app HaltNow to perform the following operations:",
         "Activate this device admin app",
         "Cancel",

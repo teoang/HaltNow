@@ -53,7 +53,7 @@ class EditsTest {
     assertTrue(RestoreBackup(b).isNoOp(s))
   }
 
-  @Test fun `backup restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Prevent bypasses off`() {
+  @Test fun `backup restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Strict mode off`() {
     val vac = Pause(startsAt = 1_800_000_000_000L, endsAt = 1_800_500_000_000L)
     val full = AppState(
       profiles = listOf(work(), night()),
@@ -79,7 +79,7 @@ class EditsTest {
     assertEquals(vac, decoded.vacation)
     assertTrue(decoded.preventBypasses)
 
-    // Restore onto a zero-delay state: all profiles start off, Time Delay 0, Prevent bypasses off.
+    // Restore onto a zero-delay state: all profiles start off, Time Delay 0, Strict mode off.
     val target = AppState(settings = Settings(delaySeconds = 0, onboardingDone = true))
     val (restored, queued) = TimeDelay.submit(target, RestoreBackup(decoded), now, newId())
     assertTrue(queued == null)
@@ -90,7 +90,7 @@ class EditsTest {
     assertEquals(vac, restored.settings.vacation)
   }
 
-  @Test fun `restoring a backup while Time Delay is set resets Time Delay to 0, disables profiles and turns Prevent bypasses off`() {
+  @Test fun `restoring a backup while Time Delay is set resets Time Delay to 0, disables profiles and turns Strict mode off`() {
     val current = strict(work()).let { it.copy(settings = it.settings.copy(preventBypasses = true)) }
     val b = Backup.of(current)
     val (queuedState, queued) = TimeDelay.submit(current, RestoreBackup(b), now, newId())
@@ -324,7 +324,7 @@ class EditsTest {
     assertEquals(original.options, savedCopy.options)
   }
 
-  @Test fun `auto-restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Prevent bypasses off`() {
+  @Test fun `auto-restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Strict mode off`() {
     val vac = Pause(startsAt = now, endsAt = now + hour)
     val restored = AppState(
       profiles = listOf(work().copy(pause = vac), night()),

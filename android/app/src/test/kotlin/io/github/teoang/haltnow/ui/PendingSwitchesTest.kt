@@ -122,8 +122,8 @@ class PendingSwitchesTest {
     }
 
     compose.waitForIdle()
-    compose.onNodeWithText("Prevent bypasses mode").performScrollTo()
-    switchForRow("Prevent bypasses mode").assertIsOn().assertIsNotEnabled()
+    compose.onNodeWithText("Strict mode").performScrollTo()
+    switchForRow("Strict mode").assertIsOn().assertIsNotEnabled()
 
     compose.onNodeWithText("Vacation mode").performScrollTo()
     switchForRow("Vacation mode").assertIsOff().assertIsNotEnabled()
@@ -144,11 +144,11 @@ class PendingSwitchesTest {
 
     page.value = null
     compose.waitForIdle()
-    // Cancelling Prevent bypasses' pending change re-enables its switch immediately.
+    // Cancelling Strict mode's pending change re-enables its switch immediately.
     viewModel.cancel("2")
     compose.waitForIdle()
-    compose.onNodeWithText("Prevent bypasses mode").performScrollTo()
-    switchForRow("Prevent bypasses mode").assertIsOn().assertIsEnabled()
+    compose.onNodeWithText("Strict mode").performScrollTo()
+    switchForRow("Strict mode").assertIsOn().assertIsEnabled()
   }
 
   @Test fun `home profile switch stays on and disables while turning off waits for delay`() {

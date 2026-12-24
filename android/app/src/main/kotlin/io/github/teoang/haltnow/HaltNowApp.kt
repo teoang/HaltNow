@@ -94,7 +94,7 @@ class HaltNowApp : Application() {
     scope.launch {
       repository.state.collect { EdgeAlarm.schedule(this@HaltNowApp, it, repository.now()) }
     }
-    // Remove Device Admin when Prevent bypasses turns off (in background, via backup, or at end of onboarding).
+    // Remove Device Admin when Strict mode turns off (in background, via backup, or at end of onboarding).
     scope.launch {
       repository.state
         .map { it.settings.onboardingDone && !it.settings.preventBypasses }

@@ -8,12 +8,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Uninstall and Reset app are gated on Prevent bypasses mode: turning it off waits for the
+ * Uninstall and Reset app are gated on Strict mode: turning it off waits for the
  * configured Time Delay when > 0, applies immediately when 0, and can be cancelled.
  */
 class ResetAppTest {
 
-  @Test fun `turning off Prevent bypasses waits for Time Delay when positive`() {
+  @Test fun `turning off Strict mode waits for Time Delay when positive`() {
     val now = 10_000L
     val state = AppState(settings = Settings(delaySeconds = 120, preventBypasses = true))
     val submitted = TimeDelay.submit(state, SetPreventBypasses(false), now) { "p1" }
@@ -30,14 +30,14 @@ class ResetAppTest {
     assertFalse(due.settings.preventBypasses)
   }
 
-  @Test fun `turning off Prevent bypasses applies immediately when delay is zero`() {
+  @Test fun `turning off Strict mode applies immediately when delay is zero`() {
     val state = AppState(settings = Settings(delaySeconds = 0, preventBypasses = true))
     val res = TimeDelay.submit(state, SetPreventBypasses(false), now = 1_000L) { "p1" }
     assertNull(res.queued)
     assertFalse(res.state.settings.preventBypasses)
   }
 
-  @Test fun `turning off Prevent bypasses can be cancelled while waiting for Time Delay`() {
+  @Test fun `turning off Strict mode can be cancelled while waiting for Time Delay`() {
     val state = AppState(settings = Settings(delaySeconds = 60, preventBypasses = true))
     val res = TimeDelay.submit(state, SetPreventBypasses(false), now = 1_000L) { "p1" }
     val cancelled = TimeDelay.cancel(res.state, "p1")

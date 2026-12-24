@@ -197,7 +197,7 @@ class OverlayHost(private val service: AccessibilityService) {
   }
 
   /**
-   * Strong double buzz for bypass attempts (Prevent bypasses mode), clearly stronger than the
+   * Strong double buzz for bypass attempts (Strict mode), clearly stronger than the
    * standard touch haptic used for regular app/website blocks. On purpose it ignores the touch
    * vibration setting and is stronger than the light REJECT that Settings gives for Reset or
    * Uninstall: there you only pressed a button, here you are trying to get around a block.
@@ -289,7 +289,7 @@ class OverlayHost(private val service: AccessibilityService) {
   }
 }
 
-/** Full-amplitude double buzz ("no-no") for Prevent bypasses mode attempts. */
+/** Full-amplitude double buzz ("no-no") for Strict mode attempts. */
 internal val BYPASS_VIBRATION_TIMINGS = longArrayOf(0L, 110L, 70L, 180L)
 internal val BYPASS_VIBRATION_AMPLITUDES = intArrayOf(0, 255, 0, 255)
 

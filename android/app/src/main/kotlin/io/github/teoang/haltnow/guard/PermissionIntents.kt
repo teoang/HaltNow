@@ -62,7 +62,7 @@ object PermissionIntents {
 
   internal fun locationSettingsIntent(): Intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
 
-  /** Opens Settings -> Location (safe even with Prevent bypasses mode on; reaches App location permissions). */
+  /** Opens Settings -> Location (safe even with Strict mode on; reaches App location permissions). */
   fun openLocationSettings(context: Context) {
     context.startActivitySafely(locationSettingsIntent(), Intent(Settings.ACTION_SETTINGS))
   }

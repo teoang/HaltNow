@@ -28,7 +28,7 @@ class HaltNowBackupAgentTest {
   private fun stateFile(): File =
     File(app.createDeviceProtectedStorageContext().filesDir, "state.json")
 
-  @Test fun `sanitizeRestoredState forces zero delay and disables Prevent bypasses while keeping profiles`() {
+  @Test fun `sanitizeRestoredState forces zero delay and disables Strict mode while keeping profiles`() {
     val work = Profile(
       id = "work",
       name = "Work",

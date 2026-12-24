@@ -156,7 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   /**
-   * A confirmation for the changes that matter (Prevent bypasses mode, Vacation Mode, pausing a profile,
+   * A confirmation for the changes that matter (Strict mode, Vacation Mode, pausing a profile,
    * creating, turning on or deleting a profile, extending Dumbphone mode, Emergency mode, or restoring a
    * backup right away),
    * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.

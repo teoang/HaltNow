@@ -20,7 +20,7 @@ You choose a `Time delay`, from seconds to 7 days. Then there are three rules:
 | R2 | make a rule looser | applies it after your delay |
 | R3 | change your mind while waiting | cancels it in one tap |
 
-Turning a profile off, unblocking an app, and uninstalling with `Prevent bypasses mode` on are all R2.
+Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on are all R2.
 
 ## Features
 
@@ -53,7 +53,7 @@ Turning a profile off, unblocking an app, and uninstalling with `Prevent bypasse
 
 - **Time delay**: From seconds to 7 days. Stricter applies at once, looser waits.
 - **Waiting changes**: See everything that’s about to get looser, and cancel it in one tap.
-- **Prevent bypasses mode**: Guards the Android settings that could stop, reset or uninstall HaltNow. It is optional, and turning it off waits for your delay.
+- **Strict mode**: Guards the Android settings that could stop, reset or uninstall HaltNow. It is optional, and turning it off waits for your delay.
 - **Restarts**: Blocks and countdowns are still there when the phone comes back on.
 
 ### Ways out

@@ -372,15 +372,13 @@
     <string name="onb_recap_delay">Time delay: %1$s</string>
     <string name="onb_recap_done">Complete</string>
     <string name="onb_recap_missing">Missing</string>
-    <string name="onb_bypasses_title">Prevent bypasses mode</string>
-    <string name="onb_bypasses_body">When on, Prevent bypasses mode stops you from trying to bypass HaltNow\'s protections.</string>
     <string name="onb_finish">Finish</string>
     <string name="a11y_required_title">HaltNow is off</string>
     <string name="a11y_required_body">Accessibility for HaltNow was turned off, so nothing can be blocked. Turn it back on to continue.</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <!-- The page of Time delay, Prevent bypasses mode, Vacation mode and Emergency mode, next to the list of Settings -->
+    <!-- The page of Time delay, Strict mode, Vacation mode and Emergency mode, next to the list of Settings -->
     <string name="settings_protection">Protection</string>
     <string name="settings_protection_summary">Time delay: %1$s</string>
     <string name="section_updates">Updates</string>
@@ -403,12 +401,12 @@
     <string name="dnd_rule_on">The profile is blocking</string>
     <string name="dnd_rule_off">The profile isn\'t blocking</string>
     <string name="missing_usage_access">Usage access is off: daily limits can\'t count</string>
-    <string name="setting_prevent_bypasses">Prevent bypasses mode</string>
-    <string name="prevent_bypasses_desc">Block attempts to bypass HaltNow</string>
+    <string name="setting_prevent_bypasses">Strict mode</string>
+    <string name="prevent_bypasses_desc">Stops you from uninstalling HaltNow or turning off its protections</string>
     <string name="setting_vacation">Vacation mode</string>
     <string name="vacation_desc">Pause every profile for a while</string>
     <string name="vacation_range">From %1$s to %2$s</string>
-    <string name="vacation_dialog_body">`Prevent bypasses mode` stays on, and `Dumbphone mode` still works.</string>
+    <string name="vacation_dialog_body">`Strict mode` stays on, and `Dumbphone mode` still works.</string>
     <string name="pause_from">From</string>
     <string name="pause_until">Until</string>
     <string name="pause_now">Now</string>
@@ -459,8 +457,8 @@
     <string name="backup_too_many_places">That backup has more than %1$d places</string>
     <string name="backup_same">Nothing to restore: your rules already match</string>
     <string name="restore_title">Restore this backup?</string>
-    <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Restored profiles start off, `Time delay` resets to 0, and `Prevent bypasses mode` turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
-    <string name="restore_now">Your profiles and settings will be replaced now. Restored profiles start off, `Time delay` stays at 0, and `Prevent bypasses mode` turns off so you can review your rules.</string>
+    <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Restored profiles start off, `Time delay` resets to 0, and `Strict mode` turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
+    <string name="restore_now">Your profiles and settings will be replaced now. Restored profiles start off, `Time delay` stays at 0, and `Strict mode` turns off so you can review your rules.</string>
     <string name="restore_confirm">Restore</string>
     <string name="change_restore">Backup restore</string>
     <string name="change_restore_value">the backup\'s profiles and settings</string>
@@ -473,13 +471,13 @@
     <string name="setting_uninstall">Uninstall HaltNow</string>
     <string name="uninstall_desc">Remove HaltNow from this device</string>
     <string name="uninstall_sheet_title">Uninstall HaltNow?</string>
-    <string name="prevent_bypasses_step1">Turn off `Prevent bypasses mode`.</string>
+    <string name="prevent_bypasses_step1">Turn off `Strict mode`.</string>
     <string name="reset_step2">Tap `Reset HaltNow` again.</string>
     <string name="uninstall_step2">Tap `Uninstall HaltNow` again.</string>
-    <string name="go_to_prevent_bypasses">Go to Prevent bypasses mode</string>
+    <string name="go_to_prevent_bypasses">Go to Strict mode</string>
     <!-- Shown under the app's name in Settings: it must not contain the app's name, or the guard would take the Device admin list for a page about HaltNow. -->
-    <string name="admin_description">Prevents uninstalling while Prevent bypasses mode is on.</string>
-    <string name="admin_explanation">While HaltNow is a device admin, it can\'t be uninstalled. Turn off Prevent bypasses mode in HaltNow Settings first.</string>
+    <string name="admin_description">Prevents uninstalling while Strict mode is on.</string>
+    <string name="admin_explanation">While HaltNow is a device admin, it can\'t be uninstalled. Turn off Strict mode in HaltNow Settings first.</string>
 
     <!-- Updates -->
     <string name="channel_updates">Updates</string>

@@ -159,8 +159,8 @@ class OnboardingScreenTest {
     compose.onAllNodesWithText("Fix").assertCountEquals(0)
     compose.onNodeWithText("Next").performClick()
 
-    // 11. Prevent bypasses mode
-    compose.onNodeWithText("When on, Prevent bypasses mode stops you from trying to bypass HaltNow's protections.").assertExists()
+    // 11. Strict mode
+    compose.onNodeWithText("Stops you from uninstalling HaltNow or turning off its protections").assertExists()
     compose.onNodeWithText("Finish").performClick()
     assertEquals(30L to false, finished)
   }

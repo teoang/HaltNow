@@ -162,7 +162,7 @@ internal data class OnboardingActions(
  * 1. Welcome, 2. Feature overview, 3. Language gate (only if non-English),
  * 4. Permissions overview, 5. Accessibility (with reactive Allow restricted settings when Android
  * blocks a sideloaded app), 6. Notifications (POST_NOTIFICATIONS only), 7. Battery optimization,
- * 8. Usage access (#59), 9. Time Delay, 10. Final recap with Fix buttons, 11. Prevent bypasses mode.
+ * 8. Usage access (#59), 9. Time Delay, 10. Final recap with Fix buttons, 11. Strict mode.
  */
 @Composable
 fun OnboardingScreen(vm: MainViewModel) {
@@ -240,7 +240,7 @@ internal fun OnboardingContent(
     }
   }
 
-  // If the user just granted Device Admin after toggling Prevent bypasses on, keep it enabled.
+  // If the user just granted Device Admin after toggling Strict mode on, keep it enabled.
   LaunchedEffect(status.adminOn) {
     if (!status.adminOn) wantsBypasses = false
   }
@@ -518,8 +518,8 @@ internal fun OnboardingContent(
 
           OnboardingStep.BYPASSES -> Page(
             scene = BypassesScene,
-            title = stringResource(R.string.onb_bypasses_title),
-            body = stringResource(R.string.onb_bypasses_body),
+            title = stringResource(R.string.setting_prevent_bypasses),
+            body = stringResource(R.string.prevent_bypasses_desc),
             primary = stringResource(R.string.onb_finish),
             onPrimary = { actions.onFinish(delay, wantsBypasses && status.adminOn) },
             progress = progress,
@@ -536,14 +536,11 @@ internal fun OnboardingContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
               ) {
-                Column(Modifier.weight(1f)) {
-                  Text(stringResource(R.string.setting_prevent_bypasses), style = MaterialTheme.typography.titleMedium)
-                  Text(
-                    stringResource(R.string.prevent_bypasses_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
+                Text(
+                  stringResource(R.string.setting_prevent_bypasses),
+                  style = MaterialTheme.typography.titleMedium,
+                  modifier = Modifier.weight(1f),
+                )
                 Switch(
                   checked = wantsBypasses && status.adminOn,
                   onCheckedChange = rememberToggleWithHaptic { on ->

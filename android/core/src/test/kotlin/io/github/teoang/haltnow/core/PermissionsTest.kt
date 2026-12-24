@@ -40,7 +40,7 @@ class PermissionsTest {
     assertEquals(listOf(Permission.LOCATION), Permissions.missing(off.copy(location = LocationAccess.WHILE_IN_USE), state()))
   }
 
-  @Test fun `device admin is missing only with Prevent bypasses on`() {
+  @Test fun `device admin is missing only with Strict mode on`() {
     val noAdmin = ok.copy(deviceAdmin = false)
     assertEquals(listOf(Permission.DEVICE_ADMIN), Permissions.missing(noAdmin, state()))
     assertEquals(emptyList<Permission>(), Permissions.missing(noAdmin, state(preventBypasses = false)))

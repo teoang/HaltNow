@@ -27,7 +27,7 @@ class AdminReceiver : DeviceAdminReceiver() {
 
     /**
      * Removes our own admin (allowed for the app itself), used when uninstall is unlocked. Android
-     * throws if it is already gone, as after Prevent bypasses mode turns off.
+     * throws if it is already gone, as after Strict mode turns off.
      */
     fun remove(context: Context) {
       if (!isActive(context)) return
@@ -35,7 +35,7 @@ class AdminReceiver : DeviceAdminReceiver() {
     }
 
     /**
-     * Removes Device Admin whenever onboarding is done and Prevent bypasses mode is off, so a
+     * Removes Device Admin whenever onboarding is done and Strict mode is off, so a
      * delayed turn-off or backup restore in the background doesn't leave HaltNow non-uninstallable.
      */
     fun sync(context: Context, state: AppState) {

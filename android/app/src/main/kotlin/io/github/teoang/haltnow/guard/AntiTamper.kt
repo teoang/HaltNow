@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * "Prevent bypasses mode" (local-only/ANTI-TAMPERING.md).
+ * "Strict mode" (local-only/ANTI-TAMPERING.md).
  *
  * Detecting a critical point opens a *threat*, persisted in device-protected storage. The
  * threat stays open until the page is verified closed: Settings pages by resetting the

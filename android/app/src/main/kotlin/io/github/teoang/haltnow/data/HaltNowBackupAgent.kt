@@ -16,7 +16,7 @@ import java.io.File
  *
  * Rules live in device-protected `state.json` (included by `data_extraction_rules.xml`). When
  * Android restores that file onto a new phone, [onRestoreFinished] resets Time Delay to 0, turns
- * Prevent bypasses mode off, and clears transient old-device state (pending changes, active
+ * Strict mode off, and clears transient old-device state (pending changes, active
  * Dumbphone / Emergency sessions, approved update) so the user can finish configuring the new
  * device right away.
  *

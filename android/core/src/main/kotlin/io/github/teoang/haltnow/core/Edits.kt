@@ -115,7 +115,7 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
 /**
  * A 1:1 backup of profiles and settings (including Vacation Mode and advanced options).
  * Restoring — whether from a manual backup file or Android Auto Backup — always turns every
- * profile off (clearing per-profile pauses), forces Time Delay to 0 and Prevent bypasses mode
+ * profile off (clearing per-profile pauses), forces Time Delay to 0 and Strict mode
  * off, and drops transient state so the user can review and finish configuring right away.
  */
 @Serializable
@@ -164,7 +164,7 @@ data class Backup(
 
     /**
      * Changes that turn [state] into the restored backup: all profiles start off (unpaused),
-     * Time Delay is forced to 0, and Prevent bypasses mode is forced off.
+     * Time Delay is forced to 0, and Strict mode is forced off.
      */
     fun restoreChanges(state: AppState, backup: Backup): List<Change> = buildList {
       val current = state.profiles.associateBy { it.id }
@@ -194,7 +194,7 @@ data class Backup(
     /**
      * Sanitizes any restored state (manual backup restore and Android Auto Backup / device
      * transfer): keeps all profiles and settings 1:1, turns every profile off (clearing
-     * per-profile pauses), forces Time Delay to 0 and Prevent bypasses mode off, and clears
+     * per-profile pauses), forces Time Delay to 0 and Strict mode off, and clears
      * transient old-device state.
      */
     fun sanitizeRestored(state: AppState): AppState = state.copy(
@@ -233,7 +233,7 @@ data class Backup(
 /**
  * Restores a backup as one change. It waits for the Time Delay in force when the delay is > 0.
  * When it applies the backup wins: profiles and settings become the backup's (with all profiles
- * off, Time Delay 0 and Prevent bypasses off), overwriting anything changed meanwhile, and every
+ * off, Time Delay 0 and Strict mode off), overwriting anything changed meanwhile, and every
  * change still waiting is dropped. A new restore replaces the one waiting (same [field]).
  */
 @Serializable

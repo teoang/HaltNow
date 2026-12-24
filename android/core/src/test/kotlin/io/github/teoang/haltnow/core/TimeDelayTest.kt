@@ -19,7 +19,7 @@ class TimeDelayTest {
     assertFalse(r.state.profile("work")!!.enabled)
   }
 
-  @Test fun `Prevent bypasses - off waits when delay is positive, applies immediately when delay is zero, on is immediate`() {
+  @Test fun `Strict mode - off waits when delay is positive, applies immediately when delay is zero, on is immediate`() {
     val withDelay = strict().copy(settings = strict().settings.copy(preventBypasses = true))
     assertNotNull(TimeDelay.submit(withDelay, SetPreventBypasses(false), now, newId()).queued)
     val off = withDelay.copy(settings = withDelay.settings.copy(preventBypasses = false))
@@ -282,10 +282,10 @@ class TimeDelayTest {
     assertNull(TimeDelay.submit(s, SetMascot(Mascot.MOCHI), now, newId()).queued)
   }
 
-  @Test fun `prevent bypasses off waits when Time Delay is positive`() {
+  @Test fun `Strict mode off waits when Time Delay is positive`() {
     val s0 = AppState(settings = Settings(delaySeconds = 3600, preventBypasses = true))
     val res = TimeDelay.submit(s0, SetPreventBypasses(false), now, newId())
-    assertNotNull("Positive delay must queue turning off Prevent bypasses", res.queued)
+    assertNotNull("Positive delay must queue turning off Strict mode", res.queued)
     assertTrue(res.state.settings.preventBypasses)
     val due = TimeDelay.applyDue(res.state, now + 3600_000)
     assertFalse(due.settings.preventBypasses)

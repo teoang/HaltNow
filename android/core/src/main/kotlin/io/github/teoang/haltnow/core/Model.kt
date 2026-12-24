@@ -339,4 +339,15 @@ data class AppState(
 
   /** [p] doesn't block now: every profile is paused, or [p] alone is (its Pause). */
   fun isPaused(p: Profile, now: Long): Boolean = isGloballyPaused(now) || p.pause?.covers(now) == true
+
+  /**
+   * When the Pause of [p] that runs now ends, if [p] really blocks again then: null without one, or
+   * when Vacation Mode or Emergency Mode go on for longer and make it irrelevant.
+   */
+  fun ownPauseEnd(p: Profile, now: Long): Long? {
+    val end = p.pause?.takeIf { it.covers(now) }?.endsAt ?: return null
+    val vacationEnd = settings.vacation?.takeIf { it.covers(now) }?.endsAt ?: 0L
+    val emergencyEnd = emergency?.takeIf { inEmergency(now) }?.endsAt ?: 0L
+    return end.takeIf { it > maxOf(vacationEnd, emergencyEnd) }
+  }
 }

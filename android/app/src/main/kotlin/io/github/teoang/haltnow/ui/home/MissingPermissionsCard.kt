@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,10 +44,10 @@ import io.github.teoang.haltnow.data.PlaceTracker
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
-import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.StepNumber
 import io.github.teoang.haltnow.ui.components.withNames
+import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 /**
@@ -59,7 +58,6 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 fun MissingPermissionsCard(
   missing: List<Permission>,
   modifier: Modifier = Modifier,
-  shape: Shape = CardShape,
   onFix: ((Permission) -> Unit)? = null,
   onFixed: () -> Unit = {},
 ) {
@@ -86,7 +84,7 @@ fun MissingPermissionsCard(
     (context.applicationContext as? HaltNowApp)?.places?.checkSettings(force = true)
     onFixed()
   }
-  MissingPermissionsList(missing, modifier, shape) { p ->
+  MissingPermissionsList(missing, modifier) { p ->
     if (onFix != null) {
       onFix(p)
       return@MissingPermissionsList
@@ -137,16 +135,15 @@ fun MissingPermissionsCard(
 internal fun MissingPermissionsList(
   missing: List<Permission>,
   modifier: Modifier = Modifier,
-  shape: Shape = CardShape,
   onFix: (Permission) -> Unit,
 ) {
   val halt = LocalHaltColors.current
   Notice(
     icon = Icons.Rounded.ErrorOutline,
     title = stringResource(R.string.missing_title),
+    tone = IconTone(halt.onOutside, halt.outside),
     container = halt.outside,
     content = halt.onOutside,
-    shape = shape,
     modifier = modifier,
   ) {
     missing.forEach { p ->

@@ -10,27 +10,18 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
@@ -50,6 +41,7 @@ import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
@@ -75,21 +67,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -127,11 +110,8 @@ import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.SettingsHighlight
 import io.github.teoang.haltnow.ui.SettingsPage
 import io.github.teoang.haltnow.ui.components.BackTopBar
-import io.github.teoang.haltnow.ui.components.CardShape
-import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
-import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.components.FieldShape
@@ -156,155 +136,15 @@ import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.components.TimeDialog
 import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.components.isSideways
-import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
-import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.vacationLengths
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
-import io.github.teoang.haltnow.ui.navOnSide
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-@Composable
-private fun tilesStacked(): Boolean = LocalDensity.current.fontScale > 1.3f
-
-/** Two tiles side by side, as tall as the taller one; one above the other when the text is large. */
-@Composable
-private fun TilePair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
-  val outside = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-  if (tilesStacked()) {
-    Column(outside, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      first(Modifier.fillMaxWidth())
-      second(Modifier.fillMaxWidth())
-    }
-  } else {
-    Row(outside.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      first(Modifier.weight(1f).fillMaxHeight())
-      second(Modifier.weight(1f).fillMaxHeight())
-    }
-  }
-}
-
-/**
- * A setting as a tile: icon on top, [big] value, title and text at the bottom. [action] makes the
- * whole tile a button or a switch; [pulse] is the highlight that points to it.
- */
-@Composable
-private fun SettingTile(
-  title: String,
-  text: String,
-  icon: ImageVector,
-  iconTone: IconTone,
-  action: Modifier,
-  modifier: Modifier = Modifier,
-  pulse: Modifier = Modifier,
-  container: Color = LocalHaltColors.current.card,
-  content: Color = MaterialTheme.colorScheme.onSurface,
-  detail: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-  minHeight: Dp = 124.dp,
-  enabled: Boolean = true,
-  big: String? = null,
-  trailing: (@Composable () -> Unit)? = null,
-  /** The change that waits for this setting: inside its tile, so it's clear whose it is. */
-  status: @Composable () -> Unit = {},
-) {
-  Column(
-    modifier.clip(CardShape).background(container).then(pulse).then(action)
-      .heightIn(min = minHeight).padding(horizontal = 15.dp, vertical = 14.dp),
-    verticalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-      LeadIcon(icon, enabled = enabled, tone = iconTone)
-      Spacer(Modifier.weight(1f))
-      trailing?.invoke()
-    }
-    Column {
-      Column(Modifier.alpha(if (enabled) 1f else DISABLED)) {
-        if (big != null) {
-          // "12 h" is large, "1 day 12 h 30 min" still fits on its line.
-          val type = MaterialTheme.typography
-          Text(big, style = if (big.length <= 5) type.displayMedium else if (big.length <= 9) type.headlineMedium else type.titleLarge, color = content)
-        }
-        Text(title, style = MaterialTheme.typography.titleMedium, color = content)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = detail, modifier = Modifier.padding(top = 2.dp))
-      }
-      status()
-    }
-  }
-}
-
-/**
- * Prevent bypasses mode, next to the time delay: the whole tile is its switch. On, it is a full
- * color and the mascot stands guard; off, a plain card and the mascot sleeps.
- */
-@Composable
-private fun ProtectionTile(
-  checked: Boolean,
-  enabled: Boolean,
-  mascot: Mascot,
-  onCheckedChange: (Boolean) -> Unit,
-  /** The pulse that points to it, from 0 to 1: read only while drawing. */
-  highlight: () -> Float,
-  modifier: Modifier = Modifier,
-  /** The change that waits for it, below the mascot. */
-  status: @Composable () -> Unit = {},
-) {
-  val halt = LocalHaltColors.current
-  val pulse = MaterialTheme.colorScheme.primaryContainer
-  val background = if (checked) halt.blocking else halt.card
-  val shape = if (checked) halt.blockingLine else halt.neutral
-  val title = stringResource(R.string.setting_prevent_bypasses)
-  val desc = stringResource(R.string.prevent_bypasses_desc)
-  Column(
-    modifier
-      .clip(CardShape)
-      .drawWithContent {
-        drawRect(background)
-        drawContent()
-        drawRect(pulse, alpha = highlight() * 0.5f)
-      }
-      .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = rememberToggleWithHaptic(onCheckedChange)),
-  ) {
-    Box(
-      // Alone on its line it has no neighbor to be as tall as: a weight would leave it no height.
-      (if (tilesStacked()) Modifier else Modifier.weight(1f)).heightIn(min = 196.dp).fillMaxWidth()
-        .drawWithCache {
-          val path = scallop(12, 0.06f, size.width - 50.dp.toPx(), size.height - 50.dp.toPx(), 92.dp.toPx())
-          onDrawBehind { drawPath(path, shape, alpha = 0.55f) }
-        }
-        .clipToBounds(),
-    ) {
-      // Cut at the bottom by the tile, or by what waits, as if it stood behind the edge.
-      MascotImage(
-        mascot,
-        if (checked) Mood.GUARD else Mood.SLEEP,
-        Modifier.align(Alignment.BottomEnd).offset(y = 11.dp),
-        size = 106.dp,
-        look = Offset(-0.7f, 0f),
-        tone = (if (checked) halt.mascotsOnDark else halt.mascots).getValue(mascot),
-        enter = false,
-      )
-      Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-        Text(
-          title,
-          style = MaterialTheme.typography.titleLarge,
-          color = if (checked) halt.onBlocking else MaterialTheme.colorScheme.onSurface,
-          // The text the tile has no room for is still read out.
-          modifier = Modifier.semantics { contentDescription = "$title. $desc" },
-        )
-        // As tall as the mascot, so the title never runs over its face.
-        Box(Modifier.height(82.dp), contentAlignment = Alignment.BottomStart) {
-          CardSwitch(checked, enabled, blocking = checked, onCheckedChange = null)
-        }
-      }
-    }
-    Box(Modifier.padding(horizontal = 15.dp)) { status() }
-  }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -384,96 +224,54 @@ fun SettingsScreen(
           modifier = highlightModifier(page.highlight()),
         )
       }
-      // Two tiles side by side on an upright phone, or next to the list on its side, have little room.
-      val narrow = !tilesStacked() && (!navOnSide() || pane && isSideways())
-      TilePair(
-        first = { tile ->
-          // Like every waiting change: grayed until it applies or is canceled.
-          val enabled = state.pendingOn(FieldKeys.DELAY) == null
-          val on = s.delaySeconds > 0L
-          SettingTile(
-            title = stringResource(R.string.setting_delay),
-            text = stringResource(if (on) R.string.delay_tile_desc else R.string.delay_desc_zero),
-            icon = Icons.Rounded.HourglassTop,
-            iconTone = tones.waiting.let { IconTone(it.content, it.background) },
-            big = if (on) Format.delay(context, s.delaySeconds) else null,
-            container = tones.waiting.background,
-            content = tones.waiting.content,
-            detail = tones.waiting.content,
-            enabled = enabled,
-            minHeight = 196.dp,
-            action = Modifier.clickable(enabled = enabled, role = Role.Button) { delaySheet = true },
-            pulse = highlightModifier(SettingsHighlight.DELAY),
-            status = { FieldStatus(vm, FieldKeys.DELAY, Modifier.padding(top = 6.dp), color = tones.waiting.content, narrow = narrow) },
-            modifier = tile,
-          )
-        },
-        second = { tile ->
-          ProtectionTile(
-            checked = s.preventBypasses,
-            enabled = state.pendingOn(FieldKeys.PREVENT_BYPASSES) == null,
-            mascot = s.mascot,
-            onCheckedChange = { on ->
-              when {
-                !on -> vm.submit(SetPreventBypasses(false))
-                adminOn -> vm.submit(SetPreventBypasses(true))
-                else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
-              }
-            },
-            highlight = { if (highlight == SettingsHighlight.PREVENT_BYPASSES) highlightAnim.value else 0f },
-            status = {
-              FieldStatus(
-                vm,
-                FieldKeys.PREVENT_BYPASSES,
-                Modifier.padding(top = 6.dp, bottom = 10.dp),
-                color = if (s.preventBypasses) LocalHaltColors.current.onBlocking else MaterialTheme.colorScheme.onSurfaceVariant,
-                narrow = narrow,
-              )
-            },
-            modifier = tile
-              .then(if (highlight == SettingsHighlight.PREVENT_BYPASSES) Modifier.bringIntoViewRequester(highlightBringIntoView) else Modifier),
-          )
-        },
-      )
-      Spacer(Modifier.height(6.dp))
-      TilePair(
-        first = { tile ->
-          val v = s.vacation?.takeIf { it.endsAt > now }
-          val enabled = state.pendingOn(FieldKeys.VACATION) == null
-          val on = state.vacationSet(now)
-          // On opens the period dialog; off ends or cancels the period right away (it tightens).
-          val toggle = rememberToggleWithHaptic { if (it) vacationSheet = true else vm.submit(SetVacation(null)) }
-          SettingTile(
-            title = stringResource(R.string.setting_vacation),
-            text = v?.let {
-              stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
-            } ?: stringResource(R.string.vacation_desc),
-            icon = Icons.Rounded.BeachAccess,
-            iconTone = tones.other,
-            enabled = enabled,
-            action = Modifier.toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = toggle),
-            pulse = highlightModifier(SettingsHighlight.VACATION),
-            status = { FieldStatus(vm, FieldKeys.VACATION, Modifier.padding(top = 6.dp), narrow = narrow) },
-            trailing = { CardSwitch(on, enabled, blocking = false, onCheckedChange = null) },
-            modifier = tile,
-          )
-        },
-        second = { tile ->
-          // Emergency mode is a protection too: it sits with them, the other pages below.
-          val page = SettingsPage.EMERGENCY
-          val waiting = state.pending.count { it.change.field in page.fields }
-          SettingTile(
-            title = stringResource(page.title),
-            text = pageSummary(vm, page),
-            icon = page.icon,
-            iconTone = tones.danger,
-            action = Modifier.clickable(role = Role.Button) { navigate(Screen.SettingsSub(page)) },
-            pulse = highlightModifier(page.highlight()),
-            trailing = if (waiting > 0) ({ CountBadge(waiting) }) else null,
-            modifier = tile,
-          )
-        },
-      )
+      Group {
+        // Like every waiting change: grayed until it applies or is canceled.
+        val delayOn = state.pendingOn(FieldKeys.DELAY) == null
+        SettingRow(
+          title = stringResource(R.string.setting_delay),
+          subtitle = if (s.delaySeconds > 0L) stringResource(R.string.delay_summary, Format.delay(context, s.delaySeconds))
+          else stringResource(R.string.delay_desc_zero),
+          icon = Icons.Rounded.HourglassTop,
+          iconTone = tones.waiting,
+          enabled = delayOn,
+          onClick = { delaySheet = true },
+          modifier = highlightModifier(SettingsHighlight.DELAY),
+        )
+        GroupStatus { FieldStatus(vm, FieldKeys.DELAY) }
+        SwitchSettingRow(
+          title = stringResource(R.string.setting_prevent_bypasses),
+          subtitle = stringResource(R.string.prevent_bypasses_desc),
+          icon = Icons.Rounded.Security,
+          checked = s.preventBypasses,
+          enabled = state.pendingOn(FieldKeys.PREVENT_BYPASSES) == null,
+          onCheckedChange = { on ->
+            when {
+              !on -> vm.submit(SetPreventBypasses(false))
+              adminOn -> vm.submit(SetPreventBypasses(true))
+              else -> adminLauncher.launch(AdminReceiver.requestIntent(context))
+            }
+          },
+          modifier = highlightModifier(SettingsHighlight.PREVENT_BYPASSES),
+        )
+        GroupStatus { FieldStatus(vm, FieldKeys.PREVENT_BYPASSES) }
+        val v = s.vacation?.takeIf { it.endsAt > now }
+        // On opens the period dialog; off ends or cancels the period right away (it tightens).
+        SwitchSettingRow(
+          title = stringResource(R.string.setting_vacation),
+          subtitle = v?.let {
+            stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
+          } ?: stringResource(R.string.vacation_desc),
+          icon = Icons.Rounded.BeachAccess,
+          iconTone = tones.other,
+          checked = state.vacationSet(now),
+          enabled = state.pendingOn(FieldKeys.VACATION) == null,
+          onCheckedChange = { on -> if (on) vacationSheet = true else vm.submit(SetVacation(null)) },
+          modifier = highlightModifier(SettingsHighlight.VACATION),
+        )
+        GroupStatus { FieldStatus(vm, FieldKeys.VACATION) }
+        // Emergency mode is a protection too: it sits with them, the other pages below.
+        PageRow(SettingsPage.EMERGENCY)
+      }
 
       // Beside the page, in their own list, when there is room.
       if (!pane) {
@@ -514,7 +312,8 @@ fun SettingsScreen(
     var value by remember { mutableLongStateOf(s.delaySeconds) }
     HaltSheet(
       title = stringResource(R.string.setting_delay),
-      subtitle = stringResource(R.string.delay_tile_desc),
+      // With the delay being chosen, so it says what Save will do.
+      subtitle = if (value > 0L) stringResource(R.string.delay_desc, Format.delay(context, value)) else stringResource(R.string.delay_desc_zero),
       onDismiss = { delaySheet = false },
       confirm = stringResource(R.string.save),
       onConfirm = { if (value != s.delaySeconds) vm.submit(SetDelay(value)) },
@@ -735,6 +534,7 @@ private fun EmergencyPage(vm: MainViewModel) {
       title = stringResource(R.string.setting_emergency_mode),
       subtitle = stringResource(R.string.emergency_mode_desc),
       icon = Icons.Rounded.Warning,
+      iconTone = SettingsPage.EMERGENCY.tone,
       checked = s.emergencyModeEnabled,
       enabled = state.pendingOn(FieldKeys.EMERGENCY_ENABLED) == null,
       onCheckedChange = { vm.submit(SetEmergencyModeEnabled(it)) },

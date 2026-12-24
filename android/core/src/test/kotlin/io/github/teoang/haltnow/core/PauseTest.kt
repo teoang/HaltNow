@@ -27,6 +27,16 @@ class PauseTest {
     assertTrue(s.isPaused(s.profile("work")!!, now))
   }
 
+  @Test fun `the end of a profile's pause counts only when it outlasts a vacation`() {
+    val p = Profile(id = "p", name = "P", pause = Pause(startsAt = 0, endsAt = 200))
+    fun end(vacation: Pause?) = AppState(settings = Settings(vacation = vacation), profiles = listOf(p)).ownPauseEnd(p, now = 100)
+    assertEquals(200L, end(null))
+    assertEquals(200L, end(Pause(0, 150)))
+    assertEquals(null, end(Pause(0, 300)))
+    // Not started yet.
+    assertEquals(200L, end(Pause(150, 300)))
+  }
+
   @Test fun `the pause of one profile leaves the others blocking`() {
     val other = work().copy(id = "other", name = "Other")
     val s = strict(work().copy(pause = lunch), other)

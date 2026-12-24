@@ -63,6 +63,7 @@ import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.Chevron
+import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
@@ -80,7 +81,6 @@ import kotlinx.coroutines.delay
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
 private const val DEFAULT_SCREEN_TIME = 120
-private const val DISABLED_ALPHA = 0.38f
 private const val NAMED_EXCEPTIONS = 3
 
 /** An app or a category with a rule in the profile, as a row of the editor. */
@@ -438,7 +438,7 @@ private fun RuleRow(
   Row(
     modifier.fillMaxWidth()
       .clickable(enabled = enabled, onClick = onClick)
-      .alpha(if (enabled) 1f else DISABLED_ALPHA)
+      .alpha(if (enabled) 1f else DISABLED)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -483,7 +483,7 @@ private fun CategoryRuleRow(
   Row(
     modifier.fillMaxWidth()
       .clickable(enabled = enabled, onClick = onClick)
-      .alpha(if (enabled) 1f else DISABLED_ALPHA)
+      .alpha(if (enabled) 1f else DISABLED)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -562,7 +562,7 @@ private fun IconRow(
   Row(
     modifier.fillMaxWidth()
       .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-      .alpha(if (enabled) 1f else DISABLED_ALPHA)
+      .alpha(if (enabled) 1f else DISABLED)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,

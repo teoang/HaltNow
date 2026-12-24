@@ -58,7 +58,7 @@ fun SettingsListPane(
       key = "protection",
       title = stringResource(R.string.settings_protection),
       subtitle = stringResource(R.string.settings_protection_summary, Format.delay(context, state.settings.delaySeconds)),
-      // Emergency mode opens from its tile there.
+      // Emergency mode opens from its row there.
       selected = open != Screen.About && (page == null || page == SettingsPage.EMERGENCY),
       waiting = waiting(PROTECTION_FIELDS + SettingsPage.EMERGENCY.fields),
       icon = { LeadIcon(Icons.Rounded.HourglassTop, tone = tones.waiting) },

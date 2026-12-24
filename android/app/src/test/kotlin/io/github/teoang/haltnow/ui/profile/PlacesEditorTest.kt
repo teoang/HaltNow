@@ -63,7 +63,7 @@ class PlacesEditorTest {
     compose.onNodeWithText("Home").performClick()
     assertEquals(listOf(office, home), profile().places)
     assertEquals(home.identity(), profile().places.last().identity())
-    compose.onNodeWithText("Everywhere else").performClick()
+    compose.onNodeWithText("Don't block").performClick()
     assertEquals(PlaceMode.BLOCK_EVERYWHERE_BUT_HERE, profile().placeMode)
   }
 

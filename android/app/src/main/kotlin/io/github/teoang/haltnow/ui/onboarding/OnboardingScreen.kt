@@ -51,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -771,8 +770,6 @@ private fun Page(
   /** Null outside the first run: no Back and no progress. */
   progress: Float? = null,
   onBack: () -> Unit = {},
-  secondary: String? = null,
-  onSecondary: () -> Unit = {},
   doneText: String? = null,
   aboveButtons: (@Composable () -> Unit)? = null,
   extra: @Composable () -> Unit = {},
@@ -803,11 +800,6 @@ private fun Page(
     },
     buttons = {
       BigButton(primary, onPrimary, Modifier.heightIn(min = 60.dp), enabled = primaryEnabled)
-      if (secondary != null) {
-        TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-          Text(secondary, style = MaterialTheme.typography.titleMedium)
-        }
-      }
     },
   )
 }
@@ -824,8 +816,6 @@ fun AccessibilityRequiredScreen() {
     steps = listOf(stringResource(R.string.onb_accessibility_step1), stringResource(R.string.onb_accessibility_step2)),
     primary = stringResource(R.string.onb_accessibility_open),
     onPrimary = { PermissionIntents.openAccessibility(context) },
-    secondary = stringResource(R.string.onb_restricted_open),
-    onSecondary = { PermissionIntents.openAppInfo(context) },
   )
 }
 

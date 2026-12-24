@@ -105,20 +105,6 @@ typealias StatusSlot = @Composable (field: String) -> Unit
 
 val NoStatus: StatusSlot = {}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ModeSelector(mode: BlockMode, apps: Boolean, enabled: Boolean, onChange: (BlockMode) -> Unit) {
-  val context = LocalContext.current
-  val tick = segmentTick()
-  Segments(
-    labels = BlockMode.entries.map { ChangeText.modeText(context, it, apps) },
-    selected = mode.ordinal,
-    onSelect = { i -> BlockMode.entries[i].let { if (mode != it) tick(); onChange(it) } },
-    enabled = enabled,
-    check = false,
-  )
-}
-
 @Composable
 fun NameEditor(
   profile: Profile,
@@ -185,19 +171,12 @@ fun SitesEditor(
   val current = profile.sites.sorted()
   val removed = waiting?.sites.orEmpty().minus(profile.sites).sorted()
   val total = current.size + removed.size
+  val only = profile.siteMode == BlockMode.ONLY_THESE
+  val tick = segmentTick()
   LazyColumn(contentPadding = contentPadding) {
     item {
       Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         header()
-        ModeSelector(profile.siteMode, apps = false, enabled = !isPending(FieldKeys.siteMode(profile.id))) {
-          onChange(profile.copy(siteMode = it))
-        }
-        status(FieldKeys.siteMode(profile.id))
-        Text(
-          stringResource(if (profile.siteMode == BlockMode.ONLY_THESE) R.string.sites_hint_only else R.string.sites_hint_except),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           TextField(
             value = input,
@@ -215,11 +194,15 @@ fun SitesEditor(
           )
           Button(onClick = add, enabled = input.isNotBlank(), modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.add)) }
         }
-        Text(
-          stringResource(R.string.sites_browsers_note),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // Only here: for the exceptions a whole website is what makes sense.
+        if (only) {
+          Text(
+            stringResource(R.string.sites_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp),
+          )
+        }
       }
     }
     if (total > 0) item { Spacer(Modifier.height(12.dp)) }
@@ -242,6 +225,42 @@ fun SitesEditor(
       Column(Modifier.groupCard(current.size + i, total)) {
         SiteRow(site, enabled = false)
         Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) { status(FieldKeys.site(profile.id, site)) }
+      }
+    }
+    // Always here, also without websites: all but none is every website.
+    item(key = "mode") {
+      SectionHeader(stringResource(R.string.sites_mode))
+      Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Segments(
+          labels = listOf(stringResource(R.string.sites_only), stringResource(R.string.sites_except)),
+          selected = if (only) 0 else 1,
+          onSelect = { i ->
+            val mode = if (i == 0) BlockMode.ONLY_THESE else BlockMode.ALL_EXCEPT
+            if (profile.siteMode != mode) tick()
+            onChange(profile.copy(siteMode = mode))
+          },
+          enabled = !isPending(FieldKeys.siteMode(profile.id)),
+        )
+        status(FieldKeys.siteMode(profile.id))
+        Text(
+          stringResource(
+            when {
+              only && current.isEmpty() -> R.string.sites_result_none
+              only -> R.string.sites_result_only
+              current.isEmpty() -> R.string.sites_result_all
+              else -> R.string.sites_result_except
+            },
+          ),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        Text(
+          stringResource(R.string.sites_browsers_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp),
+        )
       }
     }
   }

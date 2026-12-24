@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,12 +54,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,6 +124,7 @@ import io.github.teoang.haltnow.ui.SettingsHighlight
 import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.DayStrip
 import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.components.EmojiImage
@@ -134,15 +138,15 @@ import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
 import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.PauseSheet
-import io.github.teoang.haltnow.ui.components.PausedChip
 import io.github.teoang.haltnow.ui.components.ProgressLine
+import io.github.teoang.haltnow.ui.components.ScheduledPause
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.StatusBarStrip
+import io.github.teoang.haltnow.ui.components.StatusLabel
 import io.github.teoang.haltnow.ui.components.TimeRing
 import io.github.teoang.haltnow.ui.components.WeekStrip
 import io.github.teoang.haltnow.ui.components.WhatsNewBanner
 import io.github.teoang.haltnow.ui.components.WhatsNewSheet
-import io.github.teoang.haltnow.ui.components.groupShape
 import io.github.teoang.haltnow.ui.components.headerAndSheet
 import io.github.teoang.haltnow.ui.components.profileLengths
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
@@ -234,17 +238,15 @@ fun HomeScreen(
   // It rises when Home opens, not every time its header scrolls back into view.
   var risen by remember { mutableStateOf(false) }
 
-  // The cards above the profiles, in order: together they read as one group.
+  // The cards above the profiles, always in this order: see [NoticePanel].
   val u = update
-  val notices = buildList<Pair<String, @Composable (Shape) -> Unit>> {
-    if (state.pending.isNotEmpty()) add("waiting" to { WaitingCard(state, it, onClick = { navigate(Screen.Waiting) }) })
+  val notices = buildList<Pair<String, @Composable () -> Unit>> {
     if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
       add(
         "update" to {
           UpdateCard(
             u,
             waiting = state.pendingOn(UPDATE_FIELD) != null,
-            shape = it,
             onClick = { navigate(Screen.Settings(SettingsHighlight.UPDATES)) },
             onUpdate = vm::installUpdate,
             fieldStatus = { FieldStatus(vm, UPDATE_FIELD, Modifier.padding(top = 8.dp), showValue = false) },
@@ -252,11 +254,12 @@ fun HomeScreen(
         },
       )
     }
-    if (whatsNew) add("whats_new" to { WhatsNewBanner(it, onClick = { vm.whatsNewSeen(); notes = true }) })
-    if (missing.isNotEmpty()) add("missing" to { MissingPermissionsCard(missing, shape = it) { permissionsChecked++ } })
-    if (state.settings.delaySeconds == 0L) add("setup" to { NoDelayCard(it, onSetDelay = { navigate(Screen.Settings(SettingsHighlight.DELAY)) }) })
-    if (emergency) add("emergency" to { EmergencyCard(state, now, it, onClick = { navigate(Screen.Settings(SettingsHighlight.EMERGENCY)) }) })
-    if (vacation) add("vacation" to { VacationCard(state, it, onClick = { navigate(Screen.Settings(SettingsHighlight.VACATION)) }) })
+    if (whatsNew) add("whats_new" to { WhatsNewBanner(onClick = { vm.whatsNewSeen(); notes = true }) })
+    if (missing.isNotEmpty()) add("missing" to { MissingPermissionsCard(missing) { permissionsChecked++ } })
+    if (state.pending.isNotEmpty()) add("waiting" to { WaitingCard(state, onClick = { navigate(Screen.Waiting) }) })
+    if (state.settings.delaySeconds == 0L) add("setup" to { NoDelayCard(onSetDelay = { navigate(Screen.Settings(SettingsHighlight.DELAY)) }) })
+    if (emergency) add("emergency" to { EmergencyCard(state, now, onClick = { navigate(Screen.Settings(SettingsHighlight.EMERGENCY)) }) })
+    if (vacation) add("vacation" to { VacationCard(state, onClick = { navigate(Screen.Settings(SettingsHighlight.VACATION)) }) })
   }
 
   val halt = LocalHaltColors.current
@@ -341,9 +344,7 @@ fun HomeScreen(
           }
         }
       }
-      itemsIndexed(notices, key = { _, n -> n.first }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, notice ->
-        Box(Modifier.padding(bottom = if (i == notices.lastIndex) 6.dp else 3.dp)) { notice.second(groupShape(i, notices.size)) }
-      }
+      if (notices.isNotEmpty()) item("notices", span = wholeRow) { NoticePanel(notices) }
       // Always above the profiles, so it stays in reach however many there are.
       item("quick", span = wholeRow) { Box(Modifier.padding(bottom = 6.dp)) { QuickBlockCard(vm, state, now) } }
       if (state.profiles.isEmpty()) {
@@ -358,6 +359,7 @@ fun HomeScreen(
               profile = p,
               status = statuses[p.id] ?: BlockEngine.Status.OFF,
               paused = state.isPaused(p, now),
+              pausedUntil = state.ownPauseEnd(p, now),
               // Its own pause can't make a difference until the vacation ends.
               canPause = !vacation,
               now = now,
@@ -419,6 +421,8 @@ private fun ProfileCard(
   profile: Profile,
   status: BlockEngine.Status,
   paused: Boolean,
+  /** The end of its own pause, when that decides: see [AppState.ownPauseEnd]. */
+  pausedUntil: Long?,
   canPause: Boolean,
   now: Long,
   dayStartMinute: Int,
@@ -440,31 +444,26 @@ private fun ProfileCard(
   val colors = MaterialTheme.colorScheme
   val pause = profile.pause?.takeIf { profile.enabled && it.isSet(now) }
   // Three looks beyond the switch (#28): blocking now (solid), on, off (muted). A paused profile
-  // stays on, so only its text fades.
-  val content = when {
-    blocking -> halt.onBlocking
-    profile.enabled -> colors.onSurface
-    else -> colors.onSurfaceVariant
-  }
+  // stays on: its text is as clear as ever, only its days and hours are muted. One that is off is
+  // faded as a whole, except its switch, which still works.
+  val content = if (blocking) halt.onBlocking else colors.onSurface
+  val fade = Modifier.alpha(if (profile.enabled) 1f else DISABLED)
   val detail = if (blocking) halt.onBlocking else colors.onSurfaceVariant
-  val fade = if (paused && profile.enabled) 0.6f else 1f
   val (what, whenText, place) = remember(profile, context) { summary(context, profile) }
   // The same pieces in both shapes of the card; only where they go changes.
   val emoji: @Composable () -> Unit = {
-    profile.emoji?.takeIf { it.isNotEmpty() }?.let { EmojiImage(it, 40.dp, Modifier.alpha(fade)) }
+    profile.emoji?.takeIf { it.isNotEmpty() }?.let { EmojiImage(it, 40.dp, fade) }
   }
   val name: @Composable (Modifier) -> Unit = {
-    Text(
-      profile.name,
-      style = MaterialTheme.typography.titleLarge,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
-      modifier = it.alpha(fade),
-    )
+    Column(it.then(fade)) {
+      Text(profile.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      StatusLabel(status, paused, pausedUntil, Modifier.padding(top = 4.dp, bottom = 6.dp))
+    }
   }
+  // Pause when on; Resume (immediate) while a pause runs. One that is only scheduled has its own line below.
+  val pauseButton = profile.enabled && canPause && (pause == null || pause.covers(now))
   val controls: @Composable () -> Unit = {
-    // Pause when on; Resume (immediate) while a pause is scheduled or running.
-    if (profile.enabled && canPause) {
+    if (pauseButton) {
       IconButton(
         onClick = { if (pause != null) vm.submit(SetPause(profile.id, null)) else onPause() },
         enabled = !pausePending && !togglePending,
@@ -484,7 +483,7 @@ private fun ProfileCard(
     )
   }
   val details: @Composable () -> Unit = {
-    Column(Modifier.alpha(fade), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(fade, verticalArrangement = Arrangement.spacedBy(2.dp)) {
       // On one line when they fit, else the place goes below.
       FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Detail(Icons.Rounded.Block, what, detail)
@@ -496,11 +495,11 @@ private fun ProfileCard(
   // When comes last on every card, as a line or as these bars, so the lines above never move.
   val times: @Composable () -> Unit = {
     if (profile.alwaysOn) {
-      if (square) Box(Modifier.alpha(fade)) { Detail(Icons.Rounded.Schedule, whenText, detail) }
+      if (square) Box(fade) { Detail(Icons.Rounded.Schedule, whenText, detail) }
     } else {
       val part = when {
         blocking -> halt.blockingTrack
-        profile.enabled -> colors.primary
+        profile.enabled && !paused -> colors.primary
         else -> colors.outline
       }
       WeekStrip(
@@ -514,11 +513,11 @@ private fun ProfileCard(
         part = part,
         onPart = when {
           blocking -> halt.blockingThumb
-          profile.enabled -> colors.onPrimary
+          profile.enabled && !paused -> colors.onPrimary
           else -> halt.card
         },
         todayLine = content,
-        modifier = Modifier.alpha(fade).padding(top = 8.dp),
+        modifier = fade.padding(top = 8.dp),
       )
       DayStrip(
         profile,
@@ -528,24 +527,21 @@ private fun ProfileCard(
         part = part,
         nowLine = content,
         behind = if (blocking) halt.blocking else halt.card,
-        modifier = Modifier.alpha(fade).padding(top = 3.dp),
+        modifier = fade.padding(top = 3.dp),
       )
     }
   }
-  val pauseText: @Composable () -> Unit = {
-    val ownPause = pause?.takeIf { it.covers(now) && canPause }
-    // Outside its hours or its place the card is just not solid: only a pause is spelled out.
-    if (paused && status != BlockEngine.Status.OFF) {
-      Box(Modifier.padding(top = 7.dp)) {
-        PausedChip(ownPause?.let { stringResource(R.string.profile_paused_until, Format.dateTime(context, it.endsAt)) })
-      }
-    }
-    if (pause != null && ownPause == null) {
-      Text(
-        if (pause.covers(now)) stringResource(R.string.profile_paused_until, Format.dateTime(context, pause.endsAt))
-        else stringResource(R.string.profile_pause_scheduled, Format.dateTime(context, pause.startsAt), Format.dateTime(context, pause.endsAt)),
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(top = 4.dp),
+  val scheduledPause: @Composable () -> Unit = {
+    // One that runs now is in the label under the name: this is for later, and the profile goes on until then.
+    if (pause != null && !pause.covers(now)) {
+      ScheduledPause(
+        pause,
+        // The same as the track of the days.
+        container = if (blocking) lerp(halt.blocking, halt.blockingLine, 0.5f) else halt.neutral,
+        content = content,
+        enabled = !pausePending && !togglePending,
+        onCancel = { vm.submit(SetPause(profile.id, null)) },
+        modifier = Modifier.padding(top = 10.dp),
       )
     }
   }
@@ -557,7 +553,12 @@ private fun ProfileCard(
   Card(
     modifier = modifier.fillMaxWidth(),
     elevation = CardDefaults.cardElevation(defaultElevation = if (dragging) 8.dp else 0.dp),
-    colors = CardDefaults.cardColors(containerColor = if (blocking) halt.blocking else halt.card, contentColor = content),
+    colors = CardDefaults.cardColors(containerColor = when {
+      blocking -> halt.blocking
+      profile.enabled -> halt.card
+      // Opaque, or its shadow would show through while dragging.
+      else -> lerp(colors.background, halt.card, DISABLED)
+    }, contentColor = content),
     shape = shape,
   ) {
     val pulse = colors.primaryContainer
@@ -577,22 +578,23 @@ private fun ProfileCard(
         }
         name(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp))
         details()
-        pauseText()
         Spacer(Modifier.weight(1f))
         times()
+        scheduledPause()
       } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.width(42.dp), contentAlignment = Alignment.Center) { emoji() }
           Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-              name(Modifier.weight(1f))
+              // The pause button has a margin of its own.
+              name(Modifier.weight(1f).padding(end = if (pauseButton) 0.dp else 8.dp))
               controls()
             }
             details()
             times()
-            pauseText()
           }
         }
+        scheduledPause()
       }
       // Changes to the profile as a whole; edits inside it stay in the profile screen (#45).
       val field = Modifier.padding(start = if (square) 0.dp else 4.dp, top = 4.dp)
@@ -773,7 +775,7 @@ private fun QuickBlockCancelButton(text: String, onClick: () -> Unit, enabled: B
   OutlinedButton(
     onClick = onClick,
     enabled = enabled,
-    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor, disabledContentColor = contentColor.copy(alpha = 0.38f)),
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor, disabledContentColor = contentColor.copy(alpha = DISABLED)),
     border = BorderStroke(1.5.dp, contentColor.copy(alpha = if (enabled) 1f else 0.2f)),
     contentPadding = PaddingValues(horizontal = 18.dp),
   ) { Text(text) }
@@ -800,67 +802,72 @@ internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
   }
 }
 
+/** The notices on a background of their own, which sets them apart from Dumbphone mode and the profiles. */
+@Composable
+private fun NoticePanel(notices: List<Pair<String, @Composable () -> Unit>>) {
+  Column(
+    Modifier
+      .padding(bottom = 6.dp)
+      .fillMaxWidth()
+      // Around the corners of the cards, 28, with the same space all along.
+      .background(LocalHaltColors.current.neutral, RoundedCornerShape(34.dp))
+      .padding(6.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    notices.forEach { (id, card) -> key(id) { card() } }
+  }
+}
+
 /** How many changes wait for the Time Delay; opens Waiting changes. */
 @Composable
-private fun WaitingCard(state: AppState, shape: Shape, onClick: () -> Unit) {
-  val halt = LocalHaltColors.current
+private fun WaitingCard(state: AppState, onClick: () -> Unit) {
   val count = state.pending.size
   Notice(
     icon = Icons.Rounded.HourglassTop,
     title = pluralStringResource(R.plurals.waiting_card_title, count, count),
     text = stringResource(R.string.waiting_card_hint),
-    container = halt.waiting,
-    content = halt.onWaiting,
-    shape = shape,
+    tone = LocalHaltColors.current.icons.waiting,
     onClick = onClick,
   )
 }
 
 @Composable
-private fun NoDelayCard(shape: Shape, onSetDelay: () -> Unit) {
-  val colors = MaterialTheme.colorScheme
+private fun NoDelayCard(onSetDelay: () -> Unit) {
   Notice(
     icon = Icons.Rounded.HourglassTop,
     title = stringResource(R.string.no_delay_title),
     text = stringResource(R.string.no_delay_body),
-    container = colors.tertiaryContainer,
-    content = colors.onTertiaryContainer,
-    shape = shape,
+    tone = LocalHaltColors.current.icons.waiting,
   ) {
-    Button(
-      onClick = onSetDelay,
-      colors = ButtonDefaults.buttonColors(containerColor = colors.onTertiaryContainer, contentColor = colors.tertiaryContainer),
-      modifier = Modifier.padding(start = 38.dp, top = 8.dp, bottom = 2.dp),
-    ) { Text(stringResource(R.string.set_time_delay)) }
+    // Under the text, past the icon.
+    Button(onClick = onSetDelay, modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 2.dp)) {
+      Text(stringResource(R.string.set_time_delay))
+    }
   }
 }
 
 @Composable
-private fun EmergencyCard(state: AppState, now: Long, shape: Shape, onClick: () -> Unit) {
+private fun EmergencyCard(state: AppState, now: Long, onClick: () -> Unit) {
   val e = state.emergency ?: return
   val left = (e.endsAt - now).coerceAtLeast(0L)
-  val halt = LocalHaltColors.current
   Notice(
     icon = Icons.Rounded.Warning,
     title = stringResource(R.string.emergency_active),
     text = stringResource(R.string.emergency_remaining, Format.duration(LocalContext.current, left)),
-    container = halt.outside,
-    content = halt.onOutside,
-    shape = shape,
+    tone = LocalHaltColors.current.icons.danger,
     onClick = onClick,
   )
 }
 
 @Composable
-private fun VacationCard(state: AppState, shape: Shape, onClick: () -> Unit) {
+private fun VacationCard(state: AppState, onClick: () -> Unit) {
   val v = state.settings.vacation ?: return
   Notice(
     icon = Icons.Rounded.BeachAccess,
     title = stringResource(R.string.vacation_active),
     text = stringResource(R.string.vacation_until, Format.dateTime(LocalContext.current, v.endsAt)),
-    container = LocalHaltColors.current.neutral,
-    content = MaterialTheme.colorScheme.onSurface,
-    shape = shape,
+    // The same as in Settings, like the one of the update.
+    tone = LocalHaltColors.current.icons.other,
     onClick = onClick,
   )
 }
@@ -870,7 +877,6 @@ private fun VacationCard(state: AppState, shape: Shape, onClick: () -> Unit) {
 private fun UpdateCard(
   update: UpdateState,
   waiting: Boolean,
-  shape: Shape,
   onClick: () -> Unit,
   onUpdate: (Release) -> Unit,
   fieldStatus: @Composable () -> Unit = {},
@@ -878,14 +884,12 @@ private fun UpdateCard(
   Notice(
     icon = Icons.Rounded.SystemUpdate,
     title = stringResource(R.string.update_available_home),
+    tone = LocalHaltColors.current.icons.other,
     text = when (update) {
       is UpdateState.Downloading -> stringResource(R.string.update_downloading)
       is UpdateState.Installing -> stringResource(R.string.update_installing)
       else -> if (waiting) stringResource(R.string.update_waiting) else null
     },
-    container = MaterialTheme.colorScheme.primaryContainer,
-    content = MaterialTheme.colorScheme.onPrimaryContainer,
-    shape = shape,
     onClick = onClick,
     trailing = if (update is UpdateState.Available && !waiting) ({
       Button(onClick = { onUpdate(update.release) }) { Text(stringResource(R.string.update_now)) }

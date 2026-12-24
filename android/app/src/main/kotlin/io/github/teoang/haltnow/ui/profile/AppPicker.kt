@@ -106,6 +106,7 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BigButton
+import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
@@ -122,7 +123,6 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
-private const val DISABLED_ALPHA = 0.38f
 
 enum class PickMode { BLOCK, LIMIT }
 
@@ -504,7 +504,7 @@ private fun PickRow(
   Row(
     Modifier.fillMaxWidth()
       .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = rememberToggleWithHaptic(onToggle))
-      .alpha(if (enabled) 1f else DISABLED_ALPHA)
+      .alpha(if (enabled) 1f else DISABLED)
       .heightIn(min = 64.dp)
       .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -604,7 +604,7 @@ private fun CategoryTile(
       .background(color)
       .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = { toggle(state != ToggleableState.On) })
       .semantics { stateDescription = stateText }
-      .alpha(if (enabled) 1f else DISABLED_ALPHA)
+      .alpha(if (enabled) 1f else DISABLED)
       .padding(bottom = if (open) TILE_GAP else 0.dp),
   ) {
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {

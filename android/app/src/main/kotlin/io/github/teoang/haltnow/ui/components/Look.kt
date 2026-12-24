@@ -61,7 +61,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -431,16 +430,19 @@ fun StatusBarStrip(height: Dp) {
   Spacer(Modifier.fillMaxWidth().height(height).onSizeChanged { edge.height = it.height }.background(color))
 }
 
-/** A card with something to know or to do: an icon, a title, a line of text, an arrow if it opens something. */
+/**
+ * A card with something to know or to do: an icon, a title, a line of text, an arrow if it opens something.
+ * All on the color of the other cards: only [tone] tells them apart. Red all over is for what must be fixed.
+ */
 @Composable
 fun Notice(
   icon: ImageVector,
   title: String,
-  container: Color,
-  content: Color,
   modifier: Modifier = Modifier,
   text: String? = null,
-  shape: Shape = CardShape,
+  tone: IconTone = LocalHaltColors.current.icons.soft,
+  container: Color = LocalHaltColors.current.card,
+  content: Color = MaterialTheme.colorScheme.onSurface,
   onClick: (() -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
   below: (@Composable ColumnScope.() -> Unit)? = null,
@@ -452,7 +454,7 @@ fun Notice(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        Icon(icon, null)
+        LeadIcon(icon, tone = tone)
         Column(Modifier.weight(1f)) {
           Text(title, style = MaterialTheme.typography.titleMedium)
           if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium)
@@ -463,9 +465,9 @@ fun Notice(
     }
   }
   if (onClick != null) {
-    Surface(onClick = onClick, color = container, contentColor = content, shape = shape, modifier = modifier.fillMaxWidth(), content = inside)
+    Surface(onClick = onClick, color = container, contentColor = content, shape = CardShape, modifier = modifier.fillMaxWidth(), content = inside)
   } else {
-    Surface(color = container, contentColor = content, shape = shape, modifier = modifier.fillMaxWidth(), content = inside)
+    Surface(color = container, contentColor = content, shape = CardShape, modifier = modifier.fillMaxWidth(), content = inside)
   }
 }
 

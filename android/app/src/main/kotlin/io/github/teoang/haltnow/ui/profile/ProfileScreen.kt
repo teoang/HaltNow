@@ -78,6 +78,7 @@ import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.Schedule
 import io.github.teoang.haltnow.core.SetEnabled
+import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -96,11 +97,12 @@ import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.LightStatusBar
 import io.github.teoang.haltnow.ui.components.MainFab
-import io.github.teoang.haltnow.ui.components.PausedChip
+import io.github.teoang.haltnow.ui.components.ScheduledPause
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.StatusBarStrip
+import io.github.teoang.haltnow.ui.components.StatusLabel
 import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.components.headerAndSheet
 import io.github.teoang.haltnow.ui.components.isSideways
@@ -459,7 +461,6 @@ private fun ProfileHeader(
   val conditions = remember(state, now / 1000) { vm.conditions() }
   val status = remember(saved, state, conditions) { BlockEngine.status(saved, state, conditions) }
   val paused = state.isPaused(saved, now)
-  val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val isPending = { field: String -> state.pendingOn(field) != null }
   val actions: @Composable () -> Unit = {
     SquareIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
@@ -508,21 +509,12 @@ private fun ProfileHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
           )
-          if (blocking) {
-            val end = remember(saved, conditions) { Schedule.windowEnd(saved, conditions.time)?.toInstant()?.toEpochMilli() }
-            Text(
-              when {
-                end == null -> stringResource(R.string.status_blocking)
-                else -> stringResource(R.string.status_blocking_until, Format.dateTime(context, end))
-              },
-              style = MaterialTheme.typography.titleSmall,
-              color = colors.content,
-            )
-          } else if (paused && status != BlockEngine.Status.OFF) {
-            Box(Modifier.padding(top = 4.dp)) {
-              PausedChip(saved.pause?.takeIf { it.covers(now) }?.let { stringResource(R.string.profile_paused_until, Format.dateTime(context, it.endsAt)) })
-            }
-          }
+          StatusLabel(
+            status,
+            paused,
+            state.ownPauseEnd(saved, now),
+            Modifier.padding(top = 4.dp),
+          )
         }
       }
       if (pane) actions()
@@ -535,6 +527,16 @@ private fun ProfileHeader(
           onCheckedChange = rememberToggleWithHaptic { vm.submit(SetEnabled(saved.id, it)) },
         )
       }
+    }
+    saved.pause?.takeIf { saved.enabled && it.isSet(now) && !it.covers(now) }?.let { pause ->
+      ScheduledPause(
+        pause,
+        container = colors.shape,
+        content = colors.content,
+        enabled = !isPending(FieldKeys.pause(saved.id)) && !isPending(FieldKeys.enabled(saved.id)),
+        onCancel = { vm.submit(SetPause(saved.id, null)) },
+        modifier = Modifier.padding(top = 12.dp),
+      )
     }
   }
 }

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -86,6 +87,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -232,24 +235,17 @@ fun PlacesEditor(
 
   val tick = segmentTick()
   Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    val modes = listOf(PlaceMode.BLOCK_HERE to R.string.place_mode_here, PlaceMode.BLOCK_EVERYWHERE_BUT_HERE to R.string.place_mode_elsewhere)
-    Segments(
-      labels = modes.map { stringResource(it.second) },
-      selected = modes.indexOfFirst { it.first == profile.placeMode },
-      onSelect = { i -> modes[i].first.let { if (profile.placeMode != it) tick(); onChange(profile.copy(placeMode = it)) } },
-      enabled = !locked,
-    )
-    if (places.isEmpty()) {
-      Text(
-        stringResource(R.string.place_none),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-      )
-    }
     // The places and the row that adds one, as one group.
-    val rows = places.size + 1
+    val rows = places.size.coerceAtLeast(1) + 1
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      if (places.isEmpty()) {
+        SettingRow(
+          stringResource(R.string.place_anywhere),
+          Modifier.clip(groupShape(0, rows)).background(LocalHaltColors.current.card),
+          subtitle = stringResource(R.string.place_none),
+          icon = Icons.Rounded.Public,
+        )
+      }
       places.forEachIndexed { i, place ->
         val editField = FieldKeys.editPlace(place.identity())
         val editLocked = locked || isPending(editField)
@@ -294,6 +290,35 @@ fun PlacesEditor(
         enabled = !locked,
       ) {
         if (reusable.isEmpty()) withLocation { picking = Picking(null) } else adding = true
+      }
+    }
+    // Only with a place: without one there is nothing to choose, it blocks anywhere.
+    if (places.isNotEmpty()) {
+      val here = profile.placeMode == PlaceMode.BLOCK_HERE
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          stringResource(R.string.place_when_there),
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp).semantics { heading() },
+        )
+        Segments(
+          labels = listOf(stringResource(R.string.place_mode_block), stringResource(R.string.place_mode_allow)),
+          selected = if (here) 0 else 1,
+          onSelect = { i ->
+            val mode = if (i == 0) PlaceMode.BLOCK_HERE else PlaceMode.BLOCK_EVERYWHERE_BUT_HERE
+            if (profile.placeMode != mode) tick()
+            onChange(profile.copy(placeMode = mode))
+          },
+          enabled = !locked,
+        )
+        // What the two together do, elsewhere too.
+        Text(
+          stringResource(if (here) R.string.place_result_here else R.string.place_result_elsewhere, places.joinToString(", ") { it.label }),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 6.dp),
+        )
       }
     }
     if (denied || (places.isNotEmpty() && locationAccess != LocationAccess.ALWAYS)) {

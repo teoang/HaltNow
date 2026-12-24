@@ -29,7 +29,7 @@ fun ProfileListPane(vm: MainViewModel, selectedId: String, onSelect: (String) ->
           !p.enabled -> R.string.value_off
           state.isPaused(p, now) -> R.string.status_paused
           BlockEngine.status(p, state, conditions) == BlockEngine.Status.BLOCKING -> R.string.status_blocking
-          else -> R.string.value_on
+          else -> R.string.status_not_blocking
         },
       ),
       selected = p.id == selectedId,

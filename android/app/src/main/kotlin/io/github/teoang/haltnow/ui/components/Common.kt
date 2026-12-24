@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,9 +35,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +92,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,6 +107,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.BlockEngine
+import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.ui.LocalFloatingBarSpace
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -539,21 +549,68 @@ fun AppIcon(packageName: String, size: Dp = 40.dp) {
 }
 
 /**
- * The one label a profile that is on can have (#80): it is paused, until when if [text] says so.
- * Blocking is the solid card, and outside its hours or its places the card is just not solid.
+ * What a profile does right now, with an icon and in words: not only with the color of its card.
+ * One label for every state, always in the same place. A pause wins over its hours and its place;
+ * [pausedUntil] is null when something else decides when it ends, like Vacation mode.
  */
 @Composable
-fun PausedChip(text: String? = null) {
+fun StatusLabel(
+  status: BlockEngine.Status,
+  paused: Boolean,
+  pausedUntil: Long?,
+  modifier: Modifier = Modifier,
+) {
+  val halt = LocalHaltColors.current
+  val isOff = status == BlockEngine.Status.OFF
+  val blocking = status == BlockEngine.Status.BLOCKING && !paused
+  val (icon, text) = when {
+    isOff -> Icons.Rounded.PowerSettingsNew to stringResource(R.string.value_off)
+    paused -> Icons.Rounded.Pause to
+      if (pausedUntil == null) stringResource(R.string.status_paused)
+      else stringResource(R.string.profile_paused_until, Format.dateTime(LocalContext.current, pausedUntil))
+    blocking -> Icons.Rounded.Lock to stringResource(R.string.status_blocking)
+    else -> Icons.Rounded.LockOpen to stringResource(R.string.status_not_blocking)
+  }
   Surface(
-    color = LocalHaltColors.current.neutral,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    shape = RoundedCornerShape(8.dp),
+    color = if (blocking) halt.blockingButton else halt.neutral,
+    contentColor = when {
+      isOff -> MaterialTheme.colorScheme.onSurfaceVariant
+      blocking -> halt.onBlockingButton
+      else -> MaterialTheme.colorScheme.onSurface
+    },
+    shape = CircleShape,
+    modifier = modifier,
   ) {
-    Text(
-      text ?: stringResource(R.string.status_paused),
-      style = MaterialTheme.typography.labelMedium,
-      modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-    )
+    Row(
+      Modifier.padding(start = 8.dp, end = 11.dp, top = 4.dp, bottom = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      Icon(icon, null, Modifier.size(16.dp))
+      Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+  }
+}
+
+/** A pause of one profile that starts later: until then the profile goes on, and [StatusLabel] says how. */
+@Composable
+fun ScheduledPause(pause: Pause, container: Color, content: Color, enabled: Boolean, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  Surface(color = container, contentColor = content, shape = FieldShape, modifier = modifier.fillMaxWidth()) {
+    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Icon(Icons.Rounded.Pause, null, Modifier.size(20.dp))
+      Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Text(stringResource(R.string.profile_pause_scheduled), style = MaterialTheme.typography.labelLarge)
+        // On one line when both fit, else one each: never broken in the middle of a date.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(stringResource(R.string.profile_pause_start, Format.dateTime(context, pause.startsAt)), style = MaterialTheme.typography.bodySmall)
+          Text(stringResource(R.string.profile_pause_end, Format.dateTime(context, pause.endsAt)), style = MaterialTheme.typography.bodySmall)
+        }
+      }
+      IconButton(onClick = onCancel, enabled = enabled) {
+        Icon(Icons.Rounded.Close, stringResource(R.string.profile_pause_cancel), Modifier.size(20.dp))
+      }
+    }
   }
 }
 

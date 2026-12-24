@@ -25,7 +25,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,6 +42,7 @@ import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.startActivitySafely
+import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.update.ReleaseNotes
 import java.time.Instant
 import java.util.Date
@@ -173,14 +173,12 @@ internal fun WhatsNewSheetContent(
 
 /** Home banner shown after an update, until it's opened or the app restarts (#32). */
 @Composable
-fun WhatsNewBanner(shape: Shape = CardShape, onClick: () -> Unit) {
+fun WhatsNewBanner(onClick: () -> Unit) {
   Notice(
     icon = Icons.Rounded.NewReleases,
     title = stringResource(R.string.whats_new_banner_title, BuildConfig.VERSION_NAME),
     text = stringResource(R.string.whats_new_banner_body),
-    container = MaterialTheme.colorScheme.tertiaryContainer,
-    content = MaterialTheme.colorScheme.onTertiaryContainer,
-    shape = shape,
+    tone = LocalHaltColors.current.icons.other,
     onClick = onClick,
   )
 }

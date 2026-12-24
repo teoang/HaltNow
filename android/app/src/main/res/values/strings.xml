@@ -181,7 +181,6 @@
     <string name="apps_all_no_except">No exceptions</string>
     <string name="apps_installed_later">Apps installed later</string>
     <string name="apps_installed_later_desc">Blocked when installed</string>
-    <string name="apps_list_separator">", "</string>
     <string name="category_all_but">%1$s · all but %2$s</string>
     <string name="category_together">%1$s · limits shared</string>
     <string name="category_social">Social media</string>
@@ -551,11 +550,8 @@
     <string name="banner_open_profile">Open %1$s</string>
     <string name="banner_open_app">Open HaltNow</string>
     <string name="reason_blocked_by">Blocked by %1$s</string>
-    <string name="names_and">%1$s and %2$s</string>
-    <plurals name="names_more">
-        <item quantity="one">%1$s and %2$d more</item>
-        <item quantity="other">%1$s and %2$d more</item>
-    </plurals>
+    <string name="list_and">%1$s and %2$s</string>
+    <string name="list_more">%1$s and more</string>
     <string name="banner_protected_title">This screen is protected</string>
     <string name="banner_protected_text">I\'m sorry, Dave. I\'m afraid I can\'t do that. It could interfere with HaltNow.\n\nIf you need to change any HaltNow settings, open the app.</string>
     <string name="reason_quick_block">Blocked by Dumbphone mode</string>

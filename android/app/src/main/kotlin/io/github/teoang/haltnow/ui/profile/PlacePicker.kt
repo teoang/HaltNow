@@ -121,6 +121,7 @@ import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.FieldShape
+import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.LeadIcon
@@ -318,7 +319,7 @@ fun PlacesEditor(
         )
         // What the two together do, elsewhere too.
         Text(
-          stringResource(if (here) R.string.place_result_here else R.string.place_result_elsewhere, places.joinToString(", ") { it.label }),
+          stringResource(if (here) R.string.place_result_here else R.string.place_result_elsewhere, Format.list(context, places.map { it.label })),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 6.dp),

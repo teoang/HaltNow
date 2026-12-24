@@ -81,7 +81,6 @@ import kotlinx.coroutines.delay
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
 private const val DEFAULT_SCREEN_TIME = 120
-private const val NAMED_EXCEPTIONS = 3
 
 /** An app or a category with a rule in the profile, as a row of the editor. */
 /** The picker open, on [focus] if given (a package, or `cat/<id>`). */
@@ -238,7 +237,7 @@ fun AppsEditor(
             icon = Icons.Rounded.Apps,
             title = stringResource(R.string.apps_all),
             subtitle = if (except.isEmpty()) stringResource(R.string.apps_all_no_except)
-            else stringResource(R.string.apps_all_except, names(except, stringResource(R.string.apps_list_separator))),
+            else stringResource(R.string.apps_all_except, Format.list(LocalContext.current, except)),
             onClick = { picking = Pick(PickMode.BLOCK) },
             enabled = !isPending(otherField),
             modifier = if (highlightReason == BlockReason.Kind.NOT_IN_ALLOWED_APPS) {
@@ -417,10 +416,6 @@ private fun items(profile: Profile, waiting: Profile?, isPending: (String) -> Bo
     apps.map { (pkg, r) -> Item.App(pkg, r, ruleField(profile.id, pkg)) }.sortedBy { label(it.pkg).lowercase() }
 }
 
-/** "WhatsApp, Maps, Phone +2". */
-private fun names(list: List<String>, separator: String): String =
-  list.take(NAMED_EXCEPTIONS).joinToString(separator) + if (list.size > NAMED_EXCEPTIONS) " +${list.size - NAMED_EXCEPTIONS}" else ""
-
 private fun ruleField(profileId: String, pkg: String) = FieldKeys.appRule(profileId, pkg)
 
 private fun categoryField(profileId: String, category: String) = FieldKeys.categoryRule(profileId, category)
@@ -494,7 +489,7 @@ private fun CategoryRuleRow(
       Text(stringResource(item.category.title()), style = MaterialTheme.typography.titleMedium)
       Text(
         when {
-          out.isNotEmpty() -> stringResource(R.string.category_all_but, size, names(out, stringResource(R.string.apps_list_separator)))
+          out.isNotEmpty() -> stringResource(R.string.category_all_but, size, Format.list(LocalContext.current, out))
           rule.access == AppRule.Access.LIMITED && members.size > 1 -> stringResource(R.string.category_together, size)
           else -> size
         },

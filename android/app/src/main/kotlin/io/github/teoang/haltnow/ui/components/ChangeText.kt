@@ -92,7 +92,7 @@ object ChangeText {
         change.rule?.let { c ->
           val rule = ruleText(context, c.rule)
           if (c.except.isEmpty()) rule
-          else s(R.string.category_all_but, rule, c.except.map(appLabel).sorted().joinToString(s(R.string.apps_list_separator)))
+          else s(R.string.category_all_but, rule, Format.list(context, c.except.map(appLabel).sorted()))
         } ?: ruleText(context, state.profile(change.profileId)?.otherRule ?: AppRule.ALLOWED),
       )
       is SetScreenTime -> ChangeLine(
@@ -176,12 +176,12 @@ object ChangeText {
     },
   )
 
-  /** "Only at Home, Work", "Everywhere but Home" or "Anywhere". */
+  /** "Only at Home and Work", "Everywhere but Home" or "Anywhere". */
   fun placesText(context: Context, places: List<Place>, mode: PlaceMode): String =
     if (places.isEmpty()) context.getString(R.string.place_anywhere)
     else context.getString(
       if (mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short,
-      places.joinToString(", ") { it.label },
+      Format.list(context, places.map { it.label }),
     )
 
   fun mascotText(context: Context, mascot: Mascot): String = context.getString(

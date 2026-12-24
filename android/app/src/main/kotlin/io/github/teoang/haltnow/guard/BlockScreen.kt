@@ -359,19 +359,12 @@ private fun Protected(onClose: () -> Unit, autoConfirmSeconds: Int) {
   }
 }
 
-/** "Work", "Work and Night", "Work, Night and Study", "Work, Night and 2 more". */
-fun profileNames(context: Context, names: List<String>): String = when {
-  names.size <= 1 -> names.firstOrNull().orEmpty()
-  names.size <= 3 -> context.getString(R.string.names_and, names.dropLast(1).joinToString(", "), names.last())
-  else -> context.resources.getQuantityString(R.plurals.names_more, names.size - 2, names.take(2).joinToString(", "), names.size - 2)
-}
-
 fun reasonText(context: Context, r: BlockReason): String {
   val p = r.profileName.orEmpty()
   val amount = r.limit?.amount ?: 0
   if (r.profileNames.size > 1 && r.kind != Kind.QUICK_BLOCK) {
     // Each profile may block it for its own reason: name them all, not the first one's.
-    val names = profileNames(context, r.profileNames)
+    val names = Format.list(context, r.profileNames)
     return if (r.kind == Kind.UNSUPPORTED_BROWSER) context.getString(R.string.reason_unsupported_browser, names)
     else context.getString(R.string.reason_blocked_by, names)
   }

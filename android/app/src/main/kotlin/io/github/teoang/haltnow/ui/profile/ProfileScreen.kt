@@ -547,7 +547,7 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
   Section.SITES -> when {
     p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
     p.sites.isEmpty() -> context.getString(R.string.none)
-    else -> p.sites.sorted().take(3).joinToString(", ") + if (p.sites.size > 3) " +${p.sites.size - 3}" else ""
+    else -> Format.list(context, p.sites.sorted())
   }
   Section.WHEN -> if (p.alwaysOn) context.getString(R.string.when_always_long)
   else context.getString(
@@ -557,14 +557,14 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
   )
   Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
   Section.APP_SECTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS && p.options.get(it) }
-    .joinToString(", ") { context.getString(appSectionShort(it)) }
+    .let { on -> Format.list(context, on.map { context.getString(appSectionShort(it)) }) }
     .ifEmpty { context.getString(R.string.none) }
   Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
-    .joinToString(", ") { ChangeText.optionTitle(context, it) }
+    .let { on -> Format.list(context, on.map { ChangeText.optionTitle(context, it) }) }
     .ifEmpty { context.getString(R.string.none) }
 }
 
-/** "Instagram, TikTok, YouTube" (apps with a rule that restricts them), "All apps except 2", and the screen time. */
+/** "Instagram, TikTok and YouTube" (apps with a rule that restricts them), "All apps except 2", and the screen time. */
 fun appsSummary(context: Context, p: Profile, label: (String) -> String): String {
   val parts = buildList {
     if (p.otherApps == AppAccess.BLOCKED) {
@@ -576,7 +576,7 @@ fun appsSummary(context: Context, p: Profile, label: (String) -> String): String
       val restricted = AppCategory.entries.filter { c -> p.categoryRules[c.id]?.rule?.access.let { it != null && it != AppRule.Access.ALLOWED } }
         .map { context.getString(it.title()) } +
         p.appRules.filterValues { it.access != AppRule.Access.ALLOWED }.keys.map(label).sorted()
-      if (restricted.isNotEmpty()) add(restricted.take(4).joinToString(", ") + if (restricted.size > 4) " +${restricted.size - 4}" else "")
+      if (restricted.isNotEmpty()) add(Format.list(context, restricted))
     }
     p.screenTimeMinutes?.let { add(context.getString(R.string.summary_screen_time, Format.duration(context, it * 60_000L))) }
   }

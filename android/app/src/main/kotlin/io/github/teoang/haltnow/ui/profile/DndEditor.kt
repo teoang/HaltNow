@@ -20,6 +20,7 @@ import io.github.teoang.haltnow.core.dnd
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.core.withDnd
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.SectionHeader
@@ -29,7 +30,7 @@ import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 fun dndEffects(context: Context, profile: Profile): String {
   val effects = DndKey.entries.filter { profile.options.dnd(it) == 1 }
   return if (effects.isEmpty()) context.getString(R.string.dnd_display_none)
-  else effects.joinToString(", ") { ChangeText.dndTitle(context, it) }
+  else Format.list(context, effects.map { ChangeText.dndTitle(context, it) })
 }
 
 /**

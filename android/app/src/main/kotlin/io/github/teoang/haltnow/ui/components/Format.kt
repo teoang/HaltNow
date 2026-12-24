@@ -14,6 +14,19 @@ import java.util.Locale
 
 object Format {
 
+  /** How many things a text names before "and more". */
+  private const val MAX_LISTED = 3
+
+  /**
+   * Things named in a text, the same way everywhere (profiles, apps, websites, places, times): "A",
+   * "A and B", "A, B and C", "A, B, C and more". Never join names by hand: a long list fills the screen.
+   */
+  fun list(context: Context, items: List<String>): String = when {
+    items.size <= 1 -> items.firstOrNull().orEmpty()
+    items.size <= MAX_LISTED -> context.getString(R.string.list_and, items.dropLast(1).joinToString(", "), items.last())
+    else -> context.getString(R.string.list_more, items.take(MAX_LISTED).joinToString(", "))
+  }
+
   /** Compact duration: "2 d 3 h", "1 h 5 m", "42 m 10 s", "9 s", "0 s". */
   fun duration(context: Context, ms: Long): String {
     val total = (ms.coerceAtLeast(0) + 999) / 1000
@@ -79,11 +92,9 @@ object Format {
     return DateTimeFormatter.ofPattern(pattern).format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
   }
 
-  /** "08:00–09:00, 09:30–10:00". */
+  /** "08:00–09:00 and 09:30–10:00". */
   fun windows(context: Context, windows: List<TimeWindow>): String =
-    windows.joinToString(", ") {
-      context.getString(io.github.teoang.haltnow.R.string.time_range, minuteOfDay(context, it.startMinute), minuteOfDay(context, it.endMinute))
-    }
+    list(context, windows.map { context.getString(R.string.time_range, minuteOfDay(context, it.startMinute), minuteOfDay(context, it.endMinute)) })
 
   fun minuteOfDay(context: Context, minute: Int): String {
     val h = minute / 60 % 24

@@ -87,6 +87,7 @@ import io.github.teoang.haltnow.core.EMERGENCY_MAX_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_MIN_SECONDS
 import io.github.teoang.haltnow.core.FieldKeys
+import io.github.teoang.haltnow.core.MAX_PLACES
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAnalytics
@@ -747,6 +748,10 @@ private fun BackupPage(vm: MainViewModel) {
         restore == null -> {
           vm.haptic(HapticFeedbackConstants.REJECT)
           Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_SHORT).show()
+        }
+        restore.backup.hasTooManyPlaces -> {
+          vm.haptic(HapticFeedbackConstants.REJECT)
+          Toast.makeText(context, context.getString(R.string.backup_too_many_places, MAX_PLACES), Toast.LENGTH_SHORT).show()
         }
         restore.isNoOp(vm.state.value) -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
         else -> restoring = restore

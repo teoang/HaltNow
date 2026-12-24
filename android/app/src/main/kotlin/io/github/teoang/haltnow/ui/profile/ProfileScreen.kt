@@ -324,6 +324,7 @@ fun ProfileScreen(
             Modifier.padding(top = 8.dp),
             isPending = isPending,
             lessPreciseLocation = state.settings.lessPreciseLocation,
+            canAddNew = state.canAddPlace(draft),
           )
         }
         section == Section.OPTIONS -> Column(subpage) {

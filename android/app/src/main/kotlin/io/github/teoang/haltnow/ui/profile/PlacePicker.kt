@@ -110,6 +110,7 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.LocationAccess
+import io.github.teoang.haltnow.core.MAX_PLACES
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
@@ -160,6 +161,7 @@ private data class Picking(val index: Int?)
 /**
  * A profile's places (#24): where it blocks, or everywhere except where. Places can be added
  * from the ones saved in any profile ([saved]) or picked on the map, and removed one by one.
+ * Without [canAddNew] only the saved ones can be added.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +174,7 @@ fun PlacesEditor(
   hasLocationAccess: (Context) -> LocationAccess = PermissionCheck::location,
   isPending: (field: String) -> Boolean = { false },
   lessPreciseLocation: Boolean = false,
+  canAddNew: Boolean = true,
 ) {
   val context = LocalContext.current
   val places = profile.places
@@ -287,11 +290,12 @@ fun PlacesEditor(
       AddRow(
         stringResource(R.string.place_add),
         Modifier.clip(groupShape(rows - 1, rows)).background(LocalHaltColors.current.card),
-        enabled = !locked,
+        enabled = !locked && (canAddNew || reusable.isNotEmpty()),
       ) {
         if (reusable.isEmpty()) withLocation { picking = Picking(null) } else adding = true
       }
     }
+    if (!canAddNew && reusable.isEmpty()) PlacesFull(Modifier.padding(horizontal = 6.dp))
     // Only with a place: without one there is nothing to choose, it blocks anywhere.
     if (places.isNotEmpty()) {
       val here = profile.placeMode == PlaceMode.BLOCK_HERE
@@ -346,11 +350,12 @@ fun PlacesEditor(
             chevron = false,
           )
         }
-        AddRow(stringResource(R.string.place_new), icon = Icons.Rounded.Map) {
+        AddRow(stringResource(R.string.place_new), icon = Icons.Rounded.Map, enabled = canAddNew) {
           adding = false
           withLocation { picking = Picking(null) }
         }
       }
+      if (!canAddNew) PlacesFull(Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp))
     }
   }
   picking?.let { pick ->
@@ -367,6 +372,15 @@ fun PlacesEditor(
     )
   }
 }
+
+/** Why no new place can be added. */
+@Composable
+private fun PlacesFull(modifier: Modifier = Modifier) = Text(
+  stringResource(R.string.place_limit, MAX_PLACES),
+  style = MaterialTheme.typography.bodyMedium,
+  color = MaterialTheme.colorScheme.onSurfaceVariant,
+  modifier = modifier,
+)
 
 private fun granted(context: Context, permission: String) =
   context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

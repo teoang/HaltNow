@@ -294,6 +294,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                 modifier = Modifier.padding(top = 8.dp),
                 isPending = { state.pendingOn(it) != null },
                 lessPreciseLocation = state.settings.lessPreciseLocation,
+                canAddNew = state.canAddPlace(profile),
               )
             }
             // Display settings is available during creation too (#66), keeping Options' scroll position (#67).

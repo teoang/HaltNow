@@ -256,6 +256,7 @@
     <string name="place_remove_one">Remove %1$s</string>
     <string name="place_add">Add a place</string>
     <string name="place_new">New place on the map</string>
+    <string name="place_limit">You can have up to %1$d places across all profiles.</string>
     <string name="place_none">Blocks wherever you are</string>
     <string name="place_my_location">My location</string>
     <string name="place_map_satellite">Satellite view</string>
@@ -456,6 +457,7 @@
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed">Couldn\'t save the backup</string>
     <string name="backup_invalid">That file isn\'t a HaltNow backup</string>
+    <string name="backup_too_many_places">That backup has more than %1$d places</string>
     <string name="backup_same">Nothing to restore: your rules already match</string>
     <string name="restore_title">Restore this backup?</string>
     <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Restored profiles start off, `Time delay` resets to 0, and `Prevent bypasses mode` turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>

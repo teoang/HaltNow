@@ -218,4 +218,18 @@ class SharedPlacesTest {
     assertEquals(listOf(45.2, 45.2), after.shapes().map { it.latitude })
     assertEquals(1, after.savedPlaces().size)
   }
+
+  @Test fun `new places stop at the limit, counting shared ones once and waiting ones too`() {
+    fun places(n: Int) = List(n) { Place("P$it", 45.0, 9.0 + it * 0.01, 100, id = "p$it") }
+    val shared = strictState(user("a").copy(places = places(99)), user("b").copy(places = places(99)))
+    assertTrue(shared.canAddPlace(shared.profile("a")!!))
+    assertFalse("The draft's own new place counts", shared.canAddPlace(Profile("new", "New", places = listOf(gym))))
+
+    val waiting = applyAll(shared, listOf(SetPlaces("a", places(99) + gym, but)))
+    assertEquals(1, waiting.pending.size)
+    assertFalse(waiting.canAddPlace(waiting.profile("b")!!))
+
+    assertFalse(Backup.of(strictState(user("a").copy(places = places(100)), user("b").copy(places = places(100)))).hasTooManyPlaces)
+    assertTrue(Backup.of(strictState(user("a").copy(places = places(101)))).hasTooManyPlaces)
+  }
 }

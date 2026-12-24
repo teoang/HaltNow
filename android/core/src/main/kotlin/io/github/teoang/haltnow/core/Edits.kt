@@ -136,6 +136,10 @@ data class Backup(
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
 ) {
+  /** More different places than [MAX_PLACES]: it can't be restored. */
+  val hasTooManyPlaces: Boolean
+    get() = profiles.flatMap { it.places }.distinctBy { it.identity() }.size > MAX_PLACES
+
   companion object {
     fun of(state: AppState): Backup {
       val s = state.settings

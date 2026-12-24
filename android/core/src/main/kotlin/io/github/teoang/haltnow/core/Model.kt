@@ -15,6 +15,9 @@ const val EMERGENCY_MIN_COOLDOWN_HOURS = 1
 const val EMERGENCY_DEFAULT_COOLDOWN_HOURS = 12
 const val EMERGENCY_MAX_COOLDOWN_HOURS = 24
 
+/** Different places in all the profiles together: Google watches at most 100 geofences per app. */
+const val MAX_PLACES = 100
+
 @Serializable
 enum class BlockMode {
   /** Block the listed items. */
@@ -313,6 +316,15 @@ data class AppState(
    * here while any profile references it and disappears once no profile does.
    */
   fun savedPlaces(): List<Place> = profiles.flatMap { it.places }.distinctBy { it.identity() }
+
+  /**
+   * Whether a new place fits within [MAX_PLACES], next to the ones in [draft], a profile being
+   * edited. Places waiting for the Time Delay count too, or a queue of them could pass the limit.
+   */
+  fun canAddPlace(draft: Profile): Boolean {
+    val waiting = pending.flatMap { (it.change as? SetPlaces)?.places.orEmpty() }
+    return (savedPlaces() + waiting + draft.places).distinctBy { it.identity() }.size < MAX_PLACES
+  }
 
   /** Whether another distinct saved place already uses [name] (case-insensitive, #79). */
   fun isPlaceNameTaken(name: String, excludeIdentity: String? = null): Boolean =

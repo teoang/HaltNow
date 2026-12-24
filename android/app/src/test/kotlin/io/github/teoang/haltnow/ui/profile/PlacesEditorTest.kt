@@ -67,6 +67,16 @@ class PlacesEditorTest {
     assertEquals(PlaceMode.BLOCK_EVERYWHERE_BUT_HERE, profile().placeMode)
   }
 
+  @Test fun `at the limit only saved places can be added`() {
+    var profile by mutableStateOf(Profile("p", "P", places = listOf(office)))
+    compose.setContent { PlacesEditor(profile, listOf(office, home), { profile = it }, canAddNew = false) }
+    compose.onNodeWithText("Add a place").performClick()
+    compose.onNodeWithText("New place on the map").assertIsNotEnabled()
+    compose.onNodeWithText("Home").performClick()
+    assertEquals(listOf(office, home), profile.places)
+    compose.onNodeWithText("Add a place").assertIsNotEnabled()
+  }
+
   @Test fun `while an edit of a shared place waits, only that place is locked, and it can still be removed`() {
     var profile by mutableStateOf(Profile("p", "P", places = listOf(office, home)))
     compose.setContent {

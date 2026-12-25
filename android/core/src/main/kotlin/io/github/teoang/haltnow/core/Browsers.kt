@@ -42,6 +42,28 @@ object Browsers {
   fun urlBarIds(pkg: String): List<String> = supported[pkg].orEmpty().map { "$pkg:id/$it" }
 
   /**
+   * The test tag of the address in Firefox's newer toolbar, drawn with Compose. It's shown as a
+   * view id without a package, which Android can't look up: the window has to be walked. The
+   * address is in its description, see [addressInDescription].
+   */
+  fun composeBarTag(pkg: String): String? = if (pkg in firefox) "ADDRESSBAR_URL_BOX" else null
+
+  /**
+   * The address in the description of Firefox's Compose toolbar, "<title> <address>. <hint>", with
+   * the hint in the phone's language. Null for search terms and for the hint alone.
+   */
+  fun addressInDescription(description: CharSequence?): String? {
+    val words = description?.toString().orEmpty().split(' ')
+    fun address(word: String?) =
+      word?.takeIf { it.endsWith('.') }?.removeSuffix(".")?.takeIf { Sites.parse(it) != null }
+    // With a title (custom tabs) the address is the last one: the title could name a website too.
+    if (words.first().isNotEmpty()) return words.asReversed().firstNotNullOfOrNull(::address)
+    // Without one it starts with a space. A page kept from before is marked "Cached page | ".
+    val shown = words.drop(1)
+    return address(shown.getOrNull(shown.indexOf("|") + 1))
+  }
+
+  /**
    * The host shown in an address bar, or null while the user is typing (focused bar) or
    * the text isn't an address (search terms, empty tab).
    */

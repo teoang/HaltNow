@@ -63,6 +63,25 @@ class BrowsersTest {
     assertEquals(emptyList<String>(), Browsers.urlBarIds("com.whatsapp"))
   }
 
+  @Test fun `Firefox's Compose toolbar names the address in its description`() {
+    val hint = "Search or enter address"
+    assertEquals("reddit.com/r/x", Browsers.addressInDescription(" reddit.com/r/x. $hint"))
+    assertEquals("localhost.test:8000", Browsers.addressInDescription(" localhost.test:8000. Cerca o inserisci un indirizzo"))
+    assertEquals("reddit.com", Browsers.addressInDescription(" Cached page | reddit.com. $hint"))
+    // Custom tabs show the page's title first: it can't pass for the address.
+    assertEquals("reddit.com", Browsers.addressInDescription("See wikipedia.org. Now reddit.com. $hint"))
+    // Home, search terms and nothing at all aren't addresses.
+    assertNull(Browsers.addressInDescription(hint))
+    assertNull(Browsers.addressInDescription(" how to leave reddit.com. $hint"))
+    assertNull(Browsers.addressInDescription(""))
+    assertNull(Browsers.addressInDescription(null))
+  }
+
+  @Test fun `only Firefox has a Compose toolbar`() {
+    assertEquals("ADDRESSBAR_URL_BOX", Browsers.composeBarTag("org.mozilla.firefox"))
+    assertNull(Browsers.composeBarTag("com.android.chrome"))
+  }
+
   @Test fun `the neutral page opened after a blocked site is never blocked (#58)`() {
     // Even "Block all websites except these" can't block it: otherwise the new tab would be
     // blocked again and the browser would loop.

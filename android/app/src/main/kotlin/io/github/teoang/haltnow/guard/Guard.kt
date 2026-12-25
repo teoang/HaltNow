@@ -379,37 +379,58 @@ class Guard(private val service: GuardService) {
       return
     }
     val bar = readBar(pkg, root) ?: return
-    val host = Browsers.hostFromBar(bar.text, bar.isFocused) ?: return
-    val state = repo.state.value
-    val c = conditions()
-    val reason = when {
-      bar.isFocused -> null
-      Shorts.isShortsUrl(bar.text) -> BlockEngine.decideShorts(state, c)
-      Shorts.isSubscriptionsUrl(bar.text) -> BlockEngine.decideYouTubeSubscriptions(state, c)
-      Reels.isReelsUrl(bar.text) -> BlockEngine.decideReels(state, c)
-      else -> null
-    } ?: BlockEngine.decideSite(state, bar.text.toString(), c)
-    if (reason == null) {
+    val page = siteBanner(bar.address, bar.node.isFocused)
+    if (page == null) {
       siteBacks = 0
       return
     }
+    // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
+    // left the tab in place, and reopening the browser blocked it again (#58).
+    block(page, GlobalAction.NONE)
+    if (!replaceWithNeutralPage(pkg, bar.node)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+    handler.postDelayed(siteCheck, 700)
+  }
+
+  /** What to show if the website at [address] is blocked now, or null if it isn't. */
+  private fun siteBanner(address: CharSequence?, focused: Boolean): Banner.Blocked? {
+    val host = Browsers.hostFromBar(address, focused) ?: return null
+    val state = repo.state.value
+    val c = conditions()
+    val reason = when {
+      Shorts.isShortsUrl(address) -> BlockEngine.decideShorts(state, c)
+      Shorts.isSubscriptionsUrl(address) -> BlockEngine.decideYouTubeSubscriptions(state, c)
+      Reels.isReelsUrl(address) -> BlockEngine.decideReels(state, c)
+      else -> null
+    } ?: BlockEngine.decideSite(state, address.toString(), c) ?: return null
     val what = when (reason.kind) {
       BlockReason.Kind.SHORTS -> service.getString(R.string.shorts_label)
       BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS -> service.getString(R.string.youtube_subscriptions_label)
       BlockReason.Kind.REELS -> service.getString(R.string.reels_label)
       else -> reason.link ?: host.removePrefix("www.")
     }
-    // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
-    // left the tab in place, and reopening the browser blocked it again (#58).
-    block(Banner.Blocked(what, reason), GlobalAction.NONE)
-    if (!replaceWithNeutralPage(pkg, bar)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-    handler.postDelayed(siteCheck, 700)
+    return Banner.Blocked(what, reason)
   }
 
-  private fun readBar(pkg: String, root: AccessibilityNodeInfo? = null): AccessibilityNodeInfo? {
-    val node = root ?: rootOf(pkg) ?: return null
+  private class AddressBar(val node: AccessibilityNodeInfo, val address: CharSequence?)
+
+  private fun readBar(pkg: String, root: AccessibilityNodeInfo? = null): AddressBar? {
+    val window = root ?: rootOf(pkg) ?: return null
     for (id in Browsers.urlBarIds(pkg)) {
-      node.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let { return it }
+      window.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let { return AddressBar(it, it.text) }
+    }
+    val tag = Browsers.composeBarTag(pkg) ?: return null
+    return findByTag(window, tag)?.let { AddressBar(it, Browsers.addressInDescription(it.contentDescription)) }
+  }
+
+  /** Looks for a Compose test tag, level by level. Web pages are skipped: they can be huge. */
+  private fun findByTag(root: AccessibilityNodeInfo, tag: String): AccessibilityNodeInfo? {
+    val queue = ArrayDeque(listOf(root))
+    var seen = 0
+    while (queue.isNotEmpty() && seen++ < MAX_TAG_NODES) {
+      val node = queue.removeFirst()
+      if (node.viewIdResourceName == tag) return node
+      if (node.className == "android.webkit.WebView") continue
+      for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
     }
     return null
   }
@@ -525,6 +546,12 @@ class Guard(private val service: GuardService) {
   private fun replaceWithNeutralPage(pkg: String, bar: AccessibilityNodeInfo): Boolean {
     val now = SystemClock.elapsedRealtime()
     if (now - lastNeutralPage < 2_000) return true
+    if (Browsers.composeBarTag(pkg) != null && bar.viewIdResourceName == Browsers.composeBarTag(pkg)) {
+      // This bar can't be typed in. If a new tab was opened and the page is still there, leave.
+      if (now - lastNeutralPage < NEW_TAB_MS || !openFirefoxTab(pkg)) return false
+      lastNeutralPage = now
+      return true
+    }
     lastNeutralPage = now
     bar.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     bar.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -532,10 +559,19 @@ class Guard(private val service: GuardService) {
       putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, Browsers.neutralPage(pkg))
     }
     // The focused bar can be a new node: look it up again.
-    val edit = readBar(pkg)?.takeIf { it.isFocused } ?: bar
+    val edit = readBar(pkg)?.node?.takeIf { it.isFocused } ?: bar
     if (!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
     return edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
   }
+
+  /** Opens a new tab like the shortcut of Firefox's icon, so the browser stays usable (#58). */
+  private fun openFirefoxTab(pkg: String): Boolean = runCatching {
+    service.startActivity(
+      Intent("org.mozilla.fenix.OPEN_TAB")
+        .setClassName(pkg, "org.mozilla.fenix.IntentReceiverActivity")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+  }.isSuccess
 
   private fun block(b: Banner, action: GlobalAction) {
     // A pinned app can't be left with Home or Back: cover it for good and unpin it.
@@ -771,6 +807,9 @@ class Guard(private val service: GuardService) {
     /** Android's events can come a moment late: a limit almost reached is counted again. */
     private const val MIN_LIMIT_CHECK_MS = 1_000L
     private const val NAV_MODE_GESTURAL = 2
+    /** Far more than a browser's own controls. */
+    private const val MAX_TAG_NODES = 500
+    private const val NEW_TAB_MS = 10_000L
 
     inline fun safe(block: () -> Unit) {
       try {

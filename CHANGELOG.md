@@ -4,6 +4,21 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.16 — 2026-12-25
+
+### New features
+- `Unblock` a single app, website or app section for some time
+- Customize `Dumbphone mode`
+
+### Improvements
+- `Prevent bypasses mode` is now called `Strict mode`
+- `Waiting changes` are grouped by profile, `Dumbphone mode`, `Unblock` and `Settings`
+- Cleaner `Home`, profile and `Settings` screens
+- More reliable website blocking in Chrome and Firefox
+- HaltNow restarts automatically after a crash so your blocks stay active
+
+### Bug fixes
+
 ## 0.2.15 — 2026-12-23
 
 ### New features

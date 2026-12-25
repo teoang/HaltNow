@@ -26,12 +26,15 @@ import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 
-/** What a profile's Do Not Disturb changes, for its row in Options (#66). */
-fun dndEffects(context: Context, profile: Profile): String {
-  val effects = DndKey.entries.filter { profile.options.dnd(it) == 1 }
+/** What a Do Not Disturb mode changes, for its row in Options (#66). */
+fun dndEffects(context: Context, dnd: (DndKey) -> Int): String {
+  val effects = DndKey.entries.filter { dnd(it) == 1 }
   return if (effects.isEmpty()) context.getString(R.string.dnd_display_none)
   else Format.list(context, effects.map { ChangeText.dndTitle(context, it) })
 }
+
+/** What a profile's Do Not Disturb changes, for its row in Options (#66). */
+fun dndEffects(context: Context, profile: Profile): String = dndEffects(context, profile.options::dnd)
 
 /**
  * Do Not Disturb's own page (#66): the option, whether all notifications are allowed, and the
@@ -44,38 +47,62 @@ fun DndDisplayEditor(
   status: StatusSlot = NoStatus,
   isPending: (field: String) -> Boolean = { false },
 ) {
-  val context = LocalContext.current
   val o = profile.options
-  fun set(k: DndKey, v: Int) = onChange(profile.copy(options = o.withDnd(k, v)))
+  DndDisplayEditor(
+    doNotDisturb = o.doNotDisturb,
+    dnd = o::dnd,
+    onToggleDnd = { onChange(profile.copy(options = o.with(ProfileOption.DO_NOT_DISTURB, it))) },
+    onSetDnd = { k, v -> onChange(profile.copy(options = o.withDnd(k, v))) },
+    dndField = FieldKeys.option(profile.id, ProfileOption.DO_NOT_DISTURB),
+    keyField = { FieldKeys.dnd(profile.id, it) },
+    dndDescription = stringResource(R.string.option_dnd_desc),
+    status = status,
+    isPending = isPending,
+  )
+}
+
+/** Shared Do Not Disturb editor for both profiles and Dumbphone mode (#66). */
+@Composable
+fun DndDisplayEditor(
+  doNotDisturb: Boolean,
+  dnd: (DndKey) -> Int,
+  onToggleDnd: (Boolean) -> Unit,
+  onSetDnd: (DndKey, Int) -> Unit,
+  dndField: String,
+  keyField: (DndKey) -> String,
+  dndDescription: String,
+  status: StatusSlot = NoStatus,
+  isPending: (field: String) -> Boolean = { false },
+) {
+  val context = LocalContext.current
   @Composable
   fun Toggle(k: DndKey, desc: Int) {
-    val field = FieldKeys.dnd(profile.id, k)
-    val on = o.dnd(k) == 1
+    val field = keyField(k)
+    val on = dnd(k) == 1
     val locked = isPending(field)
     SwitchSettingRow(
       title = ChangeText.dndTitle(context, k),
       subtitle = stringResource(desc),
       checked = on,
       enabled = !locked,
-      onCheckedChange = { set(k, if (it) 1 else 0) },
+      onCheckedChange = { onSetDnd(k, if (it) 1 else 0) },
     )
     GroupStatus { status(field) }
   }
 
   Column(Modifier.padding(top = 8.dp)) {
-    val dndField = FieldKeys.option(profile.id, ProfileOption.DO_NOT_DISTURB)
     Group {
       SwitchSettingRow(
         title = ChangeText.optionTitle(context, ProfileOption.DO_NOT_DISTURB),
-        subtitle = stringResource(R.string.option_dnd_desc),
-        checked = o.doNotDisturb,
+        subtitle = dndDescription,
+        checked = doNotDisturb,
         enabled = !isPending(dndField),
-        onCheckedChange = { onChange(profile.copy(options = o.with(ProfileOption.DO_NOT_DISTURB, it))) },
+        onCheckedChange = onToggleDnd,
       )
       GroupStatus { status(dndField) }
     }
     // Mode settings only exist while the option is on: they go with it.
-    AnimatedVisibility(visible = o.doNotDisturb) {
+    AnimatedVisibility(visible = doNotDisturb) {
       Column {
         SectionHeader(stringResource(R.string.dnd_notifications))
         Group {

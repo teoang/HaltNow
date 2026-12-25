@@ -13,6 +13,8 @@ data class BlockingNow(
   val spent: Map<String, Set<String>>,
   val quickBlock: Boolean,
   val emergency: Boolean,
+  /** Targets unblocked right now: starting or ending an unblock changes what is blocked. */
+  val unblocked: Set<String>,
   val categories: Map<String, String>,
 ) {
   companion object {
@@ -28,6 +30,7 @@ data class BlockingNow(
         },
         quickBlock = state.activeQuickBlock(c.now) != null,
         emergency = state.inEmergency(c.now),
+        unblocked = state.unblocked.filterValues { it.covers(c.now) }.keys,
         categories = Categories.byPackage,
       )
     }

@@ -24,7 +24,11 @@ object TimeDelay {
   }
 
   fun submit(state: AppState, change: Change, now: Long, newId: () -> String): Result {
-    val base = state.copy(pending = state.pending.filterNot { it.change.field == change.field })
+    val base = state.copy(
+      pending = state.pending.filterNot { it.change.field == change.field },
+      // The ones that are over are of no use any more.
+      unblocked = state.unblocked.filterValues { it.isSet(now) },
+    )
     if (isImmediate(base, change, now)) return Result(change.apply(base), null)
     val queued = PendingChange(
       id = newId(),

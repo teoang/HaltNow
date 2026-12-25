@@ -1,7 +1,6 @@
 package io.github.teoang.haltnow.guard
 
 
-import io.github.teoang.haltnow.ui.hapticForChanges
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.ActivityManager
@@ -19,26 +18,34 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.net.toUri
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
+import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.ActivateEmergencyMode
+import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
-import io.github.teoang.haltnow.core.Browsers
-import io.github.teoang.haltnow.core.Shorts
-import io.github.teoang.haltnow.core.Reels
-import io.github.teoang.haltnow.core.WhatsApp
-import io.github.teoang.haltnow.core.AppState
-import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockingNow
+import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Conditions
-import io.github.teoang.haltnow.core.PlaceStatus
-import io.github.teoang.haltnow.core.NewApps
-import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.LockScreen
+import io.github.teoang.haltnow.core.NewApps
+import io.github.teoang.haltnow.core.PlaceStatus
+import io.github.teoang.haltnow.core.Reels
+import io.github.teoang.haltnow.core.SetUnblock
+import io.github.teoang.haltnow.core.Shorts
+import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
+import io.github.teoang.haltnow.core.WhatsApp
+import io.github.teoang.haltnow.ui.components.UnblockSheet
+import io.github.teoang.haltnow.ui.hapticForChanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -73,6 +80,8 @@ class Guard(private val service: GuardService) {
   private val usageSource = UsageSource(service)
 
   private var banner: Banner? = null
+  /** Brings back what was just blocked if the user lifts the block while the banner is still up. */
+  private var bannerReopen: (() -> Unit)? = null
   private var lastGlobalAction = 0L
   private var lastSiteCheck = 0L
   private var siteBacks = 0
@@ -198,6 +207,8 @@ class Guard(private val service: GuardService) {
     countUsage()
     handler.removeCallbacks(limitCheck)
     repo.flushUsage()
+    banner = null
+    bannerReopen = null
     overlay.destroy()
     emergencyFrame.hide()
     anti.stop()
@@ -314,7 +325,7 @@ class Guard(private val service: GuardService) {
     val reason = BlockEngine.decideApp(state, pkg, c, alwaysAllowed)
       ?: BlockEngine.decideBrowser(state, pkg, browsers, c)
     if (reason != null) {
-      block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME)
+      block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
       return
     }
     if (watchesContent(pkg)) checkSite(pkg, root, isFocused)
@@ -382,23 +393,25 @@ class Guard(private val service: GuardService) {
     val bar = readBar(pkg, window)
     val page = bar?.let { siteBanner(it.address, it.node.isFocused) }
     if (page != null) {
+      val address = bar.address?.toString()
       // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
       // left the tab in place, and reopening the browser blocked it again (#58).
-      block(page, GlobalAction.NONE)
+      block(page, GlobalAction.NONE) { openUrl(pkg, address) }
       if (!replaceWithNeutralPage(pkg, bar.node)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
       handler.postDelayed(siteCheck, 700)
       return
     }
     // A link previewed over an allowed page: Back closes the preview and leaves the page.
-    val preview = Browsers.previewId(pkg)
+    val previewNode = Browsers.previewId(pkg)
       ?.let { id -> window.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isVisibleToUser } }
-      ?.let { siteBanner(it.text, focused = false) }
+    val preview = previewNode?.let { siteBanner(it.text, focused = false) }
     if (preview == null) {
       siteBacks = 0
       return
     }
+    val previewAddress = previewNode.text?.toString()
     siteBacks++
-    block(preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME)
+    block(preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME) { openUrl(pkg, previewAddress) }
     handler.postDelayed(siteCheck, 700)
   }
 
@@ -495,7 +508,11 @@ class Guard(private val service: GuardService) {
     if (!shown(node)) return false
     siteBacks++
     val action = if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
-    block(Banner.Blocked(service.getString(label), reason), action)
+    block(
+      Banner.Blocked(service.getString(label), reason),
+      action,
+      reopen = if (action == GlobalAction.HOME) ({ openPackage(pkg) }) else null,
+    )
     handler.postDelayed(siteCheck, 700)
     return true
   }
@@ -534,7 +551,10 @@ class Guard(private val service: GuardService) {
    */
   private fun isAppEvent(e: AccessibilityEvent): Boolean {
     // Locked, an app in the background can still send events: only a window on screen counts.
-    val w = service.windows.firstOrNull { it.id == e.windowId } ?: return !keyguard.isKeyguardLocked
+    // Neither does the app just sent away, when the banner opens HaltNow: its last events come
+    // late and would put the banner back on top. If it really returns, [evaluate] sees its window.
+    val w = service.windows.firstOrNull { it.id == e.windowId }
+      ?: return !keyguard.isKeyguardLocked && SystemClock.elapsedRealtime() - leftForHaltNow > LATE_EVENTS_MS
     return w.type == AccessibilityWindowInfo.TYPE_APPLICATION
   }
 
@@ -584,15 +604,15 @@ class Guard(private val service: GuardService) {
     )
   }.isSuccess
 
-  private fun block(b: Banner, action: GlobalAction) {
+  private fun block(b: Banner, action: GlobalAction, reopen: (() -> Unit)? = null) {
     // A pinned app can't be left with Home or Back: cover it for good and unpin it.
     if (isPinned()) {
-      showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b)
+      showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b, reopen)
       unpin()
       recordBlockedAsync(b)
       return
     }
-    showBanner(b)
+    showBanner(b, reopen)
     val now = SystemClock.elapsedRealtime()
     if (now - lastGlobalAction >= 400) {
       lastGlobalAction = now
@@ -612,10 +632,11 @@ class Guard(private val service: GuardService) {
     app.scope.launch(Dispatchers.IO) { safe { app.stats.recordBlocked(b.what, b.reason.kind) } }
   }
 
-  fun showBanner(b: Banner) {
+  fun showBanner(b: Banner, reopen: (() -> Unit)? = null) {
     if (banner == b && overlay.isShown) return
     val fresh = !overlay.isShown
     banner = b
+    bannerReopen = reopen
     handler.removeCallbacks(pinWatch)
     if (b is Banner.Blocked && b.pinned) handler.postDelayed(pinWatch, PIN_WATCH_MS)
     val state = repo.state.value
@@ -629,18 +650,59 @@ class Guard(private val service: GuardService) {
             val queued = repo.submit(changes)
             // Felt like the other changes that matter, before the cover goes away.
             hapticForChanges(changes, queued, repo.now())?.let { overlay.haptic(it) }
+            val action = bannerReopen
             closeBanner()
+            action?.invoke()
           }
         },
       )
     } else null
+    val target = (b as? Banner.Blocked)?.reason?.target
     overlay.show(opaque = b is Banner.Blocked && b.pinned) {
+      // Live: while it is on screen an unblock can be cancelled, or start.
+      val live by repo.state.collectAsState()
+      val blocking by app.blocking.now.collectAsState()
+      val waiting = target?.let { live.unblockWaiting(it, repo.now()) }
+      val startsAt = waiting?.startsAt
+      LaunchedEffect(target, startsAt) {
+        if (target == null || startsAt == null) return@LaunchedEffect
+        val wait = startsAt - repo.now()
+        if (wait > 0) delay(wait)
+        safe {
+          repo.tick()
+          app.blocking.refresh()
+        }
+      }
       BannerScreen(
         b,
         onClose = { safe { closeBanner() } },
         onOpenProfile = { id -> safe { closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason?.kind) } },
         onOpenApp = { safe { closeBanner(); openApp() } },
         emergency = emergency,
+        unblock = target?.let { t ->
+          UnblockBannerAction(
+            waiting = waiting,
+            unblocked = t in blocking.unblocked || live.isUnblocked(t, repo.now()),
+            now = repo::now,
+            onCancel = { safe { repo.submit(SetUnblock(t, null)) } },
+            onUnblocked = {
+              safe {
+                val action = bannerReopen
+                closeBanner()
+                action?.invoke()
+              }
+            },
+            sheet = { onDismiss ->
+              UnblockSheet(live, t, repo::now, installed::label, onDismiss) { pause ->
+                safe {
+                  val changes = listOf(SetUnblock(t, pause))
+                  val queued = repo.submit(changes)
+                  hapticForChanges(changes, queued, repo.now())?.let { overlay.haptic(it) }
+                }
+              }
+            },
+          )
+        },
         theme = state.settings.theme,
         mascot = state.settings.mascot,
         onColor = { overlay.coverColor = it },
@@ -663,6 +725,7 @@ class Guard(private val service: GuardService) {
     // A pinned blocked app is still right behind the banner.
     if ((banner as? Banner.Blocked)?.pinned == true && isPinned()) return
     banner = null
+    bannerReopen = null
     overlay.hide()
     showEmergencyFrame()
     // If something blocked is still in front (Home didn't work), block it again.
@@ -686,7 +749,7 @@ class Guard(private val service: GuardService) {
       handler.postDelayed(pinWatch, PIN_WATCH_MS)
       return
     }
-    block(b.copy(pinned = false), GlobalAction.HOME)
+    block(b.copy(pinned = false), GlobalAction.HOME, bannerReopen)
   }
 
   private fun isPinned() =
@@ -721,13 +784,18 @@ class Guard(private val service: GuardService) {
     return id != 0 && res.getInteger(id) == NAV_MODE_GESTURAL
   }
 
+  /** When a button of the banner last opened HaltNow. */
+  private var leftForHaltNow = -LATE_EVENTS_MS
+
   private fun openApp() {
+    leftForHaltNow = SystemClock.elapsedRealtime()
     service.startActivity(
       Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
     )
   }
 
   private fun openProfile(id: String, reason: BlockReason.Kind? = null) {
+    leftForHaltNow = SystemClock.elapsedRealtime()
     service.startActivity(
       Intent(service, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -735,6 +803,21 @@ class Guard(private val service: GuardService) {
         .putExtra(MainActivity.EXTRA_PROFILE_ID, id)
         .apply { reason?.let { putExtra(MainActivity.EXTRA_BLOCK_REASON, it.name) } },
     )
+  }
+
+  private fun openPackage(pkg: String) {
+    val intent = service.packageManager.getLaunchIntentForPackage(pkg) ?: return
+    runCatching { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+  }
+
+  private fun openUrl(browserPkg: String, address: CharSequence?) {
+    val raw = address?.toString()?.trim().orEmpty()
+    if (raw.isEmpty()) return
+    val uri = (if ("://" in raw) raw else "https://$raw").toUri()
+    val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { service.startActivity(Intent(intent).setPackage(browserPkg)) }.isFailure) {
+      runCatching { service.startActivity(intent) }
+    }
   }
 
   // ---- Time ----
@@ -813,6 +896,7 @@ class Guard(private val service: GuardService) {
     /** Long enough for the system to read it as swipe-and-hold. */
     private const val UNPIN_GESTURE_MS = 2500L
     private const val PIN_WATCH_MS = 500L
+    private const val LATE_EVENTS_MS = 3_000L
     private const val PLACES_MS = 2_000L
     private const val FLUSH_MS = 30_000L
     /** Android's events can come a moment late: a limit almost reached is counted again. */

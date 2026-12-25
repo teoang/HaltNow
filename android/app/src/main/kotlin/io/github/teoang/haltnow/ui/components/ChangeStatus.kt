@@ -69,17 +69,17 @@ fun FieldStatus(
     val now by vm.now.collectAsStateWithLifecycle()
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-      if (showValue) {
-        val line = ChangeText.describe(context, shown.change, state, vm::label)
+      val line = ChangeText.describe(context, shown.change, state, vm::label, appliesAt = shown.appliesAt)
+      if (showValue && line.detail != null) {
         Text(
-          stringResource(R.string.changing_to, line.newValue),
+          line.detail,
           style = MaterialTheme.typography.bodyMedium,
           color = color,
           modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
         )
       }
       StatusCard(
-        text = stringResource(R.string.locked_for, Format.waiting(context, shown, now)),
+        text = stringResource(line.countdownRes, Format.waiting(context, shown, now)),
         action = stringResource(R.string.cancel),
         onAction = { if (pending != null) vm.cancel(pending.id) },
         narrow = narrow,

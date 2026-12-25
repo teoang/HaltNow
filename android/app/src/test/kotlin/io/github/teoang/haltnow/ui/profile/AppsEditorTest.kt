@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -61,8 +64,10 @@ class AppsEditorTest {
   /** #78: apps that can never be blocked aren't offered; nothing changes until the picker's button. */
   @Test fun `the picker offers only apps that can be blocked and blocks what's checked`() {
     val profile = editor(Profile(id = "p", name = "Work"))
+    compose.onNodeWithText("Always available").assertExists()
+    compose.onNodeWithText("Phone").assertExists()
     add(0)
-    compose.onNodeWithText("Phone").assertDoesNotExist()
+    compose.onNode(hasText("Phone") and hasAnyAncestor(isDialog())).assertDoesNotExist()
     compose.onNodeWithText("Instagram").performClick()
     assertEquals(emptyMap<String, AppRule>(), profile().appRules)
     compose.onNodeWithText("Save").performClick()

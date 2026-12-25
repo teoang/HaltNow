@@ -5,7 +5,7 @@ import java.time.ZoneId
 
 /**
  * The moments when what HaltNow blocks can change by itself, with no user action (#41):
- * waiting changes applying, Dumbphone mode ending, Vacation Mode or a profile's Pause starting or ending, profile
+ * waiting changes applying, Dumbphone mode ending, Vacation Mode, a profile's Pause or an unblock starting or ending, profile
  * schedules starting or ending, and the daily reset of limits.
  */
 object TimeEdges {
@@ -17,6 +17,7 @@ object TimeEdges {
     state.quickBlock?.let { edges += it.endsAt }
     state.emergency?.let { edges += it.endsAt }
     state.settings.vacation?.let { edges += it.startsAt; edges += it.endsAt }
+    state.unblocked.values.forEach { edges += it.startsAt; edges += it.endsAt }
     val t = Instant.ofEpochMilli(now).atZone(zone)
     for (p in state.profiles) {
       if (!p.enabled) continue

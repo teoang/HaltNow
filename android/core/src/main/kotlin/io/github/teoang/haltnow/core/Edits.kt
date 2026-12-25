@@ -132,6 +132,7 @@ data class Backup(
   val analytics: Boolean = false,
   val updatesWaitForDelay: Boolean = false,
   val skipDumbphoneCountdown: Boolean = false,
+  val dumbphone: DumbphoneSettings = DumbphoneSettings(),
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
@@ -156,6 +157,7 @@ data class Backup(
         analytics = s.analytics,
         updatesWaitForDelay = s.updatesWaitForDelay,
         skipDumbphoneCountdown = s.skipDumbphoneCountdown,
+        dumbphone = s.dumbphone,
         emergencyModeEnabled = s.emergencyModeEnabled,
         emergencyDurationSeconds = s.emergencyDurationSeconds,
         emergencyCooldownHours = s.emergencyCooldownHours,
@@ -175,6 +177,7 @@ data class Backup(
       }
       val kept = backup.profiles.map { it.id }.toSet()
       for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
+      for (target in state.unblocked.keys) add(SetUnblock(target, null))
       val s = state.settings
       if (s.delaySeconds != 0L) add(SetDelay(0L))
       if (s.preventBypasses) add(SetPreventBypasses(false))
@@ -185,6 +188,19 @@ data class Backup(
       if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
       if (backup.updatesWaitForDelay != s.updatesWaitForDelay) add(SetUpdatesWait(backup.updatesWaitForDelay))
       if (backup.skipDumbphoneCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(backup.skipDumbphoneCountdown))
+      val d = s.dumbphone
+      val bd = backup.dumbphone
+      if (bd.allowedApps != d.allowedApps) add(SetDumbphoneAllowedApps(bd.allowedApps))
+      if (bd.durations != d.durations) add(SetDumbphoneDurations(bd.durations))
+      for (o in DUMBPHONE_OPTIONS) {
+        if (bd.get(o) != d.get(o)) add(SetDumbphoneOption(o, bd.get(o)))
+      }
+      if (bd.doNotDisturb) {
+        val afterDnd = if (!d.doNotDisturb) d.with(ProfileOption.DO_NOT_DISTURB, true) else d
+        for (k in DndKey.entries) {
+          if (bd.dnd(k) != afterDnd.dnd(k)) add(SetDumbphoneDnd(k, bd.dnd(k)))
+        }
+      }
       if (backup.emergencyModeEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(backup.emergencyModeEnabled))
       if (backup.emergencyDurationSeconds != s.emergencyDurationSeconds) add(SetEmergencyDuration(backup.emergencyDurationSeconds))
       if (backup.emergencyCooldownHours != s.emergencyCooldownHours) add(SetEmergencyCooldown(backup.emergencyCooldownHours))
@@ -206,6 +222,7 @@ data class Backup(
       ),
       quickBlock = null,
       emergency = null,
+      unblocked = emptyMap(),
       pending = emptyList(),
     )
 
@@ -215,6 +232,9 @@ data class Backup(
       if (backup.dayStartMinute !in 0 until MINUTES_PER_DAY) return false
       if (backup.emergencyDurationSeconds !in EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS) return false
       if (backup.emergencyCooldownHours !in EMERGENCY_MIN_COOLDOWN_HOURS..EMERGENCY_MAX_COOLDOWN_HOURS) return false
+      if (backup.dumbphone.durations.size != DUMBPHONE_DEFAULT_DURATIONS.size ||
+        backup.dumbphone.durations.any { it !in DUMBPHONE_MIN_MINUTES..DUMBPHONE_MAX_MINUTES }
+      ) return false
       if (backup.profiles.any { it.id.isBlank() }) return false
       if (backup.profiles.map { it.id }.distinct().size != backup.profiles.size) return false
       return backup.profiles.all { p ->

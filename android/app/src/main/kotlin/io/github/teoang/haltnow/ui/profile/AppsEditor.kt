@@ -24,7 +24,9 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,6 +134,7 @@ fun AppsEditor(
   var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { usageAccess = hasUsageAccess(context) }
   val pickable = remember(apps, alwaysAllowed) { apps.filter { it.packageName !in alwaysAllowed } }
+  val always = remember(apps, alwaysAllowed) { apps.filter { it.packageName in alwaysAllowed } }
   val labels = remember(apps) { apps.associate { it.packageName to it.label } }
   fun label(pkg: String) = labels[pkg] ?: pkg
   val members = remember(pickable) {
@@ -315,6 +318,13 @@ fun AppsEditor(
         modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
       )
     }
+    // Last, so the highlighted sections above keep their index.
+    if (always.isNotEmpty()) {
+      item {
+        SectionHeader(stringResource(R.string.apps_always_available))
+        Group { always.forEach { AlwaysAvailableRow(it) } }
+      }
+    }
   }
 
   editing?.let { item ->
@@ -419,6 +429,20 @@ private fun items(profile: Profile, waiting: Profile?, isPending: (String) -> Bo
 private fun ruleField(profileId: String, pkg: String) = FieldKeys.appRule(profileId, pkg)
 
 private fun categoryField(profileId: String, category: String) = FieldKeys.categoryRule(profileId, category)
+
+/** An app no profile can block, like the phone: only shown, with a lock. */
+@Composable
+private fun AlwaysAvailableRow(app: AppEntry) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 11.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    AppIcon(app.packageName, 42.dp)
+    Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+    Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
 
 @Composable
 private fun RuleRow(

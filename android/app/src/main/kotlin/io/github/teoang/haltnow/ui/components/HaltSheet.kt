@@ -1,31 +1,43 @@
 package io.github.teoang.haltnow.ui.components
 
+import android.view.WindowManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +45,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -43,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.window.Dialog
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.launch
@@ -124,13 +139,13 @@ fun HaltSheet(
   val low = isSideways()
   val width = lowSheetWidth()
   // One sheet for both, or turning the phone would close it and open another.
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = sheet,
-    sheetMaxWidth = if (low) width else BottomSheetDefaults.SheetMaxWidth,
+  SheetWindow(
+    onDismiss = onDismiss,
+    onAskClose = { close {} },
+    state = sheet,
+    maxWidth = if (low) width else BottomSheetDefaults.SheetMaxWidth,
     // Low, the window drawn inside is what shows: round all around and off the bottom edge.
-    containerColor = if (low) Color.Transparent else colors.surface,
-    contentColor = colors.onSurface,
+    color = if (low) Color.Transparent else colors.surface,
     dragHandle = if (low) null else ({ BottomSheetDefaults.DragHandle() }),
   ) {
     if (low) {
@@ -175,6 +190,66 @@ fun HaltSheet(
         buttons(Modifier.padding(horizontal = 16.dp)) { Modifier.weight(1f) }
       }
     }
+  }
+}
+
+/**
+ * Material's modal sheet, or the same sheet in a window of the accessibility service when it opens
+ * on the block screen (see [LocalWindowType]): Material's own can only open from an activity.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetWindow(
+  onDismiss: () -> Unit,
+  onAskClose: () -> Unit,
+  state: SheetState,
+  maxWidth: Dp,
+  color: Color,
+  dragHandle: (@Composable () -> Unit)?,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val contentColor = MaterialTheme.colorScheme.onSurface
+  if (LocalWindowType.current == WindowManager.LayoutParams.TYPE_APPLICATION) {
+    ModalBottomSheet(
+      onDismissRequest = onDismiss,
+      sheetState = state,
+      sheetMaxWidth = maxWidth,
+      containerColor = color,
+      contentColor = contentColor,
+      dragHandle = dragHandle,
+      content = content,
+    )
+    return
+  }
+  Dialog(
+    onAskClose,
+    // The scrim below comes and goes with the sheet: none from the window.
+    dialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, scrimAlpha = 0f),
+  ) {
+    val scrim by animateFloatAsState(if (state.targetValue == SheetValue.Hidden) 0f else 1f, label = "scrim")
+    val scrimColor = BottomSheetDefaults.ScrimColor
+    Box(Modifier.fillMaxSize()) {
+      Box(
+        Modifier.fillMaxSize()
+          .drawBehind { drawRect(scrimColor, alpha = scrim) }
+          .pointerInput(Unit) { detectTapGestures { onAskClose() } },
+      )
+      Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
+        BottomSheet(
+          modifier = Modifier.align(Alignment.TopCenter),
+          state = state,
+          onDismissRequest = onDismiss,
+          maxWidth = maxWidth,
+          containerColor = color,
+          contentColor = contentColor,
+          tonalElevation = 0.dp,
+          dragHandle = dragHandle,
+          contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
+          content = content,
+        )
+      }
+    }
+    LaunchedEffect(state) { state.show() }
   }
 }
 

@@ -15,9 +15,18 @@ object DndRules {
     val settings: Map<DndKey, Int> = DndKey.entries.associateWith { it.default },
   )
 
-  fun wanted(state: AppState, c: Conditions): List<Wanted> =
+  /** Rule id for Dumbphone mode's Do Not Disturb rule (distinct from any UUID profile id). */
+  const val DUMBPHONE_ID = "dumbphone"
+
+  fun wanted(state: AppState, c: Conditions, dumbphoneName: String = "Dumbphone mode"): List<Wanted> = buildList {
     state.profiles.filter { it.options.doNotDisturb }
-      .map { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd()) }
+      .mapTo(this) { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd()) }
+    val d = state.settings.dumbphone
+    if (d.doNotDisturb) {
+      val active = !state.inEmergency(c.now) && state.activeQuickBlock(c.now) != null
+      add(Wanted(DUMBPHONE_ID, dumbphoneName, active, d.allDnd()))
+    }
+  }
 
   /**
    * Whether the rule Android has must be replaced by a new one (#64). Updating it isn't enough:

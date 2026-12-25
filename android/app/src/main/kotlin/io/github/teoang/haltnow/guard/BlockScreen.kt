@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -29,9 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,18 +48,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,15 +74,18 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.BlockReason.Kind
 import io.github.teoang.haltnow.core.Mascot
+import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.SheetShape
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
+import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
 
@@ -81,6 +96,20 @@ const val BANNER_AUTO_CONFIRM_SECONDS = 5
 data class EmergencyBannerAction(
   val cooldownLeftMs: Long = 0L,
   val onActivate: () -> Unit,
+)
+
+/** What the "X is blocked" banner offers for the one thing it blocks. */
+data class UnblockBannerAction(
+  /** Effective window of an unblock already asked for, or null without one. */
+  val waiting: Pause? = null,
+  /** It is unblocked now: nothing is left to cover. */
+  val unblocked: Boolean = false,
+  val now: () -> Long,
+  val onCancel: () -> Unit,
+  /** Runs when it becomes unblocked while the banner is still open; defaults to closing it. */
+  val onUnblocked: (() -> Unit)? = null,
+  /** Asks for how long, over the banner. */
+  val sheet: @Composable (onDismiss: () -> Unit) -> Unit,
 )
 
 /** What the overlay shows: a blocked app or website, or a protected system screen. */
@@ -103,6 +132,7 @@ fun BannerScreen(
   onOpenProfile: (String) -> Unit,
   autoConfirmSeconds: Int = BANNER_AUTO_CONFIRM_SECONDS,
   emergency: EmergencyBannerAction? = null,
+  unblock: UnblockBannerAction? = null,
   onOpenApp: () -> Unit = {},
   theme: ThemeMode = ThemeMode.SYSTEM,
   mascot: Mascot = Mascot.BLOB,
@@ -120,7 +150,7 @@ fun BannerScreen(
         .clickable(remember { MutableInteractionSource() }, indication = null) {},
     ) {
       when (banner) {
-        is Banner.Blocked -> Blocked(banner, mascot, onClose, onOpenProfile, onOpenApp, autoConfirmSeconds, emergency)
+        is Banner.Blocked -> Blocked(banner, mascot, onClose, onOpenProfile, onOpenApp, autoConfirmSeconds, emergency, unblock)
         Banner.Protected -> Protected(onClose, autoConfirmSeconds)
       }
     }
@@ -142,13 +172,14 @@ private fun BannerLayout(
   mood: Mood,
   title: String,
   text: String,
+  onText: (() -> Unit)? = null,
   extra: @Composable ColumnScope.() -> Unit = {},
   actions: (@Composable ColumnScope.() -> Unit)?,
 ) {
   if (isSideways() && actions != null) {
     Row(Modifier.fillMaxSize()) {
       Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-        Words(title, text, WindowInsetsSides.Vertical + WindowInsetsSides.Left, extra)
+        Words(title, text, WindowInsetsSides.Vertical + WindowInsetsSides.Left, onText, extra)
       }
       Column(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -173,7 +204,7 @@ private fun BannerLayout(
       modifier = Modifier.weight(1f).fillMaxWidth(),
       content = {
         BannerMascot(mascot, mood, MASCOT_SIZE)
-        Words(title, text, WindowInsetsSides.Top + WindowInsetsSides.Horizontal, extra)
+        Words(title, text, WindowInsetsSides.Top + WindowInsetsSides.Horizontal, onText, extra)
       },
     ) { (mascotBox, texts), constraints ->
       val t = texts.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -202,7 +233,7 @@ private fun BannerMascot(mascot: Mascot, mood: Mood, size: Dp, modifier: Modifie
 }
 
 @Composable
-private fun Words(title: String, text: String, insets: WindowInsetsSides, extra: @Composable ColumnScope.() -> Unit) {
+private fun Words(title: String, text: String, insets: WindowInsetsSides, onText: (() -> Unit)?, extra: @Composable ColumnScope.() -> Unit) {
   Column(
     Modifier
       .verticalScroll(rememberScrollState())
@@ -215,7 +246,19 @@ private fun Words(title: String, text: String, insets: WindowInsetsSides, extra:
     // A long app name gets smaller letters rather than half the screen.
     val large = title.length <= 28
     Text(title, style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall)
-    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+    if (onText == null) {
+      Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+    } else {
+      Row(
+        // The touch area is wider than the words, which stay in line with the title.
+        Modifier.offset(x = (-12).dp).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onText)
+          .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+      }
+    }
     extra()
   }
 }
@@ -244,13 +287,15 @@ private fun Actions(insets: WindowInsetsSides, content: @Composable ColumnScope.
 /**
  * Seconds left before the banner confirms itself (#74); 0 [seconds] never does. Kept outside
  * [BannerLayout]: turning the phone swaps the layout, and the countdown must not start again.
+ * While [held] it waits, and then starts over.
  */
 @Composable
-private fun autoConfirm(key: Any, seconds: Int, onClose: () -> Unit): IntState {
+private fun autoConfirm(key: Any, seconds: Int, onClose: () -> Unit, held: Boolean = false): IntState {
   val remaining = remember(key, seconds) { mutableIntStateOf(seconds) }
   val close by rememberUpdatedState(onClose)
-  LaunchedEffect(key, seconds) {
-    if (seconds <= 0) return@LaunchedEffect
+  LaunchedEffect(key, seconds, held) {
+    remaining.intValue = seconds
+    if (seconds <= 0 || held) return@LaunchedEffect
     while (remaining.intValue > 0) {
       delay(1_000L)
       remaining.intValue--
@@ -280,15 +325,27 @@ private fun Blocked(
   onOpenApp: () -> Unit,
   autoConfirmSeconds: Int,
   emergency: EmergencyBannerAction?,
+  unblock: UnblockBannerAction?,
 ) {
   val context = LocalContext.current
   // A pinned app is still right behind: that banner never closes by itself.
-  val remaining = autoConfirm(b, if (b.pinned) 0 else autoConfirmSeconds, onClose)
+  var asking by remember(b) { mutableStateOf(false) }
+  val remaining = autoConfirm(b, if (b.pinned) 0 else autoConfirmSeconds, onClose, held = asking)
+  if (asking) unblock?.sheet { asking = false }
+  val finish by rememberUpdatedState(unblock?.onUnblocked ?: onClose)
+  // Once the sheet is gone: it slides away over the banner.
+  val done = unblock?.unblocked == true && !asking
+  LaunchedEffect(done) { if (done) finish() }
+  val waiting = unblock?.waiting
   BannerLayout(
     mascot,
     Mood.GUARD,
     stringResource(R.string.banner_blocked_title, b.what),
     reasonText(context, b.reason),
+    // To the profile that blocks it, or to the app, where all of them are.
+    onText = b.reason.profileId?.takeIf { !b.pinned }?.let { id ->
+      if (b.reason.profileNames.size > 1) onOpenApp else ({ onOpenProfile(id) })
+    },
     extra = {
       b.reason.until?.let {
         val halt = LocalHaltColors.current
@@ -303,6 +360,7 @@ private fun Blocked(
           }
         }
       }
+      if (!b.pinned && waiting != null) UnblockWaiting(waiting, unblock)
       if (b.pinned) {
         Text(
           stringResource(R.string.banner_pinned_hint),
@@ -315,38 +373,75 @@ private fun Blocked(
     actions = if (b.pinned) null else {
       {
         AutoConfirmOkButton(remaining, onClose)
-        emergency?.let { em ->
-          val coolingDown = em.cooldownLeftMs > 0L
-          Button(
-            onClick = em.onActivate,
-            enabled = !coolingDown,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = LocalHaltColors.current.outside,
-              contentColor = LocalHaltColors.current.onOutside,
-              disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-              disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = 54.dp),
-          ) {
-            Text(
-              style = MaterialTheme.typography.titleMedium,
-              text = if (coolingDown) stringResource(R.string.banner_emergency_cooldown, Format.duration(context, em.cooldownLeftMs))
-              else stringResource(R.string.banner_emergency),
-            )
-          }
+        val buttons = buildList<@Composable (Modifier) -> Unit> {
+          if (unblock != null && waiting == null) add { UnblockButton({ asking = true }, it) }
+          emergency?.let { em -> add { EmergencyButton(em, it) } }
         }
-        if (b.reason.profileNames.size > 1) {
-          // Several profiles: the app, where all of them are.
-          TextButton(onClick = onOpenApp) { Text(stringResource(R.string.banner_open_app), style = MaterialTheme.typography.titleMedium) }
-        } else {
-          b.reason.profileId?.let { id ->
-            TextButton(onClick = { onOpenProfile(id) }) {
-              Text(stringResource(R.string.banner_open_profile, b.reason.profileName.orEmpty()), style = MaterialTheme.typography.titleMedium)
-            }
+        val modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+        if (LocalDensity.current.fontScale > 1.15f) {
+          buttons.forEach { it(modifier) }
+        } else if (buttons.isNotEmpty()) {
+          Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            buttons.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
           }
         }
       }
     },
+  )
+}
+
+@Composable
+private fun UnblockButton(onClick: () -> Unit, modifier: Modifier) {
+  FilledTonalButton(onClick, modifier.heightIn(min = 54.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+    Text(stringResource(R.string.unblock), style = MaterialTheme.typography.titleMedium)
+  }
+}
+
+@Composable
+private fun EmergencyButton(em: EmergencyBannerAction, modifier: Modifier) {
+  val coolingDown = em.cooldownLeftMs > 0L
+  Button(
+    onClick = em.onActivate,
+    enabled = !coolingDown,
+    colors = ButtonDefaults.buttonColors(
+      containerColor = LocalHaltColors.current.outside,
+      contentColor = LocalHaltColors.current.onOutside,
+      disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+      disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    modifier = modifier.heightIn(min = 54.dp),
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(stringResource(R.string.banner_emergency), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+      if (coolingDown) {
+        Text(
+          stringResource(R.string.banner_emergency_left, Format.duration(LocalContext.current, em.cooldownLeftMs)),
+          style = MaterialTheme.typography.bodySmall,
+        )
+      }
+    }
+  }
+}
+
+/** The unblock was already asked for: how long it still waits, its window, and the way to cancel it. */
+@Composable
+private fun UnblockWaiting(waiting: Pause, unblock: UnblockBannerAction) {
+  val context = LocalContext.current
+  val halt = LocalHaltColors.current
+  var left by remember(waiting.startsAt) { mutableLongStateOf(waiting.startsAt - unblock.now()) }
+  LaunchedEffect(waiting.startsAt) {
+    while (left > 0) {
+      delay(left.coerceAtMost(1_000L))
+      left = waiting.startsAt - unblock.now()
+    }
+  }
+  Notice(
+    icon = Icons.Rounded.HourglassTop,
+    title = stringResource(R.string.unblocks_in, Format.countdown(context, left)),
+    text = stringResource(R.string.time_range, Format.dateTime(context, waiting.startsAt), Format.dateTime(context, waiting.endsAt)),
+    tone = IconTone(halt.waiting, halt.onWaiting),
+    trailing = { TextButton(onClick = unblock.onCancel) { Text(stringResource(R.string.cancel)) } },
   )
 }
 

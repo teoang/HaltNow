@@ -124,7 +124,7 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
 
-enum class PickMode { BLOCK, LIMIT }
+enum class PickMode { BLOCK, LIMIT, ALLOW }
 
 @StringRes
 fun AppCategory.title(): Int = when (this) {
@@ -367,7 +367,13 @@ fun AppPicker(
   }
 
   val low = isSideways()
-  val title = stringResource(if (mode == PickMode.BLOCK) R.string.picker_block_title else R.string.picker_limit_title)
+  val title = stringResource(
+    when (mode) {
+      PickMode.BLOCK -> R.string.picker_block_title
+      PickMode.LIMIT -> R.string.picker_limit_title
+      PickMode.ALLOW -> R.string.picker_allow_title
+    },
+  )
   val save = @Composable { modifier: Modifier -> BigButton(stringResource(if (needsNext(sel)) R.string.next else R.string.save), { onDone(sel) }, modifier) }
   val search = @Composable { modifier: Modifier, hint: String ->
     TextField(

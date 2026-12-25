@@ -21,6 +21,7 @@ import io.github.teoang.haltnow.guard.AndroidDumbphoneVibrator
 import io.github.teoang.haltnow.guard.CrashRestart
 import io.github.teoang.haltnow.guard.DumbphoneCountdown
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
+import io.github.teoang.haltnow.guard.DumbphoneShortcuts
 import io.github.teoang.haltnow.guard.EdgeAlarm
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.Vocabulary
@@ -66,7 +67,8 @@ class HaltNowApp : Application() {
       isActive = { repository.state.value.activeQuickBlock(repository.now()) != null },
       onActivate = { minutes ->
         val now = repository.now()
-        val change = SetQuickBlockEnd(now + minutes * 60_000L, installedApps.quickBlockAllowlist())
+        val allow = repository.state.value.settings.dumbphone.allowedApps ?: installedApps.quickBlockAllowlist()
+        val change = SetQuickBlockEnd(now + minutes * 60_000L, allow)
         val queued = repository.submit(listOf(change))
         Telemetry.changes(listOf(change), queued.size)
         DumbphoneLiveUpdate.sync(this, repository.state.value, repository.now())
@@ -83,6 +85,11 @@ class HaltNowApp : Application() {
     UnlockGate({ getSystemService(UserManager::class.java).isUserUnlocked }, ::onUserUnlocked).run {
       scope.launch {
         repository.state.map { it.settings.analytics }.distinctUntilChanged().collect { Telemetry.apply(this@HaltNowApp, it) }
+      }
+      scope.launch {
+        repository.state.map { it.settings.dumbphone.durations }.distinctUntilChanged().collect {
+          DumbphoneShortcuts.sync(this@HaltNowApp, it)
+        }
       }
       // Saves the past days Android still has usage events for (Statistics).
       scope.launch(Dispatchers.IO) {

@@ -56,7 +56,7 @@ object ZenRules {
   fun sync(context: Context, state: AppState, c: Conditions) {
     val nm = context.getSystemService(NotificationManager::class.java)
     val ours = nm.automaticZenRules
-    val wanted = DndRules.wanted(state, c)
+    val wanted = DndRules.wanted(state, c, context.getString(R.string.quick_block_title))
     for (id in DndRules.stale(ours.mapValues { profileOf(it.value) }, wanted)) {
       nm.removeAutomaticZenRule(id)
       sent.remove(id)
@@ -78,8 +78,16 @@ object ZenRules {
       }
       val rule = nm.getAutomaticZenRule(id) ?: continue
       val ruleOn = nm.getAutomaticZenRuleState(id) == Condition.STATE_TRUE
+      val dumbphone = w.profileId == DndRules.DUMBPHONE_ID
       for (on in DndRules.toSend(w, sent[id], ruleOn)) {
-        val summary = context.getString(if (on) R.string.dnd_rule_on else R.string.dnd_rule_off)
+        val summary = context.getString(
+          when {
+            dumbphone && on -> R.string.dumbphone_dnd_rule_on
+            dumbphone -> R.string.dumbphone_dnd_rule_off
+            on -> R.string.dnd_rule_on
+            else -> R.string.dnd_rule_off
+          },
+        )
         nm.setAutomaticZenRuleState(id, Condition(rule.conditionId, summary, if (on) Condition.STATE_TRUE else Condition.STATE_FALSE))
         sent[id] = on
       }
@@ -95,7 +103,9 @@ object ZenRules {
         if (on(w.settings, DndKey.ALLOW_ALL_NOTIFICATIONS)) NotificationManager.INTERRUPTION_FILTER_ALL
         else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
       )
-      .setTriggerDescription(context.getString(R.string.dnd_rule_trigger))
+      .setTriggerDescription(
+        context.getString(if (w.profileId == DndRules.DUMBPHONE_ID) R.string.dumbphone_dnd_rule_trigger else R.string.dnd_rule_trigger),
+      )
       .setIconResId(R.drawable.ic_stat_haltnow)
       .setDeviceEffects(effects(w.settings))
       .build()

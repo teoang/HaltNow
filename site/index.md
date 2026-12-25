@@ -44,7 +44,7 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 
 ### Peace and quiet
 
-- **Dumbphone mode**: Only calls, messages and maps, from 15 minutes to 3 hours. You can start it from the app icon.
+- **Dumbphone mode**: Blocks everything except the apps you pick (calls, messages and maps by default), with your own durations, notification hiding, playback pause and Do Not Disturb. You can start it from the app icon.
 - **Hide notifications**: Those of blocked apps disappear, and come back when the profile stops blocking.
 - **Pause playback**: Stops audio and video that blocked apps play in the background.
 - **Do Not Disturb**: Each profile has its own: who can reach you, and display settings like grayscale.

@@ -14,6 +14,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +27,8 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.teoang.haltnow.ui.components.LocalHaptics
+import io.github.teoang.haltnow.ui.components.LocalWindowType
 
 /**
  * One full-screen accessibility overlay with Compose content. It covers the whole screen,
@@ -118,7 +121,13 @@ class OverlayHost(private val service: AccessibilityService) {
     h.setViewTreeLifecycleOwner(o)
     h.setViewTreeSavedStateRegistryOwner(o)
     val v = ComposeView(service).apply {
-      setContent { content?.invoke() }
+      setContent {
+        CompositionLocalProvider(
+          // Sheets and dialogs of a banner open over it, in windows of the same kind.
+          LocalWindowType provides WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+          LocalHaptics provides ::haptic,
+        ) { content?.invoke() }
+      }
     }
     try {
       h.addView(

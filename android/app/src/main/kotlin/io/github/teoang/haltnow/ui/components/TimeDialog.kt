@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import io.github.teoang.haltnow.R
 
 /** Picks a time of the day, in minutes from midnight. [allowed] says which ones [confirm] accepts. */
@@ -54,7 +53,7 @@ fun TimeDialog(
   val wide = window.width > window.height
   if (wide && window.width >= WIDE_WIDTH + 32.dp) {
     // Android's dialog is too narrow for the time and the clock side by side.
-    BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    BasicAlertDialog(onDismissRequest = onDismiss, properties = dialogProperties(usePlatformDefaultWidth = false)) {
       WideTime(state, title, done, dismiss)
     }
   } else {
@@ -65,6 +64,7 @@ fun TimeDialog(
       text = { if (wide) TimeInput(state) else TimePicker(state, layoutType = TimePickerLayoutType.Vertical) },
       confirmButton = done,
       dismissButton = dismiss,
+      properties = dialogProperties(),
     )
   }
 }

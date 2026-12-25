@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.DndRules
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.ZenRules
 import io.github.teoang.haltnow.telemetry.Telemetry
@@ -55,6 +56,7 @@ import io.github.teoang.haltnow.ui.about.AboutScreen
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.screenBackground
 import io.github.teoang.haltnow.ui.components.strongestHaptic
+import io.github.teoang.haltnow.ui.home.DumbphoneScreen
 import io.github.teoang.haltnow.ui.home.HomeScreen
 import io.github.teoang.haltnow.ui.navOnSide
 import io.github.teoang.haltnow.ui.onboarding.AccessibilityRequiredScreen
@@ -240,6 +242,7 @@ class MainActivity : ComponentActivity() {
                           },
                           onCancel = back,
                         )
+                        is Screen.Dumbphone -> DumbphoneScreen(vm, back, openDnd = screen.openDnd)
                         is Screen.Profile -> ProfileScreen(
                           vm,
                           screen.id,
@@ -282,6 +285,7 @@ class MainActivity : ComponentActivity() {
     Screen.About -> "About"
     is Screen.SettingsSub -> "Settings/" + s.page.name
     Screen.NewProfile -> "NewProfile"
+    is Screen.Dumbphone -> "Dumbphone"
     is Screen.Profile -> "Profile"
   }
 
@@ -311,11 +315,16 @@ class MainActivity : ComponentActivity() {
     startDumbphone(intent)
   }
 
-  /** Tapping a profile's Do Not Disturb rule in Android's settings opens that profile (#52). */
-  private fun ruleProfile(intent: Intent?): String? {
+  /** Tapping a profile's or Dumbphone mode's Do Not Disturb rule in Android's settings opens it (#52). */
+  private fun ruleScreen(intent: Intent?): Screen? {
     val ruleId = intent?.getStringExtra(android.app.NotificationManager.EXTRA_AUTOMATIC_RULE_ID) ?: return null
     val rule = runCatching { getSystemService(android.app.NotificationManager::class.java).getAutomaticZenRule(ruleId) }.getOrNull() ?: return null
-    return ZenRules.profileOf(rule)?.takeIf { vm.state.value.profile(it) != null }
+    val id = ZenRules.profileOf(rule) ?: return null
+    return when {
+      id == DndRules.DUMBPHONE_ID -> Screen.Dumbphone(openDnd = true)
+      vm.state.value.profile(id) != null -> Screen.Profile(id)
+      else -> null
+    }
   }
 
   /** Opens [s] on top of the stack; Home goes back to the root instead. */
@@ -346,7 +355,7 @@ class MainActivity : ComponentActivity() {
     vm.startQuickBlock(minutes)
   }
 
-  private fun screenFor(intent: Intent?): Screen? = ruleProfile(intent)?.let { Screen.Profile(it) } ?: when (intent?.getStringExtra(EXTRA_OPEN)) {
+  private fun screenFor(intent: Intent?): Screen? = ruleScreen(intent) ?: when (intent?.getStringExtra(EXTRA_OPEN)) {
     // Home shows the update card with its Update button.
     OPEN_UPDATE -> Screen.Home
     OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { id ->

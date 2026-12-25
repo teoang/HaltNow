@@ -64,7 +64,7 @@ class RestoreBackupStatusTest {
     }
 
     compose.onNodeWithText("Restore a backup").performScrollTo()
-    compose.onNodeWithText("Locked for ", substring = true).assertExists()
+    compose.onNodeWithText("Restores in ", substring = true).assertExists()
     compose.onNodeWithText("Cancel").performScrollTo().performClick()
     compose.waitForIdle()
 

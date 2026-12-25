@@ -14,6 +14,22 @@ const val EMERGENCY_MIN_COOLDOWN_HOURS = 1
 const val EMERGENCY_DEFAULT_COOLDOWN_HOURS = 12
 const val EMERGENCY_MAX_COOLDOWN_HOURS = 24
 
+val DUMBPHONE_DEFAULT_DURATIONS = listOf(15, 30, 60, 180)
+const val DUMBPHONE_MIN_MINUTES = 5
+const val DUMBPHONE_MAX_MINUTES = MINUTES_PER_DAY
+val DUMBPHONE_OPTIONS = listOf(
+  ProfileOption.HIDE_NOTIFICATIONS,
+  ProfileOption.DO_NOT_DISTURB,
+  ProfileOption.PAUSE_PLAYBACK,
+)
+/** Display settings enabled by default for Dumbphone mode's Do Not Disturb. */
+val DUMBPHONE_DEFAULT_DND = mapOf(
+  DndKey.GRAYSCALE to 1,
+  DndKey.KEEP_SCREEN_DARK to 1,
+  DndKey.DIM_WALLPAPER to 1,
+  DndKey.DARK_THEME to 1,
+)
+
 /** Different places in all the profiles together: Google watches at most 100 geofences per app. */
 const val MAX_PLACES = 100
 
@@ -225,6 +241,55 @@ data class QuickBlock(
 )
 
 /**
+ * User configuration for Dumbphone mode.
+ *
+ * [allowedApps] is null until customized, in which case the platform defaults (messages and maps)
+ * apply; always-allowed system apps (such as the dialer) remain available regardless.
+ */
+@Serializable
+data class DumbphoneSettings(
+  val allowedApps: Set<String>? = null,
+  val durations: List<Int> = DUMBPHONE_DEFAULT_DURATIONS,
+  val hideNotifications: Boolean = true,
+  val doNotDisturb: Boolean = true,
+  val pausePlayback: Boolean = true,
+  @Serializable(with = DndSettingsSerializer::class)
+  val dndSettings: Map<DndKey, Int> = DUMBPHONE_DEFAULT_DND,
+) {
+  fun dnd(k: DndKey): Int = dndSettings[k] ?: k.default
+
+  fun withDnd(k: DndKey, value: Int): DumbphoneSettings =
+    copy(dndSettings = if (value == k.default) dndSettings - k else dndSettings + (k to value))
+
+  fun allDnd(): Map<DndKey, Int> = DndKey.entries.associateWith { dnd(it) }
+
+  fun get(o: ProfileOption): Boolean = when (o) {
+    ProfileOption.HIDE_NOTIFICATIONS -> hideNotifications
+    ProfileOption.DO_NOT_DISTURB -> doNotDisturb
+    ProfileOption.PAUSE_PLAYBACK -> pausePlayback
+    else -> false
+  }
+
+  fun with(o: ProfileOption, on: Boolean): DumbphoneSettings = when (o) {
+    ProfileOption.HIDE_NOTIFICATIONS -> copy(hideNotifications = on)
+    // Mode settings only exist while the option is on: turning it off drops them (#66);
+    // turning it back on restores Dumbphone mode's default display settings.
+    ProfileOption.DO_NOT_DISTURB -> copy(
+      doNotDisturb = on,
+      dndSettings = when {
+        !on -> emptyMap()
+        doNotDisturb -> dndSettings
+        else -> DUMBPHONE_DEFAULT_DND
+      },
+    )
+    ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
+    else -> this
+  }
+
+  val needsNotificationAccess: Boolean get() = hideNotifications || doNotDisturb || pausePlayback
+}
+
+/**
  * A period when profiles stop blocking: every profile (Vacation Mode, [Settings.vacation]) or
  * one ([Profile.pause]). The same rules for both, including the Time Delay ([loosens]).
  */
@@ -247,6 +312,26 @@ data class Pause(val startsAt: Long, val endsAt: Long) {
       return new.endsAt > current.endsAt || new.startsAt < current.startsAt
     }
   }
+}
+
+/**
+ * What can be unblocked on its own, whichever profiles block it: an app, a website entry (which
+ * covers what [Sites.covers] says) or a section inside an app. Written as one key, so it is also
+ * the field of its waiting change.
+ */
+object UnblockTarget {
+  private const val APP = "app/"
+  private const val SITE = "site/"
+  private const val SECTION = "section/"
+
+  fun app(packageName: String) = APP + packageName
+  fun site(entry: String) = SITE + entry
+  fun section(kind: BlockReason.Kind) = SECTION + kind.name
+
+  fun appOf(target: String): String? = target.takeIf { it.startsWith(APP) }?.removePrefix(APP)
+  fun siteOf(target: String): String? = target.takeIf { it.startsWith(SITE) }?.removePrefix(SITE)
+  fun sectionOf(target: String): BlockReason.Kind? =
+    target.takeIf { it.startsWith(SECTION) }?.removePrefix(SECTION)?.let { name -> BlockReason.Kind.entries.find { it.name == name } }
 }
 
 /**
@@ -280,6 +365,8 @@ data class Settings(
   val updateApproved: Boolean = false,
   /** Advanced: skip the 5-second pre-start countdown before Dumbphone mode activates (#75). */
   val skipDumbphoneCountdown: Boolean = false,
+  /** User customization for Dumbphone mode (allowed apps, durations, options and DND). */
+  val dumbphone: DumbphoneSettings = DumbphoneSettings(),
   /** Advanced: Emergency Mode lets the user briefly suspend all blocks from the block banner (#77). */
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
@@ -302,7 +389,30 @@ data class AppState(
   val quickBlock: QuickBlock? = null,
   val emergency: EmergencySession? = null,
   val pending: List<PendingChange> = emptyList(),
+  /** When each [UnblockTarget] is unblocked: no profile blocks it meanwhile. */
+  val unblocked: Map<String, Pause> = emptyMap(),
 ) {
+  fun isUnblocked(target: String, now: Long): Boolean = unblocked[target]?.covers(now) == true
+
+  /** The effective window of an unblock of [target] that waits for the Time Delay, or for its own start. */
+  fun unblockWaiting(target: String, now: Long): Pause? {
+    val waiting = pendingOn(FieldKeys.unblock(target))
+    val pause = (waiting?.change as? SetUnblock)?.pause
+    if (waiting != null && pause != null) {
+      val start = maxOf(waiting.appliesAt, pause.startsAt)
+      return if (start < pause.endsAt) Pause(start, pause.endsAt) else null
+    }
+    return unblocked[target]?.takeIf { it.startsAt > now }
+  }
+
+  /** When an unblock of [target] that waits for the Time Delay, or for its own start, begins. */
+  fun unblockStart(target: String, now: Long): Long? = unblockWaiting(target, now)?.startsAt
+
+  /** Unblocking a site opens all of it; unblocking a link only the pages under it. */
+  fun isSiteUnblocked(address: Sites.Address, now: Long): Boolean = unblocked.any { (target, pause) ->
+    pause.covers(now) && UnblockTarget.siteOf(target)?.let { Sites.covers(it, address) } == true
+  }
+
   fun profile(id: String): Profile? = profiles.firstOrNull { it.id == id }
 
   fun pendingFor(profileId: String): List<PendingChange> =

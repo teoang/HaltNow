@@ -52,9 +52,23 @@ class PermissionsTest {
     assertEquals(listOf(Permission.NOTIFICATIONS), Permissions.missing(ok.copy(notifications = false), state()))
   }
 
-  @Test fun `notification access is needed only by profiles that use it`() {
+  @Test fun `notification access is needed only when profiles or Dumbphone mode use it`() {
     val none = ok.copy(notificationAccess = false)
-    assertEquals(emptyList<Permission>(), Permissions.missing(none, state(options = ProfileOptions())))
+    val dumbphoneOff = state(options = ProfileOptions()).let {
+      it.copy(
+        settings = it.settings.copy(
+          dumbphone = DumbphoneSettings(
+            hideNotifications = false,
+            doNotDisturb = false,
+            pausePlayback = false,
+            dndSettings = emptyMap(),
+          ),
+        ),
+      )
+    }
+    assertEquals(emptyList<Permission>(), Permissions.missing(none, dumbphoneOff))
+    val dumbphoneDefault = state(options = ProfileOptions())
+    assertEquals(listOf(Permission.NOTIFICATION_ACCESS), Permissions.missing(none, dumbphoneDefault))
   }
 
   @Test fun `location page is free until Allow all the time`() {

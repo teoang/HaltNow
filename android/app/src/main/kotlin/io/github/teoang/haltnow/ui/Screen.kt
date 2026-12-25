@@ -22,6 +22,10 @@ import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetDnd
+import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneDnd
+import io.github.teoang.haltnow.core.SetDumbphoneDurations
+import io.github.teoang.haltnow.core.SetDumbphoneOption
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
 import io.github.teoang.haltnow.core.SetEmergencyDuration
 import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
@@ -40,6 +44,7 @@ import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.SetWindows
@@ -111,11 +116,13 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     is SetPreventBypasses -> Screen.Settings(SettingsHighlight.PREVENT_BYPASSES)
     is SetVacation -> Screen.Settings(SettingsHighlight.VACATION)
     is SetEmergencyModeEnabled, is SetEmergencyDuration, is SetEmergencyCooldown -> Screen.Settings(SettingsHighlight.EMERGENCY)
-    is SetTheme, is SetMascot, is SetDayStart, is SetSkipDumbphoneCountdown -> Screen.Settings(SettingsHighlight.GENERAL)
+    is SetTheme, is SetMascot, is SetDayStart -> Screen.Settings(SettingsHighlight.GENERAL)
+    is SetSkipDumbphoneCountdown, is SetDumbphoneAllowedApps, is SetDumbphoneDurations, is SetDumbphoneOption -> Screen.Dumbphone()
+    is SetDumbphoneDnd -> Screen.Dumbphone(openDnd = true)
     is SetLessPreciseLocation, is SetAnalytics -> Screen.Settings(SettingsHighlight.PRIVACY)
     is SetUpdatesWait, is ApproveUpdate -> Screen.Settings(SettingsHighlight.UPDATES)
     is RestoreBackup -> Screen.Settings(SettingsHighlight.BACKUP)
-    is SetQuickBlockEnd -> Screen.Home
+    is SetQuickBlockEnd, is SetUnblock -> Screen.Home
     is EditPlace -> state.profiles.firstOrNull { p -> p.places.any { it.identity() == change.placeIdentity } }
       ?.let { Screen.Profile(it.id, ProfileHighlight.PLACE) }
     else -> null
@@ -131,6 +138,7 @@ sealed interface Screen {
   /** A subpage of Settings, opened from its main list. */
   data class SettingsSub(val page: SettingsPage) : Screen
   data object NewProfile : Screen
+  data class Dumbphone(val openDnd: Boolean = false) : Screen
   data class Profile(
     val id: String,
     val highlight: ProfileHighlight? = null,
@@ -150,6 +158,8 @@ sealed interface Screen {
     private const val PROFILE = "profile:"
     private const val SETTINGS_PREFIX = "settings:"
     private const val SETTINGS_PAGE = "settings_page:"
+    private const val DUMBPHONE = "dumbphone"
+    private const val DUMBPHONE_DND = "dumbphone:dnd"
 
     /** A stable name for [s]: saved back stack entries and per-screen saved state (#48). */
     fun encode(s: Screen): String = when (s) {
@@ -160,6 +170,7 @@ sealed interface Screen {
       About -> "about"
       is SettingsSub -> SETTINGS_PAGE + s.page.name
       NewProfile -> "new_profile"
+      is Dumbphone -> if (s.openDnd) DUMBPHONE_DND else DUMBPHONE
       is Profile -> when {
         s.highlightReason != null -> "$PROFILE${s.id}:r:${s.highlightReason.name}"
         s.highlight != null -> "$PROFILE${s.id}:s:${s.highlight.name}"
@@ -196,6 +207,8 @@ sealed interface Screen {
         "settings" -> Settings()
         "about" -> About
         "new_profile" -> NewProfile
+        DUMBPHONE -> Dumbphone()
+        DUMBPHONE_DND -> Dumbphone(openDnd = true)
         else -> null
       }
     }

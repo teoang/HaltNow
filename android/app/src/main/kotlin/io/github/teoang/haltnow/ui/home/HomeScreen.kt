@@ -38,9 +38,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Warning
@@ -55,6 +57,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -100,6 +103,7 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.DUMBPHONE_DEFAULT_DURATIONS
 import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
@@ -110,6 +114,7 @@ import io.github.teoang.haltnow.core.QuickBlock
 import io.github.teoang.haltnow.core.Schedule
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.guard.DumbphoneCountdown.Companion.COUNTDOWN_SECONDS
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
@@ -257,6 +262,9 @@ fun HomeScreen(
     if (state.pending.isNotEmpty()) add("waiting" to { WaitingCard(state, onClick = { navigate(Screen.Waiting) }) })
     if (state.settings.delaySeconds == 0L) add("setup" to { NoDelayCard(onSetDelay = { navigate(Screen.Settings(SettingsHighlight.DELAY)) }) })
     if (emergency) add("emergency" to { EmergencyCard(state, now, onClick = { navigate(Screen.Settings(SettingsHighlight.EMERGENCY)) }) })
+    state.unblocked.filterValues { it.isSet(now) }.forEach { (target, pause) ->
+      add("unblocked/$target" to { UnblockedCard(target, pause, now, vm::label, onBlock = { vm.submit(SetUnblock(target, null)) }) })
+    }
     if (vacation) add("vacation" to { VacationCard(state, onClick = { navigate(Screen.Settings(SettingsHighlight.VACATION)) }) })
   }
 
@@ -344,7 +352,7 @@ fun HomeScreen(
       }
       if (notices.isNotEmpty()) item("notices", span = wholeRow) { NoticePanel(notices) }
       // Always above the profiles, so it stays in reach however many there are.
-      item("quick", span = wholeRow) { Box(Modifier.padding(bottom = 6.dp)) { QuickBlockCard(vm, state, now) } }
+      item("quick", span = wholeRow) { Box(Modifier.padding(bottom = 6.dp)) { QuickBlockCard(vm, state, now, onCustomize = { navigate(Screen.Dumbphone()) }) } }
       if (state.profiles.isEmpty()) {
         item("empty", span = wholeRow) { EmptyProfiles(state.settings.mascot) }
       } else {
@@ -647,8 +655,27 @@ private fun summary(context: Context, p: Profile): Triple<String, String, String
 }
 
 @Composable
-private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
+private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long, onCustomize: () -> Unit) {
   val countdown by vm.dumbphoneCountdown.collectAsStateWithLifecycle()
+  val apps by vm.apps.collectAsStateWithLifecycle()
+  val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val d = state.settings.dumbphone
+  val allowedLabels = remember(d.allowedApps, apps, alwaysAllowed) {
+    d.allowedApps?.let { custom ->
+      (custom - alwaysAllowed)
+        .map { pkg -> apps.firstOrNull { it.packageName == pkg }?.label ?: vm.label(pkg) }
+        .sortedBy { it.lowercase() }
+    }
+  }
+  val subtitle = when {
+    allowedLabels == null -> null
+    allowedLabels.isEmpty() -> stringResource(R.string.quick_block_subtitle_none)
+    else -> stringResource(
+      R.string.quick_block_subtitle_apps,
+      Format.list(context, listOf(stringResource(R.string.quick_block_calls)) + allowedLabels),
+    )
+  }
   QuickBlockCardContent(
     active = state.activeQuickBlock(now),
     countdown = countdown,
@@ -658,6 +685,9 @@ private fun QuickBlockCard(vm: MainViewModel, state: AppState, now: Long) {
     onExtend = { vm.extendQuickBlock(15) },
     onStop = vm::stopQuickBlock,
     onCancelCountdown = vm::cancelQuickBlockCountdown,
+    durations = d.durations,
+    subtitle = subtitle,
+    onCustomize = onCustomize,
     fieldStatus = { FieldStatus(vm, FieldKeys.QUICK_BLOCK_END, Modifier.padding(top = 8.dp), color = LocalContentColor.current) },
   )
 }
@@ -672,6 +702,9 @@ internal fun QuickBlockCardContent(
   onExtend: () -> Unit,
   onStop: () -> Unit,
   onCancelCountdown: () -> Unit,
+  durations: List<Int> = DUMBPHONE_DEFAULT_DURATIONS,
+  subtitle: String? = null,
+  onCustomize: (() -> Unit)? = null,
   fieldStatus: @Composable () -> Unit = {},
 ) {
   val context = LocalContext.current
@@ -730,11 +763,21 @@ internal fun QuickBlockCardContent(
             }
             Column(Modifier.weight(1f)) {
               // No end time: the ring already counts down to it.
-              Text(
-                stringResource(R.string.quick_block_active),
-                style = MaterialTheme.typography.titleLarge,
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(bottom = 10.dp),
-              )
+              ) {
+                Text(
+                  stringResource(R.string.quick_block_active),
+                  style = MaterialTheme.typography.titleLarge,
+                  modifier = Modifier.weight(1f),
+                )
+                if (onCustomize != null) {
+                  IconButton(onClick = onCustomize, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Tune, stringResource(R.string.quick_block_customize), tint = content)
+                  }
+                }
+              }
               FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                   onClick = onExtend,
@@ -751,15 +794,20 @@ internal fun QuickBlockCardContent(
         else -> {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(DumbphoneIcon, null)
-            Text(stringResource(R.string.quick_block_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.quick_block_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (onCustomize != null) {
+              IconButton(onClick = onCustomize, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Tune, stringResource(R.string.quick_block_customize), tint = content)
+              }
+            }
           }
           Text(
-            stringResource(R.string.quick_block_subtitle),
+            subtitle ?: stringResource(R.string.quick_block_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = own.detail,
             modifier = Modifier.padding(top = 3.dp, bottom = 12.dp),
           )
-          QuickBlockDurations(onStart)
+          QuickBlockDurations(durations, onStart)
         }
       }
     }
@@ -781,11 +829,10 @@ private fun QuickBlockCancelButton(text: String, onClick: () -> Unit, enabled: B
 
 /** The quick block lengths, in minutes. One row at any width or font size: the buttons share it equally. */
 @Composable
-internal fun QuickBlockDurations(onStart: (Int) -> Unit) {
+internal fun QuickBlockDurations(lengths: List<Int> = DUMBPHONE_DEFAULT_DURATIONS, onStart: (Int) -> Unit) {
   val context = LocalContext.current
   val own = LocalHaltColors.current.dumbphone
   Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-    val lengths = listOf(15, 30, 60, 180)
     lengths.forEachIndexed { i, m ->
       val start = if (i == 0) 24.dp else 8.dp
       val end = if (i == lengths.lastIndex) 24.dp else 8.dp
@@ -854,6 +901,21 @@ private fun EmergencyCard(state: AppState, now: Long, onClick: () -> Unit) {
     text = stringResource(R.string.emergency_remaining, Format.duration(LocalContext.current, left)),
     tone = LocalHaltColors.current.icons.danger,
     onClick = onClick,
+  )
+}
+
+/** One thing unblocked from the block screen: until when, and the way to block it again at once. */
+@Composable
+private fun UnblockedCard(target: String, pause: Pause, now: Long, label: (String) -> String, onBlock: () -> Unit) {
+  val context = LocalContext.current
+  val running = pause.covers(now)
+  Notice(
+    icon = Icons.Rounded.LockOpen,
+    title = ChangeText.unblockName(context, target, label),
+    text = if (running) stringResource(R.string.unblocked_until, Format.dateTime(context, pause.endsAt))
+    else stringResource(R.string.unblock_scheduled, Format.dateTime(context, pause.startsAt)),
+    tone = LocalHaltColors.current.icons.other,
+    trailing = { TextButton(onClick = onBlock) { Text(stringResource(if (running) R.string.block_now else R.string.cancel)) } },
   )
 }
 

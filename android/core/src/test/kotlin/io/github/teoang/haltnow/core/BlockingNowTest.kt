@@ -84,6 +84,16 @@ class BlockingNowTest {
     assertTrue(now(5 * MINUTE_MS - 1) != now(5 * MINUTE_MS))
   }
 
+  @Test fun `an unblock starting or ending changes what is blocked now`() {
+    val lunch = Pause(at("${day}T11:00"), at("${day}T12:00"))
+    val s = strict(work()).copy(unblocked = mapOf(UnblockTarget.app(insta) to lunch))
+    val before = BlockingNow.of(s, cond("${day}T10:59"))
+    val during = BlockingNow.of(s, cond("${day}T11:00"))
+    val after = BlockingNow.of(s, cond("${day}T12:00"))
+    assertTrue(before != during)
+    assertTrue(during != after)
+  }
+
   @Test fun `the next check comes exactly when the first limit of an app on screen runs out`() {
     val s = strict(
       work().copy(

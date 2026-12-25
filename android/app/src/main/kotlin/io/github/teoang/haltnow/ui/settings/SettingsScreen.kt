@@ -98,7 +98,6 @@ import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetPreventBypasses
-import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
@@ -113,7 +112,6 @@ import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
 import io.github.teoang.haltnow.ui.components.DelayPicker
-import io.github.teoang.haltnow.ui.components.DumbphoneIcon
 import io.github.teoang.haltnow.ui.components.FieldShape
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
@@ -461,7 +459,7 @@ private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
 internal val SettingsPage.fields: Set<String>
   get() = when (this) {
     SettingsPage.EMERGENCY -> setOf(FieldKeys.EMERGENCY_ENABLED, FieldKeys.EMERGENCY_DURATION, FieldKeys.EMERGENCY_COOLDOWN)
-    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START, FieldKeys.SKIP_DUMBPHONE_COUNTDOWN)
+    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START)
     SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
     SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
     SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
@@ -633,16 +631,6 @@ private fun GeneralPage(vm: MainViewModel) {
       enabled = state.pendingOn(FieldKeys.DAY_START) == null,
     )
     GroupStatus { FieldStatus(vm, FieldKeys.DAY_START) }
-  }
-  SectionHeader(stringResource(R.string.section_dumbphone))
-  Group {
-    SwitchSettingRow(
-      title = stringResource(R.string.setting_skip_dumbphone_countdown),
-      subtitle = stringResource(R.string.skip_dumbphone_countdown_desc),
-      icon = DumbphoneIcon,
-      checked = s.skipDumbphoneCountdown,
-      onCheckedChange = { vm.submit(SetSkipDumbphoneCountdown(it)) },
-    )
   }
   if (dayStartDialog) {
     TimeDialog(

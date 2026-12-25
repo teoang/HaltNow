@@ -1,6 +1,8 @@
 package io.github.teoang.haltnow.guard
 
 import android.content.res.Configuration
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.Pause
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -122,7 +125,43 @@ class BlockScreenTest {
         ),
       )
     }
-    compose.onNodeWithText("Emergency mode · 2 h left").assertIsNotEnabled()
+    compose.onNodeWithText("2 h left").assertIsNotEnabled()
     assertEquals(0, activated)
+  }
+
+  @Test fun `a blocked banner offers Unblock, and once asked for the way to give it up`() {
+    var closed = 0
+    var cancelled = 0
+    var unblocked = 0
+    val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"))
+    var action by mutableStateOf(
+      UnblockBannerAction(now = { 0L }, onCancel = { cancelled++ }, onUnblocked = { unblocked++ }) { dismiss ->
+        TextButton(dismiss) { Text("Done") }
+      },
+    )
+    compose.mainClock.autoAdvance = false
+    compose.setContent { BannerScreen(b, onClose = { closed++ }, onOpenProfile = {}, autoConfirmSeconds = 5, unblock = action) }
+    compose.mainClock.advanceTimeBy(1_000)
+    compose.onNodeWithText("Unblock").performClick()
+    // Choosing for how long takes its time: the banner doesn't close meanwhile.
+    compose.mainClock.advanceTimeBy(20_000)
+    assertEquals(0, closed)
+    compose.onNodeWithText("Done").performClick()
+    compose.mainClock.advanceTimeBy(100)
+    compose.onNodeWithText("Done").assertDoesNotExist()
+    action = action.copy(waiting = Pause(30_000L, 60_000L))
+    compose.waitForIdle()
+    compose.mainClock.advanceTimeByFrame()
+    compose.onNodeWithText("Unblock").assertDoesNotExist()
+    compose.onNodeWithText("Unblocks in 30 s").assertExists()
+    compose.onNodeWithText("Cancel").performClick()
+    assertEquals(1, cancelled)
+    assertEquals(0, closed)
+    assertEquals(0, unblocked)
+    action = action.copy(waiting = null, unblocked = true)
+    compose.waitForIdle()
+    compose.mainClock.advanceTimeBy(100)
+    assertEquals(1, unblocked)
+    assertEquals(0, closed)
   }
 }

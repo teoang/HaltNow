@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.ui.components
 
 import android.content.Context
+import androidx.annotation.StringRes
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.AppAccess
@@ -9,6 +10,7 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
@@ -17,6 +19,7 @@ import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
+import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.ProfileOption
@@ -31,6 +34,10 @@ import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetDnd
+import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneDnd
+import io.github.teoang.haltnow.core.SetDumbphoneDurations
+import io.github.teoang.haltnow.core.SetDumbphoneOption
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
 import io.github.teoang.haltnow.core.SetEmergencyDuration
 import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
@@ -49,36 +56,71 @@ import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UpdateHandled
 import io.github.teoang.haltnow.ui.profile.title
 
-/** A change as the user reads it: what it touches, and the value it changes to. */
-data class ChangeLine(val item: String, val newValue: String)
+/**
+ * A waiting change as the user reads it:
+ * - [item]: what it touches (title in Waiting changes).
+ * - [detail]: optional subtitle (e.g. `"→ 10 s"`, `"→ Allowed"`, `"Until 5:01 PM"`), null when
+ *   the countdown pill already says everything (e.g. `"Stops in 28 s"`, `"Turns off in 28 s"`).
+ * - [countdownRes]: format string taking the remaining time (`%1$s`).
+ */
+data class ChangeLine(
+  val item: String,
+  val detail: String? = null,
+  @StringRes val countdownRes: Int = R.string.change_applies_in,
+)
 
 object ChangeText {
 
-  fun describe(context: Context, change: Change, state: AppState, appLabel: (String) -> String): ChangeLine {
+  fun describe(
+    context: Context,
+    change: Change,
+    state: AppState,
+    appLabel: (String) -> String,
+    appliesAt: Long? = null,
+    includeScope: Boolean = true,
+  ): ChangeLine {
     fun s(id: Int, vararg args: Any) = context.getString(id, *args)
     val profile = change.profileId?.let { state.profile(it)?.name } ?: ""
-    fun inProfile(item: String) = if (profile.isEmpty()) item else s(R.string.change_in_profile, profile, item)
-    fun onOff(on: Boolean) = s(if (on) R.string.value_on else R.string.value_off)
+    fun inProfile(item: String) =
+      if (!includeScope || profile.isEmpty()) item else s(R.string.change_in_profile, profile, item)
+    fun inDumbphone(item: String) =
+      if (!includeScope) item else s(R.string.change_in_profile, s(R.string.quick_block_title), item)
+    fun value(item: String, newValue: String) = ChangeLine(item, s(R.string.change_arrow, newValue))
+    fun toggle(item: String, on: Boolean) =
+      ChangeLine(item, countdownRes = if (on) R.string.change_turns_on_in else R.string.change_turns_off_in)
+    fun window(item: String, pause: Pause?, @StringRes immediateRes: Int): ChangeLine {
+      if (pause == null) return toggle(item, false)
+      val immediate = appliesAt != null && pause.startsAt <= appliesAt
+      return if (immediate) {
+        ChangeLine(item, s(R.string.change_until, Format.dateTime(context, pause.endsAt)), immediateRes)
+      } else {
+        ChangeLine(
+          item,
+          s(R.string.time_range, Format.dateTime(context, pause.startsAt), Format.dateTime(context, pause.endsAt)),
+        )
+      }
+    }
     return when (change) {
-      is CreateProfile -> ChangeLine(change.profile.name, s(R.string.value_created))
-      is DeleteProfile -> ChangeLine(profile, s(R.string.value_deleted))
-      is RenameProfile -> ChangeLine(inProfile(s(R.string.field_name)), change.name)
-      is SetEnabled -> ChangeLine(profile, onOff(change.enabled))
-      is SetPause -> ChangeLine(
-        inProfile(s(R.string.profile_pause)),
-        change.pause?.let { s(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt)) }
-          ?: s(R.string.value_off),
+      is CreateProfile -> value(change.profile.name, s(R.string.value_created))
+      is DeleteProfile -> ChangeLine(
+        if (includeScope) profile else s(R.string.delete_profile),
+        countdownRes = R.string.change_deletes_in,
       )
-      is MoveProfile -> ChangeLine(profile, s(R.string.value_position, change.index + 1))
-      is SetOtherApps -> ChangeLine(inProfile(s(R.string.apps_other)), accessText(context, change.access))
-      is SetAppRule -> ChangeLine(
+      is RenameProfile -> value(inProfile(s(R.string.field_name)), change.name)
+      is SetEnabled -> toggle(profile, change.enabled)
+      is SetPause -> window(inProfile(s(R.string.profile_pause)), change.pause, R.string.change_pauses_in)
+      is MoveProfile -> value(profile, s(R.string.value_position, change.index + 1))
+      is SetOtherApps -> value(inProfile(s(R.string.apps_other)), accessText(context, change.access))
+      is SetAppRule -> value(
         inProfile(appLabel(change.packageName)),
         // A rule removed: what the app gets then (its category's, or the one for other apps).
         ruleText(
@@ -87,7 +129,7 @@ object ChangeText {
             ?: AppRule.ALLOWED,
         ),
       )
-      is SetCategoryRule -> ChangeLine(
+      is SetCategoryRule -> value(
         inProfile(AppCategory.of(change.category)?.let { s(it.title()) } ?: change.category),
         change.rule?.let { c ->
           val rule = ruleText(context, c.rule)
@@ -95,59 +137,86 @@ object ChangeText {
           else s(R.string.category_all_but, rule, Format.list(context, c.except.map(appLabel).sorted()))
         } ?: ruleText(context, state.profile(change.profileId)?.otherRule ?: AppRule.ALLOWED),
       )
-      is SetScreenTime -> ChangeLine(
+      is SetScreenTime -> value(
         inProfile(s(R.string.screen_time_title)),
         change.minutes?.let { s(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) } ?: s(R.string.screen_time_none),
       )
-      is SetSiteMode -> ChangeLine(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
-      is SetSite -> ChangeLine(inProfile(change.domain), listedText(context, state, change.profileId, change.listed))
-      is SetAlwaysOn -> ChangeLine(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))
-      is SetDay -> ChangeLine(
+      is SetSiteMode -> value(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
+      is SetSite -> value(inProfile(change.domain), listedText(context, state, change.profileId, change.listed))
+      is SetAlwaysOn -> value(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))
+      is SetDay -> value(
         inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
         s(if (change.included) R.string.value_included else R.string.value_excluded),
       )
-      is SetWindows -> ChangeLine(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
-      is SetEmoji -> ChangeLine(profile, change.emoji ?: "")
-      is SetPlaces -> ChangeLine(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
-      is RenamePlace -> ChangeLine(s(R.string.place_title), change.label)
+      is SetWindows -> value(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
+      is SetEmoji -> value(profile, change.emoji ?: "")
+      is SetPlaces -> value(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
+      is RenamePlace -> value(s(R.string.place_title), change.label)
       is EditPlace -> {
         val copies = state.profiles.flatMap { it.places }.filter { it.identity() == change.placeIdentity }
         val moved = copies.any { it.latitude != change.latitude || it.longitude != change.longitude }
-        ChangeLine(
+        value(
           copies.firstOrNull()?.label ?: s(R.string.place_title),
           s(if (moved) R.string.place_moved else R.string.place_radius, change.radiusMeters),
         )
       }
-      is SetOption -> ChangeLine(inProfile(optionTitle(context, change.option)), onOff(change.on))
-      is SetDnd -> ChangeLine(
-        inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))),
-        onOff(change.value == 1),
+      is SetOption -> toggle(inProfile(optionTitle(context, change.option)), change.on)
+      is SetDnd -> toggle(inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))), change.value == 1)
+      is SetQuickBlockEnd ->
+        if (appliesAt == null || change.endsAt <= appliesAt) {
+          ChangeLine(s(R.string.quick_block_title), countdownRes = R.string.change_stops_in)
+        } else {
+          value(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
+        }
+      is SetDumbphoneAllowedApps -> {
+        val allowed = change.allowed
+        value(
+          inDumbphone(s(R.string.dumbphone_apps_section)),
+          when {
+            allowed == null -> s(R.string.dumbphone_apps_defaults)
+            allowed.isEmpty() -> s(R.string.dumbphone_apps_none)
+            else -> Format.list(context, allowed.map(appLabel).sortedBy { it.lowercase() })
+          },
+        )
+      }
+      is SetDumbphoneDurations -> value(
+        inDumbphone(s(R.string.dumbphone_durations_section)),
+        change.durations.joinToString(", ") { Format.duration(context, it * 60_000L) },
       )
-      is SetQuickBlockEnd -> ChangeLine(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
-      is SetDelay -> ChangeLine(s(R.string.setting_delay), Format.delay(context, change.seconds))
-      is FinishOnboarding -> ChangeLine(s(R.string.app_name), s(R.string.value_on))
-      is SetPreventBypasses -> ChangeLine(s(R.string.setting_prevent_bypasses), onOff(change.on))
-      is SetMascot -> ChangeLine(s(R.string.setting_mascot), mascotText(context, change.mascot))
-      is SetTheme -> ChangeLine(s(R.string.setting_theme), themeText(context, change.theme))
-      is RestoreBackup -> ChangeLine(s(R.string.change_restore), s(R.string.change_restore_value))
-      is SetDayStart -> ChangeLine(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
-      is SetLessPreciseLocation -> ChangeLine(s(R.string.setting_less_precise), onOff(change.on))
-      is SetAnalytics -> ChangeLine(s(R.string.setting_analytics), onOff(change.on))
-      is SetVacation -> ChangeLine(
-        s(R.string.setting_vacation),
-        change.vacation?.let { s(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt)) }
-          ?: s(R.string.value_off),
-      )
-      is SetUpdatesWait -> ChangeLine(s(R.string.setting_updates_wait), onOff(change.on))
-      is SetSkipDumbphoneCountdown -> ChangeLine(s(R.string.setting_skip_dumbphone_countdown), onOff(change.skip))
-      is SetEmergencyModeEnabled -> ChangeLine(s(R.string.setting_emergency_mode), onOff(change.enabled))
-      is SetEmergencyDuration -> ChangeLine(s(R.string.setting_emergency_duration), s(R.string.emergency_duration_value, change.seconds))
-      is SetEmergencyCooldown -> ChangeLine(s(R.string.setting_emergency_cooldown), s(R.string.emergency_cooldown_value, change.hours))
-      is ActivateEmergencyMode -> ChangeLine(s(R.string.setting_emergency_mode), s(R.string.value_on))
-      is ApproveUpdate -> ChangeLine(s(R.string.update_title), s(R.string.value_update_installs))
-      is UpdateHandled -> ChangeLine(s(R.string.update_title), s(R.string.value_off))
+      is SetDumbphoneOption -> toggle(inDumbphone(optionTitle(context, change.option)), change.on)
+      is SetDumbphoneDnd -> toggle(inDumbphone(s(R.string.change_in_dnd, dndTitle(context, change.key))), change.value == 1)
+      is SetDelay -> value(s(R.string.setting_delay), Format.delay(context, change.seconds))
+      is FinishOnboarding -> toggle(s(R.string.app_name), true)
+      is SetPreventBypasses -> toggle(s(R.string.setting_prevent_bypasses), change.on)
+      is SetMascot -> value(s(R.string.setting_mascot), mascotText(context, change.mascot))
+      is SetTheme -> value(s(R.string.setting_theme), themeText(context, change.theme))
+      is RestoreBackup -> ChangeLine(s(R.string.change_restore), countdownRes = R.string.change_restores_in)
+      is SetDayStart -> value(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
+      is SetLessPreciseLocation -> toggle(s(R.string.setting_less_precise), change.on)
+      is SetAnalytics -> toggle(s(R.string.setting_analytics), change.on)
+      is SetVacation -> window(s(R.string.setting_vacation), change.vacation, R.string.change_pauses_in)
+      is SetUnblock -> window(unblockName(context, change.target, appLabel), change.pause, R.string.unblocks_in)
+      is SetUpdatesWait -> toggle(s(R.string.setting_updates_wait), change.on)
+      is SetSkipDumbphoneCountdown -> toggle(s(R.string.setting_skip_dumbphone_countdown), change.skip)
+      is SetEmergencyModeEnabled -> toggle(s(R.string.setting_emergency_mode), change.enabled)
+      is SetEmergencyDuration -> value(s(R.string.setting_emergency_duration), s(R.string.emergency_duration_value, change.seconds))
+      is SetEmergencyCooldown -> value(s(R.string.setting_emergency_cooldown), s(R.string.emergency_cooldown_value, change.hours))
+      is ActivateEmergencyMode -> toggle(s(R.string.setting_emergency_mode), true)
+      is ApproveUpdate -> ChangeLine(s(R.string.update_title), countdownRes = R.string.change_installs_in)
+      is UpdateHandled -> toggle(s(R.string.update_title), false)
     }
   }
+
+  /** The name of an [UnblockTarget]: "YouTube", "reddit.com", "YouTube Shorts". */
+  fun unblockName(context: Context, target: String, appLabel: (String) -> String): String =
+    UnblockTarget.appOf(target)?.let(appLabel) ?: UnblockTarget.siteOf(target) ?: when (UnblockTarget.sectionOf(target)) {
+      BlockReason.Kind.SHORTS -> context.getString(R.string.shorts_label)
+      BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS -> context.getString(R.string.youtube_subscriptions_label)
+      BlockReason.Kind.REELS -> context.getString(R.string.reels_label)
+      BlockReason.Kind.WHATSAPP_UPDATES -> context.getString(R.string.whatsapp_updates_label)
+      BlockReason.Kind.WHATSAPP_COMMUNITIES -> context.getString(R.string.whatsapp_communities_label)
+      else -> target
+    }
 
   fun accessText(context: Context, a: AppAccess): String =
     context.getString(if (a == AppAccess.BLOCKED) R.string.rule_blocked else R.string.rule_allowed)
@@ -166,7 +235,7 @@ object ChangeText {
     val p = state.profile(profileId)
     val mode = p?.siteMode
     val blocked = if (mode == BlockMode.ALL_EXCEPT) !listed else listed
-    return context.getString(if (blocked) R.string.value_blocked else R.string.value_not_blocked)
+    return context.getString(if (blocked) R.string.rule_blocked else R.string.rule_allowed)
   }
 
   fun modeText(context: Context, mode: BlockMode, apps: Boolean): String = context.getString(

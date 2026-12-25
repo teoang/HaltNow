@@ -304,7 +304,7 @@ fun ProfileScreen(
             waiting = saved, alwaysAllowed = alwaysAllowed, isPending = isPending, usage = usage, usageToday = usageToday,
             lockedFor = { field ->
               state.pendingOn(field)?.let {
-                stringResource(R.string.locked_for, Format.waiting(LocalContext.current, it, now))
+                stringResource(R.string.change_applies_in, Format.waiting(LocalContext.current, it, now))
               }
             },
             highlightReason = pendingInnerReason?.takeIf { highlightSectionFor(it) == ProfileHighlight.APPS },

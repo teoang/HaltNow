@@ -24,6 +24,7 @@ import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.StatsLog
@@ -249,7 +250,7 @@ internal fun hapticForChanges(
   if (queued.isNotEmpty()) return HapticFeedbackConstants.CLOCK_TICK
   val important = changes.any {
     (it is SetPreventBypasses && it.on) ||
-      (it is SetVacation && it.vacation != null) || (it is SetPause && it.pause != null) || (it is SetEnabled && it.enabled) ||
+      (it is SetVacation && it.vacation != null) || (it is SetPause && it.pause != null) || (it is SetUnblock && it.pause != null) || (it is SetEnabled && it.enabled) ||
       it is CreateProfile || it is DeleteProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
       (it is SetQuickBlockEnd && it.endsAt > now)
   }

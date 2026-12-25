@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -82,7 +81,7 @@ fun profileLengths(now: Long, nextDay: (Long) -> Long): List<PauseLength> {
 
 /**
  * Picks a [Pause]: how long with one tap, or from when until when. The same sheet for Vacation
- * mode and for pausing one profile. The lengths count from the start, now unless it is changed.
+ * mode, for pausing one profile and for unblocking one thing. The lengths count from the start, now unless it is changed.
  */
 @Composable
 fun PauseSheet(
@@ -94,6 +93,7 @@ fun PauseSheet(
   now: Long,
   onDismiss: () -> Unit,
   onSave: (Pause) -> Unit,
+  confirm: String = stringResource(R.string.profile_pause),
 ) {
   val context = LocalContext.current
   val tick = segmentTick()
@@ -110,7 +110,7 @@ fun PauseSheet(
     subtitle = body,
     lead = lead,
     onDismiss = onDismiss,
-    confirm = stringResource(R.string.profile_pause),
+    confirm = confirm,
     onConfirm = { onSave(Pause(start, end)) },
     confirmEnabled = end > start && end > now,
   ) {
@@ -196,7 +196,7 @@ private fun SidewaysDateDialog(
   confirm: @Composable () -> Unit,
   dismiss: @Composable () -> Unit,
 ) {
-  BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+  BasicAlertDialog(onDismissRequest = onDismiss, properties = dialogProperties(usePlatformDefaultWidth = false)) {
     Surface(shape = DatePickerDefaults.shape, color = DatePickerDefaults.colors().containerColor) {
       Row(Modifier.widthIn(max = 640.dp).heightIn(max = 372.dp)) {
         Column(Modifier.width(250.dp).fillMaxHeight().padding(start = 24.dp, end = 8.dp, top = 24.dp, bottom = 16.dp)) {
@@ -247,7 +247,14 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
     }
     val dismiss = @Composable { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     if (isSideways()) SidewaysDateDialog(ds, onDismiss, confirm, dismiss)
-    else DatePickerDialog(onDismissRequest = onDismiss, confirmButton = confirm, dismissButton = dismiss) { DatePicker(ds) }
+    else {
+      DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = confirm,
+        dismissButton = dismiss,
+        properties = dialogProperties(usePlatformDefaultWidth = false),
+      ) { DatePicker(ds) }
+    }
   } else {
     val day = date!!
     TimeDialog(

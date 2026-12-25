@@ -14,12 +14,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDelay
+import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneDnd
+import io.github.teoang.haltnow.core.SetDumbphoneOption
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetVacation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -104,5 +109,11 @@ class ScreenStackTest {
     assertEquals(Screen.Settings(SettingsHighlight.DELAY), screenForChange(SetDelay(60), state))
     assertEquals(Screen.Settings(SettingsHighlight.VACATION), screenForChange(SetVacation(null), state))
     assertEquals(Screen.Home, screenForChange(SetQuickBlockEnd(0L), state))
+    assertEquals(Screen.Dumbphone(), Screen.decode(Screen.encode(Screen.Dumbphone())))
+    assertEquals(Screen.Dumbphone(openDnd = true), Screen.decode(Screen.encode(Screen.Dumbphone(openDnd = true))))
+    assertEquals(Screen.Dumbphone(), screenForChange(SetDumbphoneAllowedApps(emptySet()), state))
+    assertEquals(Screen.Dumbphone(), screenForChange(SetDumbphoneOption(ProfileOption.HIDE_NOTIFICATIONS, true), state))
+    assertEquals(Screen.Dumbphone(), screenForChange(SetSkipDumbphoneCountdown(true), state))
+    assertEquals(Screen.Dumbphone(openDnd = true), screenForChange(SetDumbphoneDnd(DndKey.GRAYSCALE, 1), state))
   }
 }

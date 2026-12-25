@@ -15,6 +15,8 @@ data class BlockReason(
   /** For a site blocked by a link entry, that entry ("reddit.com/r/popular"), to name it (#62). */
   val link: String? = null,
   val profileNames: List<String> = listOfNotNull(profileName),
+  /** The [UnblockTarget] that would lift this block, or null when it can't be lifted on its own. */
+  val target: String? = null,
 ) {
   enum class Kind {
     QUICK_BLOCK,
@@ -85,8 +87,9 @@ object BlockEngine {
             if (packageName !in q.allowed) add(BlockReason(BlockReason.Kind.QUICK_BLOCK, until = q.endsAt))
           }
         }
+        val unblocked = state.isUnblocked(UnblockTarget.app(packageName), at.now)
         for (p in state.profiles) {
-          if (isActive(p, state, at)) appReason(p, state, packageName, at)?.let(::add)
+          if (!unblocked && isActive(p, state, at)) appReason(p, state, packageName, at)?.let(::add)
         }
       }
     }
@@ -122,7 +125,7 @@ object BlockEngine {
     // Only worked out for a profile that blocks.
     val until by lazy { windowEnd(p, c) }
     fun reason(kind: BlockReason.Kind, limit: Limit? = null, end: Long? = until) =
-      BlockReason(kind, p.id, p.name, end, limit)
+      BlockReason(kind, p.id, p.name, end, limit, target = UnblockTarget.app(pkg))
 
     val category = p.categoryFor(pkg)
     val own = p.appRules[pkg] ?: category?.let { p.categoryRules.getValue(it).rule }
@@ -207,28 +210,35 @@ object BlockEngine {
     decideOption(state, c, ProfileOption.BLOCK_WHATSAPP_COMMUNITIES, BlockReason.Kind.WHATSAPP_COMMUNITIES)
 
   private fun decideOption(state: AppState, c: Conditions, o: ProfileOption, kind: BlockReason.Kind): BlockReason? {
+    val target = UnblockTarget.section(kind)
     return combined(c) { at ->
-      state.profiles.filter { isActive(it, state, at) && it.options.get(o) }.map { BlockReason(kind, it.id, it.name, windowEnd(it, at)) }
+      if (state.isUnblocked(target, at.now)) emptyList()
+      else state.profiles.filter { isActive(it, state, at) && it.options.get(o) }
+        .map { BlockReason(kind, it.id, it.name, windowEnd(it, at), target = target) }
     }
   }
 
   /** [address] is what the address bar shows: a host, or a full link (#62). */
   fun decideSite(state: AppState, address: String, c: Conditions): BlockReason? {
     val a = Sites.parse(address) ?: return null
-    return combined(c) { at -> state.profiles.filter { isActive(it, state, at) }.mapNotNull { siteReason(it, a, at) } }
+    return combined(c) { at ->
+      if (state.isSiteUnblocked(a, at.now)) emptyList()
+      else state.profiles.filter { isActive(it, state, at) }.mapNotNull { siteReason(it, a, at) }
+    }
   }
 
   private fun siteReason(p: Profile, a: Sites.Address, c: Conditions): BlockReason? {
     val covering = p.sites.filter { Sites.covers(it, a) }
     // The broadest: a whole site wins over a link.
     val entry = covering.firstOrNull { '/' !in it } ?: covering.minByOrNull { it.length }
-    val listed = entry != null
     val until = windowEnd(p, c)
     return when (p.siteMode) {
-      BlockMode.ONLY_THESE -> if (listed) {
-        BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until, link = entry.takeIf { '/' in it })
+      BlockMode.ONLY_THESE -> if (entry != null) {
+        BlockReason(BlockReason.Kind.LISTED_SITE, p.id, p.name, until, link = entry.takeIf { '/' in it }, target = UnblockTarget.site(entry))
       } else null
-      BlockMode.ALL_EXCEPT -> if (!listed) BlockReason(BlockReason.Kind.NOT_IN_ALLOWED_SITES, p.id, p.name, until) else null
+      BlockMode.ALL_EXCEPT -> if (entry == null) {
+        BlockReason(BlockReason.Kind.NOT_IN_ALLOWED_SITES, p.id, p.name, until, target = UnblockTarget.site(a.host.removePrefix("www.")))
+      } else null
     }
   }
 }

@@ -181,9 +181,8 @@ dependencies {
   implementation(libs.play.services.location)
   // Drag to reorder profiles (#61).
   implementation(libs.reorderable)
-  // Performance (#42, #43): installs the Baseline Profile, and trace sections for Perfetto.
+  // Performance (#42, #43): installs the Baseline Profile.
   implementation(libs.androidx.profileinstaller)
-  implementation(libs.androidx.tracing.ktx)
   // Leak detection in debug builds only (#43).
   debugImplementation(libs.leakcanary)
   debugImplementation(libs.androidx.compose.ui.tooling)

@@ -1,10 +1,8 @@
 package io.github.teoang.haltnow.core
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What is blocked and when. */
@@ -139,7 +137,6 @@ class BlockEngineTest {
     assertEquals(at("2026-12-10T04:00"), r.until)
 
     val firstOpen = used(opens = mapOf(insta to 1), activeOpen = insta)
-    assertEquals(1, BlockEngine.opensLeft(s, insta, cond("2026-12-09T10:00", firstOpen)))
     assertNull(decide(s, insta, cond("2026-12-09T10:00", firstOpen)))
     // Staying inside the last allowed open isn't blocked; leaving ends it and blocks the next open.
     assertNull(decide(s, insta, cond("2026-12-09T10:00", used(opens = mapOf(insta to 2), activeOpen = insta))))
@@ -175,8 +172,6 @@ class BlockEngineTest {
     assertNotNull(BlockEngine.decideSite(s, "old.reddit.com", c))
     assertNotNull(BlockEngine.decideSite(s, "https://www.reddit.com/r/android", c))
     assertNull(BlockEngine.decideSite(s, "notreddit.com", c))
-    assertTrue(BlockEngine.anySiteBlockActive(s, c))
-    assertFalse(BlockEngine.anySiteBlockActive(s, cond("2026-12-12T10:00")))
 
     val allow = strict(work().copy(siteMode = BlockMode.ALL_EXCEPT, sites = setOf("wikipedia.org")))
     assertNull(BlockEngine.decideSite(allow, "it.wikipedia.org", c))

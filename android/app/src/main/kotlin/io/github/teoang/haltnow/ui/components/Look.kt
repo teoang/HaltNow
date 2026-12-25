@@ -53,7 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -326,13 +325,6 @@ fun haltFieldColors(container: Color = LocalHaltColors.current.card): TextFieldC
 /** What sits inside a card or stands on its own but small: fields, tiles, status rows, icon buttons. */
 val FieldShape = RoundedCornerShape(20.dp)
 
-/** Keeps the clock and the icons of the status bar readable once a list scrolls under them. */
-@Composable
-fun StatusBarScrim(height: Dp, visible: () -> Boolean) {
-  val color = MaterialTheme.colorScheme.surface
-  Spacer(Modifier.fillMaxWidth().height(height).drawBehind { if (visible()) drawRect(color, alpha = 0.94f) })
-}
-
 /** The clock and the battery: [dark] on a light background, light on a dark one. */
 fun Window.statusBarIcons(dark: Boolean) {
   WindowCompat.getInsetsController(this, decorView).isAppearanceLightStatusBars = dark
@@ -396,7 +388,10 @@ fun Modifier.headerAndSheet(
   }
 }
 
-/** [StatusBarScrim] for [headerAndSheet]: the block while [onHeader], then the sheet. */
+/**
+ * Keeps the clock and the icons of the status bar readable once a list scrolls under them, for
+ * [headerAndSheet]: the block while [onHeader], then the sheet.
+ */
 @Composable
 fun HeaderScrim(height: Dp, header: SceneColors, sheet: Color, onHeader: () -> Boolean, visible: () -> Boolean) {
   Spacer(

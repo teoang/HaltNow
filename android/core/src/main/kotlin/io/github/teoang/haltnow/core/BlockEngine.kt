@@ -171,32 +171,6 @@ object BlockEngine {
     }
   }
 
-  /** Whether an opening of [pkg] would be refused because its opens limit is used up. */
-  fun opensLeft(state: AppState, pkg: String, c: Conditions): Int? {
-    var left: Int? = null
-    val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
-    for (p in state.profiles) {
-      if (!isActive(p, state, c)) continue
-      val usage = c.usage.usage(p.id, day)
-      val category = p.categoryFor(pkg)
-      for (l in p.dailyLimits()) {
-        val used = when {
-          l.kind == LimitKind.OPENS_PER_APP && l.packageName == pkg -> usage.opensByApp[pkg] ?: 0
-          l.kind == LimitKind.OPENS_PER_CATEGORY && category != null && l.category == category ->
-            usage.opensByApp.entries.sumOf { (k, n) -> if (p.categoryFor(k) == category) n else 0 }
-          else -> continue
-        }
-        val n = l.amount - used
-        left = minOf(left ?: n, n)
-      }
-    }
-    return left
-  }
-
-  /** Whether any active profile blocks websites (then unsupported browsers are blocked). */
-  fun anySiteBlockActive(state: AppState, c: Conditions): Boolean =
-    state.profiles.any { isActive(it, state, c) && (it.sites.isNotEmpty() || it.siteMode == BlockMode.ALL_EXCEPT) }
-
   /**
    * A browser HaltNow can't read is blocked as a whole while any website rule is active.
    * [browsers] are the installed packages that open web links.

@@ -36,7 +36,6 @@ import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Release
 import io.github.teoang.haltnow.update.UPDATE_FIELD
 import java.time.LocalDate
-import java.time.ZoneId
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel

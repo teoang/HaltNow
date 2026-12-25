@@ -1,6 +1,5 @@
 package io.github.teoang.haltnow.ui.settings
 
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult

@@ -1,6 +1,5 @@
 package io.github.teoang.haltnow.core
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 const val MINUTES_PER_DAY = 24 * 60

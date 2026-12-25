@@ -99,7 +99,6 @@ class CategoriesTest {
     val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(minutes = null, opens = 3)))))
     val usage = UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", opensByApp = mapOf(chess to 2, candy to 1))))
     assertNotNull(decide(s, candy, cond(now, usage)))
-    assertEquals(0, BlockEngine.opensLeft(s, chess, cond(now, usage)))
     // An app with its own rule doesn't count toward the category, nor is limited by it.
     val own = strict(profile(mapOf(games to CategoryRule(AppRule.limited(null, 3))), appRules = mapOf(chess to AppRule.ALLOWED)))
     assertNull(decide(own, candy, cond(now, usage)))

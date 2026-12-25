@@ -15,7 +15,6 @@ crashlyticsPlugin = "3.0.8"
 maplibre = "13.8.1"
 playServicesLocation = "21.4.0"
 okhttp = "5.5.1"
-tracing = "2.0.5"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
 androidxTestRunner = "1.7.0"
@@ -46,7 +45,6 @@ junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
-androidx-tracing-ktx = { module = "androidx.tracing:tracing-ktx", version.ref = "tracing" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 androidx-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }

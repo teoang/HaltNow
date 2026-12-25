@@ -48,6 +48,9 @@ object Browsers {
    */
   fun composeBarTag(pkg: String): String? = if (pkg in firefox) "ADDRESSBAR_URL_BOX" else null
 
+  /** The address of a link opened with "Preview page", in a sheet over the page of the address bar. */
+  fun previewId(pkg: String): String? = if (supported[pkg] == listOf("url_bar")) "$pkg:id/origin" else null
+
   /**
    * The address in the description of Firefox's Compose toolbar, "<title> <address>. <hint>", with
    * the hint in the phone's language. Null for search terms and for the hint alone.

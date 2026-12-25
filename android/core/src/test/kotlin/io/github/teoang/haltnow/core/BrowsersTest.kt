@@ -77,9 +77,11 @@ class BrowsersTest {
     assertNull(Browsers.addressInDescription(null))
   }
 
-  @Test fun `only Firefox has a Compose toolbar`() {
+  @Test fun `only Firefox has a Compose toolbar and only Chromium a page preview`() {
     assertEquals("ADDRESSBAR_URL_BOX", Browsers.composeBarTag("org.mozilla.firefox"))
     assertNull(Browsers.composeBarTag("com.android.chrome"))
+    assertEquals("com.android.chrome:id/origin", Browsers.previewId("com.android.chrome"))
+    assertNull(Browsers.previewId("org.mozilla.firefox"))
   }
 
   @Test fun `the neutral page opened after a blocked site is never blocked (#58)`() {

@@ -378,16 +378,27 @@ class Guard(private val service: GuardService) {
       )
       return
     }
-    val bar = readBar(pkg, root) ?: return
-    val page = siteBanner(bar.address, bar.node.isFocused)
-    if (page == null) {
+    val window = root ?: rootOf(pkg) ?: return
+    val bar = readBar(pkg, window)
+    val page = bar?.let { siteBanner(it.address, it.node.isFocused) }
+    if (page != null) {
+      // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
+      // left the tab in place, and reopening the browser blocked it again (#58).
+      block(page, GlobalAction.NONE)
+      if (!replaceWithNeutralPage(pkg, bar.node)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      handler.postDelayed(siteCheck, 700)
+      return
+    }
+    // A link previewed over an allowed page: Back closes the preview and leaves the page.
+    val preview = Browsers.previewId(pkg)
+      ?.let { id -> window.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isVisibleToUser } }
+      ?.let { siteBanner(it.text, focused = false) }
+    if (preview == null) {
       siteBacks = 0
       return
     }
-    // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
-    // left the tab in place, and reopening the browser blocked it again (#58).
-    block(page, GlobalAction.NONE)
-    if (!replaceWithNeutralPage(pkg, bar.node)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+    siteBacks++
+    block(preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME)
     handler.postDelayed(siteCheck, 700)
   }
 

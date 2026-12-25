@@ -3,6 +3,7 @@ package io.github.teoang.haltnow.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Websites in supported browsers; other browsers blocked while a site rule is on. */
@@ -78,7 +79,14 @@ class BrowsersTest {
   }
 
   @Test fun `only Firefox has a Compose toolbar and only Chromium a page preview`() {
-    assertEquals("ADDRESSBAR_URL_BOX", Browsers.composeBarTag("org.mozilla.firefox"))
+    for (pkg in listOf("org.mozilla.firefox", "org.mozilla.firefox_beta")) {
+      assertTrue(Browsers.isSupported(pkg))
+      assertEquals("ADDRESSBAR_URL_BOX", Browsers.composeBarTag(pkg))
+      assertEquals(emptyList<String>(), Browsers.urlBarIds(pkg))
+    }
+    // Focus still has the toolbar Firefox had before.
+    assertNull(Browsers.composeBarTag("org.mozilla.focus"))
+    assertEquals(listOf("org.mozilla.focus:id/mozac_browser_toolbar_url_view"), Browsers.urlBarIds("org.mozilla.focus"))
     assertNull(Browsers.composeBarTag("com.android.chrome"))
     assertEquals("com.android.chrome:id/origin", Browsers.previewId("com.android.chrome"))
     assertNull(Browsers.previewId("org.mozilla.firefox"))
@@ -89,7 +97,7 @@ class BrowsersTest {
     // blocked again and the browser would loop.
     assertEquals("chrome://newtab", Browsers.neutralPage("com.android.chrome"))
     assertEquals("chrome://newtab", Browsers.neutralPage("com.brave.browser"))
-    assertEquals("about:home", Browsers.neutralPage("org.mozilla.firefox"))
+    assertEquals("about:home", Browsers.neutralPage("org.mozilla.focus"))
     assertEquals("about:blank", Browsers.neutralPage("com.sec.android.app.sbrowser"))
     for (pkg in Browsers.supported.keys) {
       assertEquals(pkg, null, Browsers.hostFromBar(Browsers.neutralPage(pkg), focused = false))

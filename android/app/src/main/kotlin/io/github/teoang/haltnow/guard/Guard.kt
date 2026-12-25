@@ -557,7 +557,7 @@ class Guard(private val service: GuardService) {
   private fun replaceWithNeutralPage(pkg: String, bar: AccessibilityNodeInfo): Boolean {
     val now = SystemClock.elapsedRealtime()
     if (now - lastNeutralPage < 2_000) return true
-    if (Browsers.composeBarTag(pkg) != null && bar.viewIdResourceName == Browsers.composeBarTag(pkg)) {
+    if (Browsers.composeBarTag(pkg) != null) {
       // This bar can't be typed in. If a new tab was opened and the page is still there, leave.
       if (now - lastNeutralPage < NEW_TAB_MS || !openFirefoxTab(pkg)) return false
       lastNeutralPage = now

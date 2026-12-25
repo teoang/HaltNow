@@ -6,6 +6,8 @@ package io.github.teoang.haltnow.core
  */
 object Browsers {
 
+  private val firefox = setOf("org.mozilla.firefox", "org.mozilla.firefox_beta")
+
   /** Package → view ids of its address bar, most specific first. */
   val supported: Map<String, List<String>> = buildMap {
     val chromium = listOf("url_bar")
@@ -15,8 +17,8 @@ object Browsers {
     put("com.microsoft.emmx", chromium)
     put("com.vivaldi.browser", chromium)
     put("com.kiwibrowser.browser", chromium)
-    put("org.mozilla.firefox", listOf("mozac_browser_toolbar_url_view"))
-    put("org.mozilla.firefox_beta", listOf("mozac_browser_toolbar_url_view"))
+    // No view id: see [composeBarTag].
+    for (p in firefox) put(p, emptyList())
     put("org.mozilla.focus", listOf("mozac_browser_toolbar_url_view"))
     put("com.sec.android.app.sbrowser", listOf("location_bar_edit_text"))
     put("com.opera.browser", listOf("url_field"))
@@ -25,16 +27,14 @@ object Browsers {
 
   fun isSupported(pkg: String) = pkg in supported
 
-  private val firefox = setOf("org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.focus")
-
   /**
    * Typed into the address bar in place of a blocked website (#58), so the browser leaves the
    * blocked page and stays usable: the browser's own new tab page. It has no domain, so no
-   * website rule ever blocks it.
+   * website rule ever blocks it. Firefox's own bar can't be typed in: it gets a new tab instead.
    */
   fun neutralPage(pkg: String): String = when {
     supported[pkg] == listOf("url_bar") -> "chrome://newtab"
-    pkg in firefox -> "about:home"
+    pkg == "org.mozilla.focus" -> "about:home"
     else -> "about:blank"
   }
 
@@ -42,7 +42,7 @@ object Browsers {
   fun urlBarIds(pkg: String): List<String> = supported[pkg].orEmpty().map { "$pkg:id/$it" }
 
   /**
-   * The test tag of the address in Firefox's newer toolbar, drawn with Compose. It's shown as a
+   * The test tag of the address in Firefox's toolbar, drawn with Compose. It's shown as a
    * view id without a package, which Android can't look up: the window has to be walked. The
    * address is in its description, see [addressInDescription].
    */

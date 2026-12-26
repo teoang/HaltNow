@@ -165,7 +165,7 @@
     <string name="quick_block_min_left">min left</string>
     <string name="quick_block_h_min_left">%1$d min left</string>
     <string name="quick_block_extend">+15 min</string>
-    <string name="quick_block_stop">Stop</string>
+    <string name="quick_block_stop">Stop early</string>
     <string name="place_search">Search for a place or address</string>
     <string name="place_search_none">No places found</string>
     <string name="dumbphone_live_until">Everything is blocked until %1$s</string>

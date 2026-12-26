@@ -64,6 +64,7 @@ import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -300,6 +301,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetDumbphoneApp -> AppIcon(c.packageName, 42.dp)
     is SetCategoryRule -> CategoryLead(c.category)
     is SetLimit -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
+    is SetStay -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
     is SetOtherApps -> LeadIcon(Icons.Rounded.Apps, tone = tones.soft)
     is SetScreenTime -> LeadIcon(Icons.Rounded.HourglassTop, tone = tones.other)
     is SetSite, is SetSiteMode -> LeadIcon(Icons.Rounded.Language, tone = tones.other)

@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +78,7 @@ import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.ui.components.BigButton
+import io.github.teoang.haltnow.ui.components.Breath
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
@@ -167,12 +169,13 @@ private val MASCOT_SIZE = 470.dp
  * [actions] there is nothing to put on the right: the words and the mascot take the whole screen.
  */
 @Composable
-private fun BannerLayout(
+internal fun BannerLayout(
   mascot: Mascot,
   mood: Mood,
   title: String,
   text: String,
   onText: (() -> Unit)? = null,
+  breath: Breath? = null,
   extra: @Composable ColumnScope.() -> Unit = {},
   actions: (@Composable ColumnScope.() -> Unit)?,
 ) {
@@ -191,6 +194,7 @@ private fun BannerLayout(
               mood,
               size,
               Modifier.wrapContentSize(Alignment.TopCenter, unbounded = true).offset(y = maxHeight - size * 0.63f),
+              breath,
             )
           }
         }
@@ -203,7 +207,7 @@ private fun BannerLayout(
     Layout(
       modifier = Modifier.weight(1f).fillMaxWidth(),
       content = {
-        BannerMascot(mascot, mood, MASCOT_SIZE)
+        BannerMascot(mascot, mood, MASCOT_SIZE, breath = breath)
         Words(title, text, WindowInsetsSides.Top + WindowInsetsSides.Horizontal, onText, extra)
       },
     ) { (mascotBox, texts), constraints ->
@@ -221,15 +225,19 @@ private fun BannerLayout(
 }
 
 @Composable
-private fun BannerMascot(mascot: Mascot, mood: Mood, size: Dp, modifier: Modifier = Modifier) {
+private fun BannerMascot(mascot: Mascot, mood: Mood, size: Dp, modifier: Modifier = Modifier, breath: Breath? = null) {
   val halt = LocalHaltColors.current
   Box(
     modifier.requiredSize(size).drawWithCache {
       val scale = size / MASCOT_SIZE
       val shape = scallop(18, 0.05f, this.size.width / 2, (230.dp * scale).toPx(), (285.dp * scale).toPx())
-      onDrawBehind { drawPath(shape, halt.bannerShape) }
+      onDrawBehind {
+        // The shape behind it opens and closes with its breath.
+        val grown = 1f + 0.08f * (breath?.air?.invoke() ?: 0f)
+        scale(grown, pivot = Offset(this.size.width / 2, (230.dp * scale).toPx())) { drawPath(shape, halt.bannerShape) }
+      }
     },
-  ) { MascotImage(mascot, mood, size = size, look = Offset(0f, if (mood == Mood.GUARD) -0.5f else -0.2f), tone = halt.bannerMascot) }
+  ) { MascotImage(mascot, mood, size = size, look = Offset(0f, if (mood == Mood.GUARD) -0.5f else -0.2f), tone = halt.bannerMascot, breath = breath) }
 }
 
 @Composable
@@ -470,6 +478,7 @@ fun reasonText(context: Context, r: BlockReason): String {
     Kind.LIMIT_APP_TIME -> context.getString(R.string.reason_limit_time, Format.duration(context, amount * 60_000L), p)
     Kind.LIMIT_APP_OPENS -> context.resources.getQuantityString(R.plurals.reason_limit_opens, amount, amount, p)
     Kind.LIMIT_TOTAL_TIME -> context.getString(R.string.reason_limit_total, Format.duration(context, amount * 60_000L), p)
+    Kind.BREAK -> context.getString(R.string.reason_break, p)
     Kind.LISTED_SITE -> context.getString(R.string.reason_listed_site, p)
     Kind.NOT_IN_ALLOWED_SITES -> context.getString(R.string.reason_not_allowed_site, p)
     Kind.UNSUPPORTED_BROWSER -> context.getString(R.string.reason_unsupported_browser, p)

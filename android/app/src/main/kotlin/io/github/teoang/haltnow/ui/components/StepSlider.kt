@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -10,6 +12,12 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -17,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * A slider over whole numbers in steps of [step], with − and + to move one step at a time;
@@ -52,10 +61,35 @@ fun StepSlider(
   }
 }
 
-/** − or + beside a value. */
+/** − or + beside a value: one step a tap, and one after the other while held. */
 @Composable
 fun StepButton(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
-  FilledTonalIconButton(onClick = onClick, enabled = enabled, shape = FieldShape, modifier = Modifier.size(48.dp)) {
+  val interactions = remember { MutableInteractionSource() }
+  val pressed by interactions.collectIsPressedAsState()
+  val step by rememberUpdatedState(onClick)
+  val canStep by rememberUpdatedState(enabled)
+  var held by remember { mutableStateOf(false) }
+  LaunchedEffect(pressed) {
+    if (!pressed) return@LaunchedEffect
+    held = false
+    delay(HOLD_MS)
+    while (canStep) {
+      held = true
+      step()
+      delay(HOLD_STEP_MS)
+    }
+  }
+  FilledTonalIconButton(
+    // Letting go after holding isn't one more step.
+    onClick = { if (!held) onClick() },
+    enabled = enabled,
+    shape = FieldShape,
+    modifier = Modifier.size(48.dp),
+    interactionSource = interactions,
+  ) {
     Icon(icon, description)
   }
 }
+
+private const val HOLD_MS = 450L
+private const val HOLD_STEP_MS = 90L

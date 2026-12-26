@@ -21,6 +21,7 @@ import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -68,6 +69,7 @@ fun highlightSectionFor(kind: BlockReason.Kind?): ProfileHighlight? = when (kind
   BlockReason.Kind.NOT_IN_ALLOWED_APPS,
   BlockReason.Kind.LIMIT_APP_TIME,
   BlockReason.Kind.LIMIT_APP_OPENS,
+  BlockReason.Kind.BREAK,
   BlockReason.Kind.LIMIT_TOTAL_TIME -> ProfileHighlight.APPS
   BlockReason.Kind.LISTED_SITE,
   BlockReason.Kind.NOT_IN_ALLOWED_SITES,
@@ -98,7 +100,7 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     return when (change) {
       is SetOtherApps -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.NOT_IN_ALLOWED_APPS)
       is SetScreenTime -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.LIMIT_TOTAL_TIME)
-      is SetAppRule, is SetCategoryRule, is SetCategoryApp, is SetCategoryUse, is SetLimit -> Screen.Profile(pid, ProfileHighlight.APPS)
+      is SetAppRule, is SetCategoryRule, is SetCategoryApp, is SetCategoryUse, is SetLimit, is SetStay -> Screen.Profile(pid, ProfileHighlight.APPS)
       is SetSite, is SetSiteMode -> Screen.Profile(pid, ProfileHighlight.SITES)
       is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> Screen.Profile(pid, ProfileHighlight.WHEN)
       is SetPlace, is SetPlaceMode, is SetPlaces -> Screen.Profile(pid, ProfileHighlight.PLACE)

@@ -14,13 +14,16 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.core.net.toUri
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
@@ -33,7 +36,10 @@ import io.github.teoang.haltnow.core.BlockingNow
 import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.LockScreen
+import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.core.NewApps
+import io.github.teoang.haltnow.core.Opening
+import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.PlaceStatus
 import io.github.teoang.haltnow.core.Reels
 import io.github.teoang.haltnow.core.SetUnblock
@@ -41,6 +47,7 @@ import io.github.teoang.haltnow.core.Shorts
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
+import io.github.teoang.haltnow.core.Wait
 import io.github.teoang.haltnow.core.WhatsApp
 import io.github.teoang.haltnow.core.WindowChange
 import io.github.teoang.haltnow.ui.components.UnblockSheet
@@ -97,10 +104,32 @@ class Guard(private val service: GuardService) {
   private var countedPlaces: Map<String, PlaceStatus> = emptyMap()
   private var following: Job? = null
 
+  /** The screen covering an app about to be opened (`Pause before opening`, `Ask how long`). */
+  private class Waiting(val pkg: String, val splitScreen: Boolean) {
+    val since = SystemClock.elapsedRealtime()
+    /** Given up: the screen says goodbye while the app is sent away. */
+    var refused = false
+  }
+
+  private val silence = WaitingSilence(service)
+  private var waiting: Waiting? = null
+    set(value) {
+      field = value
+      if (value != null) silence.start() else silence.stop()
+    }
+  /** Apps that went through it and are still in use, and when they left the screen. */
+  private val passed = HashSet<String>()
+  private val passedLeftAt = HashMap<String, Long>()
+  /** Apps told that a minute is left, until they are given more. */
+  private val warned = HashSet<String>()
+
   val anti = AntiTamper(service, this)
 
   /** A time limit runs out about now, if the apps on screen stayed the same. */
   private val limitCheck = Runnable { safe { countUsage(); recheck() } }
+
+  /** A block after the time chosen is over: the app can be opened again. */
+  private val breakEnd = Runnable { safe { countUsage() } }
 
   /** The time left of Dumbphone mode, shown in minutes. */
   private val dumbphoneMinute = Runnable { safe { showDumbphoneTime() } }
@@ -120,6 +149,9 @@ class Guard(private val service: GuardService) {
       safe {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
+            // The seconds don't go by with the screen off, and an app left on it is opened again.
+            if (waiting != null) endWaiting(opened = false)
+            for (pkg in passed) passedLeftAt.putIfAbsent(pkg, SystemClock.elapsedRealtime())
             countUsage()
             app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
             refreshStats(save = true)
@@ -177,6 +209,8 @@ class Guard(private val service: GuardService) {
       },
     )
     anti.start()
+    // Left by a process that was stopped: how long it covered the app isn't known.
+    repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = it.start) else it }) }
     onScreenOn()
     // Also applies what is blocked right away.
     following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { onBlockingChanged() } } }
@@ -214,6 +248,7 @@ class Guard(private val service: GuardService) {
     repo.flushUsage()
     banner = null
     bannerReopen = null
+    waiting = null
     overlay.destroy()
     emergencyFrame.hide()
     anti.stop()
@@ -295,6 +330,7 @@ class Guard(private val service: GuardService) {
     }
     val top = topWindow(visible)
     onScreen(visible, top)
+    checkWaiting(visible, top)
     if (top != null) {
       checkApp(top.pkg, top.root, isFocused = true)
     }
@@ -317,6 +353,7 @@ class Guard(private val service: GuardService) {
       for (pkg in packages - windowed) windowChanges += WindowChange(now, pkg, shown = true)
       windowed = packages
     }
+    followPassed(packages)
     val switched = top != null && top.pkg != foreground
     if (!switched && packages == visiblePackages) return
     visiblePackages = packages
@@ -340,7 +377,142 @@ class Guard(private val service: GuardService) {
       block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
       return
     }
+    if (askFirst(pkg, state, c, isFocused)) return
     if (watchesContent(pkg)) checkSite(pkg, root, isFocused)
+  }
+
+  // ---- Before opening ----
+
+  /**
+   * Covers [pkg] if it has something to go through before being used: the wait starts again each time
+   * it is opened. Returns whether it is covered, or closed.
+   */
+  private fun askFirst(pkg: String, state: AppState, c: Conditions, isFocused: Boolean): Boolean {
+    if (keyguard.isKeyguardLocked || !isScreenOn()) return false
+    val w = waiting
+    if (w?.refused == true) return w.pkg == pkg
+    val opening = Openings.of(state, pkg, c) ?: return false
+    if (opening.choices.isEmpty() && hasPassed(pkg)) return false
+    val windows = service.windows
+    val own = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName?.toString() == pkg }
+    if (own.isNotEmpty() && own.all { it.isInPictureInPictureMode }) {
+      closeSmallWindow(pkg)
+      return true
+    }
+    val split = windows.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
+    if (w?.pkg == pkg && w.splitScreen == split) return true
+    // Behind a dialog of another app: when it is back in front.
+    if (!isFocused && !split) return false
+    startWaiting(pkg, opening, split)
+    return true
+  }
+
+  private fun startWaiting(pkg: String, opening: Opening, split: Boolean) {
+    if (waiting != null) recordWait(opened = false)
+    val w = Waiting(pkg, split)
+    waiting = w
+    banner = null
+    bannerReopen = null
+    passed -= pkg
+    val state = repo.state.value
+    repo.updateUsage(persist = false) { it.copy(waits = it.waits + Wait(pkg, repo.now())) }
+    // Counted without this open, if it already was.
+    countUsage()
+    val before = repo.usage.value.byProfile.values.maxOfOrNull { it.opensByApp[pkg] ?: 0 } ?: 0
+    overlay.show {
+      key(w) {
+        OpeningScreen(
+          app = installed.label(pkg),
+          opening = opening,
+          times = before + 1,
+          splitScreen = split,
+          onTick = { safe { overlay.haptic(HapticFeedbackConstants.CLOCK_TICK) } },
+          onOpen = { minutes -> safe { open(w, minutes) } },
+          onRefuse = { safe { refuse(w) } },
+          theme = state.settings.theme,
+          mascot = state.settings.mascot,
+          onColor = { overlay.coverColor = it },
+        )
+      }
+    }
+    showEmergencyFrame()
+  }
+
+  private fun open(w: Waiting, minutes: Int?) {
+    if (waiting !== w) return
+    passed += w.pkg
+    passedLeftAt -= w.pkg
+    warned -= w.pkg
+    endWaiting(opened = true)
+    if (minutes != null) {
+      repo.updateUsage { Openings.start(repo.state.value, w.pkg, minutes, conditions()) }
+      countUsage()
+    }
+    handler.postDelayed({ safe { evaluate() } }, 150)
+  }
+
+  private fun refuse(w: Waiting) {
+    if (waiting !== w) return
+    w.refused = true
+    recordWait(opened = false)
+    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+    handler.postDelayed(
+      {
+        safe {
+          if (waiting === w) {
+            waiting = null
+            overlay.hide()
+            showEmergencyFrame()
+            countUsage()
+            evaluate()
+          }
+        }
+      },
+      GOODBYE_MS,
+    )
+  }
+
+  private fun endWaiting(opened: Boolean) {
+    recordWait(opened)
+    waiting = null
+    overlay.hide()
+    showEmergencyFrame()
+    countUsage()
+  }
+
+  private fun recordWait(opened: Boolean) {
+    val now = repo.now()
+    repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = now, opened = opened) else it }) }
+  }
+
+  /** Whoever leaves the app doesn't wait: the seconds stop, and start again next time. */
+  private fun checkWaiting(visible: List<AppWindow>, top: AppWindow?) {
+    val w = waiting ?: return
+    if (w.refused || unreadWindows || top == null) return
+    if (if (w.splitScreen) visible.any { it.pkg == w.pkg } else top.pkg == w.pkg) return
+    // The event that names an app comes before its window.
+    val age = SystemClock.elapsedRealtime() - w.since
+    if (age < OPENING_MS) {
+      handler.removeCallbacks(retryEvaluate)
+      handler.postDelayed(retryEvaluate, OPENING_MS - age)
+    } else {
+      endWaiting(opened = false)
+    }
+  }
+
+  private fun hasPassed(pkg: String): Boolean {
+    val left = passedLeftAt[pkg]
+    return pkg in passed && (left == null || SystemClock.elapsedRealtime() - left <= SAME_USE_MS)
+  }
+
+  /** Coming back from another app soon (a photo, a message) is still the same use. */
+  private fun followPassed(packages: Set<String>) {
+    if (passed.isEmpty() || unreadWindows || !isScreenOn() || keyguard.isKeyguardLocked) return
+    passed.removeAll { !hasPassed(it) }
+    for (pkg in passed) {
+      if (pkg in packages) passedLeftAt -= pkg else passedLeftAt.putIfAbsent(pkg, SystemClock.elapsedRealtime())
+    }
+    passedLeftAt.keys.retainAll(passed)
   }
 
   /**
@@ -657,6 +829,8 @@ class Guard(private val service: GuardService) {
 
   fun showBanner(b: Banner, reopen: (() -> Unit)? = null) {
     if (banner == b && overlay.isShown) return
+    if (waiting != null) recordWait(opened = false)
+    waiting = null
     val fresh = !overlay.isShown
     banner = b
     bannerReopen = reopen
@@ -869,6 +1043,7 @@ class Guard(private val service: GuardService) {
    */
   private fun countUsage() {
     handler.removeCallbacks(limitCheck)
+    handler.removeCallbacks(breakEnd)
     val state = repo.state.value
     val c = conditions()
     // Until this moment the rules and places of the last count held, not the ones of now.
@@ -881,11 +1056,17 @@ class Guard(private val service: GuardService) {
     val log = UsageFromEvents.record(repo.usage.value.active, before, then)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
     val events = usageSource.events(dayStart, c.now)
-    val sessions = UsageFromEvents.sessions(events, dayStart, c.now)
+    val waits = repo.usage.value.waits.filter { (it.end ?: c.now) >= dayStart }
+    val sessions = UsageFromEvents.withoutWaits(UsageFromEvents.sessions(events, dayStart, c.now), waits, c.now)
     windowChanges.removeAll { it.time < dayStart || it.time > c.now }
-    val behind = UsageFromEvents.behind(events, windowChanges, dayStart, c.now)
+    val behind = UsageFromEvents.withoutWaits(UsageFromEvents.behind(events, windowChanges, dayStart, c.now), waits, c.now)
     val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c, visiblePackages + listOfNotNull(foreground), foregroundSince, behind)
-    repo.updateUsage(persist = false) { it.copy(byProfile = byProfile, active = log) }
+    repo.updateUsage(persist = false) {
+      val counted = it.copy(byProfile = byProfile, active = log, waits = waits)
+      counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
+    }
+    repo.usage.value.sessions.values.mapNotNull { it.blockedUntil }.minOrNull()
+      ?.let { handler.postDelayed(breakEnd, (it - c.now).coerceAtLeast(0) + 1) }
     val now = SystemClock.elapsedRealtime()
     if (now - lastFlush > FLUSH_MS) {
       lastFlush = now
@@ -893,8 +1074,20 @@ class Guard(private val service: GuardService) {
     }
     if (!isScreenOn() || keyguard.isKeyguardLocked) return
     val inUse = (visiblePackages + listOfNotNull(foreground)) - alwaysAllowed
-    BlockingNow.nextLimitIn(state, conditions(), inUse)?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
+    val chosenLeft = if (waiting == null) warnLastMinute(state, inUse) else null
+    listOfNotNull(BlockingNow.nextLimitIn(state, conditions(), inUse), chosenLeft).minOrNull()
+      ?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
   }
+
+  /** Says once that the time chosen has a minute left. Returns how long until the next app to warn. */
+  private fun warnLastMinute(state: AppState, inUse: Set<String>): Long? = inUse.mapNotNull { pkg ->
+    val left = Openings.leftMs(state, pkg, conditions()) ?: return@mapNotNull null
+    if (left > MINUTE_MS) return@mapNotNull left - MINUTE_MS
+    if (left > 0 && warned.add(pkg)) {
+      Toast.makeText(service, service.getString(R.string.opening_minute_left, label(pkg)), Toast.LENGTH_LONG).show()
+    }
+    null
+  }.minOrNull()
 
   fun label(pkg: String) = installed.label(pkg)
 
@@ -925,6 +1118,11 @@ class Guard(private val service: GuardService) {
     private const val LATE_EVENTS_MS = 3_000L
     private const val PLACES_MS = 2_000L
     private const val FLUSH_MS = 30_000L
+    /** How long an app can take to show its window after the event that names it. */
+    private const val OPENING_MS = 1_000L
+    /** Back within this time, an app doesn't make you wait again. */
+    private const val SAME_USE_MS = 60_000L
+    private const val GOODBYE_MS = 1_500L
     /** Android's events can come a moment late: a limit almost reached is counted again. */
     private const val MIN_LIMIT_CHECK_MS = 1_000L
     private const val NAV_MODE_GESTURAL = 2

@@ -9,7 +9,7 @@ data class BlockingNow(
   val state: AppState,
   /** Ids of the profiles that are on, in their schedule and place, and not paused. */
   val active: Set<String>,
-  /** Per active profile, the ids of the daily limits used up. */
+  /** Per active profile, the ids of the daily limits used up and of the breaks going on. */
   val spent: Map<String, Set<String>>,
   val quickBlock: Boolean,
   val emergency: Boolean,
@@ -26,7 +26,8 @@ data class BlockingNow(
         active = active.mapTo(HashSet()) { it.id },
         spent = active.filter { it.hasLimits() }.associate { p ->
           val usage = c.usage.usage(p.id, day)
-          p.id to p.dailyLimits().filter { BlockEngine.isSpent(it, p, usage) }.mapTo(HashSet()) { it.id }
+          p.id to p.dailyLimits().filter { BlockEngine.isSpent(it, p, usage) }.mapTo(HashSet()) { it.id } +
+            c.usage.sessions.filter { (key, s) -> key.startsWith("${p.id}/") && (s.blockedUntil ?: 0) > c.now }.keys
         },
         quickBlock = state.activeQuickBlock(c.now) != null,
         emergency = state.inEmergency(c.now),
@@ -36,12 +37,13 @@ data class BlockingNow(
     }
 
     /**
-     * How long until the first time limit runs out if the apps [inUse] stay on screen, or null if
-     * none is running down.
+     * How long until the first time limit, or time chosen when opening, runs out if the apps [inUse]
+     * stay on screen, or null if none is running down.
      */
     fun nextLimitIn(state: AppState, c: Conditions, inUse: Set<String>): Long? {
       val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
-      return state.profiles.filter { it.hasLimits() && BlockEngine.isActive(it, state, c) }.flatMap { p ->
+      val chosen = inUse.mapNotNull { Openings.leftMs(state, it, c) }.filter { it > 0 }
+      return (chosen + state.profiles.filter { it.hasLimits() && BlockEngine.isActive(it, state, c) }.flatMap { p ->
         val usage = c.usage.usage(p.id, day)
         p.dailyLimits().mapNotNull { l ->
           val used = when (l.kind) {
@@ -52,7 +54,7 @@ data class BlockingNow(
           }
           used?.let { l.amount * MINUTE_MS - it }?.takeIf { it > 0 }
         }
-      }.minOrNull()
+      }).minOrNull()
     }
   }
 }

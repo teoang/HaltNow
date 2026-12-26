@@ -25,6 +25,8 @@ data class BlockReason(
     LIMIT_APP_TIME,
     LIMIT_APP_OPENS,
     LIMIT_TOTAL_TIME,
+    /** The time chosen when opening the app is over. */
+    BREAK,
     LISTED_SITE,
     NOT_IN_ALLOWED_SITES,
     UNSUPPORTED_BROWSER,
@@ -135,8 +137,9 @@ object BlockEngine {
       AppRule.Access.LIMITED, AppRule.Access.ALLOWED -> Unit
     }
     val shared = p.countsToward(pkg)
+    val breakEnd = Openings.rules(p, pkg).keys.mapNotNull { c.usage.sessions[it]?.blockedUntil }.maxOrNull()?.takeIf { it > c.now }
     val limits = p.dailyLimits()
-    if (limits.isEmpty()) return null
+    if (limits.isEmpty() && breakEnd == null) return null
 
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute)
     val usage = c.usage.usage(p.id, day.toString())
@@ -157,6 +160,7 @@ object BlockEngine {
         return reason(kind, limit, minOf(nextDay, until ?: Long.MAX_VALUE))
       }
     }
+    if (breakEnd != null) return reason(BlockReason.Kind.BREAK, end = minOf(breakEnd, until ?: Long.MAX_VALUE))
     return null
   }
 

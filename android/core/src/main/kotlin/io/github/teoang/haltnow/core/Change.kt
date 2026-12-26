@@ -20,6 +20,8 @@ object FieldKeys {
   fun categoryUse(id: String, category: String, pkg: String) = "${categoryApp(id, category, pkg)}#use"
   /** One of the two daily limits of an app or category, whose rule's field is [rule]. */
   fun limit(rule: String, amount: LimitAmount) = "$rule#${amount.name.lowercase()}"
+  /** The times to choose from of an app or category that asks how long. */
+  fun stay(rule: String) = "$rule#stay"
   fun screenTime(id: String) = "p/$id/screen_time"
   fun siteMode(id: String) = "p/$id/site_mode"
   fun site(id: String, domain: String) = "p/$id/site/$domain"
@@ -242,7 +244,7 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
   private fun Profile.edited() =
     copy(appRules = if (rule == null) appRules - packageName else appRules + (packageName to rule))
 
-  override fun cancels(waiting: Change) = waiting.field == field || waiting is SetLimit && waiting.ruleField == field
+  override fun cancels(waiting: Change) = waiting.field == field || waiting.isPartOf(field)
 
   override fun split(state: AppState): List<Change> {
     val p = state.profile(profileId)
@@ -251,37 +253,105 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
     if (rule?.access != AppRule.Access.LIMITED || saved?.access != AppRule.Access.LIMITED) return listOf(this)
     // The limits are set again while the rule waits to go: it stays.
     val stays = if (state.pendingOn(field) != null) listOf(copy(rule = saved)) else emptyList()
-    return stays + state.limitChanges(saved, rule, field) { amount, value -> SetLimit(profileId, amount, value, packageName = packageName) }
+    return stays + state.limitChanges(saved, rule, field, { SetStay(profileId, it, packageName = packageName) }) { amount, value ->
+      SetLimit(profileId, amount, value, packageName = packageName)
+    }
   }
 }
 
-/** One of the two daily limits of a [AppRule.Access.LIMITED] rule. */
+/**
+ * One of the amounts of a [AppRule.Access.LIMITED] rule: its two daily limits, the wait before
+ * opening and the block after the time chosen ([Openings]).
+ */
 @Serializable
 enum class LimitAmount {
   MINUTES,
   OPENS,
+  PAUSE,
+  BREAK,
   ;
 
-  fun of(rule: AppRule): Int? = if (this == MINUTES) rule.minutes else rule.opens
+  fun of(rule: AppRule): Int? = when (this) {
+    MINUTES -> rule.minutes
+    OPENS -> rule.opens
+    PAUSE -> rule.pauseSeconds
+    BREAK -> rule.breakMinutes
+  }
 
-  fun set(rule: AppRule, value: Int?): AppRule = if (this == MINUTES) rule.copy(minutes = value) else rule.copy(opens = value)
+  fun set(rule: AppRule, value: Int?): AppRule = when (this) {
+    MINUTES -> rule.copy(minutes = value)
+    OPENS -> rule.copy(opens = value)
+    PAUSE -> rule.copy(pauseSeconds = value)
+    BREAK -> rule.copy(breakMinutes = value)
+  }
+
+  /** Whether going from [old] to [new] restricts less: a longer limit, a shorter wait or block, or none. */
+  fun looser(old: Int?, new: Int?): Boolean =
+    old != null && (new == null || if (this == MINUTES || this == OPENS) new > old else new < old)
 }
 
 /**
  * The limits that change from what the editor shows (what waits for the rule at [ruleField]
  * included, unless the rule itself waits) to [new]. Limits removed come last: a rule always has one.
+ * The times to choose from come first: they are free until the app asks.
  */
-private fun AppState.limitChanges(saved: AppRule, new: AppRule, ruleField: String, set: (LimitAmount, Int?) -> SetLimit): List<SetLimit> {
+private fun AppState.limitChanges(
+  saved: AppRule,
+  new: AppRule,
+  ruleField: String,
+  setStay: (List<Int>) -> SetStay,
+  set: (LimitAmount, Int?) -> SetLimit,
+): List<Change> {
   val ruleWaits = pendingOn(ruleField) != null
-  return LimitAmount.entries.filter { amount ->
+  val stayWaiting = (pendingOn(FieldKeys.stay(ruleField))?.change as? SetStay)?.takeIf { !ruleWaits }
+  val stay = if (new.breakMinutes != null && new.stayMinutes != (stayWaiting?.minutes ?: saved.stayMinutes)) listOf(setStay(new.stayMinutes)) else emptyList()
+  return stay + LimitAmount.entries.filter { amount ->
     val waiting = pendingOn(FieldKeys.limit(ruleField, amount))?.change as? SetLimit
     amount.of(new) != if (waiting != null && !ruleWaits) waiting.value else amount.of(saved)
   }.map { set(it, it.of(new)) }.sortedBy { it.value == null }
 }
 
+/** Whether this sets a part of the rule at [ruleField], which setting the whole rule replaces. */
+private fun Change.isPartOf(ruleField: String) =
+  this is SetLimit && this.ruleField == ruleField || this is SetStay && this.ruleField == ruleField
+
 /**
- * Sets the time or the opens a day of a limited app or category, null for no such limit. Loosens
- * when it grows or goes. Each of the two waits on its own.
+ * Sets the times to choose from when a limited app or category asks how long. Loosens when the
+ * longest one grows: the others only leave a choice that was already there, or a shorter one.
+ */
+@Serializable
+@SerialName("stay")
+data class SetStay(
+  override val profileId: String,
+  val minutes: List<Int>,
+  /** The app or the category it is for: one of the two. */
+  val packageName: String? = null,
+  val category: String? = null,
+) : Change {
+  /** The field of the rule these times are part of. */
+  val ruleField get() =
+    if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
+  override val field get() = FieldKeys.stay(ruleField)
+
+  private fun AppRule.edited() = if (access == AppRule.Access.LIMITED) copy(stayMinutes = this@SetStay.minutes) else this
+
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
+    return AppRules.looser(old, old.edited())
+  }
+
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    p.copy(
+      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) r.edited() else r },
+      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = c.rule.edited()) else c },
+    )
+  }
+}
+
+/**
+ * Sets one [amount] of a limited app or category, null for none. Loosens when a limit grows, a wait
+ * or a block gets shorter, or any of them goes. Each waits on its own.
  */
 @Serializable
 @SerialName("limit")
@@ -300,8 +370,8 @@ data class SetLimit(
 
   private fun AppRule.edited(): AppRule {
     val new = amount.set(this, value)
-    // Nothing to do once the app isn't limited any more; and a limited one always has a limit.
-    return if (access != AppRule.Access.LIMITED || (new.minutes == null && new.opens == null)) this else new
+    // Nothing to do once the app isn't limited any more; and a limited one always has an amount.
+    return if (access != AppRule.Access.LIMITED || new.isEmpty) this else new
   }
 
   override fun loosens(state: AppState, now: Long): Boolean {
@@ -365,7 +435,7 @@ data class SetCategoryRule(
     return copy(categoryRules = categoryRules + (category to CategoryRule(rule.rule, saved?.except ?: rule.except, counted)))
   }
 
-  override fun cancels(waiting: Change) = waiting.field == field || waiting is SetLimit && waiting.ruleField == field
+  override fun cancels(waiting: Change) = waiting.field == field || waiting.isPartOf(field)
 
   override fun split(state: AppState): List<Change> {
     val saved = state.profile(profileId)?.categoryRules?.get(category)
@@ -381,7 +451,9 @@ data class SetCategoryRule(
       if (rule.rule.access == AppRule.Access.LIMITED && saved.rule.access == AppRule.Access.LIMITED) {
         // The limits are set again while the rule waits to change: it stays.
         if (waiting != null) add(ruleOnly(saved.rule))
-        addAll(state.limitChanges(saved.rule, rule.rule, field) { amount, value -> SetLimit(profileId, amount, value, category = category) })
+        addAll(state.limitChanges(saved.rule, rule.rule, field, { SetStay(profileId, it, category = category) }) { amount, value ->
+          SetLimit(profileId, amount, value, category = category)
+        })
       } else if (shown != rule.rule) {
         add(ruleOnly(rule.rule))
       }
@@ -486,11 +558,9 @@ data class SetScreenTime(override val profileId: String, val minutes: Int?) : Ch
 object AppRules {
   private fun rank(r: AppRule) = when (r.access) {
     AppRule.Access.BLOCKED -> 2
-    AppRule.Access.LIMITED -> if (r.minutes == null && r.opens == null) 0 else 1
+    AppRule.Access.LIMITED -> if (r.isEmpty) 0 else 1
     AppRule.Access.ALLOWED -> 0
   }
-
-  private fun capLooser(old: Int?, new: Int?) = old != null && (new == null || new > old)
 
   /**
    * Whether [pkg] is less restricted in [new] than in [old]. Its own limits and the ones it shares
@@ -502,15 +572,17 @@ object AppRules {
     fun Profile.shared() = countsToward(pkg)?.let { categoryRules.getValue(it).rule }
     val (ownBefore, ownAfter) = old.appRules[pkg] to new.appRules[pkg]
     val (sharedBefore, sharedAfter) = old.shared() to new.shared()
-    return LimitAmount.entries.any { a ->
-      capLooser(ownBefore?.let(a::of), ownAfter?.let(a::of)) || capLooser(sharedBefore?.let(a::of), sharedAfter?.let(a::of))
-    }
+    return amountsLooser(ownBefore, ownAfter) || amountsLooser(sharedBefore, sharedAfter)
   }
+
+  private fun amountsLooser(old: AppRule?, new: AppRule?): Boolean =
+    LimitAmount.entries.any { a -> a.looser(old?.let(a::of), new?.let(a::of)) } ||
+      old?.breakMinutes != null && new?.breakMinutes != null && new.stayMinutes.max() > old.stayMinutes.max()
 
   /** Whether an app following [new] instead of [old] is less restricted. */
   fun looser(old: AppRule, new: AppRule): Boolean {
     val (o, n) = rank(old) to rank(new)
-    if (o == 1 && n == 1) return capLooser(old.minutes, new.minutes) || capLooser(old.opens, new.opens)
+    if (o == 1 && n == 1) return amountsLooser(old, new)
     return n < o
   }
 }

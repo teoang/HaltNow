@@ -18,6 +18,7 @@ import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.LimitAmount
+import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
 import io.github.teoang.haltnow.core.Pause
@@ -61,6 +62,7 @@ import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
+import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetUnblock
@@ -163,7 +165,18 @@ object ChangeText {
       is SetLimit -> value(
         inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
         change.value?.let { ruleText(context, change.amount.set(AppRule.limited(null, null), it)) }
-          ?: s(if (change.amount == LimitAmount.MINUTES) R.string.limit_no_minutes else R.string.limit_no_opens),
+          ?: s(
+            when (change.amount) {
+              LimitAmount.MINUTES -> R.string.limit_no_minutes
+              LimitAmount.OPENS -> R.string.limit_no_opens
+              LimitAmount.PAUSE -> R.string.limit_no_pause
+              LimitAmount.BREAK -> R.string.limit_no_break
+            },
+          ),
+      )
+      is SetStay -> value(
+        inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
+        s(R.string.limit_stay_value, change.minutes.joinToString(" · ") { Format.duration(context, it * 60_000L) }),
       )
       is SetScreenTime -> value(
         inProfile(s(R.string.screen_time_title)),
@@ -272,8 +285,18 @@ object ChangeText {
     AppRule.Access.LIMITED -> listOfNotNull(
       r.minutes?.let { context.getString(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) },
       r.opens?.let { context.resources.getQuantityString(R.plurals.limit_opens_value, it, it) },
+      openingText(context, r),
     ).joinToString(" · ").ifEmpty { context.getString(R.string.rule_limited) }
   }
+
+  /** What a limited app asks before opening, or null if nothing. */
+  fun openingText(context: Context, r: AppRule): String? = listOfNotNull(
+    r.pauseSeconds?.let { context.getString(R.string.limit_pause_value, it) },
+    r.breakMinutes?.let {
+      if (it >= Openings.UNTIL_TOMORROW) context.getString(R.string.limit_ask_value_tomorrow)
+      else context.getString(R.string.limit_ask_value, Format.duration(context, it * 60_000L))
+    },
+  ).joinToString(" · ").ifEmpty { null }
 
   private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean): String {
     // While the list waits to be turned around, it's the list that waits.

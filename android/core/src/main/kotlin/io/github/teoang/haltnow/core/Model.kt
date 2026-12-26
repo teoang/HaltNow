@@ -7,6 +7,14 @@ const val SECOND_MS = 1_000L
 const val MINUTE_MS = 60_000L
 const val HOUR_MS = 3_600_000L
 
+/** The longest wait before opening an app. */
+const val MIN_PAUSE_SECONDS = 5
+const val MAX_PAUSE_SECONDS = 60
+
+/** The times `Ask how long you want to stay` offers, unless changed: always three, in order. */
+val DEFAULT_STAY_MINUTES = listOf(5, 10, 15)
+const val MAX_STAY_MINUTES = 60
+
 const val EMERGENCY_MIN_SECONDS = 1
 const val EMERGENCY_DEFAULT_SECONDS = 30
 const val EMERGENCY_MAX_SECONDS = 60
@@ -128,7 +136,10 @@ data class ProfileOptions(
 @Serializable
 enum class AppAccess { ALLOWED, BLOCKED }
 
-/** One app's rule in a profile: blocked, limited to some use a day, or allowed. */
+/**
+ * One app's rule in a profile: blocked, limited or allowed. A limited app has at least one of the
+ * four amounts, each on its own: a daily limit isn't needed for the other two.
+ */
 @Serializable
 data class AppRule(
   val access: Access,
@@ -136,7 +147,19 @@ data class AppRule(
   val minutes: Int? = null,
   /** For [Access.LIMITED]: opens a day, null for no opens limit. */
   val opens: Int? = null,
+  /** For [Access.LIMITED]: seconds to wait before each opening, null for none. */
+  val pauseSeconds: Int? = null,
+  /**
+   * For [Access.LIMITED]: each opening asks how long to use it, and once that time is used the app
+   * is blocked for these minutes ([Openings.UNTIL_TOMORROW] at most). Null doesn't ask.
+   */
+  val breakMinutes: Int? = null,
+  /** The times to choose from when it asks, in minutes. */
+  val stayMinutes: List<Int> = DEFAULT_STAY_MINUTES,
 ) {
+  /** Whether nothing is limited, waited for or asked: like no rule. */
+  val isEmpty: Boolean get() = access == Access.LIMITED && LimitAmount.entries.all { it.of(this) == null }
+
   @Serializable
   enum class Access { BLOCKED, LIMITED, ALLOWED }
 

@@ -1,6 +1,8 @@
 package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -57,6 +61,9 @@ import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.LimitAmount
 import io.github.teoang.haltnow.core.Permission
+import io.github.teoang.haltnow.core.MAX_PAUSE_SECONDS
+import io.github.teoang.haltnow.core.MIN_PAUSE_SECONDS
+import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.ProfileUsage
@@ -65,6 +72,7 @@ import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
+import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Chevron
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -73,8 +81,11 @@ import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.ProgressLine
 import io.github.teoang.haltnow.ui.components.SectionHeader
+import io.github.teoang.haltnow.ui.components.Segments
 import io.github.teoang.haltnow.ui.components.StepButton
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
+import io.github.teoang.haltnow.ui.components.segmentTick
+import io.github.teoang.haltnow.ui.components.stepTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -82,7 +93,11 @@ import kotlinx.coroutines.delay
 
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
+private const val DEFAULT_OPENS = 5
 private const val DEFAULT_SCREEN_TIME = 120
+private const val DEFAULT_PAUSE_SECONDS = 10
+private const val DEFAULT_BREAK_MINUTES = 60
+private val BREAK_MINUTES = listOf(15, 30, 60, 180, Openings.UNTIL_TOMORROW)
 
 /** An app or a category with a rule in the profile, as a row of the editor. */
 /** The picker open, on [focus] if given (a package, or `cat/<id>`). */
@@ -164,6 +179,7 @@ fun AppsEditor(
     BlockReason.Kind.NOT_IN_ALLOWED_APPS -> allBlocked
     BlockReason.Kind.LIMIT_APP_TIME,
     BlockReason.Kind.LIMIT_APP_OPENS,
+    BlockReason.Kind.BREAK,
     BlockReason.Kind.LIMIT_TOTAL_TIME,
       -> true
     else -> false
@@ -177,7 +193,7 @@ fun AppsEditor(
     delay(250)
     val targetIndex = when (highlightReason) {
       BlockReason.Kind.NOT_IN_ALLOWED_APPS -> 0
-      BlockReason.Kind.LIMIT_APP_TIME, BlockReason.Kind.LIMIT_APP_OPENS -> 1
+      BlockReason.Kind.LIMIT_APP_TIME, BlockReason.Kind.LIMIT_APP_OPENS, BlockReason.Kind.BREAK -> 1
       BlockReason.Kind.LIMIT_TOTAL_TIME -> if (allowed.isNotEmpty()) 3 else 2
       else -> 0
     }
@@ -275,7 +291,7 @@ fun AppsEditor(
       }
     }
     item {
-      val highlightLimited = highlightReason == BlockReason.Kind.LIMIT_APP_TIME || highlightReason == BlockReason.Kind.LIMIT_APP_OPENS
+      val highlightLimited = highlightReason == BlockReason.Kind.LIMIT_APP_TIME || highlightReason == BlockReason.Kind.LIMIT_APP_OPENS || highlightReason == BlockReason.Kind.BREAK
       SectionHeader(stringResource(R.string.apps_limited))
       Group {
         val mark = if (highlightLimited) {
@@ -490,7 +506,7 @@ private fun sharedLimitText(profile: Profile, pkg: String): String? =
   profile.countsToward(pkg)?.let(AppCategory::of)?.let { stringResource(R.string.limit_shared_too, stringResource(it.title())) }
 
 /** A rule's own field and the ones of its limits, which wait on their own. */
-private fun ruleFields(field: String) = listOf(field) + LimitAmount.entries.map { FieldKeys.limit(field, it) }
+private fun ruleFields(field: String) = listOf(field, FieldKeys.stay(field)) + LimitAmount.entries.map { FieldKeys.limit(field, it) }
 
 private fun ruleField(profileId: String, pkg: String) = FieldKeys.appRule(profileId, pkg)
 
@@ -555,6 +571,7 @@ private fun RuleRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+        OpeningLine(rule)
       }
     }
     Chevron()
@@ -612,10 +629,17 @@ private fun CategoryRuleRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+        OpeningLine(rule)
       }
     }
     Chevron()
   }
+}
+
+@Composable
+private fun OpeningLine(rule: AppRule) {
+  val text = ChangeText.openingText(LocalContext.current, rule) ?: return
+  Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** A progress bar and "12 min of 30 min today"; just "30 min a day" when usage isn't known. */
@@ -680,52 +704,129 @@ private fun IconRow(
 
 /** "−  30 min  +": steps through values, the lowest being "No limit" (null). */
 @Composable
-private fun Stepper(title: String, value: Int?, text: (Int) -> String, onChange: (Int?) -> Unit, step: Int, max: Int) {
+private fun Stepper(title: String, value: Int?, text: (Int) -> String, onChange: (Int?) -> Unit, step: Int, max: Int) = StepRow(
+  title = title,
+  text = value?.let(text) ?: stringResource(R.string.rule_no_limit),
+  onLess = value?.let { v -> { onChange((v - step).takeIf { it > 0 }) } },
+  onMore = { onChange(((value ?: 0) + step).coerceAtMost(max)) }.takeIf { (value ?: 0) < max },
+  modifier = Modifier.padding(vertical = 2.dp).background(LocalHaltColors.current.field, MaterialTheme.shapes.large),
+)
+
+/** A value between two buttons; one that is null is off. */
+@Composable
+private fun StepRow(title: String, text: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?, modifier: Modifier = Modifier) {
+  val tick = stepTick()
   Row(
-    Modifier.fillMaxWidth().padding(vertical = 2.dp)
-      .background(LocalHaltColors.current.field, MaterialTheme.shapes.large)
-      .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-    StepButton(Icons.Rounded.Remove, stringResource(R.string.decrease), enabled = value != null) {
-      value?.let { v -> onChange((v - step).takeIf { it > 0 }) }
-    }
+    StepButton(Icons.Rounded.Remove, stringResource(R.string.decrease), enabled = onLess != null) { onLess?.let { tick(); it() } }
     Text(
-      value?.let(text) ?: stringResource(R.string.rule_no_limit),
+      text,
       style = MaterialTheme.typography.titleMedium,
       textAlign = TextAlign.Center,
       modifier = Modifier.width(92.dp),
     )
-    StepButton(Icons.Rounded.Add, stringResource(R.string.increase)) { onChange(((value ?: 0) + step).coerceAtMost(max)) }
+    StepButton(Icons.Rounded.Add, stringResource(R.string.increase), enabled = onMore != null) { onMore?.let { tick(); it() } }
   }
 }
 
-/** Time and opens a day. At least one of the two stays: removing the last one keeps its lowest value. */
+/** The four things a limited app or category can have, each on its own. */
 @Composable
-private fun LimitSteppers(rule: AppRule, onChange: (AppRule) -> Unit) {
+private fun LimitOptions(rule: AppRule, onChange: (AppRule) -> Unit) {
   val context = LocalContext.current
-  Stepper(
-    title = stringResource(R.string.rule_minutes),
-    value = rule.minutes,
-    text = { Format.duration(context, it * MINUTE_MS) },
-    onChange = { v -> onChange(rule.copy(minutes = v ?: if (rule.opens == null) 5 else null)) },
-    step = 5,
-    max = 24 * 60,
-  )
-  Stepper(
-    title = stringResource(R.string.rule_opens),
-    value = rule.opens,
-    text = { it.toString() },
-    onChange = { v -> onChange(rule.copy(opens = v ?: if (rule.minutes == null) 1 else null)) },
-    step = 1,
-    max = 999,
-  )
+  LimitOption(R.string.rule_minutes, null, rule.minutes, DEFAULT_MINUTES, { onChange(rule.copy(minutes = it)) }) { minutes, set ->
+    AmountRow(R.string.limit_at_most, Format.duration(context, minutes * MINUTE_MS), minutes, step = 5, max = 24 * 60, set)
+  }
+  LimitOption(R.string.rule_opens, null, rule.opens, DEFAULT_OPENS, { onChange(rule.copy(opens = it)) }) { opens, set ->
+    AmountRow(R.string.limit_at_most, opens.toString(), opens, step = 1, max = 999, set)
+  }
+  LimitOption(R.string.limit_pause, R.string.limit_pause_desc, rule.pauseSeconds, DEFAULT_PAUSE_SECONDS, { onChange(rule.copy(pauseSeconds = it)) }) { seconds, set ->
+    AmountRow(R.string.limit_pause_wait, stringResource(R.string.limit_seconds, seconds), seconds, step = 1, max = MAX_PAUSE_SECONDS, set, min = MIN_PAUSE_SECONDS)
+  }
+  LimitOption(R.string.limit_ask, R.string.limit_ask_desc, rule.breakMinutes, DEFAULT_BREAK_MINUTES, { onChange(rule.copy(breakMinutes = it)) }) { minutes, set ->
+    val less = BREAK_MINUTES.lastOrNull { it < minutes }
+    val more = BREAK_MINUTES.firstOrNull { it > minutes }
+    StayTimes(rule.stayMinutes) { onChange(rule.copy(stayMinutes = it)) }
+    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    StepRow(
+      title = stringResource(R.string.limit_ask_then),
+      text = if (minutes >= Openings.UNTIL_TOMORROW) stringResource(R.string.limit_until_tomorrow) else Format.duration(context, minutes * MINUTE_MS),
+      onLess = less?.let { { set(it) } },
+      onMore = more?.let { { set(it) } },
+    )
+  }
 }
 
+/** The times to choose from: a tap on one shows how to change it, a minute at a time. */
+@Composable
+private fun StayTimes(stay: List<Int>, onChange: (List<Int>) -> Unit) {
+  val context = LocalContext.current
+  var editing by remember { mutableStateOf<Int?>(null) }
+  val tick = segmentTick()
+  Segments(
+    labels = stay.map { Format.duration(context, it * MINUTE_MS) },
+    selected = stay.indexOf(editing),
+    onSelect = { i ->
+      tick()
+      editing = stay[i].takeIf { it != editing }
+    },
+    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+    check = false,
+  )
+  editing?.takeIf { it in stay }?.let { value ->
+    fun step(by: Int): (() -> Unit)? = Openings.nextStay(stay, value, by)?.let { next ->
+      {
+        editing = next
+        onChange((stay - value + next).sorted())
+      }
+    }
+    StepRow(stringResource(R.string.limit_stay_change), Format.duration(context, value * MINUTE_MS), onLess = step(-1), onMore = step(1))
+  }
+}
+
+/** One option in its own card: the switch and, once on, its [amount] below. */
+@Composable
+private fun LimitOption(
+  @StringRes title: Int,
+  @StringRes description: Int?,
+  value: Int?,
+  default: Int,
+  onChange: (Int?) -> Unit,
+  amount: @Composable (Int, (Int) -> Unit) -> Unit,
+) {
+  Column(
+    Modifier.fillMaxWidth().padding(vertical = 4.dp)
+      .clip(MaterialTheme.shapes.large)
+      .background(LocalHaltColors.current.field)
+      .animateContentSize(),
+  ) {
+    SwitchSettingRow(
+      title = stringResource(title),
+      subtitle = description?.let { stringResource(it) },
+      checked = value != null,
+      onCheckedChange = { onChange(if (it) default else null) },
+    )
+    if (value != null) {
+      HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+      amount(value, onChange)
+    }
+  }
+}
+
+/** An amount from [min] to [max]. */
+@Composable
+private fun AmountRow(@StringRes title: Int, text: String, value: Int, step: Int, max: Int, onChange: (Int) -> Unit, min: Int = step) = StepRow(
+  title = stringResource(title),
+  text = text,
+  onLess = { onChange((value - step).coerceAtLeast(min)) }.takeIf { value > min },
+  onMore = { onChange((value + step).coerceAtMost(max)) }.takeIf { value < max },
+)
+
 /**
- * A daily limit: for the apps and categories just picked, or one already limited (then with
- * Remove). Save keeps it; closing the sheet any other way drops the edit. [onLimitApp], for a
+ * What limits the apps and categories just picked, or one already limited (then with Remove, which
+ * is also what saving it with everything off does). Save keeps it; closing the sheet any other way drops the edit. [onLimitApp], for a
  * category, goes on to limit one of its apps more.
  */
 @Composable
@@ -747,9 +848,10 @@ private fun LimitSheet(
     lead = lead,
     onDismiss = onDismiss,
     confirm = stringResource(R.string.save),
-    onConfirm = { if (rule != initial || onRemove == null) onSave(rule) },
+    onConfirm = { if (rule.isEmpty) onRemove?.invoke() else if (rule != initial || onRemove == null) onSave(rule) },
+    confirmEnabled = !rule.isEmpty || onRemove != null,
   ) {
-    LimitSteppers(rule) { rule = it }
+    LimitOptions(rule) { rule = it }
     if (onLimitApp != null) {
       TextButton(onClick = onLimitApp, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.limit_one_app)) }
     }

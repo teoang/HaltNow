@@ -312,8 +312,12 @@ data class Backup(
           p.windows.all { it.startMinute in 0 until MINUTES_PER_DAY && it.endMinute in 0 until MINUTES_PER_DAY } &&
           (p.screenTimeMinutes == null || p.screenTimeMinutes >= 0) &&
           p.places.all { it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 && it.radiusMeters > 0 } &&
-          p.appRules.values.all { (it.minutes == null || it.minutes >= 0) && (it.opens == null || it.opens >= 0) } &&
-          p.categoryRules.values.all { (it.rule.minutes == null || it.rule.minutes >= 0) && (it.rule.opens == null || it.rule.opens >= 0) }
+          (p.appRules.values + p.categoryRules.values.map { it.rule }).all { r ->
+            (r.minutes ?: 0) >= 0 && (r.opens ?: 0) >= 0 &&
+              (r.pauseSeconds ?: MIN_PAUSE_SECONDS) in MIN_PAUSE_SECONDS..MAX_PAUSE_SECONDS && (r.breakMinutes ?: 1) in 1..Openings.UNTIL_TOMORROW &&
+              r.stayMinutes.size == DEFAULT_STAY_MINUTES.size && r.stayMinutes == r.stayMinutes.distinct().sorted() &&
+              r.stayMinutes.all { it in 1..MAX_STAY_MINUTES }
+          }
       }
     }
   }

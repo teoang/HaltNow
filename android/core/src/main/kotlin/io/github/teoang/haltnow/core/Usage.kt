@@ -34,6 +34,10 @@ data class ActiveLog(val byProfile: Map<String, List<Span>> = emptyMap(), val re
 data class UsageLedger(
   val byProfile: Map<String, ProfileUsage> = emptyMap(),
   val active: ActiveLog = ActiveLog(),
+  /** The time chosen for the apps that ask how long, by rule ([Openings]). */
+  val sessions: Map<String, UseSession> = emptyMap(),
+  /** Today's waits before opening an app: the app was in front, but not in use. */
+  val waits: List<Wait> = emptyList(),
 ) {
   fun usage(profileId: String, day: String): ProfileUsage =
     byProfile[profileId]?.takeIf { it.day == day } ?: ProfileUsage(day)
@@ -99,6 +103,10 @@ object UsageFromEvents {
 
   /** An activity of the same app following within this time: the user is still in that open. */
   private const val SAME_OPEN_MS = 2_000L
+
+  /** How long an app can be in front before the waiting screen covers it, and after it goes away. */
+  private const val BEFORE_WAIT_MS = 5_000L
+  private const val AFTER_WAIT_MS = 2_000L
 
   /** The stop of a paused activity comes within this time. */
   private const val LATE_STOP_MS = 15_000L
@@ -366,6 +374,32 @@ object UsageFromEvents {
     return out
   }
 
+  /**
+   * [sessions] without the time HaltNow's waiting screen covered their app. An open given up there
+   * isn't one; an app opened after it was opened when the screen went away.
+   */
+  fun withoutWaits(sessions: List<Session>, waits: List<Wait>, now: Long): List<Session> {
+    if (waits.isEmpty()) return sessions
+    val byApp = waits.groupBy { it.pkg }
+    val opening = HashSet<String>() // Apps whose open was all under the waiting screen so far.
+    return sessions.flatMap { s ->
+      val covers = byApp[s.pkg] ?: return@flatMap listOf(s)
+      var left = listOf(Span(s.start, s.end))
+      for (w in covers) {
+        val from = w.start - BEFORE_WAIT_MS
+        val to = (w.end ?: now) + if (w.opened) 0 else AFTER_WAIT_MS
+        left = left.flatMap { listOf(it.copy(end = minOf(it.end, from)), it.copy(start = maxOf(it.start, to))) }.filter { it.end > it.start }
+      }
+      val isOpen = s.isOpen || s.pkg in opening
+      if (left.isEmpty()) {
+        if (isOpen) opening += s.pkg
+        return@flatMap emptyList()
+      }
+      opening -= s.pkg
+      left.mapIndexed { i, it -> s.copy(start = it.start, end = it.end, isOpen = isOpen && i == 0, goesOn = s.goesOn && i == left.lastIndex) }
+    }
+  }
+
   /** When at least one of [sessions] was going on, without overlaps, oldest first. */
   fun covered(sessions: List<Session>): List<Span> = buildList {
     for (s in sessions.sortedBy { it.start }) if (s.end > s.start) addSpan(s.start, s.end)
@@ -419,7 +453,7 @@ object UsageFromEvents {
       for (s in counted) {
         if (s.isOpen && spans.any { s.start in it.start..it.end }) opens[s.pkg] = (opens[s.pkg] ?: 0) + 1
       }
-      val byCategory = if (p.categoryRules.values.none { it.rule.minutes != null }) emptyMap() else
+      val byCategory = if (p.categoryRules.values.none { it.rule.minutes != null || it.rule.breakMinutes != null }) emptyMap() else
         onScreen.groupBy { p.countsToward(it.pkg) }.entries
           .mapNotNull { (category, used) -> category?.let { it to inside(covered(used)) } }.toMap()
       val activeOpens = going.filter { (pkg, start) -> (pkg in shown || start > frontSince) && spans.any { start in it.start..it.end } }.keys.toSet()

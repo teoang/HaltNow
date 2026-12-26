@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
@@ -41,10 +42,17 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.theme.MascotTone
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /** [CALM] while something blocks, [SLEEP] when nothing does, [GUARD] on block screens, [HAPPY] when done. */
 enum class Mood { CALM, SLEEP, GUARD, HAPPY }
+
+/**
+ * A mascot waking up: [awake] goes from 0, asleep, to 1, [Mood.CALM]; [air] is how full its lungs
+ * are, 0 to 1. Both are read only while drawing.
+ */
+class Breath(val awake: () -> Float, val air: () -> Float)
 
 /**
  * One of the four mascots, drawn on a 200×200 canvas. It moves only when it appears ([enter]: it
@@ -62,6 +70,7 @@ fun MascotImage(
   look: Offset = Offset.Zero,
   tone: MascotTone = LocalHaltColors.current.mascots.getValue(mascot),
   enter: Boolean = true,
+  breath: Breath? = null,
 ) {
   val rise = remember { Animatable(if (enter) 1f else 0f) }
   val nod = remember { Animatable(0f) }
@@ -80,13 +89,14 @@ fun MascotImage(
       // Read in the layer: a frame of the entrance never recomposes or measures anything.
       .graphicsLayer {
         translationY = rise.value * this.size.height * 0.45f
-        scaleY = 1f - nod.value * 0.08f
-        scaleX = 1f + nod.value * 0.04f
+        val air = breath?.air?.invoke() ?: 0f
+        scaleY = 1f - nod.value * 0.08f + air * 0.045f
+        scaleX = 1f + nod.value * 0.04f - air * 0.014f
         transformOrigin = TransformOrigin(0.5f, 1f)
       }
       .drawBehind {
         scale(this.size.width / 200f, this.size.height / 200f, pivot = Offset.Zero) {
-          drawMascot(mascot, shown, tone, look)
+          drawMascot(mascot, shown, tone, look, breath?.awake?.invoke() ?: 1f)
         }
       },
   )
@@ -143,7 +153,8 @@ fun scallop(bumps: Int, depth: Float, cx: Float, cy: Float, radius: Float, steps
 
 private fun round(width: Float) = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, look: Offset) {
+/** [awake] under 1 is a calm mascot still waking up. */
+private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, look: Offset, awake: Float = 1f) {
   val (body, dark, accent) = tone
   fun feet(y: Float, x1: Float, x2: Float) {
     drawOval(dark, Offset(x1 - 17f, y - 10f), Size(34f, 20f))
@@ -157,9 +168,9 @@ private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, l
     Mascot.BLOB -> {
       drawPath(Shapes.blob, body)
       drawPath(Shapes.blobShine, Color.White, alpha = 0.45f, style = round(8f))
-      eye(100f, 98f, 34f, mood, dark, look)
+      eye(100f, 98f, 34f, mood, dark, look, awake)
       cheeks(134f, 54f, 146f)
-      mouth(100f, 146f, mood)
+      mouth(100f, 146f, mood, awake = awake)
     }
     Mascot.FUZZY -> {
       feet(180f, 74f, 126f)
@@ -167,10 +178,10 @@ private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, l
       drawPath(Shapes.fuzzyBody, body)
       drawPath(Shapes.fuzzyBody, body, style = round(4f))
       drawPath(Shapes.fuzzyArms, body, style = round(13f))
-      eye(74f, 98f, 25f, mood, dark, look)
-      eye(125f, 100f, 20f, mood, dark, look)
+      eye(74f, 98f, 25f, mood, dark, look, awake)
+      eye(125f, 100f, 20f, mood, dark, look, awake)
       cheeks(130f, 54f, 146f)
-      mouth(100f, 136f, mood, teeth = true)
+      mouth(100f, 136f, mood, teeth = true, awake = awake)
     }
     Mascot.HAL -> {
       feet(184f, 72f, 128f)
@@ -182,6 +193,12 @@ private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, l
       if (mood == Mood.SLEEP || mood == Mood.HAPPY) {
         val d = if (mood == Mood.HAPPY) -1f else 1f
         curve(78f, 92f - d * 5f, 100f, 92f + d * 22f, 122f, 92f - d * 5f, accent, 7f)
+      } else if (awake < 1f) {
+        openingEye(100f, 92f, 23f, awake, if (awake > 0.04f) dark else accent, 6.5f) {
+          drawCircle(body, 24f, Offset(100f, 92f))
+          drawCircle(accent, 15f, Offset(100f, 92f))
+          drawCircle(Color.White, 6.5f, Offset(100f, 92f))
+        }
       } else {
         val lens = Offset(100f + look.x * 5f, 92f + look.y * 5f)
         drawCircle(body, 23f, lens)
@@ -194,7 +211,7 @@ private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, l
           curve(74f + look.x * 2f, 80f, 79f, 68f, 90f, 64f, Color.White.copy(alpha = 0.75f), 5f)
         }
       }
-      mouth(100f, 156f, mood, 12f)
+      mouth(100f, 156f, mood, 12f, awake = awake)
     }
     Mascot.MOCHI -> {
       feet(182f, 62f, 138f)
@@ -202,10 +219,10 @@ private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, l
       drawCircle(body, 31f, Offset(138f, 76f))
       drawPath(Shapes.mochi, body)
       drawPath(Shapes.mochiShine, Color.White, alpha = 0.5f, style = round(7f))
-      eye(62f, 76f, 22f, mood, dark, look)
-      eye(138f, 76f, 22f, mood, dark, look)
+      eye(62f, 76f, 22f, mood, dark, look, awake)
+      eye(138f, 76f, 22f, mood, dark, look, awake)
       cheeks(136f, 48f, 152f)
-      mouth(100f, 132f, mood, 20f)
+      mouth(100f, 132f, mood, 20f, awake = awake)
     }
   }
 }
@@ -213,7 +230,29 @@ private fun DrawScope.drawMascot(mascot: Mascot, mood: Mood, tone: MascotTone, l
 private fun DrawScope.curve(x0: Float, y0: Float, cx: Float, cy: Float, x1: Float, y1: Float, color: Color, width: Float) =
   drawPath(Path().apply { moveTo(x0, y0); quadraticTo(cx, cy, x1, y1) }, color, style = round(width))
 
-private fun DrawScope.eye(x: Float, y: Float, r: Float, mood: Mood, lid: Color, look: Offset) {
+/** An eye from the sleeping curve ([awake] 0) to the whole circle (1), with [inside] behind the lids. */
+private fun DrawScope.openingEye(x: Float, y: Float, r: Float, awake: Float, lash: Color, width: Float, inside: DrawScope.() -> Unit) {
+  fun mix(from: Float, to: Float, t: Float = awake) = from + (to - from) * t
+  val w = mix(0.8f, 1f) * r
+  // The upper lid is quicker, or the eye would look square halfway.
+  val up = mix(0.55f, -1f, awake.pow(0.55f)) * r
+  val low = mix(0.55f, 1f) * r
+  val a = mix(0.3f, 0.5523f)
+  val b = mix(0.55f, 0.5523f)
+  fun Path.half(v: Float, side: Float) {
+    cubicTo(x - side * w, y + a * v, x - side * b * w, y + v, x, y + v)
+    cubicTo(x + side * b * w, y + v, x + side * w, y + a * v, x + side * w, y)
+  }
+  if (awake > 0.01f) clipPath(Path().apply { moveTo(x - w, y); half(up, 1f); half(low, -1f); close() }) { inside() }
+  val alpha = 1f - ((awake - 0.72f) / 0.28f).coerceIn(0f, 1f)
+  drawPath(Path().apply { moveTo(x - w, y); half(up, 1f) }, lash, alpha = alpha, style = round(width))
+}
+
+private fun DrawScope.eye(x: Float, y: Float, r: Float, mood: Mood, lid: Color, look: Offset, awake: Float) {
+  if (mood == Mood.CALM && awake < 1f) {
+    openingEye(x, y, r, awake, Ink, 6f) { eye(x, y, r, mood, lid, look, 1f) }
+    return
+  }
   if (mood == Mood.SLEEP || mood == Mood.HAPPY) {
     val d = if (mood == Mood.HAPPY) -1f else 1f
     curve(x - r * 0.8f, y, x, y + d * r * 1.1f, x + r * 0.8f, y, Ink, 6f)
@@ -232,7 +271,14 @@ private fun DrawScope.eye(x: Float, y: Float, r: Float, mood: Mood, lid: Color, 
   drawLine(Ink, Offset(x - half, edge), Offset(x + half, edge), 4.5f, StrokeCap.Round)
 }
 
-private fun DrawScope.mouth(x: Float, y: Float, mood: Mood, w: Float = 14f, teeth: Boolean = false) {
+private fun DrawScope.mouth(x: Float, y: Float, mood: Mood, w: Float = 14f, teeth: Boolean = false, awake: Float = 1f) {
+  if (mood == Mood.CALM && awake < 1f) {
+    val asleep = 1f - (awake / 0.35f).coerceIn(0f, 1f)
+    val smile = ((awake - 0.3f) / 0.3f).coerceIn(0f, 1f)
+    if (asleep > 0f) drawOval(Ink, Offset(x - 5f * asleep, y + 3f - 6f * asleep), Size(10f * asleep, 12f * asleep))
+    if (smile > 0f) curve(x - w * smile, y, x, y + 13f * smile, x + w * smile, y, Ink, 4.5f)
+    return
+  }
   when (mood) {
     Mood.SLEEP -> drawOval(Ink, Offset(x - 5f, y - 3f), Size(10f, 12f))
     Mood.HAPPY -> {

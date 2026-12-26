@@ -289,6 +289,36 @@ class TimeDelayTest {
     assertEquals(1, blocksOthers.edit { it.copy(categoryRules = emptyMap()) }.pending.size)
   }
 
+  @Test fun `an app losing its own limit and its category's in one edit is blocked at once`() = withSocial {
+    val shared = AppRule.limited(60, null)
+    val start = strict(
+      work().copy(
+        alwaysOn = true,
+        otherApps = AppAccess.BLOCKED,
+        appRules = mapOf(ig to AppRule.limited(15, null)),
+        categoryRules = mapOf(social to CategoryRule(shared)),
+      ),
+    )
+    val out = start.edit { it.copy(appRules = emptyMap(), categoryRules = mapOf(social to CategoryRule(shared, setOf(ig)))) }
+    assertTrue(out.blocks(ig, emptyMap()))
+    assertEquals(emptyMap<String, AppRule>(), out.profile("work")!!.appRules)
+    // The others get its share back only after the delay.
+    assertTrue(out.blocks(tiktok, mapOf(ig to 10, tiktok to 50)))
+    assertEquals(SetCategoryUse("work", social, ig, counted = false), out.pending.single().change)
+    assertFalse(TimeDelay.applyDue(out, now + hour).blocks(tiktok, mapOf(ig to 10, tiktok to 50)))
+    // The whole category unchecked: all of its apps.
+    val all = start.edit { it.copy(appRules = emptyMap(), categoryRules = emptyMap()) }
+    assertTrue(all.pending.isEmpty())
+    assertTrue(all.blocks(ig, emptyMap()) && all.blocks(tiktok, emptyMap()))
+    // Only its own limit: still in the category, never blocked, and the limit waits to go.
+    val own = start.edit { it.copy(appRules = emptyMap()) }
+    assertFalse(own.blocks(ig, emptyMap()))
+    assertTrue(own.blocks(ig, mapOf(ig to 15)))
+    val later = TimeDelay.applyDue(own, now + hour)
+    assertFalse(later.blocks(ig, mapOf(ig to 59)))
+    assertTrue(later.blocks(ig, mapOf(ig to 60)))
+  }
+
   @Test fun `waiting lists saved by older versions become one change for each time and place`() {
     val office = Place("Office", 45.0, 9.0, 150)
     val gym = Place("Gym", 45.2, 9.2, 100)

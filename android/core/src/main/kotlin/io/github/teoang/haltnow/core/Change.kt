@@ -424,9 +424,13 @@ data class SetCategoryApp(
 
   override fun split(state: AppState): List<Change> {
     val p = state.profile(profileId) ?: return listOf(this)
-    val limited = p.categoryRules[category]?.let { it.rule.access == AppRule.Access.LIMITED && packageName !in it.except } == true
-    val getsBlocked = out && limited && packageName !in p.appRules && p.otherApps == AppAccess.BLOCKED
-    return if (getsBlocked) listOf(this) + leavingLimits(p, category, packageName) else listOf(this)
+    val limited = p.categoryRules[category]?.takeIf { it.rule.access == AppRule.Access.LIMITED && packageName !in it.except }
+    val blocked = when (p.appRules[packageName]?.access) {
+      null -> p.otherApps == AppAccess.BLOCKED
+      AppRule.Access.BLOCKED -> packageName in limited?.stillCounted.orEmpty()
+      else -> false
+    }
+    return if (out && limited != null && blocked) listOf(this) + leavingLimits(p, category, packageName) else listOf(this)
   }
 
   private val useField get() = FieldKeys.categoryUse(profileId, category, packageName)

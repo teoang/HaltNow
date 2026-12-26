@@ -55,6 +55,9 @@ object ProfileDiff {
       if (old.otherApps != new.otherApps) add(SetOtherApps(id, new.otherApps))
       // The exceptions to a block on all apps go with it.
       val left = if (old.otherApps == AppAccess.BLOCKED && new.otherApps == AppAccess.ALLOWED) old.allowingOthers() else old
+      // An app that loses its own limit and its category's in one edit is blocked: at once, not
+      // after each of the two has waited on its own.
+      state?.profile(id)?.let { p -> addAll(limitsLeft(p, old, new).map { SetAppRule(id, it, AppRule.BLOCKED) }) }
       // Then categories, so an app's own rule removed below is judged against its category.
       for (cat in (old.categoryRules.keys + new.categoryRules.keys).sorted()) {
         val r = new.categoryRules[cat]
@@ -97,6 +100,14 @@ object ProfileDiff {
       }
       if (old.enabled != new.enabled) add(SetEnabled(id, new.enabled))
     }
+  }
+
+  /** The apps with their own limit and their category's, [inForce] and in [old], that [new] blocks having neither. */
+  private fun limitsLeft(inForce: Profile, old: Profile, new: Profile): List<String> {
+    fun Profile.hasBoth(pkg: String) = appRules[pkg]?.access == AppRule.Access.LIMITED && countsToward(pkg) != null
+    if (inForce.otherApps != AppAccess.BLOCKED) return emptyList()
+    return (old.appRules.keys - new.appRules.keys).sorted()
+      .filter { inForce.hasBoth(it) && old.hasBoth(it) && new.ruleFor(it).access == AppRule.Access.BLOCKED }
   }
 
   /**

@@ -8,12 +8,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -100,31 +103,50 @@ private fun Change.isListed() =
   this is SetWindow || this is SetPlace || this is SetPlaceMode || this is SetCategoryApp || this is SetCategoryUse || this is SetDumbphoneApp
 
 /**
- * One slim row at any width: the text takes a second line before Cancel is moved. Cancel can be
- * touched a little above and below the row too, so nothing here clips it.
+ * One chunky row at any width: the text takes a second line before Cancel is moved, and Cancel
+ * sits on its own warm pill button so it reads clearly as an action.
  */
 @Composable
 fun StatusCard(text: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier, narrow: Boolean = false) {
   val colors = LocalHaltColors.current
   val style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
-  val shape = RoundedCornerShape(14.dp)
+  val shape = RoundedCornerShape(if (narrow) 18.dp else 24.dp)
+  val buttonBg = lerp(colors.waiting, Color.White, 0.52f)
   Row(
-    modifier.fillMaxWidth().background(colors.waiting, shape).heightIn(min = 34.dp).padding(start = 10.dp, end = if (action != null) 2.dp else 10.dp),
+    modifier
+      .fillMaxWidth()
+      .background(colors.waiting, shape)
+      .heightIn(min = if (narrow) 42.dp else 52.dp)
+      .padding(
+        start = if (narrow) 11.dp else 16.dp,
+        end = if (action != null) (if (narrow) 5.dp else 7.dp) else if (narrow) 11.dp else 16.dp,
+        top = if (narrow) 5.dp else 6.dp,
+        bottom = if (narrow) 5.dp else 6.dp,
+      ),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(if (narrow) 2.dp else 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 10.dp),
   ) {
     // In a narrow tile its room goes to the text: the color already says that something waits.
-    if (!narrow) Icon(Icons.Rounded.HourglassTop, null, Modifier.size(16.dp), tint = colors.onWaiting)
-    Text(text, style = style, color = colors.onWaiting, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+    if (!narrow) Icon(Icons.Rounded.HourglassTop, null, Modifier.size(20.dp), tint = colors.onWaiting)
+    Text(text, style = style, color = colors.onWaiting, modifier = Modifier.weight(1f).padding(vertical = 2.dp))
     if (action != null) {
-      Text(
-        action,
-        style = style,
-        color = colors.onWaiting,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onAction).padding(horizontal = if (narrow) 6.dp else 10.dp, vertical = 7.dp),
-      )
+      Box(
+        Modifier
+          .clip(CircleShape)
+          .background(buttonBg)
+          .clickable(role = Role.Button, onClick = onAction)
+          .heightIn(min = if (narrow) 32.dp else 40.dp)
+          .padding(horizontal = if (narrow) 11.dp else 16.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          action,
+          style = style,
+          color = colors.onWaiting,
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
     }
   }
 }

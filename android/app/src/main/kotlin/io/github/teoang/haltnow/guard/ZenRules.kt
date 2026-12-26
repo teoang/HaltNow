@@ -13,6 +13,7 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.DndRules
+import io.github.teoang.haltnow.ui.profile.ProfileIcons
 
 /**
  * Do Not Disturb through one AutomaticZenRule per profile (#52): Android's Do Not Disturb
@@ -72,7 +73,10 @@ object ZenRules {
           nm.addAutomaticZenRule(build(context, w))
         }
         else -> {
-          if (existing.value.name != w.name) nm.updateAutomaticZenRule(existing.key, existing.value.apply { name = w.name })
+          val icon = iconRes(w)
+          if (existing.value.name != w.name || existing.value.iconResId != icon) {
+            nm.updateAutomaticZenRule(existing.key, AutomaticZenRule.Builder(existing.value).setName(w.name).setIconResId(icon).build())
+          }
           existing.key
         }
       }
@@ -106,9 +110,12 @@ object ZenRules {
       .setTriggerDescription(
         context.getString(if (w.profileId == DndRules.DUMBPHONE_ID) R.string.dumbphone_dnd_rule_trigger else R.string.dnd_rule_trigger),
       )
-      .setIconResId(R.drawable.ic_stat_haltnow)
+      .setIconResId(iconRes(w))
       .setDeviceEffects(effects(w.settings))
       .build()
+
+  private fun iconRes(w: DndRules.Wanted): Int =
+    if (w.profileId == DndRules.DUMBPHONE_ID) R.drawable.ic_mode_dumbphone else ProfileIcons.modeIconRes(w.icon)
 
   private fun on(s: Map<DndKey, Int>, k: DndKey) = s.getValue(k) == 1
 

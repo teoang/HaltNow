@@ -14,8 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +47,7 @@ import io.github.teoang.haltnow.ui.components.StepNumber
 import io.github.teoang.haltnow.ui.components.withNames
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import io.github.teoang.haltnow.ui.components.AppIcons
 
 /**
  * Red card listing what HaltNow is missing, each with a Fix button. Reused on Home (all missing
@@ -139,7 +138,7 @@ internal fun MissingPermissionsList(
 ) {
   val halt = LocalHaltColors.current
   Notice(
-    icon = Icons.Rounded.ErrorOutline,
+    icon = AppIcons.ErrorOutline,
     title = stringResource(R.string.missing_title),
     tone = IconTone(halt.onOutside, halt.outside),
     container = halt.outside,

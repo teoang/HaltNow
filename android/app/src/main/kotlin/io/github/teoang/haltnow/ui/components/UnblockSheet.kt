@@ -1,7 +1,5 @@
 package io.github.teoang.haltnow.ui.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -38,7 +36,7 @@ fun UnblockSheet(
     body = stringResource(R.string.unblock_body),
     lead = {
       val app = UnblockTarget.appOf(target)
-      if (app != null) AppIcon(app, 44.dp) else LeadIcon(Icons.Rounded.LockOpen)
+      if (app != null) AppIcon(app, 44.dp) else LeadIcon(AppIcons.LockOpen)
     },
     lengths = lengths,
     defaultLength = lengths.lastIndex,

@@ -33,19 +33,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BeachAccess
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -76,7 +63,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -129,8 +115,6 @@ import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.DayStrip
-import io.github.teoang.haltnow.ui.components.DumbphoneIcon
-import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.HeaderScrim
@@ -154,6 +138,7 @@ import io.github.teoang.haltnow.ui.components.headerAndSheet
 import io.github.teoang.haltnow.ui.components.profileLengths
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.navOnSide
+import io.github.teoang.haltnow.ui.profile.ProfileIconImage
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.update.Release
 import io.github.teoang.haltnow.update.UPDATE_FIELD
@@ -161,6 +146,8 @@ import io.github.teoang.haltnow.update.UpdateState
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -291,7 +278,8 @@ fun HomeScreen(
       body = stringResource(R.string.profile_pause_body),
       lead = {
         val emoji = profile.emoji?.takeIf { it.isNotEmpty() }
-        if (emoji != null) EmojiImage(emoji, 44.dp) else LeadIcon(Icons.Rounded.Pause)
+        if (emoji != null) ProfileIconImage(emoji, 34.dp, filled = true, tint = MaterialTheme.colorScheme.primary)
+        else LeadIcon(AppIcons.Pause)
       },
       lengths = lengths,
       defaultLength = lengths.lastIndex,
@@ -308,7 +296,7 @@ fun HomeScreen(
     // On the page and not on the list, which would be cut beside the camera.
     modifier = Modifier.headerAndSheet(header, sheet, bar, cutout) { bar.toPx() + headerLeft() },
     // With the floating bar, New profile is the button next to it.
-    floatingActionButton = { if (side) MainFab(stringResource(R.string.new_profile), Icons.Rounded.Add) { navigate(Screen.NewProfile) } },
+    floatingActionButton = { if (side) MainFab(stringResource(R.string.new_profile), AppIcons.Add) { navigate(Screen.NewProfile) } },
   ) { padding ->
     LazyVerticalGrid(
       // Wide windows have room for square cards, as many per row as fit; an upright phone has one long card per row.
@@ -458,7 +446,9 @@ private fun ProfileCard(
   val (what, whenText, place) = remember(profile, context) { summary(context, profile) }
   // The same pieces in both shapes of the card; only where they go changes.
   val emoji: @Composable () -> Unit = {
-    profile.emoji?.takeIf { it.isNotEmpty() }?.let { EmojiImage(it, 40.dp, fade) }
+    profile.emoji?.takeIf { it.isNotEmpty() }?.let {
+      ProfileIconImage(it, 34.dp, fade, filled = blocking, tint = if (blocking) halt.onBlocking else colors.primary)
+    }
   }
   val name: @Composable (Modifier) -> Unit = {
     Column(it.then(fade)) {
@@ -476,7 +466,7 @@ private fun ProfileCard(
         modifier = Modifier.height(36.dp),
       ) {
         Icon(
-          if (pause != null) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+          painterResource(if (pause != null) AppIcons.PlayArrow else AppIcons.Pause),
           stringResource(if (pause != null) R.string.profile_resume else R.string.profile_pause),
         )
       }
@@ -492,16 +482,16 @@ private fun ProfileCard(
     Column(fade, verticalArrangement = Arrangement.spacedBy(2.dp)) {
       // On one line when they fit, else the place goes below.
       FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Detail(Icons.Rounded.Block, what, detail)
-        Detail(Icons.Rounded.Place, place, detail)
+        Detail(AppIcons.Block, what, detail)
+        Detail(AppIcons.Place, place, detail)
       }
-      if (profile.alwaysOn && !square) Detail(Icons.Rounded.Schedule, whenText, detail)
+      if (profile.alwaysOn && !square) Detail(AppIcons.Schedule, whenText, detail)
     }
   }
   // When comes last on every card, as a line or as these bars, so the lines above never move.
   val times: @Composable () -> Unit = {
     if (profile.alwaysOn) {
-      if (square) Box(fade) { Detail(Icons.Rounded.Schedule, whenText, detail) }
+      if (square) Box(fade) { Detail(AppIcons.Schedule, whenText, detail) }
     } else {
       val part = when {
         blocking -> halt.blockingTrack
@@ -612,9 +602,9 @@ private fun ProfileCard(
 }
 
 @Composable
-private fun Detail(icon: ImageVector, text: String, color: Color) {
+private fun Detail(icon: Int, text: String, color: Color) {
   Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    Icon(icon, null, Modifier.padding(top = 2.dp).size(16.dp), tint = color)
+    Icon(painterResource(icon), null, Modifier.padding(top = 2.dp).size(16.dp), tint = color)
     Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color)
   }
 }
@@ -774,7 +764,7 @@ internal fun QuickBlockCardContent(
                 )
                 if (onCustomize != null) {
                   IconButton(onClick = onCustomize, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Tune, stringResource(R.string.quick_block_customize), tint = content)
+                    Icon(painterResource(AppIcons.Tune), stringResource(R.string.quick_block_customize), tint = content)
                   }
                 }
               }
@@ -793,11 +783,11 @@ internal fun QuickBlockCardContent(
         }
         else -> {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(DumbphoneIcon, null)
+            Icon(painterResource(AppIcons.Dumbphone), null)
             Text(stringResource(R.string.quick_block_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (onCustomize != null) {
               IconButton(onClick = onCustomize, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Tune, stringResource(R.string.quick_block_customize), tint = content)
+                Icon(painterResource(AppIcons.Tune), stringResource(R.string.quick_block_customize), tint = content)
               }
             }
           }
@@ -868,7 +858,7 @@ private fun NoticePanel(notices: List<Pair<String, @Composable () -> Unit>>) {
 private fun WaitingCard(state: AppState, onClick: () -> Unit) {
   val count = state.pending.size
   Notice(
-    icon = Icons.Rounded.HourglassTop,
+    icon = AppIcons.HourglassTop,
     title = pluralStringResource(R.plurals.waiting_card_title, count, count),
     text = stringResource(R.string.waiting_card_hint),
     tone = LocalHaltColors.current.icons.waiting,
@@ -879,7 +869,7 @@ private fun WaitingCard(state: AppState, onClick: () -> Unit) {
 @Composable
 private fun NoDelayCard(onSetDelay: () -> Unit) {
   Notice(
-    icon = Icons.Rounded.HourglassTop,
+    icon = AppIcons.HourglassTop,
     title = stringResource(R.string.no_delay_title),
     text = stringResource(R.string.no_delay_body),
     tone = LocalHaltColors.current.icons.waiting,
@@ -896,7 +886,7 @@ private fun EmergencyCard(state: AppState, now: Long, onClick: () -> Unit) {
   val e = state.emergency ?: return
   val left = (e.endsAt - now).coerceAtLeast(0L)
   Notice(
-    icon = Icons.Rounded.Warning,
+    icon = AppIcons.Warning,
     title = stringResource(R.string.emergency_active),
     text = stringResource(R.string.emergency_remaining, Format.duration(LocalContext.current, left)),
     tone = LocalHaltColors.current.icons.danger,
@@ -910,7 +900,7 @@ private fun UnblockedCard(target: String, pause: Pause, now: Long, label: (Strin
   val context = LocalContext.current
   val running = pause.covers(now)
   Notice(
-    icon = Icons.Rounded.LockOpen,
+    icon = AppIcons.LockOpen,
     title = ChangeText.unblockName(context, target, label),
     text = if (running) stringResource(R.string.unblocked_until, Format.dateTime(context, pause.endsAt))
     else stringResource(R.string.unblock_scheduled, Format.dateTime(context, pause.startsAt)),
@@ -923,7 +913,7 @@ private fun UnblockedCard(target: String, pause: Pause, now: Long, label: (Strin
 private fun VacationCard(state: AppState, onClick: () -> Unit) {
   val v = state.settings.vacation ?: return
   Notice(
-    icon = Icons.Rounded.BeachAccess,
+    icon = AppIcons.BeachAccess,
     title = stringResource(R.string.vacation_active),
     text = stringResource(R.string.vacation_until, Format.dateTime(LocalContext.current, v.endsAt)),
     // The same as in Settings, like the one of the update.
@@ -942,7 +932,7 @@ private fun UpdateCard(
   fieldStatus: @Composable () -> Unit = {},
 ) {
   Notice(
-    icon = Icons.Rounded.SystemUpdate,
+    icon = AppIcons.SystemUpdate,
     title = stringResource(R.string.update_available_home),
     tone = LocalHaltColors.current.icons.other,
     text = when (update) {

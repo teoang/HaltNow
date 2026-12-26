@@ -24,16 +24,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -87,7 +76,6 @@ import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
-import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -113,14 +101,15 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.theme.SceneColors
 import java.util.UUID
 import kotlinx.coroutines.delay
+import io.github.teoang.haltnow.ui.components.AppIcons
 
-internal enum class Section(val title: Int, val prefix: String, val icon: ImageVector) {
-  APPS(R.string.field_apps, "app", Icons.Rounded.Apps),
-  SITES(R.string.field_sites, "site", Icons.Rounded.Language),
-  APP_SECTIONS(R.string.section_app_sections, "shorts", Icons.Rounded.SmartDisplay),
-  WHEN(R.string.field_when, "when", Icons.Rounded.Schedule),
-  PLACE(R.string.field_place, "place", Icons.Rounded.Place),
-  OPTIONS(R.string.wizard_options, "option", Icons.Rounded.Tune),
+internal enum class Section(val title: Int, val prefix: String, val icon: Int) {
+  APPS(R.string.field_apps, "app", AppIcons.Apps),
+  SITES(R.string.field_sites, "site", AppIcons.Language),
+  APP_SECTIONS(R.string.section_app_sections, "shorts", AppIcons.SmartDisplay),
+  WHEN(R.string.field_when, "when", AppIcons.Schedule),
+  PLACE(R.string.field_place, "place", AppIcons.Place),
+  OPTIONS(R.string.wizard_options, "option", AppIcons.Tune),
 }
 
 @Composable
@@ -389,7 +378,7 @@ fun ProfileScreen(
       } else {
         stringResource(R.string.delete_profile_body)
       },
-      lead = { LeadIcon(Icons.Rounded.Delete, tone = LocalHaltColors.current.icons.danger) },
+      lead = { LeadIcon(AppIcons.Delete, tone = LocalHaltColors.current.icons.danger) },
       onDismiss = { confirmDelete = false },
       confirm = stringResource(R.string.delete),
       onConfirm = {
@@ -412,11 +401,11 @@ fun ProfileScreen(
       if (isSideways()) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Column(Modifier.weight(0.8f)) { NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji) }
-          Column(Modifier.weight(1.2f)) { EmojiPicker(emoji, { emoji = it }) }
+          Column(Modifier.weight(1.2f)) { ProfileIconPicker(emoji, { emoji = it }) }
         }
       } else {
         NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji)
-        EmojiPicker(emoji, { emoji = it })
+        ProfileIconPicker(emoji, { emoji = it })
       }
     }
   }
@@ -449,9 +438,9 @@ private fun ProfileHeader(
   val paused = state.isPaused(saved, now)
   val isPending = { field: String -> state.pendingOn(field) != null }
   val actions: @Composable () -> Unit = {
-    SquareIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
+    SquareIconButton(AppIcons.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
     SquareIconButton(
-      Icons.Rounded.Delete,
+      AppIcons.Delete,
       stringResource(R.string.delete_profile),
       onDelete,
       enabled = !isPending(FieldKeys.deleteProfile(saved.id)),
@@ -462,7 +451,7 @@ private fun ProfileHeader(
   Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (pane) 6.dp else 0.dp, bottom = if (pane) 12.dp else 22.dp)) {
     if (!pane) {
       Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, container = colors.shape, content = colors.content)
+        SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack, container = colors.shape, content = colors.content)
         Spacer(Modifier.weight(1f))
         actions()
       }
@@ -484,7 +473,7 @@ private fun ProfileHeader(
               onDrawBehind { drawPath(shape, halt.blockingLine) }
             },
             contentAlignment = Alignment.Center,
-          ) { EmojiImage(emoji, if (pane) 40.dp else 54.dp) }
+          ) { ProfileIconImage(emoji, if (pane) 36.dp else 46.dp, filled = true, tint = colors.content) }
         }
         Column(Modifier.weight(1f)) {
           Text(

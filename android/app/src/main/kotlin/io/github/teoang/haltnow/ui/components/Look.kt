@@ -1,10 +1,7 @@
 package io.github.teoang.haltnow.ui.components
 
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import android.view.Window
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -46,7 +40,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,17 +51,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -80,15 +69,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import io.github.teoang.haltnow.ui.profile.ProfileEmojis
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.theme.SceneColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.painterResource
 
 /** The tinted screen with the soft scalloped shape behind its top right corner. */
 @Composable
@@ -148,38 +135,6 @@ fun Modifier.groupCard(index: Int, count: Int): Modifier = fillMaxWidth()
   .clip(groupShape(index, count))
   .background(LocalHaltColors.current.card)
 
-private val emojiCache = LruCache<Pair<Int, Int>, ImageBitmap>(48)
-
-/**
- * A profile's emoji: the bundled 3D image, the same on every phone. One that isn't in the picker
- * (an old profile or backup) falls back to the phone's own. [async] is for the picker, which
- * shows them all at once: they are decoded away from the main thread.
- */
-@Composable
-fun EmojiImage(emoji: String, size: Dp, modifier: Modifier = Modifier, async: Boolean = false) {
-  val id = ProfileEmojis.image(emoji)
-  if (id == null) {
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-      Text(emoji, fontSize = with(LocalDensity.current) { (size * 0.8f).toSp() }, lineHeight = with(LocalDensity.current) { size.toSp() })
-    }
-    return
-  }
-  val res = LocalContext.current.resources
-  // Small ones are decoded at half size: a quarter of the memory.
-  val sample = if (with(LocalDensity.current) { size.toPx() } <= 96f) 2 else 1
-  val key = id to sample
-  fun decode(): ImageBitmap {
-    val options = BitmapFactory.Options().apply { inSampleSize = sample; inScaled = false }
-    return BitmapFactory.decodeResource(res, id, options).asImageBitmap().also { emojiCache.put(key, it) }
-  }
-  val cached = remember(key) { emojiCache.get(key) ?: if (async) null else decode() }
-  val bitmap by produceState(cached, key) {
-    value = cached ?: withContext(Dispatchers.IO) { decode() }
-  }
-  val b = bitmap
-  if (b != null) Image(b, null, modifier.size(size)) else Spacer(modifier.size(size))
-}
-
 /** The one main action of a page, sheet or step. */
 @Composable
 fun BigButton(
@@ -207,7 +162,7 @@ fun BigOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 /** A square, soft icon button on a card color: Back, Close, Copy, Delete. */
 @Composable
 fun SquareIconButton(
-  icon: ImageVector,
+  icon: Int,
   description: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -226,18 +181,18 @@ fun SquareIconButton(
       disabledContentColor = content.copy(alpha = DISABLED),
     ),
     modifier = modifier.size(48.dp),
-  ) { Icon(icon, description) }
+  ) { Icon(painterResource(icon), description) }
 }
 
 /** The icon of a row, in a circle of the color of its [tone]. */
 @Composable
-fun LeadIcon(icon: ImageVector, enabled: Boolean = true, tone: IconTone = LocalHaltColors.current.icons.soft) {
+fun LeadIcon(icon: Int, enabled: Boolean = true, tone: IconTone = LocalHaltColors.current.icons.soft) {
   Box(
     Modifier.size(42.dp).alpha(if (enabled) 1f else DISABLED)
       .background(tone.background, CircleShape),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(icon, null, Modifier.size(22.dp), tint = tone.content)
+    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tone.content)
   }
 }
 
@@ -273,7 +228,7 @@ fun Segments(
           horizontalArrangement = Arrangement.Center,
         ) {
           if (on && check) {
-            Icon(Icons.Rounded.Check, null, Modifier.size(17.dp))
+            Icon(painterResource(AppIcons.Check), null, Modifier.size(17.dp))
             Spacer(Modifier.width(5.dp))
           }
           Text(
@@ -431,7 +386,7 @@ fun StatusBarStrip(height: Dp) {
  */
 @Composable
 fun Notice(
-  icon: ImageVector,
+  icon: Int,
   title: String,
   modifier: Modifier = Modifier,
   text: String? = null,
@@ -454,7 +409,7 @@ fun Notice(
           Text(title, style = MaterialTheme.typography.titleMedium)
           if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium)
         }
-        if (trailing != null) trailing() else if (onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        if (trailing != null) trailing() else if (onClick != null) Icon(painterResource(AppIcons.KeyboardArrowRight), null)
       }
       below?.invoke(this)
     }

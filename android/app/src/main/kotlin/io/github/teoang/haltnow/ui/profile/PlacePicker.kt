@@ -44,15 +44,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -154,6 +145,8 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 /** What the map picker is open for: a new place, or the place at [index]. */
 private data class Picking(val index: Int?)
@@ -243,7 +236,7 @@ fun PlacesEditor(
           stringResource(R.string.place_anywhere),
           Modifier.clip(groupShape(0, rows)).background(LocalHaltColors.current.card),
           subtitle = stringResource(R.string.place_none),
-          icon = Icons.Rounded.Public,
+          icon = AppIcons.Public,
         )
       }
       places.forEachIndexed { i, place ->
@@ -261,7 +254,7 @@ fun PlacesEditor(
               horizontalArrangement = Arrangement.spacedBy(14.dp),
               modifier = Modifier.weight(1f).padding(end = 14.dp),
             ) {
-              LeadIcon(Icons.Rounded.Place, tone = LocalHaltColors.current.icons.other)
+              LeadIcon(AppIcons.Place, tone = LocalHaltColors.current.icons.other)
               Column {
                 Text(place.label, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -275,7 +268,7 @@ fun PlacesEditor(
             IconButton(
               onClick = { set(places.filterNot { it.identity() == place.identity() }) },
             ) {
-              Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
+              Icon(painterResource(AppIcons.Close), stringResource(R.string.place_remove_one, place.label))
             }
           }
           Column(Modifier.padding(horizontal = 14.dp)) { status(editField) }
@@ -338,13 +331,13 @@ fun PlacesEditor(
           SettingRow(
             p.label,
             subtitle = stringResource(R.string.place_radius, p.radiusMeters),
-            icon = Icons.Rounded.Place,
+            icon = AppIcons.Place,
             iconTone = LocalHaltColors.current.icons.other,
             onClick = { adding = false; withLocation { set(places + p) } },
             chevron = false,
           )
         }
-        AddRow(stringResource(R.string.place_new), icon = Icons.Rounded.Map, enabled = canAddNew) {
+        AddRow(stringResource(R.string.place_new), icon = AppIcons.Map, enabled = canAddNew) {
           adding = false
           withLocation { picking = Picking(null) }
         }
@@ -715,7 +708,7 @@ private fun PlacePicker(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
       ) {
-        SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onDismiss)
+        SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onDismiss)
         Text(stringResource(R.string.place_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
       }
     }
@@ -865,7 +858,7 @@ private fun PlacePicker(
                 style = MaterialTheme.typography.labelMedium,
               )
               if (editing) {
-                Icon(Icons.Rounded.Check, stringResource(R.string.done), modifier = Modifier.size(16.dp))
+                Icon(painterResource(AppIcons.Check), stringResource(R.string.done), modifier = Modifier.size(16.dp))
               }
             }
           }
@@ -876,12 +869,12 @@ private fun PlacePicker(
         ) {
           FilledTonalIconButton(onClick = { tick(); satellite = !satellite }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
             Icon(
-              if (satellite) Icons.Rounded.Map else Icons.Rounded.SatelliteAlt,
+              painterResource(if (satellite) AppIcons.Map else AppIcons.SatelliteAlt),
               stringResource(if (satellite) R.string.place_map_standard else R.string.place_map_satellite),
             )
           }
           FilledTonalIconButton(onClick = { goToMe(animate = true) }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Rounded.MyLocation, stringResource(R.string.place_my_location))
+            Icon(painterResource(AppIcons.MyLocation), stringResource(R.string.place_my_location))
           }
         }
         Surface(
@@ -910,7 +903,7 @@ private fun PlacePicker(
         value = label,
         onValueChange = { label = it.take(PLACE_NAME_MAX) },
         label = { Text(stringResource(R.string.place_name)) },
-        leadingIcon = { Icon(Icons.Rounded.LocationOn, null) },
+        leadingIcon = { Icon(painterResource(AppIcons.LocationOn), null) },
         isError = duplicateName,
         supportingText = if (duplicateName) ({ Text(stringResource(R.string.place_name_duplicate)) }) else null,
         singleLine = true,
@@ -954,7 +947,7 @@ private fun PlacePicker(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onDismiss, Modifier.padding(top = 4.dp))
+                SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onDismiss, Modifier.padding(top = 4.dp))
                 Box(Modifier.weight(1f)) { movingSearch() }
               }
               nameField()

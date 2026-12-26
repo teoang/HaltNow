@@ -26,31 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.BeachAccess
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -70,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -151,6 +125,8 @@ import io.github.teoang.haltnow.update.UPDATE_FIELD
 import io.github.teoang.haltnow.update.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -235,7 +211,7 @@ fun SettingsScreen(
           title = stringResource(R.string.setting_delay),
           subtitle = if (s.delaySeconds > 0L) stringResource(R.string.delay_summary, Format.delay(context, s.delaySeconds))
           else stringResource(R.string.delay_desc_zero),
-          icon = Icons.Rounded.HourglassTop,
+          icon = AppIcons.HourglassTop,
           iconTone = tones.waiting,
           onClick = { delaySheet = true },
           modifier = highlightModifier(SettingsHighlight.DELAY),
@@ -244,7 +220,7 @@ fun SettingsScreen(
         SwitchSettingRow(
           title = stringResource(R.string.setting_prevent_bypasses),
           subtitle = stringResource(R.string.prevent_bypasses_desc),
-          icon = Icons.Rounded.Security,
+          icon = AppIcons.Security,
           checked = s.preventBypasses,
           enabled = state.pendingOn(FieldKeys.PREVENT_BYPASSES) == null,
           onCheckedChange = { on ->
@@ -264,7 +240,7 @@ fun SettingsScreen(
           subtitle = v?.let {
             stringResource(R.string.vacation_range, Format.dateTime(context, it.startsAt), Format.dateTime(context, it.endsAt))
           } ?: stringResource(R.string.vacation_desc),
-          icon = Icons.Rounded.BeachAccess,
+          icon = AppIcons.BeachAccess,
           iconTone = tones.other,
           checked = state.vacationSet(now),
           enabled = state.pendingOn(FieldKeys.VACATION) == null,
@@ -288,21 +264,21 @@ fun SettingsScreen(
           SettingRow(
             title = stringResource(R.string.about_title),
             subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
-            icon = Icons.Rounded.Info,
+            icon = AppIcons.Info,
             iconTone = tones.quiet,
             onClick = { navigate(Screen.About) },
           )
           SettingRow(
             title = stringResource(R.string.setting_reset),
             subtitle = stringResource(R.string.reset_desc),
-            icon = Icons.Rounded.CleaningServices,
+            icon = AppIcons.CleaningServices,
             iconTone = tones.waiting,
             onClick = leave.reset,
           )
           SettingRow(
             title = stringResource(R.string.setting_uninstall),
             subtitle = stringResource(R.string.uninstall_desc),
-            icon = Icons.Rounded.Delete,
+            icon = AppIcons.Delete,
             iconTone = tones.danger,
             onClick = leave.uninstall,
           )
@@ -328,7 +304,7 @@ fun SettingsScreen(
     PauseSheet(
       title = stringResource(R.string.setting_vacation),
       body = stringResource(R.string.vacation_dialog_body),
-      lead = { LeadIcon(Icons.Rounded.BeachAccess, tone = LocalHaltColors.current.icons.other) },
+      lead = { LeadIcon(AppIcons.BeachAccess, tone = LocalHaltColors.current.icons.other) },
       lengths = vacationLengths(),
       defaultLength = 2,
       now = now,
@@ -362,14 +338,14 @@ private fun UpdatesSection(vm: MainViewModel) {
       SettingRow(
         title = stringResource(R.string.update_title),
         subtitle = stringResource(R.string.update_dev_build),
-        icon = Icons.Rounded.SystemUpdate,
+        icon = AppIcons.SystemUpdate,
       )
     } else {
       val u = update
       SettingRow(
         title = stringResource(if (u is UpdateState.Available) R.string.update_title else R.string.update_check),
         subtitle = updateStatus(u, waiting),
-        icon = Icons.Rounded.SystemUpdate,
+        icon = AppIcons.SystemUpdate,
         onClick = if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing || u is UpdateState.Checking) null
         else ({ scope.launch { vm.updater.check(force = true) } }),
         chevron = false,
@@ -394,7 +370,7 @@ private fun UpdatesSection(vm: MainViewModel) {
         subtitle = stringResource(
           if (notify && !notifGranted) R.string.update_notifications_desc else R.string.update_notifications_info,
         ),
-        icon = Icons.Rounded.Notifications,
+        icon = AppIcons.Notifications,
         checked = notify && notifGranted,
         onCheckedChange = { on ->
           vm.updater.setNotify(on)
@@ -404,7 +380,7 @@ private fun UpdatesSection(vm: MainViewModel) {
       SwitchSettingRow(
         title = stringResource(R.string.update_beta),
         subtitle = stringResource(R.string.update_beta_desc),
-        icon = Icons.Rounded.Science,
+        icon = AppIcons.Science,
         checked = beta,
         onCheckedChange = { on ->
           vm.updater.setBeta(on)
@@ -415,7 +391,7 @@ private fun UpdatesSection(vm: MainViewModel) {
     SwitchSettingRow(
       title = stringResource(R.string.setting_updates_wait),
       subtitle = stringResource(R.string.updates_wait_desc),
-      icon = Icons.Rounded.Schedule,
+      icon = AppIcons.Schedule,
       checked = appState.settings.updatesWaitForDelay,
       enabled = appState.pendingOn(FieldKeys.UPDATES_WAIT) == null,
       onCheckedChange = { vm.submit(SetUpdatesWait(it)) },
@@ -434,13 +410,13 @@ internal val SettingsPage.title: Int
     SettingsPage.BACKUP -> R.string.settings_backup_restore
   }
 
-internal val SettingsPage.icon: ImageVector
+internal val SettingsPage.icon: Int
   get() = when (this) {
-    SettingsPage.EMERGENCY -> Icons.Rounded.Warning
-    SettingsPage.GENERAL -> Icons.Rounded.Tune
-    SettingsPage.PRIVACY -> Icons.Rounded.Lock
-    SettingsPage.UPDATES -> Icons.Rounded.SystemUpdate
-    SettingsPage.BACKUP -> Icons.Rounded.SettingsBackupRestore
+    SettingsPage.EMERGENCY -> AppIcons.Warning
+    SettingsPage.GENERAL -> AppIcons.Tune
+    SettingsPage.PRIVACY -> AppIcons.Lock
+    SettingsPage.UPDATES -> AppIcons.SystemUpdate
+    SettingsPage.BACKUP -> AppIcons.SettingsBackupRestore
   }
 
 internal val SettingsPage.tone: IconTone
@@ -538,7 +514,7 @@ private fun EmergencyPage(vm: MainViewModel) {
     SwitchSettingRow(
       title = stringResource(R.string.setting_emergency_mode),
       subtitle = stringResource(R.string.emergency_mode_desc),
-      icon = Icons.Rounded.Warning,
+      icon = AppIcons.Warning,
       iconTone = SettingsPage.EMERGENCY.tone,
       checked = s.emergencyModeEnabled,
       enabled = state.pendingOn(FieldKeys.EMERGENCY_ENABLED) == null,
@@ -559,14 +535,14 @@ private fun EmergencyPage(vm: MainViewModel) {
         SettingRow(
           title = stringResource(R.string.setting_emergency_duration),
           subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
-          icon = Icons.Rounded.Timer,
+          icon = AppIcons.Timer,
           onClick = { durationSheet = true },
         )
         GroupStatus { FieldStatus(vm, FieldKeys.EMERGENCY_DURATION) }
         SettingRow(
           title = stringResource(R.string.setting_emergency_cooldown),
           subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
-          icon = Icons.Rounded.AcUnit,
+          icon = AppIcons.AcUnit,
           onClick = { cooldownSheet = true },
         )
         GroupStatus { FieldStatus(vm, FieldKeys.EMERGENCY_COOLDOWN) }
@@ -613,7 +589,7 @@ private fun GeneralPage(vm: MainViewModel) {
   Group {
     val tick = segmentTick()
     Column {
-      SettingRow(stringResource(R.string.setting_theme), icon = Icons.Rounded.Palette)
+      SettingRow(stringResource(R.string.setting_theme), icon = AppIcons.Palette)
       Segments(
         labels = ThemeMode.entries.map { ChangeText.themeText(context, it) },
         selected = s.theme.ordinal,
@@ -622,7 +598,7 @@ private fun GeneralPage(vm: MainViewModel) {
       )
     }
     Column {
-      SettingRow(stringResource(R.string.setting_mascot), subtitle = stringResource(R.string.mascot_desc), icon = Icons.Rounded.Pets)
+      SettingRow(stringResource(R.string.setting_mascot), subtitle = stringResource(R.string.mascot_desc), icon = AppIcons.Pets)
       MascotPicker(s.mascot, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
         if (s.mascot != it) tick()
         vm.submit(SetMascot(it))
@@ -634,14 +610,14 @@ private fun GeneralPage(vm: MainViewModel) {
     SettingRow(
       title = stringResource(R.string.setting_day_start),
       subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
-      icon = Icons.Rounded.WbTwilight,
+      icon = AppIcons.WbTwilight,
       onClick = { dayStartDialog = true },
     )
     GroupStatus { FieldStatus(vm, FieldKeys.DAY_START) }
     SettingRow(
       title = stringResource(R.string.setting_time_pill),
       subtitle = ChangeText.persistentPillText(context, s.persistentPill),
-      icon = Icons.Rounded.Timer,
+      icon = AppIcons.Timer,
       onClick = { pillSheet = true },
     )
     TimePill.entries.forEach { kind ->
@@ -791,7 +767,7 @@ private fun MascotPicker(selected: Mascot, modifier: Modifier = Modifier, onSele
           ) {
             MascotImage(m, Mood.CALM, size = 92.dp, enter = false)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-              if (on) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = colors.primary)
+              if (on) Icon(painterResource(AppIcons.Check), null, Modifier.size(18.dp), tint = colors.primary)
               Text(
                 ChangeText.mascotText(context, m),
                 style = MaterialTheme.typography.titleSmall,
@@ -823,7 +799,7 @@ private fun PrivacyPage(vm: MainViewModel) {
     SwitchSettingRow(
       title = stringResource(R.string.setting_less_precise),
       subtitle = stringResource(R.string.less_precise_desc),
-      icon = Icons.Rounded.LocationOn,
+      icon = AppIcons.LocationOn,
       checked = s.lessPreciseLocation,
       enabled = state.pendingOn(FieldKeys.LESS_PRECISE_LOCATION) == null,
       onCheckedChange = { vm.submit(SetLessPreciseLocation(it)) },
@@ -832,7 +808,7 @@ private fun PrivacyPage(vm: MainViewModel) {
     SwitchSettingRow(
       title = stringResource(R.string.setting_analytics),
       subtitle = stringResource(R.string.analytics_desc),
-      icon = Icons.Rounded.Insights,
+      icon = AppIcons.Insights,
       checked = s.analytics,
       onCheckedChange = { vm.submit(SetAnalytics(it)) },
     )
@@ -872,13 +848,13 @@ private fun BackupPage(vm: MainViewModel) {
     SettingRow(
       title = stringResource(R.string.backup_export),
       subtitle = stringResource(R.string.backup_export_desc),
-      icon = Icons.Rounded.Download,
+      icon = AppIcons.Download,
       onClick = { exportLauncher.launch("haltnow-backup.json") },
     )
     SettingRow(
       title = stringResource(R.string.backup_restore),
       subtitle = stringResource(R.string.backup_restore_desc),
-      icon = Icons.Rounded.Restore,
+      icon = AppIcons.Restore,
       onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
     )
     GroupStatus { FieldStatus(vm, FieldKeys.BACKUP_RESTORE, showValue = false) }

@@ -37,11 +37,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -103,6 +98,8 @@ import io.github.teoang.haltnow.ui.components.statusBarIcons
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.util.Locale
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 internal enum class OnboardingStep {
   WELCOME,
@@ -478,7 +475,7 @@ internal fun OnboardingContent(
               modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             ) {
               Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Rounded.Warning, null)
+                Icon(painterResource(AppIcons.Warning), null)
                 Text(stringResource(R.string.onb_delay_warning), style = MaterialTheme.typography.bodyMedium)
               }
             }
@@ -603,7 +600,7 @@ private fun RecapRow(row: Recap, shape: Shape, modifier: Modifier) {
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Icon(
-        if (complete) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
+        painterResource(if (complete) AppIcons.CheckCircle else AppIcons.Error),
         contentDescription = stringResource(if (complete) R.string.onb_recap_done else R.string.onb_recap_missing),
         tint = if (complete) colors.primary else halt.onOutside,
         modifier = Modifier.size(30.dp),
@@ -712,7 +709,7 @@ private fun SceneAndSheet(
 @Composable
 private fun BackAndProgress(progress: Float, onBack: () -> Unit, color: Color, track: Color, modifier: Modifier) {
   Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = color) }
+    IconButton(onClick = onBack) { Icon(painterResource(AppIcons.ArrowBack), stringResource(R.string.back), tint = color) }
     LinearProgressIndicator(
       progress = { progress },
       color = color,
@@ -789,7 +786,7 @@ private fun Page(
       if (steps.isNotEmpty()) NumberedSteps(steps, Modifier.padding(top = if (sideways) 10.dp else 14.dp))
       if (doneText != null) {
         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Icon(Icons.Rounded.CheckCircle, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+          Icon(painterResource(AppIcons.CheckCircle), null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
           Text(doneText, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
       }

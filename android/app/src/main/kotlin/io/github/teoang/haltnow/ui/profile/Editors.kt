@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,12 +23,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DoNotDisturbOn
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,7 +74,6 @@ import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DISABLED
-import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.FieldShape
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -100,6 +92,8 @@ import io.github.teoang.haltnow.ui.components.weekShapes
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 /** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
 typealias StatusSlot = @Composable (field: String) -> Unit
@@ -137,8 +131,10 @@ fun NameEditor(
     singleLine = true,
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     textStyle = MaterialTheme.typography.headlineSmall,
-    // The emoji picked below, inside the field: how the profile will look in the list.
-    leadingIcon = emoji?.takeIf { it.isNotEmpty() }?.let { e -> { EmojiImage(e, 44.dp, Modifier.padding(start = 14.dp, end = 8.dp).size(44.dp)) } },
+    // The icon picked below, inside the field: how the profile will look in the list.
+    leadingIcon = emoji?.takeIf { it.isNotEmpty() }?.let { e ->
+      { ProfileIconImage(e, 32.dp, Modifier.padding(start = 16.dp, end = 8.dp), filled = true, tint = MaterialTheme.colorScheme.primary) }
+    },
     shape = MaterialTheme.shapes.extraLarge,
     colors = haltFieldColors(container),
     modifier = modifier.fillMaxWidth().focusRequester(focus)
@@ -183,7 +179,7 @@ fun SitesEditor(
             value = input,
             onValueChange = { input = it.trim(); error = false },
             placeholder = { Text("example.com") },
-            leadingIcon = { Icon(Icons.Rounded.Language, null) },
+            leadingIcon = { Icon(painterResource(AppIcons.Language), null) },
             isError = error,
             supportingText = if (error) ({ Text(stringResource(R.string.site_invalid)) }) else null,
             singleLine = true,
@@ -215,7 +211,7 @@ fun SitesEditor(
             onClick = { onChange(profile.copy(sites = profile.sites - site)) },
             enabled = !isPending(siteField),
           ) {
-            Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+            Icon(painterResource(AppIcons.Close), stringResource(R.string.remove))
           }
         }
         Column(Modifier.padding(horizontal = 14.dp)) { status(siteField) }
@@ -273,7 +269,7 @@ private fun SiteRow(site: String, trailing: @Composable () -> Unit = {}) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    LeadIcon(Icons.Rounded.Language, tone = LocalHaltColors.current.icons.other)
+    LeadIcon(AppIcons.Language, tone = LocalHaltColors.current.icons.other)
     Text(
       site,
       style = MaterialTheme.typography.titleMedium,
@@ -344,7 +340,7 @@ fun WhenEditor(
                   onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) },
                   modifier = Modifier.width(40.dp),
                 ) {
-                  Icon(Icons.Rounded.Close, stringResource(R.string.remove))
+                  Icon(painterResource(AppIcons.Close), stringResource(R.string.remove))
                 }
               }
             }
@@ -472,7 +468,7 @@ fun OptionsEditor(
         if (o == ProfileOption.DO_NOT_DISTURB && onOpenDnd != null) {
           // Tapping the text opens Do Not Disturb's page with its display settings (#66).
           SplitSwitchSettingRow(
-            icon = Icons.Rounded.DoNotDisturbOn,
+            icon = AppIcons.DoNotDisturbOn,
             title = ChangeText.optionTitle(context, o),
             subtitle = if (on) dndEffects(context, profile) else stringResource(R.string.option_dnd_desc),
             checked = on,
@@ -483,9 +479,9 @@ fun OptionsEditor(
         } else {
           SwitchSettingRow(
             icon = when (o) {
-              ProfileOption.HIDE_NOTIFICATIONS -> Icons.Rounded.NotificationsOff
-              ProfileOption.PAUSE_PLAYBACK -> Icons.Rounded.Pause
-              else -> Icons.Rounded.DoNotDisturbOn
+              ProfileOption.HIDE_NOTIFICATIONS -> AppIcons.NotificationsOff
+              ProfileOption.PAUSE_PLAYBACK -> AppIcons.Pause
+              else -> AppIcons.DoNotDisturbOn
             },
             title = ChangeText.optionTitle(context, o),
             subtitle = stringResource(

@@ -20,15 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -92,6 +82,8 @@ import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
@@ -265,7 +257,7 @@ fun AppsEditor(
             }
           }
           IconRow(
-            icon = Icons.Rounded.Apps,
+            icon = AppIcons.Apps,
             title = stringResource(R.string.apps_all),
             subtitle = if (except.isEmpty()) stringResource(R.string.apps_all_no_except)
             else stringResource(R.string.apps_all_except, Format.list(LocalContext.current, except)),
@@ -278,7 +270,7 @@ fun AppsEditor(
           )
           GroupStatus { status(otherField) }
           waitingItems.forEach { itemRow(it) }
-          AddRow(stringResource(R.string.edit), icon = Icons.Rounded.Edit) { picking = Pick(PickMode.BLOCK) }
+          AddRow(stringResource(R.string.edit), icon = AppIcons.Edit) { picking = Pick(PickMode.BLOCK) }
         } else {
           items.filter { it.access == AppRule.Access.BLOCKED }.forEach { itemRow(it) }
           addRow(PickMode.BLOCK)
@@ -292,7 +284,7 @@ fun AppsEditor(
             subtitle = stringResource(R.string.apps_installed_later_desc),
             checked = profile.options.blockNewApps,
             onCheckedChange = { onChange(profile.copy(options = profile.options.with(ProfileOption.BLOCK_NEW_APPS, it))) },
-            icon = Icons.Rounded.Download,
+            icon = AppIcons.Download,
             enabled = !isPending(newAppsField),
           )
           GroupStatus { status(newAppsField) }
@@ -323,7 +315,7 @@ fun AppsEditor(
       Group {
         val total = (waiting ?: profile).screenTimeMinutes
         IconRow(
-          icon = Icons.Rounded.HourglassTop,
+          icon = AppIcons.HourglassTop,
           tone = LocalHaltColors.current.icons.other,
           title = stringResource(R.string.screen_time_row),
           subtitle = if (total == null) stringResource(R.string.screen_time_none) else null,
@@ -553,7 +545,7 @@ private fun AlwaysAvailableRow(app: AppEntry) {
   ) {
     AppIcon(app.packageName, 42.dp)
     Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-    Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(painterResource(AppIcons.Lock), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -608,7 +600,7 @@ private fun RuleRow(
       }
     }
     IconButton(onClick = onRemove, enabled = canRemove) {
-      Icon(Icons.Rounded.Close, stringResource(R.string.rule_remove_one, label))
+      Icon(painterResource(AppIcons.Close), stringResource(R.string.rule_remove_one, label))
     }
   }
 }
@@ -671,7 +663,7 @@ private fun CategoryRuleRow(
       }
     }
     IconButton(onClick = onRemove, enabled = canRemove) {
-      Icon(Icons.Rounded.Close, stringResource(R.string.rule_remove_one, title))
+      Icon(painterResource(AppIcons.Close), stringResource(R.string.rule_remove_one, title))
     }
   }
 }
@@ -709,7 +701,7 @@ private fun UsedLine(used: Long?, limitMs: Long) {
 
 @Composable
 private fun IconRow(
-  icon: ImageVector,
+  icon: Int,
   title: String,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
@@ -769,14 +761,14 @@ private fun StepRow(title: String, text: String, onLess: (() -> Unit)?, onMore: 
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-    StepButton(Icons.Rounded.Remove, stringResource(R.string.decrease), enabled = onLess != null) { onLess?.let { tick(); it() } }
+    StepButton(AppIcons.Remove, stringResource(R.string.decrease), enabled = onLess != null) { onLess?.let { tick(); it() } }
     Text(
       text,
       style = MaterialTheme.typography.titleMedium,
       textAlign = TextAlign.Center,
       modifier = Modifier.width(92.dp),
     )
-    StepButton(Icons.Rounded.Add, stringResource(R.string.increase), enabled = onMore != null) { onMore?.let { tick(); it() } }
+    StepButton(AppIcons.Add, stringResource(R.string.increase), enabled = onMore != null) { onMore?.let { tick(); it() } }
   }
 }
 

@@ -30,9 +30,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,7 +64,6 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.BigOutlinedButton
-import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.ListPane
 import io.github.teoang.haltnow.ui.components.PaneItem
@@ -78,6 +74,7 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.twoPanes
 import java.util.UUID
 import kotlinx.serialization.json.Json
+import io.github.teoang.haltnow.ui.components.AppIcons
 
 private enum class WizardStep(val title: Int, val skippable: Boolean = false, val section: Section? = null) {
   NAME(R.string.wizard_name),
@@ -106,7 +103,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
-  var profile by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(Profile(id = id, name = "", emoji = ProfileEmojis.DEFAULT)) }
+  var profile by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
   var index by rememberSaveable { mutableIntStateOf(0) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
@@ -169,7 +166,8 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           subtitle = if (section == null) stringResource(s.title) else sectionSummary(context, section, profile, vm::label),
           selected = i == index,
           icon = {
-            if (section == null) EmojiImage(profile.emoji.orEmpty(), 42.dp) else LeadIcon(section.icon, tone = section.tone())
+            if (section == null) ProfileIconImage(profile.emoji, 30.dp, filled = true, tint = MaterialTheme.colorScheme.primary)
+            else LeadIcon(section.icon, tone = section.tone())
           },
           // As with Next: the name comes first.
           enabled = section == null || profile.name.isNotBlank(),
@@ -187,10 +185,10 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             horizontalArrangement = Arrangement.spacedBy(14.dp),
           ) {
             if (dndDisplay) {
-              SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), { dndDisplay = false })
+              SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), { dndDisplay = false })
               Text(stringResource(R.string.option_dnd), style = MaterialTheme.typography.headlineSmall)
             } else {
-              if (!pane) SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onCancel)
+              if (!pane) SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onCancel)
               if (buttonOnTop) {
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                   Text(
@@ -260,7 +258,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             WizardStep.NAME -> if (low) {
               Row(scrolling().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(0.9f)) { NameEditor(profile, { profile = it }) }
-                Column(Modifier.weight(1.1f)) { EmojiPicker(profile.emoji, { profile = profile.copy(emoji = it) }) }
+                Column(Modifier.weight(1.1f)) { ProfileIconPicker(profile.emoji, { profile = profile.copy(emoji = it) }) }
               }
             } else {
               Column(scrolling().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -272,7 +270,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                   modifier = Modifier.padding(horizontal = 6.dp),
                 )
                 NameEditor(profile, { profile = it })
-                EmojiPicker(profile.emoji, { profile = profile.copy(emoji = it) })
+                ProfileIconPicker(profile.emoji, { profile = profile.copy(emoji = it) })
               }
             }
             WizardStep.APPS -> Box(belowBar) { AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed) }

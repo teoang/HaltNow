@@ -11,29 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.BeachAccess
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DoNotDisturbOn
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,8 +82,6 @@ import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Chevron
-import io.github.teoang.haltnow.ui.components.DumbphoneIcon
-import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
@@ -118,9 +93,11 @@ import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.StatusCard
 import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.profile.CategoryIcon
+import io.github.teoang.haltnow.ui.profile.ProfileIconImage
 import io.github.teoang.haltnow.ui.screenForChange
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import io.github.teoang.haltnow.ui.components.AppIcons
 
 private sealed interface WaitingGroup {
   data class Profile(val id: String) : WaitingGroup
@@ -289,14 +266,14 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
   when (val c = p.change) {
     is SetUnblock -> {
       val app = UnblockTarget.appOf(c.target)
-      if (app != null) AppIcon(app, 42.dp) else LeadIcon(Icons.Rounded.LockOpen, tone = tones.other)
+      if (app != null) AppIcon(app, 42.dp) else LeadIcon(AppIcons.LockOpen, tone = tones.other)
     }
     is SetQuickBlockEnd,
     is SetDumbphoneAllowedApps,
     is SetDumbphoneDurations,
-    is SetSkipDumbphoneCountdown -> LeadIcon(DumbphoneIcon, tone = dumbphoneTone)
+    is SetSkipDumbphoneCountdown -> LeadIcon(AppIcons.Dumbphone, tone = dumbphoneTone)
     is SetDumbphoneOption -> LeadIcon(optionIcon(c.option), tone = dumbphoneTone)
-    is SetDumbphoneDnd -> LeadIcon(Icons.Rounded.DoNotDisturbOn, tone = dumbphoneTone)
+    is SetDumbphoneDnd -> LeadIcon(AppIcons.DoNotDisturbOn, tone = dumbphoneTone)
     is SetAppRule -> AppIcon(c.packageName, 42.dp)
     is SetCategoryApp -> AppIcon(c.packageName, 42.dp)
     is SetCategoryUse -> AppIcon(c.packageName, 42.dp)
@@ -304,49 +281,50 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetCategoryRule -> CategoryLead(c.category)
     is SetLimit -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
     is SetStay -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
-    is SetOtherApps -> LeadIcon(Icons.Rounded.Apps, tone = tones.soft)
-    is SetScreenTime -> LeadIcon(Icons.Rounded.HourglassTop, tone = tones.other)
-    is SetSite, is SetSiteMode -> LeadIcon(Icons.Rounded.Language, tone = tones.other)
-    is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> LeadIcon(Icons.Rounded.Schedule, tone = tones.soft)
-    is SetPlace, is SetPlaceMode, is SetPlaces, is EditPlace -> LeadIcon(Icons.Rounded.Place, tone = tones.other)
-    is SetPause -> LeadIcon(Icons.Rounded.Pause, tone = tones.soft)
-    is DeleteProfile -> LeadIcon(Icons.Rounded.Delete, tone = tones.danger)
+    is SetOtherApps -> LeadIcon(AppIcons.Apps, tone = tones.soft)
+    is SetScreenTime -> LeadIcon(AppIcons.HourglassTop, tone = tones.other)
+    is SetSite, is SetSiteMode -> LeadIcon(AppIcons.Language, tone = tones.other)
+    is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> LeadIcon(AppIcons.Schedule, tone = tones.soft)
+    is SetPlace, is SetPlaceMode, is SetPlaces, is EditPlace -> LeadIcon(AppIcons.Place, tone = tones.other)
+    is SetPause -> LeadIcon(AppIcons.Pause, tone = tones.soft)
+    is DeleteProfile -> LeadIcon(AppIcons.Delete, tone = tones.danger)
     is SetEnabled -> {
       val emoji = state.profile(c.profileId)?.emoji?.takeIf { it.isNotEmpty() }
-      if (emoji != null) EmojiImage(emoji, 42.dp) else LeadIcon(Icons.Rounded.PowerSettingsNew, tone = tones.soft)
+      if (emoji != null) ProfileIconImage(emoji, 30.dp, Modifier.padding(6.dp), filled = true, tint = MaterialTheme.colorScheme.primary)
+      else LeadIcon(AppIcons.PowerSettingsNew, tone = tones.soft)
     }
     is SetOption -> LeadIcon(
       optionIcon(c.option),
       tone = if (c.option.group == ProfileOption.Group.APP_SECTIONS) tones.strong else tones.soft,
     )
-    is SetDnd -> LeadIcon(Icons.Rounded.DoNotDisturbOn, tone = tones.soft)
-    is SetDelay -> LeadIcon(Icons.Rounded.HourglassTop, tone = tones.waiting)
-    is SetPreventBypasses -> LeadIcon(Icons.Rounded.Security, tone = tones.soft)
-    is SetVacation -> LeadIcon(Icons.Rounded.BeachAccess, tone = tones.other)
+    is SetDnd -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
+    is SetDelay -> LeadIcon(AppIcons.HourglassTop, tone = tones.waiting)
+    is SetPreventBypasses -> LeadIcon(AppIcons.Security, tone = tones.soft)
+    is SetVacation -> LeadIcon(AppIcons.BeachAccess, tone = tones.other)
     is SetEmergencyModeEnabled,
     is SetEmergencyDuration,
-    is SetEmergencyCooldown -> LeadIcon(Icons.Rounded.Warning, tone = tones.danger)
-    is SetDayStart -> LeadIcon(Icons.Rounded.WbTwilight, tone = tones.soft)
-    is SetTimePill -> LeadIcon(Icons.Rounded.Timer, tone = tones.soft)
-    is SetLessPreciseLocation -> LeadIcon(Icons.Rounded.Lock, tone = tones.strong)
-    is SetUpdatesWait, is ApproveUpdate -> LeadIcon(Icons.Rounded.SystemUpdate, tone = tones.other)
-    is RestoreBackup -> LeadIcon(Icons.Rounded.SettingsBackupRestore, tone = tones.quiet)
-    else -> LeadIcon(Icons.Rounded.Tune, tone = tones.soft)
+    is SetEmergencyCooldown -> LeadIcon(AppIcons.Warning, tone = tones.danger)
+    is SetDayStart -> LeadIcon(AppIcons.WbTwilight, tone = tones.soft)
+    is SetTimePill -> LeadIcon(AppIcons.Timer, tone = tones.soft)
+    is SetLessPreciseLocation -> LeadIcon(AppIcons.Lock, tone = tones.strong)
+    is SetUpdatesWait, is ApproveUpdate -> LeadIcon(AppIcons.SystemUpdate, tone = tones.other)
+    is RestoreBackup -> LeadIcon(AppIcons.SettingsBackupRestore, tone = tones.quiet)
+    else -> LeadIcon(AppIcons.Tune, tone = tones.soft)
   }
 }
 
 @Composable
 private fun CategoryLead(id: String?) =
-  id?.let { AppCategory.of(it) }?.let { CategoryIcon(it) } ?: LeadIcon(Icons.Rounded.Apps, tone = LocalHaltColors.current.icons.soft)
+  id?.let { AppCategory.of(it) }?.let { CategoryIcon(it) } ?: LeadIcon(AppIcons.Apps, tone = LocalHaltColors.current.icons.soft)
 
 private fun optionIcon(o: ProfileOption) = when (o) {
-  ProfileOption.BLOCK_NEW_APPS -> Icons.Rounded.Download
-  ProfileOption.HIDE_NOTIFICATIONS -> Icons.Rounded.NotificationsOff
-  ProfileOption.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturbOn
-  ProfileOption.PAUSE_PLAYBACK -> Icons.Rounded.Pause
+  ProfileOption.BLOCK_NEW_APPS -> AppIcons.Download
+  ProfileOption.HIDE_NOTIFICATIONS -> AppIcons.NotificationsOff
+  ProfileOption.DO_NOT_DISTURB -> AppIcons.DoNotDisturbOn
+  ProfileOption.PAUSE_PLAYBACK -> AppIcons.Pause
   ProfileOption.BLOCK_SHORTS,
   ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS,
   ProfileOption.BLOCK_REELS,
   ProfileOption.BLOCK_WHATSAPP_UPDATES,
-  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> Icons.Rounded.SmartDisplay
+  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> AppIcons.SmartDisplay
 }

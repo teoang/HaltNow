@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +46,7 @@ import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import androidx.compose.ui.res.painterResource
 
 /**
  * The status card under an element with a waiting change: orange "Locked for …"
@@ -127,7 +126,7 @@ fun StatusCard(text: String, action: String?, onAction: () -> Unit, modifier: Mo
     horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 10.dp),
   ) {
     // In a narrow tile its room goes to the text: the color already says that something waits.
-    if (!narrow) Icon(Icons.Rounded.HourglassTop, null, Modifier.size(20.dp), tint = colors.onWaiting)
+    if (!narrow) Icon(painterResource(AppIcons.HourglassTop), null, Modifier.size(20.dp), tint = colors.onWaiting)
     Text(text, style = style, color = colors.onWaiting, modifier = Modifier.weight(1f).padding(vertical = 2.dp))
     if (action != null) {
       Box(

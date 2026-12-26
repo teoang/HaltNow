@@ -31,15 +31,6 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -82,11 +73,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -114,6 +101,7 @@ import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.painterResource
 
 /** Every screen's frame: the tinted background is drawn once behind them all, by the activity. */
 @Composable
@@ -228,7 +216,7 @@ fun BackTopBar(
         Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
       },
       navigationIcon = {
-        SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
+        SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
       },
       actions = {
         Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
@@ -242,7 +230,7 @@ fun BackTopBar(
     modifier = barEdge { FastOutLinearInEasing.transform(scroll?.state?.collapsedFraction ?: 0f) },
     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp)) },
     navigationIcon = {
-      SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp, end = 4.dp))
+      SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp, end = 4.dp))
     },
     actions = {
       Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
@@ -258,7 +246,7 @@ fun BackTopBar(
 fun TopRow(onBack: (() -> Unit)?, scroll: TopAppBarScrollBehavior, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
   title = {},
   navigationIcon = {
-    if (onBack != null) SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
+    if (onBack != null) SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack, Modifier.padding(start = 12.dp))
   },
   actions = {
     Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
@@ -269,7 +257,7 @@ fun TopRow(onBack: (() -> Unit)?, scroll: TopAppBarScrollBehavior, actions: @Com
 
 /** The one floating button of a screen: New profile, Done. */
 @Composable
-fun MainFab(text: String, icon: ImageVector, onClick: () -> Unit) {
+fun MainFab(text: String, icon: Int, onClick: () -> Unit) {
   ExtendedFloatingActionButton(
     onClick = onClick,
     shape = FieldShape,
@@ -277,7 +265,7 @@ fun MainFab(text: String, icon: ImageVector, onClick: () -> Unit) {
     contentColor = LocalHaltColors.current.onFab,
   ) {
     // Laid out here: the button's own text slot hides the words from screen readers.
-    Icon(icon, null)
+    Icon(painterResource(icon), null)
     Text(text, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
   }
 }
@@ -383,8 +371,7 @@ fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Chevron() = Icon(
-  Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+fun Chevron() = Icon(painterResource(AppIcons.KeyboardArrowRight),
   null,
   tint = MaterialTheme.colorScheme.onSurfaceVariant,
 )
@@ -406,7 +393,7 @@ fun SettingRow(
   title: String,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
-  icon: ImageVector? = null,
+  icon: Int? = null,
   iconTone: IconTone = LocalHaltColors.current.icons.soft,
   onClick: (() -> Unit)? = null,
   /** Off for rows that act right here instead of opening something. */
@@ -434,7 +421,7 @@ fun SettingRow(
 
 /** The last row of a list: adds one more to it, or edits it. */
 @Composable
-fun AddRow(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.Add, enabled: Boolean = true, onClick: () -> Unit) {
+fun AddRow(text: String, modifier: Modifier = Modifier, icon: Int = AppIcons.Add, enabled: Boolean = true, onClick: () -> Unit) {
   Row(
     modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick).rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
@@ -456,7 +443,7 @@ fun SwitchSettingRow(
   onCheckedChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
-  icon: ImageVector? = null,
+  icon: Int? = null,
   iconTone: IconTone = LocalHaltColors.current.icons.soft,
   enabled: Boolean = true,
 ) {
@@ -492,7 +479,7 @@ fun SplitSwitchSettingRow(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
-  icon: ImageVector? = null,
+  icon: Int? = null,
   enabled: Boolean = true,
 ) {
   val toggle = rememberToggleWithHaptic(onCheckedChange)
@@ -566,12 +553,12 @@ fun StatusLabel(
   val isOff = status == BlockEngine.Status.OFF
   val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val (icon, text) = when {
-    isOff -> Icons.Rounded.PowerSettingsNew to stringResource(R.string.value_off)
-    paused -> Icons.Rounded.Pause to
+    isOff -> AppIcons.PowerSettingsNew to stringResource(R.string.value_off)
+    paused -> AppIcons.Pause to
       if (pausedUntil == null) stringResource(R.string.status_paused)
       else stringResource(R.string.profile_paused_until, Format.dateTime(LocalContext.current, pausedUntil))
-    blocking -> Icons.Rounded.Lock to stringResource(R.string.status_blocking)
-    else -> Icons.Rounded.LockOpen to stringResource(R.string.status_not_blocking)
+    blocking -> AppIcons.Lock to stringResource(R.string.status_blocking)
+    else -> AppIcons.LockOpen to stringResource(R.string.status_not_blocking)
   }
   Surface(
     color = if (blocking) halt.blockingButton else halt.neutral,
@@ -588,7 +575,7 @@ fun StatusLabel(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      Icon(icon, null, Modifier.size(16.dp))
+      Icon(painterResource(icon), null, Modifier.size(16.dp))
       Text(text, style = MaterialTheme.typography.labelLarge)
     }
   }
@@ -600,7 +587,7 @@ fun ScheduledPause(pause: Pause, container: Color, content: Color, enabled: Bool
   val context = LocalContext.current
   Surface(color = container, contentColor = content, shape = FieldShape, modifier = modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Icon(Icons.Rounded.Pause, null, Modifier.size(20.dp))
+      Icon(painterResource(AppIcons.Pause), null, Modifier.size(20.dp))
       Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
         Text(stringResource(R.string.profile_pause_scheduled), style = MaterialTheme.typography.labelLarge)
         // On one line when both fit, else one each: never broken in the middle of a date.
@@ -610,7 +597,7 @@ fun ScheduledPause(pause: Pause, container: Color, content: Color, enabled: Bool
         }
       }
       IconButton(onClick = onCancel, enabled = enabled) {
-        Icon(Icons.Rounded.Close, stringResource(R.string.profile_pause_cancel), Modifier.size(20.dp))
+        Icon(painterResource(AppIcons.Close), stringResource(R.string.profile_pause_cancel), Modifier.size(20.dp))
       }
     }
   }
@@ -675,70 +662,4 @@ fun StepNumber(number: Int, color: Color, contentColor: Color, size: Dp) {
   Box(Modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
     Text(number.toString(), style = MaterialTheme.typography.labelLarge, color = contentColor)
   }
-}
-
-/** Classic Nokia 3310 feature-phone silhouette for Dumbphone mode. */
-val DumbphoneIcon: ImageVector by lazy {
-  ImageVector.Builder(
-    name = "Dumbphone",
-    defaultWidth = 24.dp,
-    defaultHeight = 24.dp,
-    viewportWidth = 24f,
-    viewportHeight = 24f,
-  ).apply {
-    path(
-      fill = SolidColor(Color.Black),
-      pathFillType = PathFillType.EvenOdd,
-    ) {
-      // Classic slightly curved candybar silhouette
-      moveTo(12f, 1.4f)
-      curveTo(8.2f, 1.4f, 5.6f, 2.9f, 5.3f, 6.1f)
-      curveTo(5.0f, 9.5f, 5.6f, 13.8f, 6.0f, 17.7f)
-      curveTo(6.2f, 20.8f, 8.2f, 22.6f, 12f, 22.6f)
-      curveTo(15.8f, 22.6f, 17.8f, 20.8f, 18.0f, 17.7f)
-      curveTo(18.4f, 13.8f, 19.0f, 9.5f, 18.7f, 6.1f)
-      curveTo(18.4f, 2.9f, 15.8f, 1.4f, 12f, 1.4f)
-      close()
-
-      // Earpiece slot
-      moveTo(10.6f, 3.0f)
-      horizontalLineTo(13.4f)
-      arcTo(0.45f, 0.45f, 0f, false, true, 13.4f, 3.9f)
-      horizontalLineTo(10.6f)
-      arcTo(0.45f, 0.45f, 0f, false, true, 10.6f, 3.0f)
-      close()
-
-      // Monochrome screen
-      moveTo(8.5f, 5.0f)
-      horizontalLineTo(15.5f)
-      arcTo(0.8f, 0.8f, 0f, false, true, 16.3f, 5.8f)
-      verticalLineTo(9.4f)
-      arcTo(0.8f, 0.8f, 0f, false, true, 15.5f, 10.2f)
-      horizontalLineTo(8.5f)
-      arcTo(0.8f, 0.8f, 0f, false, true, 7.7f, 9.4f)
-      verticalLineTo(5.8f)
-      arcTo(0.8f, 0.8f, 0f, false, true, 8.5f, 5.0f)
-      close()
-
-      // Central Navi key
-      moveTo(10.2f, 11.4f)
-      horizontalLineTo(13.8f)
-      arcTo(0.55f, 0.55f, 0f, false, true, 13.8f, 12.5f)
-      horizontalLineTo(10.2f)
-      arcTo(0.55f, 0.55f, 0f, false, true, 10.2f, 11.4f)
-      close()
-
-      // 3x4 T9 keypad
-      val xs = floatArrayOf(8.9f, 12.0f, 15.1f)
-      val ys = floatArrayOf(14.3f, 16.2f, 18.1f, 20.0f)
-      for (y in ys) {
-        for (x in xs) {
-          moveTo(x - 0.75f, y)
-          arcTo(0.75f, 0.58f, 0f, true, true, x + 0.75f, y)
-          arcTo(0.75f, 0.58f, 0f, true, true, x - 0.75f, y)
-          close()
-        }
-      }
-    }
-  }.build()
 }

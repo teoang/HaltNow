@@ -5,11 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +32,7 @@ import io.github.teoang.haltnow.ui.components.PaneItem
 import io.github.teoang.haltnow.ui.startActivitySafely
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
+import io.github.teoang.haltnow.ui.components.AppIcons
 
 /** The pages of Settings, on the left of the open one: see [ListPane]. */
 @Composable
@@ -61,7 +57,7 @@ fun SettingsListPane(
       // Emergency mode opens from its row there.
       selected = open != Screen.About && (page == null || page == SettingsPage.EMERGENCY),
       waiting = waiting(PROTECTION_FIELDS + SettingsPage.EMERGENCY.fields),
-      icon = { LeadIcon(Icons.Rounded.HourglassTop, tone = tones.waiting) },
+      icon = { LeadIcon(AppIcons.HourglassTop, tone = tones.waiting) },
       onClick = { onOpen(Screen.Settings()) },
     ),
   ) + SettingsPage.entries.filter { it != SettingsPage.EMERGENCY }.map {
@@ -80,21 +76,21 @@ fun SettingsListPane(
       title = stringResource(R.string.about_title),
       subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
       selected = open == Screen.About,
-      icon = { LeadIcon(Icons.Rounded.Info, tone = tones.quiet) },
+      icon = { LeadIcon(AppIcons.Info, tone = tones.quiet) },
       onClick = { onOpen(Screen.About) },
     ),
     PaneItem(
       key = "reset",
       title = stringResource(R.string.setting_reset),
       subtitle = stringResource(R.string.reset_desc),
-      icon = { LeadIcon(Icons.Rounded.CleaningServices, tone = tones.waiting) },
+      icon = { LeadIcon(AppIcons.CleaningServices, tone = tones.waiting) },
       onClick = leave.reset,
     ),
     PaneItem(
       key = "uninstall",
       title = stringResource(R.string.setting_uninstall),
       subtitle = stringResource(R.string.uninstall_desc),
-      icon = { LeadIcon(Icons.Rounded.Delete, tone = tones.danger) },
+      icon = { LeadIcon(AppIcons.Delete, tone = tones.danger) },
       onClick = leave.uninstall,
     ),
   )

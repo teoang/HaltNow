@@ -13,15 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DoNotDisturbOn
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -87,6 +78,8 @@ import io.github.teoang.haltnow.ui.profile.DndDisplayEditor
 import io.github.teoang.haltnow.ui.profile.PickMode
 import io.github.teoang.haltnow.ui.profile.StatusSlot
 import io.github.teoang.haltnow.ui.profile.dndEffects
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 private data class AllowPick(val focus: String? = null)
 
@@ -190,7 +183,7 @@ fun DumbphoneScreen(
             onClick = { picking = AllowPick(app.packageName) },
           )
         }
-        AddRow(stringResource(R.string.edit), icon = Icons.Rounded.Edit) {
+        AddRow(stringResource(R.string.edit), icon = AppIcons.Edit) {
           if (apps.isNotEmpty()) picking = AllowPick()
         }
         GroupStatus {
@@ -227,7 +220,7 @@ fun DumbphoneScreen(
       Group {
         val hideField = FieldKeys.dumbphoneOption(ProfileOption.HIDE_NOTIFICATIONS)
         SwitchSettingRow(
-          icon = Icons.Rounded.NotificationsOff,
+          icon = AppIcons.NotificationsOff,
           title = stringResource(R.string.option_hide_notifications),
           subtitle = stringResource(R.string.dumbphone_hide_notifications_desc),
           checked = d.hideNotifications,
@@ -238,7 +231,7 @@ fun DumbphoneScreen(
 
         val pauseField = FieldKeys.dumbphoneOption(ProfileOption.PAUSE_PLAYBACK)
         SwitchSettingRow(
-          icon = Icons.Rounded.Pause,
+          icon = AppIcons.Pause,
           title = stringResource(R.string.option_pause_playback),
           subtitle = stringResource(R.string.option_pause_playback_desc),
           checked = d.pausePlayback,
@@ -249,7 +242,7 @@ fun DumbphoneScreen(
 
         val dndField = FieldKeys.dumbphoneOption(ProfileOption.DO_NOT_DISTURB)
         SplitSwitchSettingRow(
-          icon = Icons.Rounded.DoNotDisturbOn,
+          icon = AppIcons.DoNotDisturbOn,
           title = stringResource(R.string.option_dnd),
           subtitle = if (d.doNotDisturb) dndEffects(context, d::dnd) else stringResource(R.string.dumbphone_dnd_desc),
           checked = d.doNotDisturb,
@@ -263,7 +256,7 @@ fun DumbphoneScreen(
       SectionHeader(stringResource(R.string.dumbphone_start_section))
       Group {
         SwitchSettingRow(
-          icon = Icons.Rounded.Timer,
+          icon = AppIcons.Timer,
           title = stringResource(R.string.dumbphone_skip_countdown),
           subtitle = stringResource(R.string.dumbphone_skip_countdown_desc),
           checked = state.settings.skipDumbphoneCountdown,
@@ -334,7 +327,7 @@ private fun AlwaysAvailableDumbphoneRow(app: AppEntry) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
-    Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(painterResource(AppIcons.Lock), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -402,7 +395,7 @@ private fun DurationPickerSheet(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.Center,
     ) {
-      StepButton(Icons.Rounded.Remove, stringResource(R.string.decrease), enabled = minutes > DUMBPHONE_MIN_MINUTES) {
+      StepButton(AppIcons.Remove, stringResource(R.string.decrease), enabled = minutes > DUMBPHONE_MIN_MINUTES) {
         tick()
         minutes = (minutes - DURATION_STEP_MINUTES).coerceAtLeast(DUMBPHONE_MIN_MINUTES)
       }
@@ -413,7 +406,7 @@ private fun DurationPickerSheet(
         textAlign = TextAlign.Center,
         modifier = Modifier.weight(1f),
       )
-      StepButton(Icons.Rounded.Add, stringResource(R.string.increase), enabled = minutes < DUMBPHONE_MAX_MINUTES) {
+      StepButton(AppIcons.Add, stringResource(R.string.increase), enabled = minutes < DUMBPHONE_MAX_MINUTES) {
         tick()
         minutes = (minutes + DURATION_STEP_MINUTES).coerceAtMost(DUMBPHONE_MAX_MINUTES)
       }

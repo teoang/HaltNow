@@ -30,10 +30,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -90,6 +86,8 @@ import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 /** Seconds before a banner with an OK button confirms itself (#74). */
 const val BANNER_AUTO_CONFIRM_SECONDS = 5
@@ -264,7 +262,7 @@ private fun Words(title: String, text: String, insets: WindowInsetsSides, onText
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        Icon(painterResource(AppIcons.KeyboardArrowRight), null)
       }
     }
     extra()
@@ -363,7 +361,7 @@ private fun Blocked(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Icon(Icons.Rounded.Schedule, null, Modifier.size(20.dp))
+            Icon(painterResource(AppIcons.Schedule), null, Modifier.size(20.dp))
             Text(stringResource(R.string.banner_until, Format.dateTime(context, it)), style = MaterialTheme.typography.titleMedium)
           }
         }
@@ -445,7 +443,7 @@ private fun UnblockWaiting(waiting: Pause, unblock: UnblockBannerAction) {
     }
   }
   Notice(
-    icon = Icons.Rounded.HourglassTop,
+    icon = AppIcons.HourglassTop,
     title = stringResource(R.string.unblocks_in, Format.countdown(context, left)),
     text = stringResource(R.string.time_range, Format.dateTime(context, waiting.startsAt), Format.dateTime(context, waiting.endsAt)),
     tone = IconTone(halt.waiting, halt.onWaiting),

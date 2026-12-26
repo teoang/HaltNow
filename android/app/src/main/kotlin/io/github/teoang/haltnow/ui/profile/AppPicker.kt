@@ -38,24 +38,6 @@ import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Casino
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Newspaper
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,7 +64,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -120,6 +101,8 @@ import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.screenBackground
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
@@ -144,21 +127,21 @@ fun AppCategory.title(): Int = when (this) {
   AppCategory.PRODUCTIVITY -> R.string.category_productivity
 }
 
-fun AppCategory.icon(): ImageVector = when (this) {
-  AppCategory.SOCIAL -> Icons.Rounded.Groups
-  AppCategory.VIDEO -> Icons.Rounded.SmartDisplay
-  AppCategory.MUSIC -> Icons.Rounded.Headphones
-  AppCategory.MESSAGING -> Icons.AutoMirrored.Rounded.Chat
-  AppCategory.FORUMS -> Icons.Rounded.Forum
-  AppCategory.BROWSERS -> Icons.Rounded.Language
-  AppCategory.NEWS -> Icons.Rounded.Newspaper
-  AppCategory.GAMES -> Icons.Rounded.SportsEsports
-  AppCategory.SHOPPING -> Icons.Rounded.ShoppingBag
-  AppCategory.DATING -> Icons.Rounded.Favorite
-  AppCategory.BETTING -> Icons.Rounded.Casino
-  AppCategory.AI -> Icons.Rounded.AutoAwesome
-  AppCategory.PAYMENTS -> Icons.Rounded.AccountBalance
-  AppCategory.PRODUCTIVITY -> Icons.Rounded.WorkOutline
+fun AppCategory.icon(): Int = when (this) {
+  AppCategory.SOCIAL -> AppIcons.Groups
+  AppCategory.VIDEO -> AppIcons.SmartDisplay
+  AppCategory.MUSIC -> AppIcons.Headphones
+  AppCategory.MESSAGING -> AppIcons.Chat
+  AppCategory.FORUMS -> AppIcons.Forum
+  AppCategory.BROWSERS -> AppIcons.Language
+  AppCategory.NEWS -> AppIcons.Newspaper
+  AppCategory.GAMES -> AppIcons.SportsEsports
+  AppCategory.SHOPPING -> AppIcons.ShoppingBag
+  AppCategory.DATING -> AppIcons.Favorite
+  AppCategory.BETTING -> AppIcons.Casino
+  AppCategory.AI -> AppIcons.AutoAwesome
+  AppCategory.PAYMENTS -> AppIcons.AccountBalance
+  AppCategory.PRODUCTIVITY -> AppIcons.WorkOutline
 }
 
 /** A category's icon, the size of an app icon. */
@@ -382,7 +365,7 @@ fun AppPicker(
     TextField(
       value = query,
       onValueChange = { query = it },
-      leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.padding(start = 6.dp)) },
+      leadingIcon = { Icon(painterResource(AppIcons.Search), null, Modifier.padding(start = 6.dp)) },
       placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       singleLine = true,
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -406,14 +389,14 @@ fun AppPicker(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              SquareIconButton(Icons.Rounded.Close, stringResource(R.string.close), onDismiss)
+              SquareIconButton(AppIcons.Close, stringResource(R.string.close), onDismiss)
               search(Modifier.weight(1f), title)
               save(Modifier.widthIn(min = 120.dp).width(IntrinsicSize.Max))
             }
           } else {
             Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 10.dp)) {
               Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SquareIconButton(Icons.Rounded.Close, stringResource(R.string.close), onDismiss)
+                SquareIconButton(AppIcons.Close, stringResource(R.string.close), onDismiss)
                 Text(
                   title,
                   style = MaterialTheme.typography.headlineSmall,
@@ -655,8 +638,7 @@ private fun CategoryTile(
     ) {
       Text(count, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = content)
       if (onOpen != null) {
-        Icon(
-          Icons.Rounded.ExpandMore,
+        Icon(painterResource(AppIcons.ExpandMore),
           stringResource(if (open) R.string.picker_hide_apps else R.string.picker_show_apps),
           Modifier.size(22.dp).rotate(turn),
           tint = content,

@@ -22,9 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,9 +82,9 @@ fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit, close: Bo
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       if (close) {
-        SquareIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onBack)
+        SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onBack)
       } else {
-        SquareIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack)
+        SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack)
       }
       Text(
         title,

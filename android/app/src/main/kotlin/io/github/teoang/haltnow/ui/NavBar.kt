@@ -24,14 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ColorScheme
@@ -52,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,13 +54,15 @@ import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.ui.components.CardShape
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
-private data class NavItem(val screen: Screen, val label: Int, val selectedIcon: ImageVector, val icon: ImageVector)
+private data class NavItem(val screen: Screen, val label: Int, val selectedIcon: Int, val icon: Int)
 
 private val items = listOf(
-  NavItem(Screen.Home, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
-  NavItem(Screen.Stats, R.string.nav_stats, Icons.Rounded.BarChart, Icons.Outlined.BarChart),
-  NavItem(Screen.Settings(), R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
+  NavItem(Screen.Home, R.string.nav_home, AppIcons.HomeFilled, AppIcons.Home),
+  NavItem(Screen.Stats, R.string.nav_stats, AppIcons.BarChart, AppIcons.BarChart),
+  NavItem(Screen.Settings(), R.string.nav_settings, AppIcons.SettingsFilled, AppIcons.Settings),
 )
 
 private fun isSelected(item: NavItem, current: Screen) =
@@ -78,7 +71,7 @@ private fun isSelected(item: NavItem, current: Screen) =
 @Composable
 private fun NavIcon(item: NavItem, selected: Boolean, settingsBadge: Boolean) =
   BadgedBox(badge = { if (settingsBadge && item.screen is Screen.Settings) Badge() }) {
-    Icon(if (selected) item.selectedIcon else item.icon, contentDescription = null)
+    Icon(painterResource(if (selected) item.selectedIcon else item.icon), contentDescription = null)
   }
 
 @Composable
@@ -170,7 +163,7 @@ fun FloatingNavBar(
         containerColor = halt.fab,
         contentColor = halt.onFab,
         modifier = Modifier.padding(start = 10.dp).size(BAR_HEIGHT),
-      ) { Icon(Icons.Rounded.Add, stringResource(R.string.new_profile), Modifier.size(30.dp)) }
+      ) { Icon(painterResource(AppIcons.Add), stringResource(R.string.new_profile), Modifier.size(30.dp)) }
     }
   }
 }

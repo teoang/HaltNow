@@ -13,6 +13,8 @@ object DndRules {
     val active: Boolean,
     /** Every setting of the mode, defaults included (#64). */
     val settings: Map<DndKey, Int> = DndKey.entries.associateWith { it.default },
+    /** Profile icon id (or null for Dumbphone mode). */
+    val icon: String? = null,
   )
 
   /** Rule id for Dumbphone mode's Do Not Disturb rule (distinct from any UUID profile id). */
@@ -20,7 +22,7 @@ object DndRules {
 
   fun wanted(state: AppState, c: Conditions, dumbphoneName: String = "Dumbphone mode"): List<Wanted> = buildList {
     state.profiles.filter { it.options.doNotDisturb }
-      .mapTo(this) { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd()) }
+      .mapTo(this) { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd(), it.emoji) }
     val d = state.settings.dumbphone
     if (d.doNotDisturb) {
       val active = !state.inEmergency(c.now) && state.activeQuickBlock(c.now) != null

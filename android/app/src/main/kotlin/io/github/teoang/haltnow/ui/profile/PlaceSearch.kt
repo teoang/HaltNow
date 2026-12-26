@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,8 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import io.github.teoang.haltnow.ui.components.AppIcons
+import androidx.compose.ui.res.painterResource
 
 /** A place found by name or address (#13). */
 data class PlaceResult(val title: String, val address: String, val latitude: Double, val longitude: Double)
@@ -114,7 +114,7 @@ fun PlaceSearchField(
       value = query,
       onValueChange = { query = it; results = null; job?.cancel(); job = null },
       placeholder = { Text(stringResource(R.string.place_search)) },
-      leadingIcon = { Icon(Icons.Rounded.Search, null) },
+      leadingIcon = { Icon(painterResource(AppIcons.Search), null) },
       singleLine = true,
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
       keyboardActions = KeyboardActions(onSearch = {

@@ -10,11 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +20,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -46,6 +40,7 @@ import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.update.ReleaseNotes
 import java.time.Instant
 import java.util.Date
+import androidx.compose.ui.res.painterResource
 
 internal enum class ReleaseCategory { FEATURES, IMPROVEMENTS, FIXES }
 
@@ -124,7 +119,7 @@ internal fun WhatsNewSheetContent(
               modifier = Modifier.padding(top = if (sectionIndex == 0) 0.dp else 16.dp, bottom = 10.dp),
             ) {
               Icon(
-                sectionIcon(section.category),
+                painterResource(sectionIcon(section.category)),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -175,7 +170,7 @@ internal fun WhatsNewSheetContent(
 @Composable
 fun WhatsNewBanner(onClick: () -> Unit) {
   Notice(
-    icon = Icons.Rounded.NewReleases,
+    icon = AppIcons.NewReleases,
     title = stringResource(R.string.whats_new_banner_title, BuildConfig.VERSION_NAME),
     text = stringResource(R.string.whats_new_banner_body),
     tone = LocalHaltColors.current.icons.other,
@@ -284,10 +279,10 @@ internal fun linkifyIssues(
   }
 }
 
-private fun sectionIcon(category: ReleaseCategory): ImageVector = when (category) {
-  ReleaseCategory.FEATURES -> Icons.Rounded.AutoAwesome
-  ReleaseCategory.IMPROVEMENTS -> Icons.Rounded.Tune
-  ReleaseCategory.FIXES -> Icons.Rounded.BugReport
+private fun sectionIcon(category: ReleaseCategory): Int = when (category) {
+  ReleaseCategory.FEATURES -> AppIcons.AutoAwesome
+  ReleaseCategory.IMPROVEMENTS -> AppIcons.Tune
+  ReleaseCategory.FIXES -> AppIcons.BugReport
 }
 
 private fun formatReleaseDate(context: Context, iso: String): String? = runCatching {

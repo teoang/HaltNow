@@ -12,12 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +45,7 @@ import io.github.teoang.haltnow.ui.components.WhatsNewSheet
 import io.github.teoang.haltnow.ui.startActivitySafely
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.teoang.haltnow.ui.components.AppIcons
 
 /** The Privacy page of the website: the only place where the privacy text is written. */
 private const val PRIVACY_URL = "https://teoang.github.io/HaltNow/privacy.html"
@@ -89,19 +84,19 @@ fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
         )
       }
       Group {
-        SettingRow(stringResource(R.string.about_source), icon = Icons.Rounded.Code, onClick = { open(repo) })
-        SettingRow(stringResource(R.string.about_report), icon = Icons.Rounded.BugReport, onClick = { open("$repo/issues/new") })
-        SettingRow(stringResource(R.string.about_whats_new), icon = Icons.Rounded.NewReleases, onClick = { sheet = Sheet.NOTES })
+        SettingRow(stringResource(R.string.about_source), icon = AppIcons.Code, onClick = { open(repo) })
+        SettingRow(stringResource(R.string.about_report), icon = AppIcons.BugReport, onClick = { open("$repo/issues/new") })
+        SettingRow(stringResource(R.string.about_whats_new), icon = AppIcons.NewReleases, onClick = { sheet = Sheet.NOTES })
       }
       Spacer(Modifier.height(12.dp))
       Group {
         SettingRow(
           stringResource(R.string.about_license),
           subtitle = "GPL-3.0",
-          icon = Icons.Rounded.Gavel,
+          icon = AppIcons.Gavel,
           onClick = { sheet = Sheet.LICENSE },
         )
-        SettingRow(stringResource(R.string.about_privacy), icon = Icons.Rounded.PrivacyTip, onClick = { open(PRIVACY_URL) })
+        SettingRow(stringResource(R.string.about_privacy), icon = AppIcons.PrivacyTip, onClick = { open(PRIVACY_URL) })
       }
     }
   }

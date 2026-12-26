@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.ui.profile
 
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -10,7 +11,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.ui.MainViewModel
-import io.github.teoang.haltnow.ui.components.EmojiImage
 import io.github.teoang.haltnow.ui.components.ListPane
 import io.github.teoang.haltnow.ui.components.PaneItem
 
@@ -33,7 +33,9 @@ fun ProfileListPane(vm: MainViewModel, selectedId: String, onSelect: (String) ->
         },
       ),
       selected = p.id == selectedId,
-      icon = p.emoji?.takeIf { it.isNotEmpty() }?.let { emoji -> { EmojiImage(emoji, 32.dp) } },
+      icon = p.emoji?.takeIf { it.isNotEmpty() }?.let { emoji ->
+        { ProfileIconImage(emoji, 28.dp, filled = p.id == selectedId, tint = MaterialTheme.colorScheme.primary) }
+      },
       onClick = { onSelect(p.id) },
     )
   }

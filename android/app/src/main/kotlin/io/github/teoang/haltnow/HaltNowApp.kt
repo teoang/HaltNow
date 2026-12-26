@@ -28,6 +28,7 @@ import io.github.teoang.haltnow.guard.Vocabulary
 import io.github.teoang.haltnow.stats.StatsRepository
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,10 @@ class HaltNowApp : Application() {
     SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("HaltNow", "Background work failed", e) },
   )
 
-  val repository by lazy { StateRepository(this) }
+  private val stateDisk by lazy {
+    Executors.newSingleThreadExecutor { r -> Thread(r, "haltnow-state-io").apply { isDaemon = true } }
+  }
+  val repository by lazy { StateRepository(this, disk = stateDisk) }
   val installedApps by lazy { InstalledApps(this) }
   val categories by lazy { AppCategoryCatalog(this) }
   val updater by lazy { Updater(this) }

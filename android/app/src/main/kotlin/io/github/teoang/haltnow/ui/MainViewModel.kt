@@ -101,22 +101,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
-      combine(_now.subscriptionCount, _guardOn.subscriptionCount, _adminOn.subscriptionCount) { a, b, c ->
-        a + b + c > 0
-      }.distinctUntilChanged().collectLatest { active ->
+      combine(
+        combine(_now.subscriptionCount, _guardOn.subscriptionCount, _adminOn.subscriptionCount) { a, b, c ->
+          a + b + c > 0
+        }.distinctUntilChanged(),
+        state,
+        dumbphoneCountdown,
+        GuardService.isRunning,
+      ) { active, _, _, _ -> active }.collectLatest { active ->
         if (!active) return@collectLatest
         while (isActive) {
           repo.tick()
-          _now.value = repo.now()
-          _guardOn.value = GuardService.isEnabled(app)
+          val t = repo.now()
+          _now.value = t
+          val guard = GuardService.isEnabled(app)
+          _guardOn.value = guard
           _adminOn.value = AdminReceiver.isActive(app)
-          delay(1000 - (_now.value % 1000))
+          val fast = !guard ||
+            !GuardService.isRunning.value ||
+            dumbphoneCountdown.value != null ||
+            needsSecondTick(state.value, t)
+          val step = if (fast) 1000L else 60_000L
+          delay(step - (t % step))
         }
       }
     }
     refreshApps()
     viewModelScope.launch { updater.check() }
   }
+
+  /** Whether any visible countdown or pending change needs 1-second UI updates. */
+  private fun needsSecondTick(s: AppState, now: Long): Boolean =
+    s.pending.isNotEmpty() ||
+      s.activeQuickBlock(now) != null ||
+      s.inEmergency(now) ||
+      s.onVacation(now) ||
+      s.unblocked.values.any { it.isSet(now) } ||
+      s.profiles.any { s.isPaused(it, now) }
 
   fun refreshApps() {
     viewModelScope.launch {

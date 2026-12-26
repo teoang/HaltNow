@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.data
 
 import android.content.Context
 import android.util.AtomicFile
+import android.util.Log
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.PendingChange
@@ -10,6 +11,7 @@ import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.UsageLedger
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +22,15 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * Waiting changes are applied by comparing their time with the phone clock ([tick]); there is
  * no timer to lose when the app is killed or the phone is off.
+ *
+ * Disk writes run on [disk] (an ordered single-thread executor in production, direct in tests)
+ * so UI interactions never block the main thread on `fsync`.
  */
-class StateRepository(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
+class StateRepository(
+  context: Context,
+  private val disk: Executor = Executor(Runnable::run),
+  private val clock: () -> Long = System::currentTimeMillis,
+) {
 
   private val dir: File = context.createDeviceProtectedStorageContext().filesDir
   private val stateFile = AtomicFile(File(dir, "state.json"))
@@ -92,13 +101,15 @@ class StateRepository(context: Context, private val clock: () -> Long = System::
   fun flushUsage() = synchronized(lock) {
     if (!usageDirty) return@synchronized
     usageDirty = false
-    save(usageFile, StateCodec.encodeUsage(_usage.value))
+    val encoded = StateCodec.encodeUsage(_usage.value)
+    disk.execute { save(usageFile, encoded) }
   }
 
   private fun write(next: AppState) {
     if (next == _state.value) return
     _state.value = next
-    save(stateFile, StateCodec.encode(next))
+    val encoded = StateCodec.encode(next)
+    disk.execute { save(stateFile, encoded) }
   }
 
   private fun save(file: AtomicFile, text: String) {
@@ -108,7 +119,7 @@ class StateRepository(context: Context, private val clock: () -> Long = System::
       file.finishWrite(out)
     } catch (e: Exception) {
       file.failWrite(out)
-      throw e
+      Log.e("HaltNow", "Failed to save ${file.baseFile.name}", e)
     }
   }
 

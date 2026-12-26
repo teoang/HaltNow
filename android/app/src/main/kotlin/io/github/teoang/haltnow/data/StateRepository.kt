@@ -7,6 +7,7 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.RestoreBackup
+import io.github.teoang.haltnow.core.Settings
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.core.TimeDelay
@@ -40,7 +41,7 @@ class StateRepository(
   private val usageFile = AtomicFile(File(dir, "usage.json"))
   private val lock = Any()
 
-  private val _state = MutableStateFlow(load(stateFile, AppState(), StateCodec::decode))
+  private val _state = MutableStateFlow(load(stateFile, AppState(settings = Settings.NEW_INSTALL), StateCodec::decode))
   val state: StateFlow<AppState> = _state.asStateFlow()
 
   private val _usage = MutableStateFlow(load(usageFile, UsageLedger(), StateCodec::decodeUsage))

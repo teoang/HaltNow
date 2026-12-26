@@ -399,4 +399,11 @@ class EditsTest {
     assertTrue(Backup.isValid(withStats))
     assertEquals(goodStats, StateCodec.decodeBackup(StateCodec.encodeBackup(withStats)).stats)
   }
+
+  @Test fun `chosen stays pill is on for new installations only`() {
+    assertEquals(setOf(TimePill.CHOSEN_STAYS), Settings.NEW_INSTALL.persistentPill)
+    // Files saved before the setting existed.
+    assertEquals(emptySet<TimePill>(), StateCodec.decode("""{"settings":{"delaySeconds":60}}""").settings.persistentPill)
+    assertEquals(emptySet<TimePill>(), StateCodec.decodeBackup("""{"profiles":[]}""").persistentPill)
+  }
 }

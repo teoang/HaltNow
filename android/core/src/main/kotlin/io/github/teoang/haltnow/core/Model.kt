@@ -416,7 +416,15 @@ data class Settings(
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
-)
+) {
+  companion object {
+    /**
+     * Settings of a new installation. Not the default of [persistentPill] itself: files saved
+     * before it existed don't have it, and an update must not turn the pill on by itself.
+     */
+    val NEW_INSTALL = Settings(persistentPill = setOf(TimePill.CHOSEN_STAYS))
+  }
+}
 
 /** A loosening change waiting for the Time Delay. [appliesAt] is fixed when it is queued. */
 @Serializable

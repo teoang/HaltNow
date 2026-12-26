@@ -6,7 +6,15 @@ package io.github.teoang.haltnow.core
  */
 object Browsers {
 
-  private val firefox = setOf("org.mozilla.firefox", "org.mozilla.firefox_beta")
+  private val firefox = setOf(
+    "org.mozilla.firefox",
+    "org.mozilla.firefox_beta",
+    "org.mozilla.fenix",
+    "org.mozilla.fennec_fdroid",
+    "io.github.forkmaintainers.iceraven",
+    "org.ironfoxoss.ironfox",
+    "net.waterfox.android.release",
+  )
 
   /** Package → view ids of its address bar, most specific first. */
   val supported: Map<String, List<String>> = buildMap {
@@ -14,15 +22,13 @@ object Browsers {
     for (p in listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary")) put(p, chromium)
     put("com.brave.browser", chromium)
     put("com.brave.browser_beta", chromium)
-    put("com.microsoft.emmx", chromium)
     put("com.vivaldi.browser", chromium)
-    put("com.kiwibrowser.browser", chromium)
+    put("org.cromite.cromite", chromium)
+    put("io.github.jqssun.helium", chromium)
     // No view id: see [composeBarTag].
     for (p in firefox) put(p, emptyList())
-    put("org.mozilla.focus", listOf("mozac_browser_toolbar_url_view"))
-    put("com.sec.android.app.sbrowser", listOf("location_bar_edit_text"))
-    put("com.opera.browser", listOf("url_field"))
-    put("com.duckduckgo.mobile.android", listOf("omnibarTextInput"))
+    put("org.mozilla.focus", listOf("mozac_browser_toolbar_edit_url_view", "mozac_browser_toolbar_url_view"))
+    put("com.opera.browser", listOf("editable_url_field", "url_field"))
   }
 
   fun isSupported(pkg: String) = pkg in supported
@@ -48,6 +54,11 @@ object Browsers {
    */
   fun composeBarTag(pkg: String): String? = if (pkg in firefox) "ADDRESSBAR_URL_BOX" else null
 
+  /** The shortcut action that opens a new tab in a Firefox-family browser (#58). */
+  fun openTabAction(pkg: String): String =
+    if (pkg == "net.waterfox.android.release") "net.waterfox.android.OPEN_TAB"
+    else "org.mozilla.fenix.OPEN_TAB"
+
   /** The address of a link opened with "Preview page", in a sheet over the page of the address bar. */
   fun previewId(pkg: String): String? = if (supported[pkg] == listOf("url_bar")) "$pkg:id/origin" else null
 
@@ -67,11 +78,27 @@ object Browsers {
   }
 
   /**
+   * The address shown in a view-based address bar. Strips invisible formatting marks and any
+   * trailing accessibility status appended after ". " (e.g. Brave's
+   * "example.com. Connection is not secure").
+   */
+  fun addressFromBar(text: CharSequence?): String? {
+    val clean = Sites.clean(text?.toString().orEmpty())
+    if (clean.isEmpty()) return null
+    val cut = clean.indexOf(". ")
+    if (cut > 0) {
+      val head = clean.substring(0, cut)
+      if (Sites.parse(head) != null) return head
+    }
+    return clean
+  }
+
+  /**
    * The host shown in an address bar, or null while the user is typing (focused bar) or
    * the text isn't an address (search terms, empty tab).
    */
   fun hostFromBar(text: CharSequence?, focused: Boolean): String? {
-    if (focused || text.isNullOrBlank()) return null
-    return Sites.normalizeHost(text.toString())
+    if (focused) return null
+    return Sites.normalizeHost(addressFromBar(text) ?: return null)
   }
 }

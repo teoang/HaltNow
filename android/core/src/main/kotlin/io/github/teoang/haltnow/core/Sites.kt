@@ -11,12 +11,16 @@ object Sites {
 
   private val MULTI_SLASH = Regex("/+")
 
+  /** Trims whitespace and invisible formatting marks (e.g. bidi marks in RTL locales). */
+  fun clean(input: String): String =
+    input.filterNot { it.category == CharCategory.FORMAT }.trim()
+
   /**
    * Turns user input or an address-bar text into a host and path:
    * "https://www.Reddit.com/r/x/?y=1" → www.reddit.com, /r/x. Null if it isn't an address.
    */
   fun parse(input: String): Address? {
-    var s = input.trim().lowercase()
+    var s = clean(input).lowercase()
     s = s.substringAfter("://", s)
     s = s.substringBefore('?').substringBefore('#')
     val authority = s.substringBefore('/')

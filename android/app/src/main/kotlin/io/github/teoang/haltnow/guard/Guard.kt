@@ -38,9 +38,11 @@ import io.github.teoang.haltnow.core.PlaceStatus
 import io.github.teoang.haltnow.core.Reels
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Shorts
+import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.core.WhatsApp
+import io.github.teoang.haltnow.core.WindowChange
 import io.github.teoang.haltnow.ui.components.UnblockSheet
 import io.github.teoang.haltnow.ui.hapticForChanges
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +80,9 @@ class Guard(private val service: GuardService) {
   /** Packages currently visible in any application window (split screen, behind dialogs). */
   private var visiblePackages: Set<String> = emptySet()
   private val usageSource = UsageSource(service)
+  /** Apps with a window on screen, and today's changes: time in a small window counts until it's gone. */
+  private var windowed: Set<String> = emptySet()
+  private val windowChanges = ArrayList<WindowChange>()
 
   private var banner: Banner? = null
   /** Brings back what was just blocked if the user lifts the block while the banner is still up. */
@@ -306,6 +311,12 @@ class Guard(private val service: GuardService) {
   /** Counts usage when the apps on screen change, so the next check for a limit fits them. */
   private fun onScreen(visible: List<AppWindow>, top: AppWindow?) {
     val packages = visible.mapTo(HashSet()) { it.pkg }
+    if (!unreadWindows && packages != windowed) {
+      val now = repo.now()
+      for (pkg in windowed - packages) windowChanges += WindowChange(now, pkg, shown = false)
+      for (pkg in packages - windowed) windowChanges += WindowChange(now, pkg, shown = true)
+      windowed = packages
+    }
     val switched = top != null && top.pkg != foreground
     if (!switched && packages == visiblePackages) return
     visiblePackages = packages
@@ -313,7 +324,7 @@ class Guard(private val service: GuardService) {
       foreground = top.pkg
       foregroundSince = repo.now()
       siteBacks = 0
-      repo.updateUsage(persist = false) { UsageCounter.clearActiveOpen(it) }
+      repo.updateUsage(persist = false) { UsageCounter.clearActiveOpens(it) }
     }
     countUsage()
   }
@@ -325,6 +336,7 @@ class Guard(private val service: GuardService) {
     val reason = BlockEngine.decideApp(state, pkg, c, alwaysAllowed)
       ?: BlockEngine.decideBrowser(state, pkg, browsers, c)
     if (reason != null) {
+      closeSmallWindow(pkg)
       block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
       return
     }
@@ -404,12 +416,12 @@ class Guard(private val service: GuardService) {
     // A link previewed over an allowed page: Back closes the preview and leaves the page.
     val previewNode = Browsers.previewId(pkg)
       ?.let { id -> window.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isVisibleToUser } }
-    val preview = previewNode?.let { siteBanner(it.text, focused = false) }
+    val previewAddress = Browsers.addressFromBar(previewNode?.text)
+    val preview = previewAddress?.let { siteBanner(it, focused = false) }
     if (preview == null) {
       siteBacks = 0
       return
     }
-    val previewAddress = previewNode.text?.toString()
     siteBacks++
     block(preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME) { openUrl(pkg, previewAddress) }
     handler.postDelayed(siteCheck, 700)
@@ -440,7 +452,9 @@ class Guard(private val service: GuardService) {
   private fun readBar(pkg: String, root: AccessibilityNodeInfo? = null): AddressBar? {
     val window = root ?: rootOf(pkg) ?: return null
     for (id in Browsers.urlBarIds(pkg)) {
-      window.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let { return AddressBar(it, it.text) }
+      window.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let {
+        return AddressBar(it, Browsers.addressFromBar(it.text))
+      }
     }
     val tag = Browsers.composeBarTag(pkg) ?: return null
     return findByTag(window, tag)?.let { AddressBar(it, Browsers.addressInDescription(it.contentDescription)) }
@@ -540,6 +554,14 @@ class Guard(private val service: GuardService) {
     }
   }
 
+  /** Home leaves a picture-in-picture window where it is, and it would be blocked again and again. */
+  private fun closeSmallWindow(pkg: String) {
+    for (w in service.windows) {
+      if (!w.isInPictureInPictureMode) continue
+      w.root?.takeIf { it.packageName?.toString() == pkg }?.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+    }
+  }
+
   /** The focused app window on the default display; falls back to the topmost app window. */
   private fun topWindow(apps: List<AppWindow>): AppWindow? =
     apps.firstOrNull { it.focused } ?: apps.firstOrNull { it.active } ?: apps.firstOrNull()
@@ -583,7 +605,6 @@ class Guard(private val service: GuardService) {
       lastNeutralPage = now
       return true
     }
-    lastNeutralPage = now
     bar.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     bar.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     val args = android.os.Bundle().apply {
@@ -592,13 +613,15 @@ class Guard(private val service: GuardService) {
     // The focused bar can be a new node: look it up again.
     val edit = readBar(pkg)?.node?.takeIf { it.isFocused } ?: bar
     if (!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
-    return edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    if (!edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) return false
+    lastNeutralPage = now
+    return true
   }
 
   /** Opens a new tab like the shortcut of Firefox's icon, so the browser stays usable (#58). */
   private fun openFirefoxTab(pkg: String): Boolean = runCatching {
     service.startActivity(
-      Intent("org.mozilla.fenix.OPEN_TAB")
+      Intent(Browsers.openTabAction(pkg))
         .setClassName(pkg, "org.mozilla.fenix.IntentReceiverActivity")
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
@@ -811,7 +834,7 @@ class Guard(private val service: GuardService) {
   }
 
   private fun openUrl(browserPkg: String, address: CharSequence?) {
-    val raw = address?.toString()?.trim().orEmpty()
+    val raw = Sites.clean(address?.toString().orEmpty())
     if (raw.isEmpty()) return
     val uri = (if ("://" in raw) raw else "https://$raw").toUri()
     val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -857,8 +880,11 @@ class Guard(private val service: GuardService) {
     if (before.profiles.none { it.enabled && it.hasLimits() } && state.profiles.none { it.enabled && it.hasLimits() }) return
     val log = UsageFromEvents.record(repo.usage.value.active, before, then)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
-    val sessions = UsageFromEvents.sessions(usageSource.events(dayStart, c.now), dayStart, c.now)
-    val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c, foreground, foregroundSince)
+    val events = usageSource.events(dayStart, c.now)
+    val sessions = UsageFromEvents.sessions(events, dayStart, c.now)
+    windowChanges.removeAll { it.time < dayStart || it.time > c.now }
+    val behind = UsageFromEvents.behind(events, windowChanges, dayStart, c.now)
+    val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c, visiblePackages + listOfNotNull(foreground), foregroundSince, behind)
     repo.updateUsage(persist = false) { it.copy(byProfile = byProfile, active = log) }
     val now = SystemClock.elapsedRealtime()
     if (now - lastFlush > FLUSH_MS) {

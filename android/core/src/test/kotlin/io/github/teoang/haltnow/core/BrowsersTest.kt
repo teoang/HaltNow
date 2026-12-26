@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -16,9 +17,34 @@ class BrowsersTest {
   @Test fun `address bar host is read only when the bar isn't being edited`() {
     assertEquals("www.reddit.com", Browsers.hostFromBar("https://www.reddit.com/r/x", focused = false))
     assertEquals("reddit.com", Browsers.hostFromBar("reddit.com/r/x", focused = false))
+    assertEquals("google.com", Browsers.hostFromBar("\u200Egoogle.com", focused = false))
+    assertEquals("en.wikipedia.org", Browsers.hostFromBar("\u200Een.wikipedia.org", focused = false))
+    assertEquals("example.com", Browsers.hostFromBar("example.com. Connection is not secure", focused = false))
+    assertEquals(
+      "en.wikipedia.org",
+      Browsers.hostFromBar("en.wikipedia.org/wiki/Android. Connection is not secure", focused = false),
+    )
     assertNull(Browsers.hostFromBar("reddit.com", focused = true))
     assertNull(Browsers.hostFromBar("how to bake bread", focused = false))
+    assertNull(Browsers.hostFromBar("how to leave reddit.com. really", focused = false))
     assertNull(Browsers.hostFromBar("", focused = false))
+  }
+
+  @Test fun `trailing accessibility status in address bar is stripped for path and Shorts rules`() {
+    assertEquals("en.wikipedia.org/wiki/Android", Browsers.addressFromBar("en.wikipedia.org/wiki/Android. Connection is not secure"))
+    assertEquals("youtube.com/shorts/abc", Browsers.addressFromBar("youtube.com/shorts/abc. Connessione sicura"))
+    assertTrue(Shorts.isShortsUrl(Browsers.addressFromBar("youtube.com/shorts/abc. Connection is not secure")))
+    val s = strict(sites(BlockMode.ONLY_THESE, "wikipedia.org/wiki/android"))
+    val c = cond("2026-12-09T10:00")
+    assertNotNull(BlockEngine.decideSite(s, Browsers.addressFromBar("en.wikipedia.org/wiki/Android. Connection is not secure")!!, c))
+  }
+
+  @Test fun `invisible formatting marks in the address bar do not bypass site blocks`() {
+    val s = strict(sites(BlockMode.ONLY_THESE, "reddit.com", "en.wikipedia.org"))
+    val c = cond("2026-12-09T10:00")
+    assertNotNull(BlockEngine.decideSite(s, "\u200Ereddit.com", c))
+    assertNotNull(BlockEngine.decideSite(s, "\u200Een.wikipedia.org", c))
+    assertEquals("https://en.wikipedia.org/wiki/Android", Sites.clean("\u200Ehttps://en.wikipedia.org/wiki/Android\u200B"))
   }
 
   @Test fun `listed site and its subdomains are blocked`() {
@@ -61,6 +87,29 @@ class BrowsersTest {
 
   @Test fun `url bar ids are fully qualified`() {
     assertEquals(listOf("com.android.chrome:id/url_bar"), Browsers.urlBarIds("com.android.chrome"))
+    assertEquals(
+      listOf(
+        "org.mozilla.focus:id/mozac_browser_toolbar_edit_url_view",
+        "org.mozilla.focus:id/mozac_browser_toolbar_url_view",
+      ),
+      Browsers.urlBarIds("org.mozilla.focus"),
+    )
+    assertEquals(
+      listOf(
+        "com.opera.browser:id/editable_url_field",
+        "com.opera.browser:id/url_field",
+      ),
+      Browsers.urlBarIds("com.opera.browser"),
+    )
+    for (dropped in listOf(
+      "com.sec.android.app.sbrowser",
+      "com.duckduckgo.mobile.android",
+      "com.microsoft.emmx",
+      "com.kiwibrowser.browser",
+    )) {
+      assertFalse(dropped, Browsers.isSupported(dropped))
+      assertEquals(emptyList<String>(), Browsers.urlBarIds(dropped))
+    }
     assertEquals(emptyList<String>(), Browsers.urlBarIds("com.whatsapp"))
   }
 
@@ -78,17 +127,37 @@ class BrowsersTest {
     assertNull(Browsers.addressInDescription(null))
   }
 
-  @Test fun `only Firefox has a Compose toolbar and only Chromium a page preview`() {
-    for (pkg in listOf("org.mozilla.firefox", "org.mozilla.firefox_beta")) {
-      assertTrue(Browsers.isSupported(pkg))
-      assertEquals("ADDRESSBAR_URL_BOX", Browsers.composeBarTag(pkg))
-      assertEquals(emptyList<String>(), Browsers.urlBarIds(pkg))
+  @Test fun `only Firefox family has a Compose toolbar and only Chromium a page preview`() {
+    for (pkg in listOf(
+      "org.mozilla.firefox",
+      "org.mozilla.firefox_beta",
+      "org.mozilla.fenix",
+      "org.mozilla.fennec_fdroid",
+      "io.github.forkmaintainers.iceraven",
+      "org.ironfoxoss.ironfox",
+      "net.waterfox.android.release",
+    )) {
+      assertTrue(pkg, Browsers.isSupported(pkg))
+      assertEquals(pkg, "ADDRESSBAR_URL_BOX", Browsers.composeBarTag(pkg))
+      assertEquals(pkg, emptyList<String>(), Browsers.urlBarIds(pkg))
+    }
+    assertEquals("org.mozilla.fenix.OPEN_TAB", Browsers.openTabAction("org.mozilla.firefox"))
+    assertEquals("org.mozilla.fenix.OPEN_TAB", Browsers.openTabAction("org.mozilla.fennec_fdroid"))
+    assertEquals("net.waterfox.android.OPEN_TAB", Browsers.openTabAction("net.waterfox.android.release"))
+    for (pkg in listOf("com.android.chrome", "org.cromite.cromite", "io.github.jqssun.helium")) {
+      assertTrue(pkg, Browsers.isSupported(pkg))
+      assertNull(pkg, Browsers.composeBarTag(pkg))
+      assertEquals(pkg, "$pkg:id/origin", Browsers.previewId(pkg))
     }
     // Focus still has the toolbar Firefox had before.
     assertNull(Browsers.composeBarTag("org.mozilla.focus"))
-    assertEquals(listOf("org.mozilla.focus:id/mozac_browser_toolbar_url_view"), Browsers.urlBarIds("org.mozilla.focus"))
-    assertNull(Browsers.composeBarTag("com.android.chrome"))
-    assertEquals("com.android.chrome:id/origin", Browsers.previewId("com.android.chrome"))
+    assertEquals(
+      listOf(
+        "org.mozilla.focus:id/mozac_browser_toolbar_edit_url_view",
+        "org.mozilla.focus:id/mozac_browser_toolbar_url_view",
+      ),
+      Browsers.urlBarIds("org.mozilla.focus"),
+    )
     assertNull(Browsers.previewId("org.mozilla.firefox"))
   }
 
@@ -98,7 +167,7 @@ class BrowsersTest {
     assertEquals("chrome://newtab", Browsers.neutralPage("com.android.chrome"))
     assertEquals("chrome://newtab", Browsers.neutralPage("com.brave.browser"))
     assertEquals("about:home", Browsers.neutralPage("org.mozilla.focus"))
-    assertEquals("about:blank", Browsers.neutralPage("com.sec.android.app.sbrowser"))
+    assertEquals("about:blank", Browsers.neutralPage("com.opera.browser"))
     for (pkg in Browsers.supported.keys) {
       assertEquals(pkg, null, Browsers.hostFromBar(Browsers.neutralPage(pkg), focused = false))
     }

@@ -26,8 +26,24 @@ data class BlockingNow(
         active = active.mapTo(HashSet()) { it.id },
         spent = active.filter { it.hasLimits() }.associate { p ->
           val usage = c.usage.usage(p.id, day)
-          p.id to p.dailyLimits().filter { BlockEngine.isSpent(it, p, usage) }.mapTo(HashSet()) { it.id } +
-            c.usage.sessions.filter { (key, s) -> key.startsWith("${p.id}/") && (s.blockedUntil ?: 0) > c.now }.keys
+          p.id to buildSet {
+            for (l in p.dailyLimits()) {
+              if (l.kind == LimitKind.OPENS_PER_CATEGORY) {
+                val count = usage.opensByApp.entries.sumOf { (k, n) -> if (p.countsToward(k) == l.category) n else 0 }
+                if (count >= l.amount) {
+                  add(l.id)
+                  if (count == l.amount) {
+                    for (pkg in usage.activeOpens) if (p.countsToward(pkg) == l.category) add("${l.id}/$pkg")
+                  }
+                }
+              } else if (BlockEngine.isSpent(l, p, usage)) {
+                add(l.id)
+              }
+            }
+            for ((key, s) in c.usage.sessions) {
+              if (key.startsWith("${p.id}/") && (s.blockedUntil ?: 0) > c.now) add(key)
+            }
+          }
         },
         quickBlock = state.activeQuickBlock(c.now) != null,
         emergency = state.inEmergency(c.now),

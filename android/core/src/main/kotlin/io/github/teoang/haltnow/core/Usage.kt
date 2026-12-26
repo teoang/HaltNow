@@ -384,13 +384,26 @@ object UsageFromEvents {
     val opening = HashSet<String>() // Apps whose open was all under the waiting screen so far.
     return sessions.flatMap { s ->
       val covers = byApp[s.pkg] ?: return@flatMap listOf(s)
+      val isOpen = s.isOpen || s.pkg in opening
+      if (s.start == s.end) {
+        val covered = covers.any { w ->
+          val from = w.start - BEFORE_WAIT_MS
+          val to = (w.end ?: now) + if (w.opened) 0 else AFTER_WAIT_MS
+          s.start in from..to
+        }
+        if (covered) {
+          if (isOpen) opening += s.pkg
+          return@flatMap emptyList()
+        }
+        opening -= s.pkg
+        return@flatMap listOf(s.copy(isOpen = isOpen))
+      }
       var left = listOf(Span(s.start, s.end))
       for (w in covers) {
         val from = w.start - BEFORE_WAIT_MS
         val to = (w.end ?: now) + if (w.opened) 0 else AFTER_WAIT_MS
         left = left.flatMap { listOf(it.copy(end = minOf(it.end, from)), it.copy(start = maxOf(it.start, to))) }.filter { it.end > it.start }
       }
-      val isOpen = s.isOpen || s.pkg in opening
       if (left.isEmpty()) {
         if (isOpen) opening += s.pkg
         return@flatMap emptyList()

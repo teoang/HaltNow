@@ -54,13 +54,18 @@ object Openings {
   private fun active(state: AppState, pkg: String, c: Conditions) =
     if (state.isUnblocked(UnblockTarget.app(pkg), c.now)) emptyList() else state.profiles.filter { BlockEngine.isActive(it, state, c) }
 
+  private fun isActiveSession(s: UseSession, today: String, now: Long): Boolean =
+    if (s.blockedUntil != null) s.blockedUntil > now else s.day == today
+
   /** What [pkg] asks now, or null if it just opens. Whether it is blocked comes first: see [BlockEngine]. */
   fun of(state: AppState, pkg: String, c: Conditions): Opening? {
     val rules = active(state, pkg, c).flatMap { rules(it, pkg).entries }
     val pause = rules.maxOfOrNull { it.value.pauseSeconds ?: 0 } ?: return null
     val breaks = rules.filter { it.value.breakMinutes != null }
+    val today = day(state, c)
     // Asked by an app and its category: the times of the one that gives less.
-    val stay = breaks.filter { it.key !in c.usage.sessions }.map { it.value.stayMinutes }.minByOrNull { it.max() }
+    val stay = breaks.filter { c.usage.sessions[it.key]?.let { s -> isActiveSession(s, today, c.now) } != true }
+      .map { it.value.stayMinutes }.minByOrNull { it.max() }
     if (pause == 0 && stay == null) return null
     val most = BlockingNow.nextLimitIn(state, c, setOf(pkg))?.let { ((it + MINUTE_MS - 1) / MINUTE_MS).toInt() } ?: Int.MAX_VALUE
     val choices = if (stay == null) emptyList() else stay.filter { it < most } + listOfNotNull(most.takeIf { it <= stay.max() })
@@ -80,35 +85,40 @@ object Openings {
     val asking = asking(p, usage)
     rules(p, pkg).keys.mapNotNull { key ->
       val used = asking[key]?.second ?: return@mapNotNull null
-      c.usage.sessions[key]?.takeIf { it.blockedUntil == null }?.let { left(it, usage, used) }
+      c.usage.sessions[key]?.takeIf { it.blockedUntil == null && it.day == usage.day }?.let { left(it, usage, used) }
     }.minOrNull()
   }.minOrNull()
 
   /** [minutes] chosen for [pkg], from the use counted up to now. A time still running goes on. */
   fun start(state: AppState, pkg: String, minutes: Int, c: Conditions): UsageLedger {
+    val today = day(state, c)
     val new = active(state, pkg, c).flatMap { p ->
-      val usage = c.usage.usage(p.id, day(state, c))
+      val usage = c.usage.usage(p.id, today)
       val asking = asking(p, usage)
       rules(p, pkg).keys.mapNotNull { key -> asking[key]?.let { key to UseSession(minutes, usage.day, it.second) } }
     }.toMap()
-    return c.usage.copy(sessions = new + c.usage.sessions)
+    val kept = c.usage.sessions.filterValues { isActiveSession(it, today, c.now) }
+    return c.usage.copy(sessions = new + kept)
   }
 
   /**
    * The sessions at [c]: the ones used up start their block, and the ones whose block is over are
-   * gone, with those of rules that don't ask any more or of profiles that aren't active.
+   * gone, with those of rules that don't ask any more or of profiles that are turned off.
+   * Temporary inactivity (Emergency mode, Pause, Vacation mode, place, or schedule gap) keeps
+   * active breaks and today's stay sessions intact so they cannot be bypassed.
    */
   fun update(state: AppState, c: Conditions): Map<String, UseSession> {
     if (c.usage.sessions.isEmpty()) return emptyMap()
     val out = HashMap<String, UseSession>()
     for (p in state.profiles) {
-      if (!BlockEngine.isActive(p, state, c)) continue
+      if (!p.enabled) continue
       val usage = c.usage.usage(p.id, day(state, c))
       for ((key, asked) in asking(p, usage)) {
         val s = c.usage.sessions[key] ?: continue
         val (rule, used) = asked
         when {
           s.blockedUntil != null -> if (s.blockedUntil > c.now) out[key] = s
+          s.day != usage.day -> Unit
           left(s, usage, used) > 0 -> out[key] = s
           else -> out[key] = s.copy(blockedUntil = blockEnd(state, rule.breakMinutes!!, c))
         }

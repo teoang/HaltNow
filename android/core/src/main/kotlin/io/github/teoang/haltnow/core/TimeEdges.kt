@@ -15,7 +15,7 @@ object TimeEdges {
     val edges = ArrayList<Long>()
     state.pending.forEach { edges += it.appliesAt }
     state.quickBlock?.let { edges += it.endsAt }
-    state.emergency?.let { edges += it.endsAt }
+    state.emergency?.let { edges += it.startedAt; edges += it.endsAt }
     state.settings.vacation?.let { edges += it.startsAt; edges += it.endsAt }
     state.unblocked.values.forEach { edges += it.startsAt; edges += it.endsAt }
     val t = Instant.ofEpochMilli(now).atZone(zone)

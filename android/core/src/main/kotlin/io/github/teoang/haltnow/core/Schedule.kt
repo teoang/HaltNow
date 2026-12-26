@@ -128,6 +128,8 @@ object Schedule {
     return !lost.isEmpty
   }
 
-  private fun at(date: LocalDate, minuteOfDay: Int, zoneOf: ZonedDateTime): ZonedDateTime =
-    ZonedDateTime.of(date, LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60), zoneOf.zone)
+  private fun at(date: LocalDate, minuteOfDay: Int, zoneOf: ZonedDateTime): ZonedDateTime {
+    val candidate = ZonedDateTime.of(date, LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60), zoneOf.zone)
+    return if (!candidate.isAfter(zoneOf)) candidate.withLaterOffsetAtOverlap() else candidate
+  }
 }

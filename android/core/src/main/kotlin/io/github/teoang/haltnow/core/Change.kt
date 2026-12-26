@@ -692,11 +692,11 @@ data class SetWindow(override val profileId: String, val from: TimeWindow?, val 
   }
 
   override fun replacing(waiting: Change): Change? {
-    if (waiting !is SetWindow || waiting.profileId != profileId || waiting.to == null) return null
-    return when (from) {
-      waiting.to -> copy(from = waiting.from)
-      // The time being changed is added back: it stays, and the new one is added.
-      null -> if (to == waiting.from) copy(to = waiting.to) else null
+    if (waiting !is SetWindow || waiting.profileId != profileId) return null
+    return when {
+      waiting.to != null && from == waiting.to -> copy(from = waiting.from)
+      // The time being changed or removed is added back (or another window is edited into it): it stays, and the other edit takes its target.
+      to != null && to == waiting.from -> copy(to = waiting.to)
       else -> null
     }
   }
@@ -746,7 +746,12 @@ data class SetPlace(override val profileId: String, val place: Place, val on: Bo
   }
   override fun apply(state: AppState): AppState {
     val waiting = state.waitingPlaceMode(profileId) ?: return state.updateProfile(profileId) { it.copy(places = it.places.edited()) }
-    return state.updatePending { if (it == waiting) waiting.copy(places = waiting.places.orEmpty().edited()) else it }
+    val edited = waiting.places.orEmpty().edited()
+    val saved = state.profile(profileId)
+    if (edited.isEmpty() && saved != null && saved.placeMode == waiting.mode && saved.places.isEmpty()) {
+      return state.copy(pending = state.pending.filterNot { it.change == waiting })
+    }
+    return state.updatePending { if (it == waiting) waiting.copy(places = edited) else it }
   }
 
   private fun List<Place>.edited() = when {

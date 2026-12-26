@@ -105,7 +105,6 @@ object ProfileDiff {
   /** The apps with their own limit and their category's, [inForce] and in [old], that [new] blocks having neither. */
   private fun limitsLeft(inForce: Profile, old: Profile, new: Profile): List<String> {
     fun Profile.hasBoth(pkg: String) = appRules[pkg]?.access == AppRule.Access.LIMITED && countsToward(pkg) != null
-    if (inForce.otherApps != AppAccess.BLOCKED) return emptyList()
     return (old.appRules.keys - new.appRules.keys).sorted()
       .filter { inForce.hasBoth(it) && old.hasBoth(it) && new.ruleFor(it).access == AppRule.Access.BLOCKED }
   }
@@ -125,7 +124,7 @@ object ProfileDiff {
       (allowedCategories - old.categoryRules.keys - new.categoryRules.keys).sorted().forEach { add(SetCategoryRule(new.id, it, null)) }
     }
     for (pkg in (allowedApps - old.appRules.keys - new.appRules.keys).sorted()) {
-      val asked = old.ruleFor(pkg).access == AppRule.Access.ALLOWED && new.ruleFor(pkg).access == AppRule.Access.BLOCKED
+      val asked = old.ruleFor(pkg).access == AppRule.Access.ALLOWED && new.ruleFor(pkg).access != AppRule.Access.ALLOWED
       if (asked) add(SetAppRule(new.id, pkg, null))
     }
   }
@@ -283,7 +282,13 @@ data class Backup(
      * transient old-device state.
      */
     fun sanitizeRestored(state: AppState): AppState = state.copy(
-      profiles = state.profiles.map { it.copy(enabled = false, pause = null) },
+      profiles = state.profiles.map { p ->
+        p.copy(
+          enabled = false,
+          pause = null,
+          categoryRules = p.categoryRules.mapValues { (_, c) -> if (c.stillCounted.isEmpty()) c else c.copy(stillCounted = emptySet()) },
+        )
+      },
       settings = state.settings.copy(
         delaySeconds = 0L,
         preventBypasses = false,

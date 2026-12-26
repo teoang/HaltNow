@@ -151,7 +151,7 @@ object BlockEngine {
         LimitKind.MINUTES_PER_CATEGORY, LimitKind.OPENS_PER_CATEGORY -> limit.category == shared
         LimitKind.MINUTES_ALL_APPS -> true
       }
-      if (applies && isSpent(limit, p, usage)) {
+      if (applies && isSpent(limit, p, usage, pkg)) {
         val kind = when (limit.kind) {
           LimitKind.MINUTES_PER_APP, LimitKind.MINUTES_PER_CATEGORY -> BlockReason.Kind.LIMIT_APP_TIME
           LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> BlockReason.Kind.LIMIT_APP_OPENS
@@ -165,7 +165,7 @@ object BlockEngine {
   }
 
   /** Whether [limit] of [p] is used up. The open going on now, already counted, is still allowed. */
-  internal fun isSpent(limit: Limit, p: Profile, usage: ProfileUsage): Boolean {
+  internal fun isSpent(limit: Limit, p: Profile, usage: ProfileUsage, pkg: String? = null): Boolean {
     fun opens(count: Int, inOpen: Boolean) = if (inOpen) count > limit.amount else count >= limit.amount
     return when (limit.kind) {
       LimitKind.MINUTES_PER_APP -> (usage.msByApp[limit.packageName] ?: 0) >= limit.amount * MINUTE_MS
@@ -174,7 +174,7 @@ object BlockEngine {
       LimitKind.OPENS_PER_APP -> opens(usage.opensByApp[limit.packageName] ?: 0, limit.packageName in usage.activeOpens)
       LimitKind.OPENS_PER_CATEGORY -> opens(
         usage.opensByApp.entries.sumOf { (k, n) -> if (p.countsToward(k) == limit.category) n else 0 },
-        usage.activeOpens.any { p.countsToward(it) == limit.category },
+        if (pkg != null) pkg in usage.activeOpens else usage.activeOpens.any { p.countsToward(it) == limit.category },
       )
     }
   }

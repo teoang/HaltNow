@@ -4,8 +4,10 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.os.LocaleList
 import android.view.HapticFeedbackConstants
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -315,13 +317,17 @@ internal fun OnboardingContent(
     if (currentIndex > 0) step = visibleSteps[currentIndex - 1]
   }
 
-  BackHandler(enabled = currentIndex > 0 || (step == OnboardingStep.ACCESSIBILITY && showRestricted)) {
-    if (step == OnboardingStep.ACCESSIBILITY && showRestricted) {
-      showRestricted = false
-    } else {
-      prevStep()
-    }
-  }
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = currentIndex > 0 || (step == OnboardingStep.ACCESSIBILITY && showRestricted),
+    onBackCompleted = {
+      if (step == OnboardingStep.ACCESSIBILITY && showRestricted) {
+        showRestricted = false
+      } else {
+        prevStep()
+      }
+    },
+  )
 
   RestoreStatusBar()
   val progress = currentIndex.toFloat() / visibleSteps.lastIndex.coerceAtLeast(1)

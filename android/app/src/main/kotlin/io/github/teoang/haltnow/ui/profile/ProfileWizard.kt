@@ -1,6 +1,5 @@
 package io.github.teoang.haltnow.ui.profile
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -61,6 +60,9 @@ import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.BigOutlinedButton
@@ -115,7 +117,11 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
       else -> onCancel()
     }
   }
-  BackHandler(onBack = back)
+  NavigationBackHandler(
+    state = rememberNavigationEventState(NavigationEventInfo.None),
+    isBackEnabled = index > 0 && !dndDisplay,
+    onBackCompleted = { index-- },
+  )
 
   val context = LocalContext.current
   val low = isSideways()
@@ -295,7 +301,11 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
               )
             }
             // Display settings is available during creation too (#66), keeping Options' scroll position (#67).
-            WizardStep.OPTIONS -> SubpageStack(if (dndDisplay) listOf("options", "dnd_display") else listOf("options")) { page ->
+            WizardStep.OPTIONS -> SubpageStack(
+              stack = if (dndDisplay) listOf("options", "dnd_display") else listOf("options"),
+              onBack = { dndDisplay = false },
+              fullScreen = false,
+            ) { page ->
               Column(scrolling()) {
                 if (page == "dnd_display") {
                   DndDisplayEditor(profile, { profile = it })

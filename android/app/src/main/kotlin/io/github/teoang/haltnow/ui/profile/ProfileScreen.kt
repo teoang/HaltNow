@@ -1,7 +1,6 @@
 package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -210,7 +209,6 @@ fun ProfileScreen(
     }
   }
 
-  BackHandler(enabled = section != null) { goBack() }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
   val isPending: (String) -> Boolean = { field -> state.pendingOn(field) != null }
   val subpageStack = buildList {
@@ -222,7 +220,7 @@ fun ProfileScreen(
   }
 
   // Each subpage keeps its own scroll and top-bar state while a child page is open (#67).
-  SubpageStack(subpageStack) { page ->
+  SubpageStack(subpageStack, onBack = goBack) { page ->
     val scroll = backBarScroll()
     val halt = LocalHaltColors.current
     val header = halt.scenePrimary

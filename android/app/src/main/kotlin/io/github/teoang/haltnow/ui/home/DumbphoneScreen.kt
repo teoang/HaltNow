@@ -1,7 +1,6 @@
 package io.github.teoang.haltnow.ui.home
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +54,7 @@ import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.ui.MainViewModel
+import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BackTopBar
@@ -104,8 +104,6 @@ fun DumbphoneScreen(
 
   var dndDisplay by rememberSaveable { mutableStateOf(openDnd) }
   LaunchedEffect(openDnd) { if (openDnd) dndDisplay = true }
-  val goBack: () -> Unit = { if (dndDisplay) dndDisplay = false else onBack() }
-  BackHandler(enabled = dndDisplay) { dndDisplay = false }
 
   var picking by remember { mutableStateOf<AllowPick?>(null) }
   var editingSlot by remember { mutableStateOf<Int?>(null) }
@@ -113,38 +111,42 @@ fun DumbphoneScreen(
   val isPending: (String) -> Boolean = { field -> state.pendingOn(field) != null }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
 
-  val scroll = backBarScroll()
-  ScreenScaffold(
-    modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-    topBar = {
-      BackTopBar(
-        title = stringResource(if (dndDisplay) R.string.option_dnd else R.string.quick_block_title),
-        onBack = goBack,
-        scroll = scroll,
-      )
-    },
-  ) { padding ->
-    val contentMod = Modifier
-      .padding(top = padding.calculateTopPadding())
-      .verticalScroll(rememberScrollState())
-      .padding(bottom = padding.calculateBottomPadding() + 24.dp)
-
-    if (dndDisplay) {
-      Column(contentMod) {
-        DndDisplayEditor(
-          doNotDisturb = d.doNotDisturb,
-          dnd = d::dnd,
-          onToggleDnd = { vm.submit(SetDumbphoneOption(ProfileOption.DO_NOT_DISTURB, it)) },
-          onSetDnd = { k, v -> vm.submit(SetDumbphoneDnd(k, v)) },
-          dndField = FieldKeys.dumbphoneOption(ProfileOption.DO_NOT_DISTURB),
-          keyField = FieldKeys::dumbphoneDnd,
-          dndDescription = stringResource(R.string.dumbphone_dnd_desc),
-          status = status,
-          isPending = isPending,
+  SubpageStack(
+    stack = if (dndDisplay) listOf("root", "dnd_display") else listOf("root"),
+    onBack = { dndDisplay = false },
+  ) { page ->
+    val scroll = backBarScroll()
+    ScreenScaffold(
+      modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+      topBar = {
+        BackTopBar(
+          title = stringResource(if (page == "dnd_display") R.string.option_dnd else R.string.quick_block_title),
+          onBack = { if (page == "dnd_display") dndDisplay = false else onBack() },
+          scroll = scroll,
         )
+      },
+    ) { padding ->
+      val contentMod = Modifier
+        .padding(top = padding.calculateTopPadding())
+        .verticalScroll(rememberScrollState())
+        .padding(bottom = padding.calculateBottomPadding() + 24.dp)
+
+      if (page == "dnd_display") {
+        Column(contentMod) {
+          DndDisplayEditor(
+            doNotDisturb = d.doNotDisturb,
+            dnd = d::dnd,
+            onToggleDnd = { vm.submit(SetDumbphoneOption(ProfileOption.DO_NOT_DISTURB, it)) },
+            onSetDnd = { k, v -> vm.submit(SetDumbphoneDnd(k, v)) },
+            dndField = FieldKeys.dumbphoneOption(ProfileOption.DO_NOT_DISTURB),
+            keyField = FieldKeys::dumbphoneDnd,
+            dndDescription = stringResource(R.string.dumbphone_dnd_desc),
+            status = status,
+            isPending = isPending,
+          )
+        }
+        return@ScreenScaffold
       }
-      return@ScreenScaffold
-    }
 
     val always = remember(apps, alwaysAllowed) { apps.filter { it.packageName in alwaysAllowed } }
     val pickable = remember(apps, alwaysAllowed) { apps.filter { it.packageName !in alwaysAllowed } }
@@ -307,6 +309,7 @@ fun DumbphoneScreen(
         },
         onDismiss = { editingSlot = null },
       )
+    }
     }
   }
 }

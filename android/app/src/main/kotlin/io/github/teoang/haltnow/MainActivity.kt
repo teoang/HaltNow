@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -150,7 +149,6 @@ class MainActivity : ComponentActivity() {
           }
           // Next to their list the pages are all at the same level; only Emergency mode opens from one of them.
           val paneBack = if (settingsPane && top != Screen.SettingsSub(SettingsPage.EMERGENCY)) leaveSettings else back
-          BackHandler(enabled = stack.size > 1, onBack = paneBack)
           var settingsPulse by remember { mutableIntStateOf(0) }
           val openSettings: (Screen) -> Unit = { target ->
             settingsPulse++
@@ -202,7 +200,7 @@ class MainActivity : ComponentActivity() {
                   Modifier.windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal))
                 }
                 Box(Modifier.weight(1f).then(page)) {
-                  ScreenStack(stack) { screen ->
+                  ScreenStack(stack, onBack = paneBack) { screen ->
                     // By screen, not by what is on top now: a page that is leaving doesn't move.
                     val hasBar = !onSide && (screen == Screen.Home || screen == Screen.Stats || screen is Screen.Settings)
                     CompositionLocalProvider(LocalFloatingBarSpace provides if (hasBar) FLOATING_BAR_SPACE else 0.dp) {
@@ -332,7 +330,10 @@ class MainActivity : ComponentActivity() {
     when {
       s == Screen.Home -> while (stack.size > 1) stack.removeAt(stack.lastIndex)
       s is Screen.Profile && (stack.lastOrNull() as? Screen.Profile)?.id == s.id -> stack[stack.lastIndex] = s
-      else -> stack.add(s)
+      else -> {
+        stack.removeAll { Screen.encode(it) == Screen.encode(s) }
+        stack.add(s)
+      }
     }
   }
 

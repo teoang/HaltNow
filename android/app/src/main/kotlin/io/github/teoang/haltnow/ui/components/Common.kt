@@ -390,7 +390,7 @@ fun Chevron() = Icon(
 )
 
 @Composable
-private fun RowScope.RowText(title: String, subtitle: String?, alpha: Float, titleColor: Color = MaterialTheme.colorScheme.onSurface) {
+private fun RowScope.RowText(title: String, subtitle: String?, alpha: Float = 1f, titleColor: Color = MaterialTheme.colorScheme.onSurface) {
   Column(Modifier.weight(1f)) {
     Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor.copy(alpha = alpha))
     if (subtitle != null) {
@@ -408,7 +408,6 @@ fun SettingRow(
   subtitle: String? = null,
   icon: ImageVector? = null,
   iconTone: IconTone = LocalHaltColors.current.icons.soft,
-  enabled: Boolean = true,
   onClick: (() -> Unit)? = null,
   /** Off for rows that act right here instead of opening something. */
   chevron: Boolean = onClick != null,
@@ -417,13 +416,13 @@ fun SettingRow(
   Row(
     modifier
       .fillMaxWidth()
-      .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
+      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
       .rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    if (icon != null) LeadIcon(icon, enabled = enabled, tone = iconTone)
-    RowText(title, subtitle, if (enabled) 1f else DISABLED)
+    if (icon != null) LeadIcon(icon, tone = iconTone)
+    RowText(title, subtitle)
     if (trailing != null || chevron) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         trailing?.invoke()
@@ -446,7 +445,10 @@ fun AddRow(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icon
   }
 }
 
-/** A settings row whose entire surface toggles a [Switch] with unified accessibility semantics. */
+/**
+ * A settings row whose entire surface toggles a [Switch] with unified accessibility semantics.
+ * Not [enabled], while its change waits, only the switch is grayed: the text stays readable.
+ */
 @Composable
 fun SwitchSettingRow(
   title: String,
@@ -472,8 +474,8 @@ fun SwitchSettingRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    if (icon != null) LeadIcon(icon, enabled = enabled, tone = iconTone)
-    RowText(title, subtitle, if (enabled) 1f else DISABLED)
+    if (icon != null) LeadIcon(icon, tone = iconTone)
+    RowText(title, subtitle)
     Switch(checked = checked, onCheckedChange = null, enabled = enabled)
   }
 }
@@ -501,7 +503,7 @@ fun SplitSwitchSettingRow(
       horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       if (icon != null) LeadIcon(icon)
-      RowText(title, subtitle, 1f)
+      RowText(title, subtitle)
     }
     VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
     Box(

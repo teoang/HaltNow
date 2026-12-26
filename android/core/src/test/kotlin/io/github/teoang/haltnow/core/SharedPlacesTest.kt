@@ -56,7 +56,7 @@ class SharedPlacesTest {
     assertTrue("Renaming a place must never wait for Time Delay", after.pending.isEmpty())
   }
 
-  @Test fun `renaming a shared place from an existing profile updates all profiles and does not emit SetPlaces`() {
+  @Test fun `renaming a shared place from an existing profile updates all profiles and does not add or remove places`() {
     val lavoro = Profile("lavoro", "Lavoro", enabled = true, places = listOf(viaRoma.copy(radiusMeters = 40)))
     val tempo = Profile("tempo", "Tempo libero", enabled = true, places = listOf(viaRoma.copy(radiusMeters = 50)))
     val initial = strictState(lavoro, tempo)
@@ -92,25 +92,24 @@ class SharedPlacesTest {
     val tempo = Profile("tempo", "Tempo libero", places = listOf(viaRoma.copy(radiusMeters = 50)))
     val initial = AppState(profiles = listOf(lavoro, tempo))
 
-    val afterFirst = SetPlaces("lavoro", emptyList(), PlaceMode.BLOCK_HERE).apply(initial)
+    val afterFirst = SetPlace("lavoro", viaRoma, on = false).apply(initial)
     assertTrue(afterFirst.profile("lavoro")!!.places.isEmpty())
     assertEquals(1, afterFirst.profile("tempo")!!.places.size)
     assertEquals(50, afterFirst.profile("tempo")!!.places.single().radiusMeters)
     assertEquals(1, afterFirst.savedPlaces().size)
 
-    val afterSecond = SetPlaces("tempo", emptyList(), PlaceMode.BLOCK_HERE).apply(afterFirst)
+    val afterSecond = SetPlace("tempo", viaRoma, on = false).apply(afterFirst)
     assertTrue(afterSecond.savedPlaces().isEmpty())
   }
 
-  @Test fun `renaming a shared place also updates pending SetPlaces changes`() {
+  @Test fun `renaming a shared place also updates a place waiting to be added`() {
     val lavoro = Profile("lavoro", "Lavoro", enabled = true, places = listOf(viaRoma.copy(radiusMeters = 40)))
-    val tempo = Profile("tempo", "Tempo libero", enabled = true, places = listOf(viaRoma.copy(radiusMeters = 50)))
+    val tempo = Profile("tempo", "Tempo libero", enabled = true)
     val initial = strictState(lavoro, tempo)
 
-    // Queue a loosening radius change on tempo.
     val withPending = TimeDelay.submit(
       initial,
-      SetPlaces("tempo", listOf(viaRoma.copy(radiusMeters = 10)), PlaceMode.BLOCK_HERE),
+      SetPlace("tempo", viaRoma.copy(radiusMeters = 10), on = true),
       now = 1_000L,
       newId = { "p1" },
     ).state
@@ -192,7 +191,7 @@ class SharedPlacesTest {
   @Test fun `an edit can't loosen a place change that is already waiting`() {
     // "a" waits to stop blocking at the place; "b", which is off, is free to edit it.
     val initial = strictState(user("a", gym, but), user("b", enabled = false))
-    val waiting = applyAll(initial, listOf(SetPlaces("a", listOf(gym, viaRoma), but)))
+    val waiting = applyAll(initial, listOf(SetPlace("a", viaRoma, on = true)))
     assertEquals(1, waiting.pending.size)
     val after = applyAll(waiting, edit(waiting, "b", viaRoma.copy(radiusMeters = 5_000)), now = 200_000L)
     val due = TimeDelay.applyDue(after, 1_000L + 300_000L)
@@ -225,7 +224,7 @@ class SharedPlacesTest {
     assertTrue(shared.canAddPlace(shared.profile("a")!!))
     assertFalse("The draft's own new place counts", shared.canAddPlace(Profile("new", "New", places = listOf(gym))))
 
-    val waiting = applyAll(shared, listOf(SetPlaces("a", places(99) + gym, but)))
+    val waiting = applyAll(strictState(user("a", mode = but).copy(places = places(99)), user("b").copy(places = places(99))), listOf(SetPlace("a", gym, on = true)))
     assertEquals(1, waiting.pending.size)
     assertFalse(waiting.canAddPlace(waiting.profile("b")!!))
 

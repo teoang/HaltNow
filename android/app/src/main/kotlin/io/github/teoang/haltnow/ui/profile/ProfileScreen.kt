@@ -143,8 +143,8 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.APPS -> rest.startsWith("app/") || rest.startsWith("cat/") || rest == "other_apps" || rest == "screen_time" ||
       rest == optionField(ProfileOption.BLOCK_NEW_APPS)
     Section.SITES -> rest.startsWith("site")
-    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest == "windows"
-    Section.PLACE -> rest == "place"
+    Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest.startsWith("windows")
+    Section.PLACE -> rest.startsWith("place")
     Section.APP_SECTIONS -> ProfileOption.entries.any { it.group == ProfileOption.Group.APP_SECTIONS && rest == optionField(it) }
     Section.OPTIONS -> rest.startsWith("dnd/") ||
       ProfileOption.entries.any { it.group == ProfileOption.Group.WHILE_BLOCKING && rest == optionField(it) }
@@ -193,7 +193,7 @@ fun ProfileScreen(
   }
   val context = LocalContext.current
   val draft = remember(state) { TimeDelay.projectedProfile(state, id) ?: saved }
-  val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled), state.savedPlaces())) }
+  val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled), state.savedPlaces(), state)) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val goBack: () -> Unit = {
@@ -313,7 +313,7 @@ fun ProfileScreen(
         }
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved, isPending = isPending)
         section == Section.WHEN -> Column(subpage) {
-          WhenEditor(draft, edit, status, isPending = isPending)
+          WhenEditor(draft, edit, status, waiting = state.pendingFor(id).map { it.change.field })
         }
         section == Section.PLACE -> Column(subpage) {
           PlacesEditor(
@@ -322,9 +322,9 @@ fun ProfileScreen(
             edit,
             status,
             Modifier.padding(top = 8.dp),
-            isPending = isPending,
             lessPreciseLocation = state.settings.lessPreciseLocation,
             canAddNew = state.canAddPlace(draft),
+            waiting = state.pendingFor(id).map { it.change.field },
           )
         }
         section == Section.OPTIONS -> Column(subpage) {
@@ -534,7 +534,7 @@ private fun ProfileHeader(
         pause,
         container = colors.shape,
         content = colors.content,
-        enabled = !isPending(FieldKeys.pause(saved.id)) && !isPending(FieldKeys.enabled(saved.id)),
+        enabled = !isPending(FieldKeys.pause(saved.id)),
         onCancel = { vm.submit(SetPause(saved.id, null)) },
         modifier = Modifier.padding(top = 12.dp),
       )

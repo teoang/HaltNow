@@ -7,7 +7,8 @@ package io.github.teoang.haltnow.core
  * - Changes to a profile whose switch is off are immediate (turning a profile off is not
  *   covered by this: [SetEnabled] on an enabled profile still loosens).
  * - Tightening is immediate; loosening waits for the delay in force when it is queued.
- * - A new change on a field cancels the change waiting on that field.
+ * - A new change on a field cancels the change waiting on that field, or the one whose result it
+ *   edits ([Change.replacing]). Each time, place, app and limit is a field of its own.
  */
 object TimeDelay {
 
@@ -24,8 +25,11 @@ object TimeDelay {
   }
 
   fun submit(state: AppState, change: Change, now: Long, newId: () -> String): Result {
+    val replaced = state.pending.firstOrNull { change.replacing(it.change) != null }
+    @Suppress("NAME_SHADOWING")
+    val change = replaced?.let { change.replacing(it.change) } ?: change
     val base = state.copy(
-      pending = state.pending.filterNot { it.change.field == change.field },
+      pending = state.pending.filterNot { it.id == replaced?.id || change.cancels(it.change) },
       // The ones that are over are of no use any more.
       unblocked = state.unblocked.filterValues { it.isSet(now) },
     )
@@ -48,8 +52,8 @@ object TimeDelay {
   ): Pair<AppState, List<PendingChange>> {
     var s = state
     val queued = mutableListOf<PendingChange>()
-    for (c in changes) {
-      val r = submit(s, c, now, newId)
+    for (c in changes) for (part in c.split(s)) {
+      val r = submit(s, part, now, newId)
       s = r.state
       r.queued?.let(queued::add)
     }
@@ -77,8 +81,7 @@ object TimeDelay {
     var s = state
     for (p in due) {
       if (s.pending.none { it.id == p.id }) continue // removed by an earlier change (e.g. delete)
-      s = p.change.apply(s)
-      s = s.copy(pending = s.pending.filterNot { it.id == p.id })
+      s = p.change.apply(s.copy(pending = s.pending.filterNot { it.id == p.id }))
     }
     return s
   }
@@ -100,7 +103,7 @@ object TimeDelay {
           it.change !is SetDnd
       }
       .sortedBy { it.appliesAt }
-      .fold(state) { s, p -> p.change.apply(s) }
+      .fold(state) { s, p -> p.change.apply(s.copy(pending = s.pending - p)) }
     return projected.profile(id)?.copy(enabled = saved.enabled) ?: saved
   }
 

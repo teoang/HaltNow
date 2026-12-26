@@ -207,6 +207,8 @@ fun AppPicker(
   val listState = rememberLazyListState()
   val context = LocalContext.current
   val res = LocalResources.current
+  // An app keeps its own limit in a category limited too: it has both.
+  val ownLimits = remember(initial) { if (mode == PickMode.LIMIT) initial.apps.keys else emptySet() }
   val free = remember(apps, locked) { apps.filter { it.packageName !in locked } }
   val mostUsed = remember(apps, usageToday) {
     apps.filter { (usageToday[it.packageName] ?: 0L) >= MINUTE_MS }
@@ -253,9 +255,10 @@ fun AppPicker(
     PickRow(
       checked = lock == null && shownOn(a.packageName),
       enabled = lock == null && waits == null,
+      faded = lock != null,
       title = a.label,
       subtitle = lock?.let { stringResource(accessTitle(it)) } ?: subtitle,
-      onToggle = { sel = sel.withApp(a.packageName, it, categoryOf) },
+      onToggle = { on -> sel = sel.withApp(a.packageName, on, categoryOf).let { if (on && a.packageName in ownLimits) it.copy(apps = it.apps + (a.packageName to true)) else it } },
       leading = { AppIcon(a.packageName, 42.dp) },
     )
     // The card of a waiting change, as under its row in the profile. Cancel checks the app again:
@@ -322,7 +325,7 @@ fun AppPicker(
             first = col == 0,
             last = col == tileColumns - 1,
             onOpen = if (lock == null) ({ open = if (c == open) null else c }) else null,
-            onToggle = { sel = sel.withCategory(c.id, state != ToggleableState.On, members.map { it.packageName }) },
+            onToggle = { sel = sel.withCategory(c.id, state != ToggleableState.On, members.map { it.packageName } - ownLimits) },
             modifier = cell,
           )
         }
@@ -497,11 +500,12 @@ private fun accessTitle(a: AppRule.Access) = when (a) {
   AppRule.Access.ALLOWED -> R.string.rule_allowed
 }
 
-/** An app with a checkbox: the whole row toggles it. */
+/** An app with a checkbox: the whole row toggles it. While its change waits only the checkbox is grayed, not [faded] text. */
 @Composable
 private fun PickRow(
   checked: Boolean,
   enabled: Boolean,
+  faded: Boolean,
   title: String,
   subtitle: String?,
   onToggle: (Boolean) -> Unit,
@@ -510,7 +514,7 @@ private fun PickRow(
   Row(
     Modifier.fillMaxWidth()
       .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = rememberToggleWithHaptic(onToggle))
-      .alpha(if (enabled) 1f else DISABLED)
+      .alpha(if (faded) DISABLED else 1f)
       .heightIn(min = 64.dp)
       .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,

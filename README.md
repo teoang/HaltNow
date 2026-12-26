@@ -228,6 +228,23 @@ In `Settings`, tap `Uninstall HaltNow`. If `Strict mode` is on, turn it off firs
 
 </details>
 
+### Rules, with examples
+
+<details>
+<summary><b>If I take an app out of a category's limit, do the others get its minutes back?</b></summary>
+<br>
+
+Yes, but only after your delay.
+
+Say your delay is 1 hour. Your profile blocks every app, except `Social media`, which gets 60 minutes a day. You've used Instagram for 40 minutes and TikTok for 20, so both are blocked until tomorrow.
+
+At 15:00 you take Instagram out of the limit:
+
+- Instagram is now blocked like every other app. That's stricter, so it happens right away.
+- TikTok gets Instagram's 40 minutes back. That's looser, so it stays blocked until 16:00.
+
+</details>
+
 ### Phones and installing
 
 <details>

@@ -85,18 +85,25 @@ class DumbphoneSettingsTest {
       quickBlock = QuickBlock(endsAt = end, allowed = setOf(sms, maps)),
     )
     // Adding an app loosens: waits for Time Delay and does not touch active session yet.
-    val add = TimeDelay.submit(active, SetDumbphoneAllowedApps(setOf(sms, maps, music)), now, newId())
+    val add = TimeDelay.submit(active, SetDumbphoneApp(music, true, emptySet()), now, newId())
     assertNotNull(add.queued)
     assertEquals(setOf(sms, maps), add.state.quickBlock!!.allowed)
-    val afterDelay = TimeDelay.applyDue(add.state, add.queued!!.appliesAt)
-    assertEquals(setOf(sms, maps, music), afterDelay.settings.dumbphone.allowedApps)
-    assertEquals(setOf(sms, maps, music), afterDelay.quickBlock!!.allowed)
 
-    // Removing an app tightens: immediate and removes from active session right away.
-    val remove = TimeDelay.submit(active, SetDumbphoneAllowedApps(setOf(sms)), now, newId())
+    // Removing an app tightens: immediate and removes from active session right away, also while the other waits.
+    val remove = TimeDelay.submit(add.state, SetDumbphoneApp(maps, false, emptySet()), now + 60_000, newId())
     assertNull(remove.queued)
     assertEquals(setOf(sms), remove.state.settings.dumbphone.allowedApps)
     assertEquals(setOf(sms), remove.state.quickBlock!!.allowed)
+    val afterDelay = TimeDelay.applyDue(remove.state, add.queued!!.appliesAt)
+    assertEquals(setOf(sms, music), afterDelay.settings.dumbphone.allowedApps)
+    assertEquals(setOf(sms, music), afterDelay.quickBlock!!.allowed)
+
+    // A list saved by an older version waits app by app, with the same countdown.
+    val old = active.copy(pending = listOf(PendingChange("d", SetDumbphoneAllowedApps(setOf(sms, music)), now, end)))
+    assertEquals(
+      listOf(SetDumbphoneApp(music, true, setOf(sms, maps)), SetDumbphoneApp(maps, false, setOf(sms, maps))),
+      StateCodec.decode(StateCodec.encode(old)).pending.map { it.change },
+    )
   }
 
   @Test fun `while Dumbphone mode is active, loosening options or DND waits while tightening is immediate`() {

@@ -223,15 +223,12 @@ fun SettingsScreen(
         )
       }
       Group {
-        // Like every waiting change: grayed until it applies or is canceled.
-        val delayOn = state.pendingOn(FieldKeys.DELAY) == null
         SettingRow(
           title = stringResource(R.string.setting_delay),
           subtitle = if (s.delaySeconds > 0L) stringResource(R.string.delay_summary, Format.delay(context, s.delaySeconds))
           else stringResource(R.string.delay_desc_zero),
           icon = Icons.Rounded.HourglassTop,
           iconTone = tones.waiting,
-          enabled = delayOn,
           onClick = { delaySheet = true },
           modifier = highlightModifier(SettingsHighlight.DELAY),
         )
@@ -307,14 +304,16 @@ fun SettingsScreen(
   }
 
   if (delaySheet) {
-    var value by remember { mutableLongStateOf(s.delaySeconds) }
+    // From the value that waits, if any: another one replaces it, the one of now cancels it.
+    val initial = remember { (state.pendingOn(FieldKeys.DELAY)?.change as? SetDelay)?.seconds ?: s.delaySeconds }
+    var value by remember { mutableLongStateOf(initial) }
     HaltSheet(
       title = stringResource(R.string.setting_delay),
       // With the delay being chosen, so it says what Save will do.
       subtitle = if (value > 0L) stringResource(R.string.delay_desc, Format.delay(context, value)) else stringResource(R.string.delay_desc_zero),
       onDismiss = { delaySheet = false },
       confirm = stringResource(R.string.save),
-      onConfirm = { if (value != s.delaySeconds) vm.submit(SetDelay(value)) },
+      onConfirm = { if (value != initial) vm.submit(SetDelay(value)) },
     ) { DelayPicker(value, { value = it }, low = isSideways()) }
   }
   if (vacationSheet) {
@@ -554,7 +553,6 @@ private fun EmergencyPage(vm: MainViewModel) {
           subtitle = stringResource(R.string.emergency_duration_desc, s.emergencyDurationSeconds),
           icon = Icons.Rounded.Timer,
           onClick = { durationSheet = true },
-          enabled = state.pendingOn(FieldKeys.EMERGENCY_DURATION) == null,
         )
         GroupStatus { FieldStatus(vm, FieldKeys.EMERGENCY_DURATION) }
         SettingRow(
@@ -562,31 +560,32 @@ private fun EmergencyPage(vm: MainViewModel) {
           subtitle = stringResource(R.string.emergency_cooldown_desc, s.emergencyCooldownHours),
           icon = Icons.Rounded.AcUnit,
           onClick = { cooldownSheet = true },
-          enabled = state.pendingOn(FieldKeys.EMERGENCY_COOLDOWN) == null,
         )
         GroupStatus { FieldStatus(vm, FieldKeys.EMERGENCY_COOLDOWN) }
       }
     }
   }
   if (durationSheet) {
-    var seconds by remember { mutableIntStateOf(s.emergencyDurationSeconds) }
+    val initial = remember { (state.pendingOn(FieldKeys.EMERGENCY_DURATION)?.change as? SetEmergencyDuration)?.seconds ?: s.emergencyDurationSeconds }
+    var seconds by remember { mutableIntStateOf(initial) }
     HaltSheet(
       title = stringResource(R.string.setting_emergency_duration),
       onDismiss = { durationSheet = false },
       confirm = stringResource(R.string.save),
-      onConfirm = { if (seconds != s.emergencyDurationSeconds) vm.submit(SetEmergencyDuration(seconds)) },
+      onConfirm = { if (seconds != initial) vm.submit(SetEmergencyDuration(seconds)) },
     ) {
       BigValue(stringResource(R.string.emergency_duration_value, seconds))
       StepSlider(seconds, EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS) { seconds = it }
     }
   }
   if (cooldownSheet) {
-    var hours by remember { mutableIntStateOf(s.emergencyCooldownHours) }
+    val initial = remember { (state.pendingOn(FieldKeys.EMERGENCY_COOLDOWN)?.change as? SetEmergencyCooldown)?.hours ?: s.emergencyCooldownHours }
+    var hours by remember { mutableIntStateOf(initial) }
     HaltSheet(
       title = stringResource(R.string.setting_emergency_cooldown),
       onDismiss = { cooldownSheet = false },
       confirm = stringResource(R.string.save),
-      onConfirm = { if (hours != s.emergencyCooldownHours) vm.submit(SetEmergencyCooldown(hours)) },
+      onConfirm = { if (hours != initial) vm.submit(SetEmergencyCooldown(hours)) },
     ) {
       BigValue(stringResource(R.string.emergency_cooldown_value, hours))
       StepSlider(hours, EMERGENCY_MIN_COOLDOWN_HOURS..EMERGENCY_MAX_COOLDOWN_HOURS, showSteps = true) { hours = it }
@@ -628,19 +627,19 @@ private fun GeneralPage(vm: MainViewModel) {
       subtitle = stringResource(R.string.day_start_desc, Format.minuteOfDay(context, s.dayStartMinute)),
       icon = Icons.Rounded.WbTwilight,
       onClick = { dayStartDialog = true },
-      enabled = state.pendingOn(FieldKeys.DAY_START) == null,
     )
     GroupStatus { FieldStatus(vm, FieldKeys.DAY_START) }
   }
   if (dayStartDialog) {
+    val initial = remember { (state.pendingOn(FieldKeys.DAY_START)?.change as? SetDayStart)?.minute ?: s.dayStartMinute }
     TimeDialog(
-      initial = s.dayStartMinute,
+      initial = initial,
       title = stringResource(R.string.setting_day_start),
       confirm = stringResource(R.string.save),
       onDismiss = { dayStartDialog = false },
       onPicked = { m ->
         dayStartDialog = false
-        if (m != s.dayStartMinute) vm.submit(SetDayStart(m))
+        if (m != initial) vm.submit(SetDayStart(m))
       },
     )
   }

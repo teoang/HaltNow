@@ -14,8 +14,10 @@ object ProfileDiff {
    * When [savedPlaces] is given, renaming a shared place emits [RenamePlace] so every profile
    * referencing that place updates its name (#79). Moving or resizing a place already in [old] or
    * [savedPlaces] emits [EditPlace], which does the same for its center and radius.
+   *
+   * [old] is what the editor shows, waiting changes included: they and what is in force are in [state].
    */
-  fun changes(old: Profile?, new: Profile, savedPlaces: List<Place> = emptyList()): List<Change> {
+  fun changes(old: Profile?, new: Profile, savedPlaces: List<Place> = emptyList(), state: AppState? = null): List<Change> {
     val savedById = savedPlaces.associateBy { it.identity() }
     val oldById = old?.places.orEmpty().associateBy { it.identity() }
     fun known(p: Place) = oldById[p.identity()] ?: savedById[p.identity()]
@@ -38,37 +40,48 @@ object ProfileDiff {
     return buildList {
       if (old.name != new.name) add(RenameProfile(id, new.name))
       if (old.emoji != new.emoji) add(SetEmoji(id, new.emoji))
-      // Other apps first: rules removed below are then judged against what other apps get.
+      // The apps let through come before a block on all the others, or they would be blocked too
+      // until their own rule stops waiting.
+      val blocksOthers = old.otherApps != new.otherApps && new.otherApps == AppAccess.BLOCKED
+      if (blocksOthers) {
+        for ((cat, r) in new.categoryRules.toSortedMap()) {
+          if (r.rule.access == AppRule.Access.ALLOWED && old.categoryRules[cat] != r) add(SetCategoryRule(id, cat, r))
+        }
+        for ((pkg, r) in new.appRules.toSortedMap()) {
+          if (r.access == AppRule.Access.ALLOWED && old.appRules[pkg] != r) add(SetAppRule(id, pkg, r))
+        }
+      }
+      // Other apps next: rules removed below are then judged against what other apps get.
       if (old.otherApps != new.otherApps) add(SetOtherApps(id, new.otherApps))
+      // The exceptions to a block on all apps go with it.
+      val left = if (old.otherApps == AppAccess.BLOCKED && new.otherApps == AppAccess.ALLOWED) old.allowingOthers() else old
       // Then categories, so an app's own rule removed below is judged against its category.
       for (cat in (old.categoryRules.keys + new.categoryRules.keys).sorted()) {
-        if (old.categoryRules[cat] != new.categoryRules[cat]) add(SetCategoryRule(id, cat, new.categoryRules[cat]))
+        val r = new.categoryRules[cat]
+        if (r == old.categoryRules[cat] || r == left.categoryRules[cat]) continue
+        if (!blocksOthers || r?.rule?.access != AppRule.Access.ALLOWED) add(SetCategoryRule(id, cat, r))
       }
       for (pkg in (old.appRules.keys + new.appRules.keys).sorted()) {
-        if (old.appRules[pkg] != new.appRules[pkg]) add(SetAppRule(id, pkg, new.appRules[pkg]))
+        val r = new.appRules[pkg]
+        if (r == old.appRules[pkg] || r == left.appRules[pkg]) continue
+        if (!blocksOthers || r?.access != AppRule.Access.ALLOWED) add(SetAppRule(id, pkg, r))
       }
+      if (state != null) addAll(exceptionsBlocked(state, old, new))
       if (old.screenTimeMinutes != new.screenTimeMinutes) add(SetScreenTime(id, new.screenTimeMinutes))
-      if (old.siteMode != new.siteMode) add(SetSiteMode(id, new.siteMode))
-      (new.sites - old.sites).sorted().forEach { add(SetSite(id, it, true)) }
-      (old.sites - new.sites).sorted().forEach { add(SetSite(id, it, false)) }
+      if (old.siteMode != new.siteMode) add(SetSiteMode(id, new.siteMode, new.sites))
+      else addAll(sites(id, old.sites, new.sites))
       if (old.alwaysOn != new.alwaysOn) add(SetAlwaysOn(id, new.alwaysOn))
       (new.days - old.days).sorted().forEach { add(SetDay(id, it, true)) }
       (old.days - new.days).sorted().forEach { add(SetDay(id, it, false)) }
-      if (old.windows != new.windows) add(SetWindows(id, new.windows))
+      addAll(windows(id, old.windows, new.windows))
       val renames = mutableListOf<RenamePlace>()
       for (p in new.places) {
         val prev = known(p)
         if (prev != null && prev.label != p.label) renames += RenamePlace(p.identity(), p.label)
       }
       addAll(renames)
-      // Emit SetPlaces when membership or mode changed (not when places are only renamed or edited).
-      val oldNormalized = old.places.map { p ->
-        val renamed = renames.firstOrNull { it.placeIdentity == p.identity() }?.label ?: p.label
-        p.copy(label = renamed, id = p.identity())
-      }
-      val newNormalized = places.map { it.copy(id = it.identity()) }
-      if (oldNormalized != newNormalized || old.placeMode != new.placeMode) add(SetPlaces(id, places, new.placeMode))
-      // After SetPlaces, which carries the places as they were.
+      addAll(places(id, old.places, places, old.placeMode, new.placeMode))
+      // After the places, which are added as they were.
       addAll(placeEdits)
       for (o in ProfileOption.entries) {
         val was = old.options.get(o)
@@ -83,6 +96,51 @@ object ProfileDiff {
         }
       }
       if (old.enabled != new.enabled) add(SetEnabled(id, new.enabled))
+    }
+  }
+
+  /**
+   * The exceptions, in force or waiting, that [old] doesn't show any more, as the block they are
+   * out of waits to go, and that [new] blocks. Without this they would stay allowed.
+   */
+  private fun exceptionsBlocked(state: AppState, old: Profile, new: Profile): List<Change> = buildList {
+    val inForce = state.profile(new.id) ?: return@buildList
+    val waiting = state.pendingFor(new.id).map { it.change }
+    val allowedCategories = inForce.categoryRules.filterValues { it.rule.access == AppRule.Access.ALLOWED }.keys +
+      waiting.filterIsInstance<SetCategoryRule>().filter { it.rule?.rule?.access == AppRule.Access.ALLOWED }.map { it.category }
+    val allowedApps = inForce.appRules.filterValues { it.access == AppRule.Access.ALLOWED }.keys +
+      waiting.filterIsInstance<SetAppRule>().filter { it.rule?.access == AppRule.Access.ALLOWED }.map { it.packageName }
+    if (old.otherApps == AppAccess.ALLOWED && new.otherApps == AppAccess.BLOCKED) {
+      (allowedCategories - old.categoryRules.keys - new.categoryRules.keys).sorted().forEach { add(SetCategoryRule(new.id, it, null)) }
+    }
+    for (pkg in (allowedApps - old.appRules.keys - new.appRules.keys).sorted()) {
+      val asked = old.ruleFor(pkg).access == AppRule.Access.ALLOWED && new.ruleFor(pkg).access == AppRule.Access.BLOCKED
+      if (asked) add(SetAppRule(new.id, pkg, null))
+    }
+  }
+
+  internal fun sites(id: String, old: Set<String>, new: Set<String>): List<SetSite> =
+    (new - old).sorted().map { SetSite(id, it, true) } + (old - new).sorted().map { SetSite(id, it, false) }
+
+  /** One change for each time: as many added as removed are the same ones, edited. */
+  internal fun windows(id: String, old: List<TimeWindow>, new: List<TimeWindow>): List<SetWindow> {
+    val removed = new.fold(old) { left, w -> left - w }
+    val added = (new - old.toSet()).distinct()
+    if (added.size == removed.size) return removed.zip(added) { from, to -> SetWindow(id, from, to) }
+    // Added first: a profile always has a time.
+    return added.map { SetWindow(id, null, it) } + removed.map { SetWindow(id, it, null) }
+  }
+
+  /** One change for each place added or removed. A new mode takes the places with it. */
+  internal fun places(id: String, old: List<Place>, new: List<Place>, oldMode: PlaceMode, newMode: PlaceMode): List<Change> {
+    fun List<Place>.without(other: List<Place>) = filter { p -> other.none { it.identity() == p.identity() } }
+    return buildList {
+      if (oldMode != newMode) {
+        if (old.isNotEmpty()) return listOf(SetPlaceMode(id, newMode, new))
+        add(SetPlaceMode(id, newMode))
+      }
+      new.without(old).forEach { add(SetPlace(id, it, on = true)) }
+      old.without(new).forEach { add(SetPlace(id, it, on = false)) }
     }
   }
 }

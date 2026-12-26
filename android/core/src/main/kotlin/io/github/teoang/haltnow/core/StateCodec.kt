@@ -11,7 +11,7 @@ object StateCodec {
   }
 
   fun encode(state: AppState): String = json.encodeToString(AppState.serializer(), state)
-  fun decode(text: String): AppState = json.decodeFromString(AppState.serializer(), text)
+  fun decode(text: String): AppState = json.decodeFromString(AppState.serializer(), text).withSplitLists()
 
   fun encodeUsage(ledger: UsageLedger): String = json.encodeToString(UsageLedger.serializer(), ledger)
   fun decodeUsage(text: String): UsageLedger = json.decodeFromString(UsageLedger.serializer(), text)

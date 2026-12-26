@@ -472,7 +472,7 @@ private fun ProfileCard(
     if (pauseButton) {
       IconButton(
         onClick = { if (pause != null) vm.submit(SetPause(profile.id, null)) else onPause() },
-        enabled = !pausePending && !togglePending,
+        enabled = !pausePending,
         modifier = Modifier.height(36.dp),
       ) {
         Icon(
@@ -545,7 +545,7 @@ private fun ProfileCard(
         // The same as the track of the days.
         container = if (blocking) lerp(halt.blocking, halt.blockingLine, 0.5f) else halt.neutral,
         content = content,
-        enabled = !pausePending && !togglePending,
+        enabled = !pausePending,
         onCancel = { vm.submit(SetPause(profile.id, null)) },
         modifier = Modifier.padding(top = 10.dp),
       )

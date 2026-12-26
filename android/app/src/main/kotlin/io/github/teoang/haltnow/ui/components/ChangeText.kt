@@ -17,6 +17,7 @@ import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.FinishOnboarding
+import io.github.teoang.haltnow.core.LimitAmount
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
 import io.github.teoang.haltnow.core.Pause
@@ -29,12 +30,15 @@ import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAlwaysOn
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetAppRule
+import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
+import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetDnd
 import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneApp
 import io.github.teoang.haltnow.core.SetDumbphoneDnd
 import io.github.teoang.haltnow.core.SetDumbphoneDurations
 import io.github.teoang.haltnow.core.SetDumbphoneOption
@@ -44,10 +48,13 @@ import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
 import io.github.teoang.haltnow.core.SetEmoji
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetPlace
+import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
@@ -59,6 +66,7 @@ import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.UnblockTarget
@@ -133,9 +141,29 @@ object ChangeText {
         inProfile(AppCategory.of(change.category)?.let { s(it.title()) } ?: change.category),
         change.rule?.let { c ->
           val rule = ruleText(context, c.rule)
-          if (c.except.isEmpty()) rule
+          if (c.except.isEmpty() || change.keepsApps) rule
           else s(R.string.category_all_but, rule, Format.list(context, c.except.map(appLabel).sorted()))
         } ?: ruleText(context, state.profile(change.profileId)?.otherRule ?: AppRule.ALLOWED),
+      )
+      is SetCategoryApp -> value(
+        inProfile(appLabel(change.packageName)),
+        // What the app gets then: the rule for other apps, or its category's.
+        ruleText(
+          context,
+          state.profile(change.profileId)?.let { p -> if (change.out) p.otherRule else p.categoryRules[change.category]?.rule } ?: AppRule.ALLOWED,
+        ),
+      )
+      is SetCategoryUse -> value(
+        inProfile(appLabel(change.packageName)),
+        s(
+          if (change.counted) R.string.category_use_in else R.string.category_use_out,
+          AppCategory.of(change.category)?.let { s(it.title()) } ?: change.category,
+        ),
+      )
+      is SetLimit -> value(
+        inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
+        change.value?.let { ruleText(context, change.amount.set(AppRule.limited(null, null), it)) }
+          ?: s(if (change.amount == LimitAmount.MINUTES) R.string.limit_no_minutes else R.string.limit_no_opens),
       )
       is SetScreenTime -> value(
         inProfile(s(R.string.screen_time_title)),
@@ -148,8 +176,20 @@ object ChangeText {
         inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
         s(if (change.included) R.string.value_included else R.string.value_excluded),
       )
+      is SetWindow -> value(
+        inProfile(Format.windows(context, listOfNotNull(change.from ?: change.to))),
+        when {
+          change.from == null -> s(R.string.value_added)
+          else -> change.to?.let { Format.windows(context, listOf(it)) } ?: s(R.string.value_removed)
+        },
+      )
       is SetWindows -> value(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
       is SetEmoji -> value(profile, change.emoji ?: "")
+      is SetPlace -> value(inProfile(change.place.label), s(if (change.on) R.string.value_added else R.string.value_removed))
+      is SetPlaceMode -> value(
+        inProfile(s(R.string.place_when_there)),
+        s(if (change.mode == PlaceMode.BLOCK_HERE) R.string.place_mode_block else R.string.place_mode_allow),
+      )
       is SetPlaces -> value(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
       is RenamePlace -> value(s(R.string.place_title), change.label)
       is EditPlace -> {
@@ -168,6 +208,10 @@ object ChangeText {
         } else {
           value(s(R.string.quick_block_title), s(R.string.value_ends_at, Format.dateTime(context, change.endsAt)))
         }
+      is SetDumbphoneApp -> value(
+        inDumbphone(appLabel(change.packageName)),
+        s(if (change.allowed) R.string.rule_allowed else R.string.rule_blocked),
+      )
       is SetDumbphoneAllowedApps -> {
         val allowed = change.allowed
         value(
@@ -232,8 +276,9 @@ object ChangeText {
   }
 
   private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean): String {
-    val p = state.profile(profileId)
-    val mode = p?.siteMode
+    // While the list waits to be turned around, it's the list that waits.
+    val waiting = state.pendingFor(profileId).firstNotNullOfOrNull { it.change as? SetSiteMode }
+    val mode = waiting?.mode ?: state.profile(profileId)?.siteMode
     val blocked = if (mode == BlockMode.ALL_EXCEPT) !listed else listed
     return context.getString(if (blocked) R.string.rule_blocked else R.string.rule_allowed)
   }

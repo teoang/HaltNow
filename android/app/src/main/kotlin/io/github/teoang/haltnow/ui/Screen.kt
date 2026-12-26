@@ -17,12 +17,16 @@ import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAlwaysOn
 import io.github.teoang.haltnow.core.SetAnalytics
 import io.github.teoang.haltnow.core.SetAppRule
+import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
+import io.github.teoang.haltnow.core.SetCategoryUse
+import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetDnd
 import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneApp
 import io.github.teoang.haltnow.core.SetDumbphoneDnd
 import io.github.teoang.haltnow.core.SetDumbphoneDurations
 import io.github.teoang.haltnow.core.SetDumbphoneOption
@@ -36,6 +40,8 @@ import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetPlace
+import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
@@ -47,6 +53,7 @@ import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
 
 /** A profile section to highlight when arriving from a block banner or waiting change. */
@@ -91,10 +98,10 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     return when (change) {
       is SetOtherApps -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.NOT_IN_ALLOWED_APPS)
       is SetScreenTime -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.LIMIT_TOTAL_TIME)
-      is SetAppRule, is SetCategoryRule -> Screen.Profile(pid, ProfileHighlight.APPS)
+      is SetAppRule, is SetCategoryRule, is SetCategoryApp, is SetCategoryUse, is SetLimit -> Screen.Profile(pid, ProfileHighlight.APPS)
       is SetSite, is SetSiteMode -> Screen.Profile(pid, ProfileHighlight.SITES)
-      is SetAlwaysOn, is SetDay, is SetWindows -> Screen.Profile(pid, ProfileHighlight.WHEN)
-      is SetPlaces -> Screen.Profile(pid, ProfileHighlight.PLACE)
+      is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> Screen.Profile(pid, ProfileHighlight.WHEN)
+      is SetPlace, is SetPlaceMode, is SetPlaces -> Screen.Profile(pid, ProfileHighlight.PLACE)
       is SetDnd -> Screen.Profile(pid, ProfileHighlight.OPTIONS)
       is SetOption -> when (change.option) {
         ProfileOption.BLOCK_NEW_APPS -> Screen.Profile(pid, ProfileHighlight.APPS)
@@ -117,7 +124,7 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     is SetVacation -> Screen.Settings(SettingsHighlight.VACATION)
     is SetEmergencyModeEnabled, is SetEmergencyDuration, is SetEmergencyCooldown -> Screen.Settings(SettingsHighlight.EMERGENCY)
     is SetTheme, is SetMascot, is SetDayStart -> Screen.Settings(SettingsHighlight.GENERAL)
-    is SetSkipDumbphoneCountdown, is SetDumbphoneAllowedApps, is SetDumbphoneDurations, is SetDumbphoneOption -> Screen.Dumbphone()
+    is SetSkipDumbphoneCountdown, is SetDumbphoneAllowedApps, is SetDumbphoneApp, is SetDumbphoneDurations, is SetDumbphoneOption -> Screen.Dumbphone()
     is SetDumbphoneDnd -> Screen.Dumbphone(openDnd = true)
     is SetLessPreciseLocation, is SetAnalytics -> Screen.Settings(SettingsHighlight.PRIVACY)
     is SetUpdatesWait, is ApproveUpdate -> Screen.Settings(SettingsHighlight.UPDATES)

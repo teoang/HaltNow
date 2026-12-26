@@ -134,6 +134,7 @@ object BlockEngine {
       AppRule.Access.BLOCKED -> return reason(BlockReason.Kind.LISTED_APP)
       AppRule.Access.LIMITED, AppRule.Access.ALLOWED -> Unit
     }
+    val shared = p.countsToward(pkg)
     val limits = p.dailyLimits()
     if (limits.isEmpty()) return null
 
@@ -144,7 +145,7 @@ object BlockEngine {
     for (limit in limits) {
       val applies = when (limit.kind) {
         LimitKind.MINUTES_PER_APP, LimitKind.OPENS_PER_APP -> limit.packageName == pkg
-        LimitKind.MINUTES_PER_CATEGORY, LimitKind.OPENS_PER_CATEGORY -> limit.category == category
+        LimitKind.MINUTES_PER_CATEGORY, LimitKind.OPENS_PER_CATEGORY -> limit.category == shared
         LimitKind.MINUTES_ALL_APPS -> true
       }
       if (applies && isSpent(limit, p, usage)) {
@@ -168,8 +169,8 @@ object BlockEngine {
       LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
       LimitKind.OPENS_PER_APP -> opens(usage.opensByApp[limit.packageName] ?: 0, usage.activeOpen == limit.packageName)
       LimitKind.OPENS_PER_CATEGORY -> opens(
-        usage.opensByApp.entries.sumOf { (k, n) -> if (p.categoryFor(k) == limit.category) n else 0 },
-        usage.activeOpen?.let { p.categoryFor(it) == limit.category } == true,
+        usage.opensByApp.entries.sumOf { (k, n) -> if (p.countsToward(k) == limit.category) n else 0 },
+        usage.activeOpen?.let { p.countsToward(it) == limit.category } == true,
       )
     }
   }

@@ -14,14 +14,25 @@ object FieldKeys {
   fun otherApps(id: String) = "p/$id/other_apps"
   fun appRule(id: String, pkg: String) = "p/$id/app/$pkg"
   fun categoryRule(id: String, category: String) = "p/$id/cat/$category"
+  /** An app in or out of a category's rule. */
+  fun categoryApp(id: String, category: String, pkg: String) = "${categoryRule(id, category)}/$pkg"
+  /** The use an app taken out of a category still takes from its limits. */
+  fun categoryUse(id: String, category: String, pkg: String) = "${categoryApp(id, category, pkg)}#use"
+  /** One of the two daily limits of an app or category, whose rule's field is [rule]. */
+  fun limit(rule: String, amount: LimitAmount) = "$rule#${amount.name.lowercase()}"
   fun screenTime(id: String) = "p/$id/screen_time"
   fun siteMode(id: String) = "p/$id/site_mode"
   fun site(id: String, domain: String) = "p/$id/site/$domain"
   fun alwaysOn(id: String) = "p/$id/always"
   fun day(id: String, day: Int) = "p/$id/day/$day"
+  /** Starts the field of every time of the profile. */
   fun windows(id: String) = "p/$id/windows"
+  fun window(id: String, w: TimeWindow) = "${windows(id)}/${w.startMinute}-${w.endMinute}"
   fun emoji(id: String) = "p/$id/emoji"
+  /** Starts the field of every place of the profile, and of their mode. */
   fun place(id: String) = "p/$id/place"
+  fun place(id: String, identity: String) = "${place(id)}/$identity"
+  fun placeMode(id: String) = "${place(id)}_mode"
   fun renamePlace(identity: String) = "place/$identity/name"
   fun editPlace(identity: String) = "place/$identity/shape"
   fun option(id: String, option: ProfileOption) = "p/$id/option/${option.name}"
@@ -31,6 +42,7 @@ object FieldKeys {
 
   const val QUICK_BLOCK_END = "quick/end"
   const val DUMBPHONE_APPS = "quick/apps"
+  fun dumbphoneApp(pkg: String) = "$DUMBPHONE_APPS/$pkg"
   const val DUMBPHONE_DURATIONS = "quick/durations"
   fun dumbphoneOption(option: ProfileOption) = "quick/option/${option.name}"
   fun dumbphoneDnd(key: DndKey) = "quick/dnd/${key.name}"
@@ -70,6 +82,18 @@ sealed interface Change {
   fun loosens(state: AppState, now: Long): Boolean
 
   fun apply(state: AppState): AppState
+
+  /**
+   * When this change edits what [waiting] would lead to, the one that replaces it, from what is
+   * in force now. Null when they have nothing to do with each other.
+   */
+  fun replacing(waiting: Change): Change? = null
+
+  /** The changes this one is made of, when parts of it must wait on their own. */
+  fun split(state: AppState): List<Change> = listOf(this)
+
+  /** Whether [waiting] is dropped when this change is submitted. */
+  fun cancels(waiting: Change): Boolean = waiting.field == field
 }
 
 private inline fun AppState.updateProfile(id: String, f: (Profile) -> Profile): AppState =
@@ -177,13 +201,33 @@ data class SetOtherApps(override val profileId: String, val access: AppAccess) :
   override val field get() = FieldKeys.otherApps(profileId)
   override fun loosens(state: AppState, now: Long) =
     access == AppAccess.ALLOWED && state.profile(profileId)?.otherApps == AppAccess.BLOCKED
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(otherApps = access) }
+  override fun apply(state: AppState) = state.updateProfile(profileId) {
+    if (access == AppAccess.ALLOWED && it.otherApps == AppAccess.BLOCKED) it.allowingOthers() else it.copy(otherApps = access)
+  }
+}
+
+/**
+ * Allows other apps, without the Allowed rules that change nothing then. They go together with
+ * the block on other apps: removed before it, they would block those apps while it waits.
+ */
+internal fun Profile.allowingOthers(): Profile {
+  val p = copy(otherApps = AppAccess.ALLOWED, categoryRules = categoryRules.filterValues { it.rule.access != AppRule.Access.ALLOWED })
+  return p.copy(
+    appRules = p.appRules.filter { (pkg, r) ->
+      r.access != AppRule.Access.ALLOWED || p.copy(appRules = p.appRules - pkg).ruleFor(pkg).access != AppRule.Access.ALLOWED
+    },
+  )
 }
 
 /**
  * Sets one app's rule, or removes it ([rule] = null) so the app follows the rule for other
  * apps. Loosens when the app ends up less restricted: Blocked, then Limited, then Allowed; a
  * Limited app loosens when either of its limits grows or goes.
+ *
+ * Blocked in a limited category, what it used stays in the category's limits until the delay is
+ * over ([SetCategoryUse]).
+ *
+ * In an app that stays Limited, the two limits change one by one ([split]), as a [SetLimit] each.
  */
 @Serializable
 @SerialName("app_rule")
@@ -191,12 +235,86 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
   override val field get() = FieldKeys.appRule(profileId, packageName)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
-    val old = p.ruleFor(packageName)
-    val new = rule ?: p.copy(appRules = p.appRules - packageName).ruleFor(packageName)
-    return AppRules.looser(old, new)
+    return AppRules.loosens(packageName, p, p.edited())
   }
-  override fun apply(state: AppState) = state.updateProfile(profileId) {
-    it.copy(appRules = if (rule == null) it.appRules - packageName else it.appRules + (packageName to rule))
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.edited() }
+
+  private fun Profile.edited() =
+    copy(appRules = if (rule == null) appRules - packageName else appRules + (packageName to rule))
+
+  override fun cancels(waiting: Change) = waiting.field == field || waiting is SetLimit && waiting.ruleField == field
+
+  override fun split(state: AppState): List<Change> {
+    val p = state.profile(profileId)
+    val saved = p?.appRules?.get(packageName)
+    if (p != null && rule?.access == AppRule.Access.BLOCKED) return listOf(this) + p.countsToward(packageName)?.let { leavingLimits(p, it, packageName) }.orEmpty()
+    if (rule?.access != AppRule.Access.LIMITED || saved?.access != AppRule.Access.LIMITED) return listOf(this)
+    // The limits are set again while the rule waits to go: it stays.
+    val stays = if (state.pendingOn(field) != null) listOf(copy(rule = saved)) else emptyList()
+    return stays + state.limitChanges(saved, rule, field) { amount, value -> SetLimit(profileId, amount, value, packageName = packageName) }
+  }
+}
+
+/** One of the two daily limits of a [AppRule.Access.LIMITED] rule. */
+@Serializable
+enum class LimitAmount {
+  MINUTES,
+  OPENS,
+  ;
+
+  fun of(rule: AppRule): Int? = if (this == MINUTES) rule.minutes else rule.opens
+
+  fun set(rule: AppRule, value: Int?): AppRule = if (this == MINUTES) rule.copy(minutes = value) else rule.copy(opens = value)
+}
+
+/**
+ * The limits that change from what the editor shows (what waits for the rule at [ruleField]
+ * included, unless the rule itself waits) to [new]. Limits removed come last: a rule always has one.
+ */
+private fun AppState.limitChanges(saved: AppRule, new: AppRule, ruleField: String, set: (LimitAmount, Int?) -> SetLimit): List<SetLimit> {
+  val ruleWaits = pendingOn(ruleField) != null
+  return LimitAmount.entries.filter { amount ->
+    val waiting = pendingOn(FieldKeys.limit(ruleField, amount))?.change as? SetLimit
+    amount.of(new) != if (waiting != null && !ruleWaits) waiting.value else amount.of(saved)
+  }.map { set(it, it.of(new)) }.sortedBy { it.value == null }
+}
+
+/**
+ * Sets the time or the opens a day of a limited app or category, null for no such limit. Loosens
+ * when it grows or goes. Each of the two waits on its own.
+ */
+@Serializable
+@SerialName("limit")
+data class SetLimit(
+  override val profileId: String,
+  val amount: LimitAmount,
+  val value: Int?,
+  /** The app or the category it is for: one of the two. */
+  val packageName: String? = null,
+  val category: String? = null,
+) : Change {
+  /** The field of the rule this limit is part of. */
+  val ruleField get() =
+    if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
+  override val field get() = FieldKeys.limit(ruleField, amount)
+
+  private fun AppRule.edited(): AppRule {
+    val new = amount.set(this, value)
+    // Nothing to do once the app isn't limited any more; and a limited one always has a limit.
+    return if (access != AppRule.Access.LIMITED || (new.minutes == null && new.opens == null)) this else new
+  }
+
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
+    return AppRules.looser(old, old.edited())
+  }
+
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    p.copy(
+      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) r.edited() else r },
+      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = c.rule.edited()) else c },
+    )
   }
 }
 
@@ -204,10 +322,19 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
  * Sets a category's rule, or removes it ([rule] = null) so its apps follow the rule for other
  * apps. Loosens when the category's apps end up less restricted, or when an app leaves a
  * category that restricts it more than other apps are.
+ *
+ * In a category that already has a rule, its apps change one by one ([split]): each waits on its
+ * own as a [SetCategoryApp], and this one [keepsApps] as they are when it applies. So do the
+ * limits of one that stays Limited, as a [SetLimit] each.
  */
 @Serializable
 @SerialName("category_rule")
-data class SetCategoryRule(override val profileId: String, val category: String, val rule: CategoryRule?) : Change {
+data class SetCategoryRule(
+  override val profileId: String,
+  val category: String,
+  val rule: CategoryRule?,
+  val keepsApps: Boolean = false,
+) : Change {
   override val field get() = FieldKeys.categoryRule(profileId, category)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -216,13 +343,127 @@ data class SetCategoryRule(override val profileId: String, val category: String,
     val oldRule = old?.rule ?: other
     val newRule = rule?.rule ?: other
     if (AppRules.looser(oldRule, newRule)) return true
+    // An app limited on its own too has only that limit left without the category's.
+    if (p.appRules.keys.any { AppRules.loosens(it, p, p.edited()) }) return true
     if (rule == null || old == null) return false
     // Apps leaving the category get the rule for other apps; apps coming back get the category's.
     if ((rule.except - old.except).isNotEmpty() && AppRules.looser(newRule, other)) return true
     return (old.except - rule.except).isNotEmpty() && AppRules.looser(other, newRule)
   }
+  override fun apply(state: AppState): AppState {
+    val next = state.updateProfile(profileId) { it.edited() }
+    if (rule?.rule?.access == AppRule.Access.LIMITED) return next
+    // No limits any more: nothing left to take from.
+    fun gone(c: Change) = c is SetCategoryUse && c.profileId == profileId && c.category == category
+    return next.copy(pending = next.pending.filterNot { gone(it.change) })
+  }
+
+  private fun Profile.edited(): Profile {
+    if (rule == null) return copy(categoryRules = categoryRules - category)
+    val saved = categoryRules[category]?.takeIf { keepsApps }
+    val counted = if (rule.rule.access == AppRule.Access.LIMITED) saved?.stillCounted.orEmpty() else emptySet()
+    return copy(categoryRules = categoryRules + (category to CategoryRule(rule.rule, saved?.except ?: rule.except, counted)))
+  }
+
+  override fun cancels(waiting: Change) = waiting.field == field || waiting is SetLimit && waiting.ruleField == field
+
+  override fun split(state: AppState): List<Change> {
+    val saved = state.profile(profileId)?.categoryRules?.get(category)
+    if (rule == null || saved == null || keepsApps) return listOf(this)
+    // From what the editor shows: what waits already keeps its countdown.
+    val waiting = state.pendingOn(field)?.change as? SetCategoryRule
+    val shown = if (waiting != null) waiting.rule?.rule else saved.rule
+    val out = state.pendingFor(profileId).map { it.change }.filterIsInstance<SetCategoryApp>()
+      .filter { it.category == category }
+      .fold(saved.except) { s, c -> if (c.out) s + c.packageName else s - c.packageName }
+    fun ruleOnly(r: AppRule) = copy(rule = CategoryRule(r, saved.except), keepsApps = true)
+    return buildList {
+      if (rule.rule.access == AppRule.Access.LIMITED && saved.rule.access == AppRule.Access.LIMITED) {
+        // The limits are set again while the rule waits to change: it stays.
+        if (waiting != null) add(ruleOnly(saved.rule))
+        addAll(state.limitChanges(saved.rule, rule.rule, field) { amount, value -> SetLimit(profileId, amount, value, category = category) })
+      } else if (shown != rule.rule) {
+        add(ruleOnly(rule.rule))
+      }
+      (rule.except - out).sorted().forEach { addAll(SetCategoryApp(profileId, category, it, out = true).split(state)) }
+      (out - rule.except).sorted().forEach { add(SetCategoryApp(profileId, category, it, out = false)) }
+    }
+  }
+}
+
+/**
+ * Takes one app out of a category's rule ([out]), so it follows the one for other apps, or puts
+ * it back. Loosens when the app ends up less restricted.
+ */
+@Serializable
+@SerialName("category_app")
+data class SetCategoryApp(
+  override val profileId: String,
+  val category: String,
+  val packageName: String,
+  val out: Boolean,
+) : Change {
+  override val field get() = FieldKeys.categoryApp(profileId, category, packageName)
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val c = p.categoryRules[category] ?: return false
+    if (out == packageName in c.except) return false
+    return when (p.appRules[packageName]?.access) {
+      null -> if (out) AppRules.looser(c.rule, p.otherRule) else AppRules.looser(p.otherRule, c.rule)
+      // Its own limits stay, the category's go.
+      AppRule.Access.LIMITED -> out && c.rule.access == AppRule.Access.LIMITED
+      AppRule.Access.BLOCKED, AppRule.Access.ALLOWED -> false
+    }
+  }
+
+  // Its use goes with it, also the one that was waiting to go.
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.edited() }
+    .let { s -> s.copy(pending = s.pending.filterNot { it.change.field == useField }) }
+
+  override fun cancels(waiting: Change) = waiting.field == field || waiting.field == useField
+
+  override fun split(state: AppState): List<Change> {
+    val p = state.profile(profileId) ?: return listOf(this)
+    val limited = p.categoryRules[category]?.let { it.rule.access == AppRule.Access.LIMITED && packageName !in it.except } == true
+    val getsBlocked = out && limited && packageName !in p.appRules && p.otherApps == AppAccess.BLOCKED
+    return if (getsBlocked) listOf(this) + leavingLimits(p, category, packageName) else listOf(this)
+  }
+
+  private val useField get() = FieldKeys.categoryUse(profileId, category, packageName)
+
+  private fun Profile.edited(): Profile {
+    val c = categoryRules[category] ?: return this
+    val except = if (out) c.except + packageName else c.except - packageName
+    return copy(categoryRules = categoryRules + (category to c.copy(except = except, stillCounted = c.stillCounted - packageName)))
+  }
+}
+
+/**
+ * What comes with blocking [pkg], which uses up the limits of [category] in [p]: blocked at once,
+ * but the other apps get its share back only after the delay.
+ */
+private fun leavingLimits(p: Profile, category: String, pkg: String): List<SetCategoryUse> =
+  listOf(true, false).map { SetCategoryUse(p.id, category, pkg, counted = it) }
+
+/**
+ * Whether an app that doesn't follow a category's limits any more, as it is blocked, still uses
+ * them up ([CategoryRule.stillCounted]). Leaving gives its share back to the other apps: it loosens.
+ */
+@Serializable
+@SerialName("category_use")
+data class SetCategoryUse(
+  override val profileId: String,
+  val category: String,
+  val packageName: String,
+  val counted: Boolean,
+) : Change {
+  override val field get() = FieldKeys.categoryUse(profileId, category, packageName)
+  override fun loosens(state: AppState, now: Long) =
+    !counted && state.profile(profileId)?.categoryRules?.get(category)?.stillCounted?.contains(packageName) == true
   override fun apply(state: AppState) = state.updateProfile(profileId) {
-    it.copy(categoryRules = if (rule == null) it.categoryRules - category else it.categoryRules + (category to rule))
+    val c = it.categoryRules[category] ?: return@updateProfile it
+    val all = if (counted) c.stillCounted + packageName else c.stillCounted - packageName
+    it.copy(categoryRules = it.categoryRules + (category to c.copy(stillCounted = all)))
   }
 }
 
@@ -247,6 +488,21 @@ object AppRules {
 
   private fun capLooser(old: Int?, new: Int?) = old != null && (new == null || new > old)
 
+  /**
+   * Whether [pkg] is less restricted in [new] than in [old]. Its own limits and the ones it shares
+   * with its category are apart: neither makes up for the other growing or going.
+   */
+  fun loosens(pkg: String, old: Profile, new: Profile): Boolean {
+    val (o, n) = rank(old.ruleFor(pkg)) to rank(new.ruleFor(pkg))
+    if (o != 1 || n != 1) return n < o
+    fun Profile.shared() = countsToward(pkg)?.let { categoryRules.getValue(it).rule }
+    val (ownBefore, ownAfter) = old.appRules[pkg] to new.appRules[pkg]
+    val (sharedBefore, sharedAfter) = old.shared() to new.shared()
+    return LimitAmount.entries.any { a ->
+      capLooser(ownBefore?.let(a::of), ownAfter?.let(a::of)) || capLooser(sharedBefore?.let(a::of), sharedAfter?.let(a::of))
+    }
+  }
+
   /** Whether an app following [new] instead of [old] is less restricted. */
   fun looser(old: AppRule, new: AppRule): Boolean {
     val (o, n) = rank(old) to rank(new)
@@ -255,25 +511,60 @@ object AppRules {
   }
 }
 
+/**
+ * Whether the websites in the list are the ones blocked or the ones let through, with the list
+ * itself ([sites], null keeps it). The other way round, each website changes on its own ([split]):
+ * the ones that were free are blocked at once, the ones that were blocked wait. Every website is
+ * blocked meanwhile.
+ */
 @Serializable
 @SerialName("site_mode")
-data class SetSiteMode(override val profileId: String, val mode: BlockMode) : Change {
+data class SetSiteMode(override val profileId: String, val mode: BlockMode, val sites: Set<String>? = null) : Change {
   override val field get() = FieldKeys.siteMode(profileId)
-  override fun loosens(state: AppState, now: Long) =
-    state.profile(profileId)?.let { it.siteMode != mode } ?: false
-  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(siteMode = mode) }
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val new = sites ?: p.sites
+    return when {
+      p.siteMode != mode -> mode == BlockMode.ONLY_THESE || new.isNotEmpty()
+      mode == BlockMode.ONLY_THESE -> !new.containsAll(p.sites)
+      else -> !p.sites.containsAll(new)
+    }
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(siteMode = mode, sites = sites ?: it.sites) }
+
+  // It holds the whole list, the websites that were waiting included.
+  override fun cancels(waiting: Change) = waiting.field == field || waiting is SetSite && waiting.profileId == profileId
+
+  override fun split(state: AppState): List<Change> {
+    val p = state.profile(profileId)
+    if (p == null || sites == null) return listOf(this)
+    // Back to the mode in force, while the other one was waiting.
+    if (p.siteMode == mode) return listOf(copy(sites = p.sites)) + ProfileDiff.sites(profileId, p.sites, sites)
+    val all = copy(mode = BlockMode.ALL_EXCEPT, sites = emptySet())
+    return listOf(all) + if (mode == BlockMode.ALL_EXCEPT) ProfileDiff.sites(profileId, emptySet(), sites) else listOf(this)
+  }
 }
 
+private fun AppState.waitingSiteMode(profileId: String): SetSiteMode? =
+  pending.firstNotNullOfOrNull { p -> (p.change as? SetSiteMode)?.takeIf { it.profileId == profileId && it.sites != null } }
+
+private inline fun AppState.updatePending(f: (Change) -> Change): AppState =
+  copy(pending = pending.map { it.copy(change = f(it.change)) })
+
+/** Adds a website to the list or removes it: the list that waits, while its mode does ([SetSiteMode]). */
 @Serializable
 @SerialName("site")
 data class SetSite(override val profileId: String, val domain: String, val listed: Boolean) : Change {
   override val field get() = FieldKeys.site(profileId, domain)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
-    return listEntryLoosens(p.siteMode, domain in p.sites, listed)
+    val waiting = state.waitingSiteMode(profileId) ?: return listEntryLoosens(p.siteMode, domain in p.sites, listed)
+    return listEntryLoosens(waiting.mode, domain in waiting.sites.orEmpty(), listed)
   }
-  override fun apply(state: AppState) = state.updateProfile(profileId) {
-    it.copy(sites = if (listed) it.sites + domain else it.sites - domain)
+  override fun apply(state: AppState): AppState {
+    fun Set<String>.edited() = if (listed) this + domain else this - domain
+    val waiting = state.waitingSiteMode(profileId) ?: return state.updateProfile(profileId) { it.copy(sites = it.sites.edited()) }
+    return state.updatePending { if (it == waiting) waiting.copy(sites = waiting.sites.orEmpty().edited()) else it }
   }
 }
 
@@ -300,22 +591,52 @@ data class SetDay(override val profileId: String, val day: Int, val included: Bo
 }
 
 /**
- * Sets the times of day a profile blocks. Loosens when any minute of the week it blocked on
- * its days isn't blocked any more, whatever the windows' lengths: moving 09:00-18:00 to
- * 18:30-18:00 leaves the mornings of the first day uncovered, so it waits.
+ * Adds a time of day a profile blocks ([from] = null), removes one ([to] = null) or changes one
+ * into another. Loosens when any minute of the week it blocked on its days isn't blocked any
+ * more, whatever the lengths: moving 09:00-18:00 to 18:30-18:00 leaves the mornings of the first
+ * day uncovered, so it waits. Each time waits on its own.
+ */
+@Serializable
+@SerialName("window")
+data class SetWindow(override val profileId: String, val from: TimeWindow?, val to: TimeWindow?) : Change {
+  override val field get() = FieldKeys.window(profileId, from ?: to ?: TimeWindow(0, 0))
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    return !p.alwaysOn && Schedule.coversLess(p, p.copy(windows = p.windows.edited()))
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(windows = it.windows.edited()) }
+
+  private fun List<TimeWindow>.edited(): List<TimeWindow> {
+    if (from == to) return this
+    val i = if (from == null) -1 else indexOf(from)
+    val rest = if (i < 0) this else filterIndexed { j, _ -> j != i }
+    val new = if (to == null || to in rest) rest else rest.toMutableList().apply { add(if (i < 0) size else i, to) }
+    // A profile always has a time.
+    return new.ifEmpty { this }
+  }
+
+  override fun replacing(waiting: Change): Change? {
+    if (waiting !is SetWindow || waiting.profileId != profileId || waiting.to == null) return null
+    return when (from) {
+      waiting.to -> copy(from = waiting.from)
+      // The time being changed is added back: it stays, and the new one is added.
+      null -> if (to == waiting.from) copy(to = waiting.to) else null
+      else -> null
+    }
+  }
+}
+
+/**
+ * All the times at once: how versions up to 0.2.16 saved a waiting change. Only read from disk,
+ * where [withSplitLists] turns it into one [SetWindow] for each time.
  */
 @Serializable
 @SerialName("windows")
 data class SetWindows(override val profileId: String, val windows: List<TimeWindow>) : Change {
   override val field get() = FieldKeys.windows(profileId)
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    return !p.alwaysOn && Schedule.coversLess(p, p.copy(windows = windows))
-  }
-  override fun apply(state: AppState): AppState {
-    if (windows.isEmpty()) return state
-    return state.updateProfile(profileId) { it.copy(windows = windows) }
-  }
+  override fun loosens(state: AppState, now: Long) = true
+  override fun apply(state: AppState) =
+    if (windows.isEmpty()) state else state.updateProfile(profileId) { it.copy(windows = windows) }
 }
 
 /** The profile's emoji. Never weakens protection: immediate. */
@@ -328,11 +649,78 @@ data class SetEmoji(override val profileId: String, val emoji: String?) : Change
 }
 
 /**
- * Sets a profile's places and how they restrict it (#24). No places blocks everywhere
- * (tightens). Otherwise it loosens when the area where the profile blocks gets smaller:
- * with [PlaceMode.BLOCK_HERE] a place removed or shrunk, with
- * [PlaceMode.BLOCK_EVERYWHERE_BUT_HERE] a place added or grown. Changing the mode loosens.
- * Only centers and radii count, not names.
+ * Adds ([on]) or removes one of a profile's places (#24). No places blocks everywhere
+ * (tightens). Otherwise it loosens when the area where the profile blocks gets smaller: with
+ * [PlaceMode.BLOCK_HERE] a place removed, with [PlaceMode.BLOCK_EVERYWHERE_BUT_HERE] one added.
+ * Each place waits on its own. Its center and radius change with [EditPlace]. While their mode
+ * waits ([SetPlaceMode]), it changes the places that wait with it.
+ */
+@Serializable
+@SerialName("place")
+data class SetPlace(override val profileId: String, val place: Place, val on: Boolean) : Change {
+  override val field get() = FieldKeys.place(profileId, place.identity())
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val waiting = state.waitingPlaceMode(profileId)
+    val old = waiting?.places ?: p.places
+    val new = old.edited()
+    if (new.isEmpty()) return false
+    if (old.isEmpty()) return true // restricting to places blocks less
+    return placesLoosen(old, new, waiting?.mode ?: p.placeMode)
+  }
+  override fun apply(state: AppState): AppState {
+    val waiting = state.waitingPlaceMode(profileId) ?: return state.updateProfile(profileId) { it.copy(places = it.places.edited()) }
+    return state.updatePending { if (it == waiting) waiting.copy(places = waiting.places.orEmpty().edited()) else it }
+  }
+
+  private fun List<Place>.edited() = when {
+    !on -> filterNot { it.identity() == place.identity() }
+    any { it.identity() == place.identity() } -> this
+    else -> this + place
+  }
+}
+
+/**
+ * Whether a profile blocks in its places or everywhere else (#24), with the places themselves
+ * ([places], null keeps them). Without places it changes nothing. The other way round, it blocks at
+ * once where it didn't, and stops where it did after the delay ([split]): everywhere meanwhile.
+ */
+@Serializable
+@SerialName("place_mode")
+data class SetPlaceMode(override val profileId: String, val mode: PlaceMode, val places: List<Place>? = null) : Change {
+  override val field get() = FieldKeys.placeMode(profileId)
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val new = places ?: p.places
+    return when {
+      new.isEmpty() -> false
+      p.places.isEmpty() || p.placeMode != mode -> true
+      else -> placesLoosen(p.places, new, mode)
+    }
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(placeMode = mode, places = places ?: it.places) }
+
+  // It holds all the places, the ones that were waiting included.
+  override fun cancels(waiting: Change) =
+    waiting.field == field || places != null && waiting is SetPlace && waiting.profileId == profileId
+
+  override fun split(state: AppState): List<Change> {
+    val p = state.profile(profileId)
+    if (p == null || places.isNullOrEmpty()) return listOf(this)
+    // Back to the mode in force, while the other one was waiting.
+    if (p.placeMode == mode && p.places.isNotEmpty()) {
+      return listOf(copy(places = p.places)) + ProfileDiff.places(profileId, p.places, places, mode, mode)
+    }
+    return listOf(copy(places = emptyList()), this)
+  }
+}
+
+private fun AppState.waitingPlaceMode(profileId: String): SetPlaceMode? =
+  pending.firstNotNullOfOrNull { p -> (p.change as? SetPlaceMode)?.takeIf { it.profileId == profileId && it.places != null } }
+
+/**
+ * All the places and their mode at once: how versions up to 0.2.16 saved a waiting change. Only
+ * read from disk, where [withSplitLists] turns it into [SetPlace] and [SetPlaceMode].
  */
 @Serializable
 @SerialName("places")
@@ -342,14 +730,36 @@ data class SetPlaces(
   val mode: PlaceMode = PlaceMode.BLOCK_HERE,
 ) : Change {
   override val field get() = FieldKeys.place(profileId)
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    if (places.isEmpty()) return false
-    if (p.places.isEmpty()) return true // restricting to places blocks less
-    if (p.placeMode != mode) return true
-    return placesLoosen(p.places, places, mode)
-  }
+  override fun loosens(state: AppState, now: Long) = true
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(places = places, placeMode = mode) }
+}
+
+/**
+ * Splits the waiting changes of older versions that held a whole list (times, places, the apps of
+ * a category or of Dumbphone mode) or both limits of a rule, each part with the same countdown.
+ */
+internal fun AppState.withSplitLists(): AppState {
+  if (pending.isEmpty()) return this
+  // Nothing waiting: each part is worked out from what is in force.
+  val inForce = copy(pending = emptyList())
+  return copy(
+    pending = pending.flatMap { p ->
+      val old = p.change.profileId?.let(::profile)
+      val parts = when (val c = p.change) {
+        is SetWindows -> old?.let { ProfileDiff.windows(it.id, it.windows, c.windows) }.orEmpty()
+        is SetPlaces -> old?.let { ProfileDiff.places(it.id, it.places, c.places, it.placeMode, c.mode) }.orEmpty()
+        is SetAppRule, is SetCategoryRule -> c.split(inForce).takeIf { it != listOf(c) } ?: return@flatMap listOf(p)
+        is SetDumbphoneAllowedApps -> {
+          val before = settings.dumbphone.allowedApps ?: quickBlock?.allowed
+          if (c.allowed == null || before == null) return@flatMap listOf(p)
+          (c.allowed - before).map { SetDumbphoneApp(it, true, before) } +
+            (settings.dumbphone.allowedApps.orEmpty() - c.allowed).map { SetDumbphoneApp(it, false, before) }
+        }
+        else -> return@flatMap listOf(p)
+      }
+      parts.mapIndexed { i, part -> p.copy(id = "${p.id}-$i", change = part) }
+    },
+  )
 }
 
 /**
@@ -365,28 +775,29 @@ data class RenamePlace(val placeIdentity: String, val label: String) : Change {
   override fun apply(state: AppState): AppState {
     val trimmed = label.trim()
     if (trimmed.isEmpty() || state.isPlaceNameTaken(trimmed, excludeIdentity = placeIdentity)) return state
-    fun List<Place>.renamed() = map { if (it.identity() == placeIdentity) it.copy(label = trimmed) else it }
+    fun Place.renamed() = if (identity() == placeIdentity) copy(label = trimmed) else this
     return state.copy(
       profiles = state.profiles.map { p ->
-        if (p.places.any { it.identity() == placeIdentity }) p.copy(places = p.places.renamed()) else p
+        if (p.places.any { it.identity() == placeIdentity }) p.copy(places = p.places.map { it.renamed() }) else p
       },
       pending = state.pending.map { pc ->
         val ch = pc.change
-        if (ch is SetPlaces && ch.places.any { it.identity() == placeIdentity }) {
-          pc.copy(change = ch.copy(places = ch.places.renamed()))
-        } else pc
+        when (ch) {
+          is SetPlace -> pc.copy(change = ch.copy(place = ch.place.renamed()))
+          is SetPlaceMode -> pc.copy(change = ch.copy(places = ch.places?.map { it.renamed() }))
+          else -> pc
+        }
       },
     )
   }
 }
 
+private fun Place.coveredBy(places: List<Place>) = places.any { it.sameCenter(this) && it.radiusMeters >= radiusMeters }
+
 /** Whether going from [old] to [new] places, both in [mode], blocks in less space. */
-private fun placesLoosen(old: List<Place>, new: List<Place>, mode: PlaceMode): Boolean {
-  fun covered(place: Place, by: List<Place>) = by.any { it.sameCenter(place) && it.radiusMeters >= place.radiusMeters }
-  return when (mode) {
-    PlaceMode.BLOCK_HERE -> old.any { !covered(it, new) }
-    PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> new.any { !covered(it, old) }
-  }
+private fun placesLoosen(old: List<Place>, new: List<Place>, mode: PlaceMode): Boolean = when (mode) {
+  PlaceMode.BLOCK_HERE -> old.any { !it.coveredBy(new) }
+  PlaceMode.BLOCK_EVERYWHERE_BUT_HERE -> new.any { !it.coveredBy(old) }
 }
 
 /**
@@ -409,19 +820,24 @@ data class EditPlace(
     else it.copy(latitude = latitude, longitude = longitude, radiusMeters = radiusMeters, id = placeIdentity)
   }
 
-  override fun loosens(state: AppState, now: Long): Boolean =
-    state.profiles.any { it.enabled && placesLoosen(it.places, it.places.edited(), it.placeMode) } ||
-      // A waiting place edit must not become looser than what has been waiting.
-      state.pending.any { p ->
-        val ch = p.change
-        ch is SetPlaces && state.profile(ch.profileId)?.enabled == true && placesLoosen(ch.places, ch.places.edited(), ch.mode)
-      }
+  // The places and the mode still waiting count too: they must not become looser than what has been waiting.
+  override fun loosens(state: AppState, now: Long): Boolean = state.profiles.any { p ->
+    val waiting = state.pendingFor(p.id).map { it.change }
+    val mode = state.waitingPlaceMode(p.id)
+    val places = p.places + mode?.places.orEmpty() + waiting.filterIsInstance<SetPlace>().filter { it.on }.map { it.place }
+    val modes = if (mode != null) listOf(mode.mode) else waiting.filterIsInstance<SetPlaceMode>().map { it.mode } + p.placeMode
+    p.enabled && modes.any { placesLoosen(places, places.edited(), it) }
+  }
 
   override fun apply(state: AppState) = state.copy(
     profiles = state.profiles.map { it.copy(places = it.places.edited()) },
     pending = state.pending.map { p ->
       val ch = p.change
-      if (ch is SetPlaces) p.copy(change = ch.copy(places = ch.places.edited())) else p
+      when (ch) {
+        is SetPlace -> p.copy(change = ch.copy(place = listOf(ch.place).edited().single()))
+        is SetPlaceMode -> p.copy(change = ch.copy(places = ch.places?.edited()))
+        else -> p
+      }
     },
   )
 }
@@ -489,6 +905,26 @@ data class SetQuickBlockEnd(val endsAt: Long, val allowed: Set<String>? = null) 
   override fun apply(state: AppState) = state.copy(
     quickBlock = QuickBlock(endsAt, allowed ?: state.quickBlock?.allowed ?: emptySet()),
   )
+}
+
+/**
+ * Allows one app during Dumbphone mode or blocks it again, also in the session that runs. Loosens
+ * only while one runs. [defaults] are the apps allowed until some were chosen.
+ */
+@Serializable
+@SerialName("quick_app")
+data class SetDumbphoneApp(val packageName: String, val allowed: Boolean, val defaults: Set<String>) : Change {
+  override val field get() = FieldKeys.dumbphoneApp(packageName)
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val active = state.activeQuickBlock(now) ?: return false
+    return allowed && packageName !in active.allowed
+  }
+  override fun apply(state: AppState): AppState {
+    fun Set<String>.edited() = if (allowed) this + packageName else this - packageName
+    return state.updateSettings { s ->
+      s.copy(dumbphone = s.dumbphone.copy(allowedApps = (s.dumbphone.allowedApps ?: defaults).edited()))
+    }.let { it.copy(quickBlock = it.quickBlock?.copy(allowed = it.quickBlock.allowed.edited())) }
+  }
 }
 
 /**

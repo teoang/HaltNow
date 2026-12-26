@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -132,14 +132,36 @@ class AppsEditorTest {
     assertEquals(emptyMap<String, AppRule>(), profile().appRules)
   }
 
-  /** A waiting change grays its row: only Cancel under it changes it. */
-  @Test fun `a rule with a waiting change is grayed`() {
-    val profile = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null)))
+  /** A limit whose removal waits is still in force: its row opens it, and a new limit replaces the removal. */
+  @Test fun `an app of a limited category can get its own limit, and keeps it`() {
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val start = Profile(id = "p", name = "Work", categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null))))
+    val profile = editor(start, entries + AppEntry(tiktok, "TikTok"))
+    compose.onNodeWithText("Social media").performClick()
+    compose.onNodeWithText("Limit a single app").performClick()
+    compose.onNodeWithText("Instagram").performClick()
+    compose.onNodeWithText("Save").performClick()
+    compose.waitForIdle()
+    assertEquals(mapOf(insta to AppRule.limited(30, null)), profile().appRules)
+    assertEquals(start.categoryRules, profile().categoryRules)
+    // Going through the picker changes nothing.
+    add(1)
+    compose.onNodeWithText("Save").performClick()
+    compose.waitForIdle()
+    assertEquals(mapOf(insta to AppRule.limited(30, null)), profile().appRules)
+    assertEquals(start.categoryRules, profile().categoryRules)
+  }
+
+  @Test fun `a limit with a waiting change can be changed again`() {
+    val saved = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null)))
+    var profile by mutableStateOf(saved.copy(appRules = emptyMap()))
     compose.setContent {
-      HaltNowTheme { AppsEditor(profile, entries, {}, PaddingValues(), isPending = { it == "p/p/app/$insta" }) }
+      HaltNowTheme { AppsEditor(profile, entries, { profile = it }, PaddingValues(), waiting = saved, isPending = { it == "p/p/app/$insta" }) }
     }
-    compose.onNodeWithText("Instagram").assertIsNotEnabled()
-    compose.onAllNodesWithText("Add apps or categories")[0].assertIsEnabled()
+    compose.onNodeWithText("Instagram").performClick()
+    compose.onAllNodesWithContentDescription("Increase")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(mapOf(insta to AppRule.limited(35, null)), profile.appRules)
   }
 
   /** A category's change covers many apps: while one waits, more can be taken out, and those waiting stay checked. */

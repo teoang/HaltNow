@@ -33,12 +33,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -55,6 +55,7 @@ import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.FieldKeys
+import io.github.teoang.haltnow.core.LimitAmount
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
@@ -65,7 +66,6 @@ import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.Chevron
-import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
@@ -146,6 +146,9 @@ fun AppsEditor(
   var picking by remember { mutableStateOf<Pick?>(null) }
   // Apps and categories picked to limit, waiting for their amount.
   var toLimit by remember { mutableStateOf<AppSelection?>(null) }
+  // The limited category one of whose apps is about to get its own limit, then that app.
+  var limitingIn by remember { mutableStateOf<AppCategory?>(null) }
+  var limitingApp by remember { mutableStateOf<String?>(null) }
   var screenSheet by remember { mutableStateOf(false) }
   val newAppsField = FieldKeys.option(profile.id, ProfileOption.BLOCK_NEW_APPS)
   val otherField = FieldKeys.otherApps(profile.id)
@@ -189,9 +192,6 @@ fun AppsEditor(
 
   @Composable
   fun itemRow(item: Item, modifier: Modifier = Modifier) {
-    // Like every waiting change: grayed until it applies or is canceled. A category stays open:
-    // its change covers many apps, and more of them can be taken out meanwhile.
-    val enabled = item is Item.Category || !isPending(item.field)
     // A limit is changed on its own; anything else opens the picker on the row, to uncheck it
     // (or the apps of a category one by one).
     val open = {
@@ -199,10 +199,13 @@ fun AppsEditor(
       else picking = Pick(PickMode.BLOCK, if (item is Item.Category) "cat/${item.category.id}" else (item as Item.App).pkg)
     }
     when (item) {
-      is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, enabled, open, modifier)
-      is Item.Category -> CategoryRuleRow(profile, item, members[item.category].orEmpty(), usage, enabled, open, modifier)
+      is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, open, modifier)
+      is Item.Category -> CategoryRuleRow(profile, item, members[item.category].orEmpty(), usage, open, modifier)
     }
-    GroupStatus { status(item.field) }
+    GroupStatus {
+      ruleFields(item.field).forEach { key(it) { status(it) } }
+      if (item is Item.Category) waitingApps(profile, waiting, item.category.id, isPending).forEach { key(it) { status(it) } }
+    }
   }
 
   @Composable
@@ -229,7 +232,7 @@ fun AppsEditor(
         if (allBlocked) {
           // Blocking all apps is one rule: the exceptions are what isn't blocked.
           // An app or category whose change waits isn't an exception yet: its own row below says so.
-          val waitingItems = items.filter { isPending(it.field) }
+          val waitingItems = items.filter { isPending(it.field) || (it is Item.Category && waitingApps(profile, waiting, it.category.id, isPending).isNotEmpty()) }
           val except = items.filter { it.access == AppRule.Access.ALLOWED && it !in waitingItems }.map {
             when (it) {
               is Item.App -> label(it.pkg)
@@ -242,7 +245,6 @@ fun AppsEditor(
             subtitle = if (except.isEmpty()) stringResource(R.string.apps_all_no_except)
             else stringResource(R.string.apps_all_except, Format.list(LocalContext.current, except)),
             onClick = { picking = Pick(PickMode.BLOCK) },
-            enabled = !isPending(otherField),
             modifier = if (highlightReason == BlockReason.Kind.NOT_IN_ALLOWED_APPS) {
               Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
             } else {
@@ -301,7 +303,6 @@ fun AppsEditor(
           title = stringResource(R.string.screen_time_row),
           subtitle = if (total == null) stringResource(R.string.screen_time_none) else null,
           onClick = { screenSheet = true },
-          enabled = !isPending(screenField),
           below = if (total != null) ({ UsedLine(used = usage?.totalMs, limitMs = total * MINUTE_MS) }) else null,
           modifier = if (highlightReason == BlockReason.Kind.LIMIT_TOTAL_TIME) {
             Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
@@ -331,8 +332,9 @@ fun AppsEditor(
     when (item) {
       is Item.App -> LimitSheet(
         key = item.field,
-        initial = profile.appRules[item.pkg] ?: item.rule,
+        initial = profile.appRules[item.pkg]?.takeIf { it.access == AppRule.Access.LIMITED } ?: item.rule,
         title = label(item.pkg),
+        description = sharedLimitText(profile, item.pkg),
         lead = { AppIcon(item.pkg) },
         onSave = { onChange(profile.copy(appRules = profile.appRules + (item.pkg to it))) },
         onRemove = { onChange(profile.copy(appRules = profile.appRules - item.pkg)) },
@@ -340,7 +342,7 @@ fun AppsEditor(
       )
       is Item.Category -> LimitSheet(
         key = item.field,
-        initial = profile.categoryRules[item.category.id]?.rule ?: item.rule.rule,
+        initial = profile.categoryRules[item.category.id]?.rule?.takeIf { it.access == AppRule.Access.LIMITED } ?: item.rule.rule,
         title = stringResource(item.category.title()),
         lead = { CategoryIcon(item.category) },
         onSave = { r ->
@@ -349,8 +351,45 @@ fun AppsEditor(
         },
         onRemove = { onChange(profile.copy(categoryRules = profile.categoryRules - item.category.id)) },
         onDismiss = { editing = null },
+        onLimitApp = if (members[item.category].orEmpty().any { profile.sharesLimits(it.packageName) }) {
+          {
+            editing = null
+            limitingIn = item.category
+          }
+        } else {
+          null
+        },
       )
     }
+  }
+  limitingIn?.let { category ->
+    HaltSheet(
+      title = stringResource(R.string.limit_one_app),
+      subtitle = stringResource(R.string.limit_one_app_desc, stringResource(category.title())),
+      lead = { CategoryIcon(category) },
+      onDismiss = { limitingIn = null },
+      contentPadding = 0.dp,
+    ) {
+      Group {
+        members[category].orEmpty().filter { profile.sharesLimits(it.packageName) }.forEach { app ->
+          AppRow(app) {
+            limitingIn = null
+            limitingApp = app.packageName
+          }
+        }
+      }
+    }
+  }
+  limitingApp?.let { pkg ->
+    LimitSheet(
+      key = "own/$pkg",
+      initial = AppRule.limited(DEFAULT_MINUTES, null),
+      title = label(pkg),
+      description = sharedLimitText(profile, pkg),
+      lead = { AppIcon(pkg) },
+      onSave = { onChange(profile.copy(appRules = profile.appRules + (pkg to it))) },
+      onDismiss = { limitingApp = null },
+    )
   }
   picking?.let { (mode, focus) ->
     // A rule of the other kind can't be changed here: it shows, and its row edits it.
@@ -362,7 +401,13 @@ fun AppsEditor(
     val stillIn = if (waiting == null) emptyMap() else pickable.map { it.packageName }
       .filter { waiting.ruleFor(it).access == access && profile.ruleFor(it).access != access }
       .mapNotNull { pkg ->
-        val field = listOfNotNull(ruleField(profile.id, pkg), Categories.of(pkg)?.let { categoryField(profile.id, it) }, otherField)
+        val cat = Categories.of(pkg)
+        val field = listOfNotNull(
+          ruleField(profile.id, pkg),
+          cat?.let { FieldKeys.categoryApp(profile.id, it, pkg) },
+          cat?.let { categoryField(profile.id, it) },
+          otherField,
+        )
           .firstOrNull(isPending)
         field?.let { lockedFor(it) }?.let { pkg to it }
       }.toMap()
@@ -417,14 +462,35 @@ fun AppsEditor(
  * change waits is still in force: its row shows it, from [waiting], and "Changing to" the new one.
  */
 private fun items(profile: Profile, waiting: Profile?, isPending: (String) -> Boolean, label: (String) -> String): List<Item> {
+  // Unblocking all apps drops the exceptions with it: until then they are still in force.
+  val unblocksAll = waiting?.otherApps == AppAccess.BLOCKED && profile.otherApps == AppAccess.ALLOWED
+  fun stillExcepted(r: AppRule) = unblocksAll && r.access == AppRule.Access.ALLOWED
   val cats = profile.categoryRules + waiting?.categoryRules.orEmpty()
-    .filter { (c, _) -> isPending(categoryField(profile.id, c)) }
+    .filter { (c, r) -> ruleFields(categoryField(profile.id, c)).any(isPending) || waitingApps(profile, waiting, c, isPending).isNotEmpty() || stillExcepted(r.rule) }
   val apps = profile.appRules + waiting?.appRules.orEmpty()
-    .filter { (pkg, _) -> isPending(ruleField(profile.id, pkg)) }
+    .filter { (pkg, r) -> ruleFields(ruleField(profile.id, pkg)).any(isPending) || stillExcepted(r) }
   return cats.mapNotNull { (id, r) -> AppCategory.of(id)?.let { Item.Category(it, r, categoryField(profile.id, id)) } }
     .sortedBy { it.category.ordinal } +
     apps.map { (pkg, r) -> Item.App(pkg, r, ruleField(profile.id, pkg)) }.sortedBy { label(it.pkg).lowercase() }
 }
+
+/** The fields of the apps waiting to go in or out of a category's rule, or to stop using up its limits. */
+private fun waitingApps(profile: Profile, waiting: Profile?, category: String, isPending: (String) -> Boolean): List<String> =
+  ((profile.categoryRules[category]?.except.orEmpty() + waiting?.categoryRules?.get(category)?.except.orEmpty())
+    .map { FieldKeys.categoryApp(profile.id, category, it) } +
+    waiting?.categoryRules?.get(category)?.stillCounted.orEmpty().map { FieldKeys.categoryUse(profile.id, category, it) })
+    .filter(isPending)
+
+/** Whether [pkg] has no limit but the one it shares with its category. */
+private fun Profile.sharesLimits(pkg: String) = pkg !in appRules && categoryFor(pkg) != null && countsToward(pkg) != null
+
+/** For an app that also shares its category's limits. */
+@Composable
+private fun sharedLimitText(profile: Profile, pkg: String): String? =
+  profile.countsToward(pkg)?.let(AppCategory::of)?.let { stringResource(R.string.limit_shared_too, stringResource(it.title())) }
+
+/** A rule's own field and the ones of its limits, which wait on their own. */
+private fun ruleFields(field: String) = listOf(field) + LimitAmount.entries.map { FieldKeys.limit(field, it) }
 
 private fun ruleField(profileId: String, pkg: String) = FieldKeys.appRule(profileId, pkg)
 
@@ -445,19 +511,30 @@ private fun AlwaysAvailableRow(app: AppEntry) {
 }
 
 @Composable
+private fun AppRow(app: AppEntry, onClick: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 11.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    AppIcon(app.packageName, 42.dp)
+    Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+    Chevron()
+  }
+}
+
+@Composable
 private fun RuleRow(
   pkg: String,
   label: String,
   rule: AppRule,
   usage: ProfileUsage?,
-  enabled: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Row(
     modifier.fillMaxWidth()
-      .clickable(enabled = enabled, onClick = onClick)
-      .alpha(if (enabled) 1f else DISABLED)
+      .clickable(onClick = onClick)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -491,7 +568,6 @@ private fun CategoryRuleRow(
   item: Item.Category,
   members: List<AppEntry>,
   usage: ProfileUsage?,
-  enabled: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -501,8 +577,7 @@ private fun CategoryRuleRow(
   val rule = item.rule.rule
   Row(
     modifier.fillMaxWidth()
-      .clickable(enabled = enabled, onClick = onClick)
-      .alpha(if (enabled) 1f else DISABLED)
+      .clickable(onClick = onClick)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -521,13 +596,12 @@ private fun CategoryRuleRow(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (rule.access == AppRule.Access.LIMITED) {
-        // Only the apps that follow the category count toward its limits.
         val m = rule.minutes
         if (m != null) {
           UsedLine(used = usage?.let { it.msByCategory[id] ?: 0L }, limitMs = m * MINUTE_MS)
         }
         rule.opens?.let { o ->
-          val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (profile.categoryFor(pkg) == id) n else 0 }
+          val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (profile.countsToward(pkg) == id) n else 0 }
           Text(
             if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
             else pluralStringResource(R.plurals.limit_opens_value, o, o),
@@ -574,14 +648,12 @@ private fun IconRow(
   subtitle: String? = null,
   tone: IconTone = LocalHaltColors.current.icons.soft,
   onClick: (() -> Unit)? = null,
-  enabled: Boolean = true,
   below: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
 ) {
   Row(
     modifier.fillMaxWidth()
-      .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-      .alpha(if (enabled) 1f else DISABLED)
+      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -650,7 +722,8 @@ private fun LimitSteppers(rule: AppRule, onChange: (AppRule) -> Unit) {
 
 /**
  * A daily limit: for the apps and categories just picked, or one already limited (then with
- * Remove). Save keeps it; closing the sheet any other way drops the edit.
+ * Remove). Save keeps it; closing the sheet any other way drops the edit. [onLimitApp], for a
+ * category, goes on to limit one of its apps more.
  */
 @Composable
 private fun LimitSheet(
@@ -662,6 +735,7 @@ private fun LimitSheet(
   description: String? = null,
   lead: (@Composable () -> Unit)? = null,
   onRemove: (() -> Unit)? = null,
+  onLimitApp: (() -> Unit)? = null,
 ) {
   var rule by remember(key) { mutableStateOf(initial) }
   HaltSheet(
@@ -673,6 +747,9 @@ private fun LimitSheet(
     onConfirm = { if (rule != initial || onRemove == null) onSave(rule) },
   ) {
     LimitSteppers(rule) { rule = it }
+    if (onLimitApp != null) {
+      TextButton(onClick = onLimitApp, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.limit_one_app)) }
+    }
     if (onRemove != null) {
       TextButton(
         onClick = {

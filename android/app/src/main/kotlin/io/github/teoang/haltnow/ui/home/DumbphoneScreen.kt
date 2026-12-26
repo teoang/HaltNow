@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,7 +56,7 @@ import io.github.teoang.haltnow.core.DUMBPHONE_MIN_MINUTES
 import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneApp
 import io.github.teoang.haltnow.core.SetDumbphoneDnd
 import io.github.teoang.haltnow.core.SetDumbphoneDurations
 import io.github.teoang.haltnow.core.SetDumbphoneOption
@@ -68,7 +68,6 @@ import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.Chevron
-import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -182,21 +181,21 @@ fun DumbphoneScreen(
     }
 
     Column(contentMod) {
-      val appsPending = isPending(FieldKeys.DUMBPHONE_APPS)
       SectionHeader(stringResource(R.string.dumbphone_apps_section))
       Group {
         always.forEach { app -> AlwaysAvailableDumbphoneRow(app) }
         allowedEntries.forEach { app ->
           AllowedAppRow(
             app = app,
-            enabled = !appsPending,
             onClick = { picking = AllowPick(app.packageName) },
           )
         }
         AddRow(stringResource(R.string.edit), icon = Icons.Rounded.Edit) {
           if (apps.isNotEmpty()) picking = AllowPick()
         }
-        GroupStatus { status(FieldKeys.DUMBPHONE_APPS) }
+        GroupStatus {
+          state.pending.map { it.change.field }.filter { it.startsWith(FieldKeys.DUMBPHONE_APPS) }.forEach { key(it) { status(it) } }
+        }
       }
 
       SectionHeader(stringResource(R.string.dumbphone_durations_section))
@@ -274,10 +273,15 @@ fun DumbphoneScreen(
     }
 
     picking?.let { pick ->
+      // With the apps that wait: each keeps its own countdown unless it is changed again.
+      val chosen = remember(pick) {
+        state.pending.map { it.change }.filterIsInstance<SetDumbphoneApp>()
+          .fold(currentAllowed) { s, c -> if (c.allowed) s + c.packageName else s - c.packageName }
+      }
       AppPicker(
         mode = PickMode.ALLOW,
         apps = pickable,
-        initial = AppSelection(apps = currentAllowed.associateWith { true }),
+        initial = AppSelection(apps = chosen.associateWith { true }),
         categoryOf = Categories::of,
         members = members,
         locked = emptyMap(),
@@ -289,7 +293,10 @@ fun DumbphoneScreen(
           val next = pickable
             .filter { sel.isSelected(it.packageName, Categories::of) }
             .mapTo(LinkedHashSet()) { it.packageName }
-          if (next != currentAllowed) vm.submit(SetDumbphoneAllowedApps(next))
+          vm.submit(
+            (next - chosen).map { SetDumbphoneApp(it, true, currentAllowed) } +
+              (chosen - next).map { SetDumbphoneApp(it, false, currentAllowed) },
+          )
         },
         onDismiss = { picking = null },
       )
@@ -332,11 +339,10 @@ private fun AlwaysAvailableDumbphoneRow(app: AppEntry) {
 }
 
 @Composable
-private fun AllowedAppRow(app: AppEntry, enabled: Boolean, onClick: () -> Unit) {
+private fun AllowedAppRow(app: AppEntry, onClick: () -> Unit) {
   Row(
     Modifier.fillMaxWidth()
-      .clickable(enabled = enabled, onClick = onClick)
-      .alpha(if (enabled) 1f else DISABLED)
+      .clickable(onClick = onClick)
       .heightIn(min = 64.dp)
       .padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically,

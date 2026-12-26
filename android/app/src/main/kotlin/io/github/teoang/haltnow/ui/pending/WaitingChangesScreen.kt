@@ -60,12 +60,16 @@ import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAlwaysOn
 import io.github.teoang.haltnow.core.SetAppRule
+import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
+import io.github.teoang.haltnow.core.SetCategoryUse
+import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetDnd
 import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
+import io.github.teoang.haltnow.core.SetDumbphoneApp
 import io.github.teoang.haltnow.core.SetDumbphoneDnd
 import io.github.teoang.haltnow.core.SetDumbphoneDurations
 import io.github.teoang.haltnow.core.SetDumbphoneOption
@@ -77,6 +81,8 @@ import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetPlace
+import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
@@ -87,6 +93,7 @@ import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -123,6 +130,7 @@ private fun groupOf(change: Change): WaitingGroup = when {
   change.profileId != null -> WaitingGroup.Profile(change.profileId!!)
   change is SetQuickBlockEnd ||
     change is SetDumbphoneAllowedApps ||
+    change is SetDumbphoneApp ||
     change is SetDumbphoneDurations ||
     change is SetDumbphoneOption ||
     change is SetDumbphoneDnd ||
@@ -287,12 +295,16 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetDumbphoneOption -> LeadIcon(optionIcon(c.option), tone = dumbphoneTone)
     is SetDumbphoneDnd -> LeadIcon(Icons.Rounded.DoNotDisturbOn, tone = dumbphoneTone)
     is SetAppRule -> AppIcon(c.packageName, 42.dp)
-    is SetCategoryRule -> AppCategory.of(c.category)?.let { CategoryIcon(it) } ?: LeadIcon(Icons.Rounded.Apps, tone = tones.soft)
+    is SetCategoryApp -> AppIcon(c.packageName, 42.dp)
+    is SetCategoryUse -> AppIcon(c.packageName, 42.dp)
+    is SetDumbphoneApp -> AppIcon(c.packageName, 42.dp)
+    is SetCategoryRule -> CategoryLead(c.category)
+    is SetLimit -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
     is SetOtherApps -> LeadIcon(Icons.Rounded.Apps, tone = tones.soft)
     is SetScreenTime -> LeadIcon(Icons.Rounded.HourglassTop, tone = tones.other)
     is SetSite, is SetSiteMode -> LeadIcon(Icons.Rounded.Language, tone = tones.other)
-    is SetAlwaysOn, is SetDay, is SetWindows -> LeadIcon(Icons.Rounded.Schedule, tone = tones.soft)
-    is SetPlaces, is EditPlace -> LeadIcon(Icons.Rounded.Place, tone = tones.other)
+    is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> LeadIcon(Icons.Rounded.Schedule, tone = tones.soft)
+    is SetPlace, is SetPlaceMode, is SetPlaces, is EditPlace -> LeadIcon(Icons.Rounded.Place, tone = tones.other)
     is SetPause -> LeadIcon(Icons.Rounded.Pause, tone = tones.soft)
     is DeleteProfile -> LeadIcon(Icons.Rounded.Delete, tone = tones.danger)
     is SetEnabled -> {
@@ -317,6 +329,10 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     else -> LeadIcon(Icons.Rounded.Tune, tone = tones.soft)
   }
 }
+
+@Composable
+private fun CategoryLead(id: String?) =
+  id?.let { AppCategory.of(it) }?.let { CategoryIcon(it) } ?: LeadIcon(Icons.Rounded.Apps, tone = LocalHaltColors.current.icons.soft)
 
 private fun optionIcon(o: ProfileOption) = when (o) {
   ProfileOption.BLOCK_NEW_APPS -> Icons.Rounded.Download

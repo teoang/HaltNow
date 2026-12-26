@@ -160,7 +160,8 @@ data class TimeWindow(val startMinute: Int, val endMinute: Int)
  *
  * Apps: each app in [appRules] is blocked, limited or allowed; an app without a rule follows
  * its category's rule in [categoryRules], and every other app follows [otherApps]. The more
- * specific rule always wins. [screenTimeMinutes] caps the time in all apps together.
+ * specific rule always wins, but limits add up: an app limited on its own in a limited category
+ * has both ([Profile.countsToward]). [screenTimeMinutes] caps the time in all apps together.
  *
  * Days use ISO numbering (1 = Monday … 7 = Sunday).
  */
@@ -211,6 +212,19 @@ data class Profile(
 
   /** The rule for apps with no rule of their own and no category rule. */
   val otherRule: AppRule get() = if (otherApps == AppAccess.BLOCKED) AppRule.BLOCKED else AppRule.ALLOWED
+
+  /**
+   * The limited category whose shared limits [pkg] uses up, null when none. An app with limits of
+   * its own has both. One that is [CategoryRule.stillCounted] doesn't follow the limits any more.
+   */
+  fun countsToward(pkg: String): String? {
+    if (categoryRules.isEmpty()) return null
+    val cat = Categories.of(pkg) ?: return null
+    val c = categoryRules[cat]?.takeIf { it.rule.access == AppRule.Access.LIMITED } ?: return null
+    val own = appRules[pkg]
+    val follows = pkg !in c.except && (own == null || own.access == AppRule.Access.LIMITED)
+    return cat.takeIf { follows || pkg in c.stillCounted && ruleFor(pkg).access == AppRule.Access.BLOCKED }
+  }
 
   /** The category whose rule [pkg] follows, null when it has its own rule or none applies. */
   fun categoryFor(pkg: String): String? {
@@ -424,14 +438,15 @@ data class AppState(
    * Distinct shared places currently referenced by at least one profile (#24, #79). A place stays
    * here while any profile references it and disappears once no profile does.
    */
-  fun savedPlaces(): List<Place> = profiles.flatMap { it.places }.distinctBy { it.identity() }
+  fun savedPlaces(): List<Place> =
+    (profiles.flatMap { it.places } + pending.flatMap { (it.change as? SetPlaceMode)?.places.orEmpty() }).distinctBy { it.identity() }
 
   /**
    * Whether a new place fits within [MAX_PLACES], next to the ones in [draft], a profile being
    * edited. Places waiting for the Time Delay count too, or a queue of them could pass the limit.
    */
   fun canAddPlace(draft: Profile): Boolean {
-    val waiting = pending.flatMap { (it.change as? SetPlaces)?.places.orEmpty() }
+    val waiting = pending.mapNotNull { (it.change as? SetPlace)?.takeIf(SetPlace::on)?.place }
     return (savedPlaces() + waiting + draft.places).distinctBy { it.identity() }.size < MAX_PLACES
   }
 

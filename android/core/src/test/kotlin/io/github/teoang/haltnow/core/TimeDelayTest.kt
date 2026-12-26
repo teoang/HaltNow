@@ -105,17 +105,312 @@ class TimeDelayTest {
     assertEquals(now + 3600_000, s.pending.single { it.change is SetEnabled }.appliesAt)
   }
 
-  @Test fun `a new change on the same field cancels the waiting one`() {
-    var s = TimeDelay.submit(strict(work()), SetWindows("work", listOf(TimeWindow(10 * 60, 18 * 60))), now, newId()).state
+  /** What the editor does: the difference from what it shows, waiting changes included. */
+  private fun AppState.edit(at: Long = now, id: String = "work", f: (Profile) -> Profile): AppState {
+    val shown = TimeDelay.projectedProfile(this, id)!!
+    return TimeDelay.submitAll(this, ProfileDiff.changes(shown, f(shown), savedPlaces(), this), at, newId()).first
+  }
+  private fun AppState.waits(id: String = "work", f: (Profile) -> Profile) = edit(id = id, f = f).pending.isNotEmpty()
+  private val AppState.times get() = profile("work")!!.windows
+  private val AppState.placeNames get() = profile("work")!!.places.map { it.label }
+
+  private val hour = 3_600_000L
+  private val morning = TimeWindow(9 * 60, 12 * 60)
+  private val afternoon = TimeWindow(14 * 60, 18 * 60)
+  private val evening = TimeWindow(20 * 60, 21 * 60)
+
+  @Test fun `a time put back as it was cancels its waiting change`() {
+    val day = TimeWindow(9 * 60, 18 * 60)
+    val s = strict(work()).edit { it.copy(windows = listOf(TimeWindow(10 * 60, 18 * 60))) }
     assertEquals(1, s.pending.size)
-    // Back to 09:00: same value as applied, nothing waits any more.
-    s = TimeDelay.submit(s, SetWindows("work", listOf(TimeWindow(9 * 60, 18 * 60))), now + 5000, newId()).state
-    assertTrue(s.pending.isEmpty())
-    assertEquals(listOf(TimeWindow(9 * 60, 18 * 60)), s.profile("work")!!.windows)
+    val back = s.edit(now + 5000) { it.copy(windows = listOf(day)) }
+    assertTrue(back.pending.isEmpty())
+    assertEquals(listOf(day), back.times)
+  }
+
+  @Test fun `each time waits on its own, and one added meanwhile blocks at once`() {
+    val night = TimeWindow(23 * 60, 23 * 60 + 30)
+    val first = strict(work().copy(windows = listOf(morning, afternoon, evening))).edit { it.copy(windows = listOf(morning, evening)) }
+    val added = first.edit(now + 10_000) { it.copy(windows = it.windows + night) }
+    assertEquals(listOf(morning, afternoon, evening, night), added.times)
+    val second = added.edit(now + 60_000) { it.copy(windows = it.windows - evening) }
+    assertEquals(listOf(now + hour, now + 60_000 + hour), second.pending.map { it.appliesAt })
+    assertEquals(listOf(morning, evening, night), TimeDelay.applyDue(second, now + hour).times)
+    // Cancelling one leaves the other.
+    val cancelled = TimeDelay.cancel(second, second.pending.first().id)
+    assertEquals(listOf(morning, afternoon, night), TimeDelay.applyDue(cancelled, now + 2 * hour).times)
+  }
+
+  @Test fun `editing a time again replaces its own waiting change`() {
+    val later = TimeWindow(22 * 60, 23 * 60)
+    val latest = TimeWindow(21 * 60, 23 * 60)
+    val s = strict(work().copy(windows = listOf(morning, evening))).edit { it.copy(windows = listOf(morning, later)) }
+    assertEquals(listOf(morning, evening), s.times)
+    val again = s.edit(now + 60_000) { it.copy(windows = listOf(morning, latest)) }
+    assertEquals(SetWindow("work", evening, latest), again.pending.single().change)
+    assertEquals(now + 60_000 + hour, again.pending.single().appliesAt)
+    // Removed instead: still one change, that removes the time in force.
+    assertEquals(SetWindow("work", evening, null), again.edit(now + 70_000) { it.copy(windows = listOf(morning)) }.pending.single().change)
+    // The old one added back: nothing to wait for, both block.
+    val both = again.edit(now + 80_000) { it.copy(windows = it.windows + evening) }
+    assertTrue(both.pending.isEmpty())
+    assertEquals(setOf(morning, evening, latest), both.times.toSet())
+  }
+
+  @Test fun `each place waits on its own, and one added meanwhile blocks at once`() {
+    val office = Place("Office", 45.0, 9.0, 150)
+    val gym = Place("Gym", 45.2, 9.2, 100)
+    val home = Place("Home", 45.4, 9.4, 100)
+    var s = strict(work().copy(places = listOf(office, gym))).edit { it.copy(places = listOf(office)) }
+    s = s.edit(now + 10_000) { it.copy(places = it.places + home) }
+    assertEquals(listOf("Office", "Gym", "Home"), s.placeNames)
+    assertEquals(now + hour, s.pending.single().appliesAt)
+    assertEquals(listOf("Office", "Home"), TimeDelay.applyDue(s, now + hour).placeNames)
+  }
+
+  @Test fun `a new place mode blocks everywhere until the delay is over`() {
+    val office = Place("Office", 45.0, 9.0, 150)
+    val gym = Place("Gym", 45.2, 9.2, 100)
+    for ((from, to) in listOf(PlaceMode.entries, PlaceMode.entries.reversed())) {
+      val s = strict(work().copy(places = listOf(office), placeMode = from)).edit { it.copy(placeMode = to) }
+      assertEquals(emptyList<String>(), s.placeNames)
+      val done = TimeDelay.applyDue(s, now + hour).profile("work")!!
+      assertEquals(listOf(office) to to, done.places to done.placeMode)
+      // The place still belongs to the profile: renamed and moved with the others.
+      assertEquals(listOf(office), s.savedPlaces())
+      val renamed = TimeDelay.applyDue(RenamePlace(office.identity(), "Desk").apply(s), now + hour)
+      assertEquals(listOf("Desk"), renamed.placeNames)
+      // One added meanwhile where it must block is blocked all along; where it must not, it waits.
+      val added = s.edit(now + 60_000) { it.copy(places = it.places + gym) }
+      assertEquals(emptyList<String>(), added.placeNames)
+      val names = TimeDelay.applyDue(added, now + hour).placeNames
+      assertEquals(if (to == PlaceMode.BLOCK_HERE) listOf("Office", "Gym") else listOf("Office"), names)
+      assertEquals(listOf("Office", "Gym"), TimeDelay.applyDue(added, now + 2 * hour).placeNames)
+      // Changed back: what it showed is what it gets, after a new delay.
+      val back = s.edit(now + 60_000) { it.copy(placeMode = from) }
+      assertEquals(emptyList<String>(), TimeDelay.applyDue(back, now + hour).placeNames)
+      assertEquals(strict(work().copy(places = listOf(office), placeMode = from)).profiles, TimeDelay.applyDue(back, now + 2 * hour).profiles)
+    }
+  }
+
+  @Test fun `turning the website list around blocks every website until the delay is over`() {
+    fun AppState.blocks(site: String) = BlockEngine.decideSite(this, site, Conditions(now, ROME)) != null
+    fun AppState.blocked() = listOf("youtube.com", "reddit.com", "x.com").filter { blocks(it) }
+    val all = listOf("youtube.com", "reddit.com", "x.com")
+    fun start(mode: BlockMode) = strict(work().copy(alwaysOn = true, siteMode = mode, sites = setOf("youtube.com")))
+    val except = start(BlockMode.ONLY_THESE).edit { it.copy(siteMode = BlockMode.ALL_EXCEPT) }
+    assertEquals(all, except.blocked())
+    assertEquals(SetSite("work", "youtube.com", true), except.pending.single().change)
+    assertEquals(all - "youtube.com", TimeDelay.applyDue(except, now + hour).blocked())
+    // Allowed meanwhile: it was blocked, so it waits its own delay.
+    val allowed = except.edit(now + 60_000) { it.copy(sites = it.sites + "x.com") }
+    assertEquals(listOf("reddit.com", "x.com"), TimeDelay.applyDue(allowed, now + hour).blocked())
+    assertEquals(listOf("reddit.com"), TimeDelay.applyDue(allowed, now + 2 * hour).blocked())
+
+    val only = start(BlockMode.ALL_EXCEPT).edit { it.copy(siteMode = BlockMode.ONLY_THESE) }
+    assertEquals(all, only.blocked())
+    assertEquals(listOf("youtube.com"), TimeDelay.applyDue(only, now + hour).blocked())
+    // Blocked meanwhile: it stays blocked, without a gap.
+    val more = only.edit(now + 60_000) { it.copy(sites = it.sites + "x.com") }
+    assertEquals(1, more.pending.size)
+    assertEquals(all, more.blocked())
+    assertEquals(listOf("youtube.com", "x.com"), TimeDelay.applyDue(more, now + hour).blocked())
+    // Taken off the list meanwhile: blocked until its own delay is over.
+    val less = more.edit(now + 120_000) { it.copy(sites = it.sites - "youtube.com") }
+    assertEquals(listOf("youtube.com", "x.com"), TimeDelay.applyDue(less, now + hour).blocked())
+    assertEquals(listOf("x.com"), TimeDelay.applyDue(less, now + 2 * hour).blocked())
+    assertEquals(less, StateCodec.decode(StateCodec.encode(less)))
+  }
+
+  @Test fun `blocking everything again blocks the exceptions too, unless they are kept`() {
+    val p = work().copy(
+      otherApps = AppAccess.BLOCKED,
+      appRules = mapOf("maps" to AppRule.ALLOWED),
+      categoryRules = mapOf(social to CategoryRule(AppRule.ALLOWED)),
+    )
+    val waiting = strict(p).edit { it.copy(otherApps = AppAccess.ALLOWED, appRules = emptyMap(), categoryRules = emptyMap()) }
+    val again = waiting.edit(now + 60_000) { it.copy(otherApps = AppAccess.BLOCKED) }
+    assertTrue(again.pending.isEmpty())
+    assertEquals(emptyMap<String, Any>(), again.profile("work")!!.run { appRules + categoryRules })
+    val kept = waiting.edit(now + 60_000) { it.copy(otherApps = AppAccess.BLOCKED, appRules = p.appRules) }
+    assertEquals(p.appRules, kept.profile("work")!!.appRules)
+    assertEquals(strict(p).profiles, TimeDelay.cancelAll(waiting).profiles)
+  }
+
+  private val ig = "com.instagram.android"
+  private val tiktok = "com.zhiliaoapp.musically"
+  private fun withSocial(block: () -> Unit) {
+    Categories.byPackage = mapOf(ig to social, tiktok to social)
+    try { block() } finally { Categories.byPackage = emptyMap() }
+  }
+  private fun AppState.blocks(pkg: String, minutes: Map<String, Int>): Boolean {
+    val p = profile("work")!!
+    val ms = minutes.mapValues { it.value * MINUTE_MS }
+    val shared = ms.entries.sumOf { (k, v) -> if (p.countsToward(k) == social) v else 0L }
+    val usage = ProfileUsage("2026-12-09", ms, msByCategory = mapOf(social to shared))
+    return BlockEngine.decideApp(this, pkg, Conditions(now, ROME, UsageLedger(mapOf("work" to usage))), emptySet()) != null
+  }
+
+  @Test fun `an app blocked out of a limited category gives its time back only after the delay`() = withSocial {
+    val used = mapOf(ig to 40, tiktok to 20)
+    val limited = work().copy(alwaysOn = true, appRules = emptyMap(), categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null))))
+    val ways = listOf<Pair<Profile, (Profile) -> Profile>>(
+      limited.copy(otherApps = AppAccess.BLOCKED) to { it.copy(categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null), setOf(ig)))) },
+      limited to { it.copy(appRules = mapOf(ig to AppRule.BLOCKED)) },
+    )
+    for ((start, edit) in ways) {
+      assertTrue(strict(start).blocks(tiktok, used))
+      val out = strict(start).edit(f = edit)
+      assertTrue(out.blocks(ig, emptyMap()))
+      assertTrue(out.blocks(tiktok, used))
+      assertFalse("The old count, not a block", out.blocks(tiktok, mapOf(ig to 10, tiktok to 20)))
+      assertEquals(SetCategoryUse("work", social, ig, counted = false), out.pending.single().change)
+      assertEquals(out, StateCodec.decode(StateCodec.encode(out)))
+      val done = TimeDelay.applyDue(out, now + hour)
+      assertFalse(done.blocks(tiktok, used))
+      assertTrue(done.blocks(ig, emptyMap()))
+    }
+  }
+
+  @Test fun `an app limited on its own in a limited category has both limits`() = withSocial {
+    val p = work().copy(
+      alwaysOn = true,
+      appRules = mapOf(ig to AppRule.limited(15, null)),
+      categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null))),
+    )
+    val s = strict(p)
+    assertTrue(s.blocks(ig, mapOf(ig to 15)))
+    assertFalse(s.blocks(tiktok, mapOf(ig to 15, tiktok to 44)))
+    assertTrue(s.blocks(tiktok, mapOf(ig to 15, tiktok to 45)))
+    assertTrue(s.blocks(ig, mapOf(ig to 5, tiktok to 55)))
+    // Either limit going waits, also where the app would be blocked without it.
+    assertEquals(1, s.edit { it.copy(appRules = emptyMap()) }.pending.size)
+    val blocksOthers = strict(p.copy(otherApps = AppAccess.BLOCKED))
+    assertEquals(1, blocksOthers.edit { it.copy(categoryRules = emptyMap()) }.pending.size)
+  }
+
+  @Test fun `waiting lists saved by older versions become one change for each time and place`() {
+    val office = Place("Office", 45.0, 9.0, 150)
+    val gym = Place("Gym", 45.2, 9.2, 100)
+    val old = strict(work().copy(windows = listOf(morning, afternoon), places = listOf(office, gym))).copy(
+      pending = listOf(
+        PendingChange("t", SetWindows("work", listOf(morning, evening)), now, now + hour),
+        PendingChange("p", SetPlaces("work", listOf(office), PlaceMode.BLOCK_EVERYWHERE_BUT_HERE), now, now + 2 * hour),
+      ),
+    )
+    val read = StateCodec.decode(StateCodec.encode(old))
+    assertEquals(
+      listOf(SetWindow("work", afternoon, evening), SetPlaceMode("work", PlaceMode.BLOCK_EVERYWHERE_BUT_HERE, listOf(office))),
+      read.pending.map { it.change },
+    )
+    assertEquals(2, read.pending.map { it.id }.toSet().size)
+    assertEquals(TimeDelay.applyDue(old, now + 2 * hour).profiles, TimeDelay.applyDue(read, now + 2 * hour).profiles)
+  }
+
+  private val social = "social"
+  private fun blockedBut(vararg out: String) = mapOf(social to CategoryRule(AppRule.BLOCKED, out.toSet()))
+  private val AppState.out get() = profile("work")!!.categoryRules.getValue(social).except
+
+  @Test fun `each app taken out of a category waits on its own, and one put back blocks at once`() {
+    val start = strict(work().copy(categoryRules = blockedBut("chat")))
+    val first = start.edit { it.copy(categoryRules = blockedBut("chat", "a")) }
+    val second = first.edit(now + 60_000) { it.copy(categoryRules = blockedBut("a", "b")) }
+    assertEquals(emptySet<String>(), second.out)
+    assertEquals(listOf(now + hour, now + 60_000 + hour), second.pending.map { it.appliesAt })
+    assertEquals(setOf("a"), TimeDelay.applyDue(second, now + hour).out)
+    // Its limit changing meanwhile doesn't bring back the apps as they were.
+    val limits = strict(work().copy(categoryRules = mapOf(social to CategoryRule(AppRule.limited(30, null), setOf("chat")))))
+      .edit { it.copy(categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null), setOf("chat")))) }
+      .edit(now + 60_000) { it.copy(categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null)))) }
+    assertEquals(CategoryRule(AppRule.limited(30, null)), limits.profile("work")!!.categoryRules[social])
+    assertEquals(CategoryRule(AppRule.limited(60, null)), TimeDelay.applyDue(limits, now + hour).profile("work")!!.categoryRules[social])
+  }
+
+  /** The same for an app's limits and a category's. */
+  private fun eachLimit(check: (set: (Profile, AppRule?) -> Profile, get: (AppState) -> AppRule) -> Unit) {
+    check({ p, r -> p.copy(appRules = r?.let { mapOf("x" to it) }.orEmpty()) }, { it.profile("work")!!.appRules.getValue("x") })
+    check(
+      { p, r -> p.copy(categoryRules = r?.let { mapOf(social to CategoryRule(it, setOf("chat"))) }.orEmpty()) },
+      { it.profile("work")!!.categoryRules.getValue(social).rule },
+    )
+  }
+
+  @Test fun `the time and the opens of a limit wait on their own, and a lower one applies at once`() = eachLimit { set, get ->
+    fun AppState.limit(at: Long, minutes: Int?, opens: Int?) = edit(at) { set(it, AppRule.limited(minutes, opens)) }
+    val time = strict(set(work(), AppRule.limited(30, 5))).limit(now, 60, 5)
+    val both = time.limit(now + 60_000, 60, 10)
+    assertEquals(AppRule.limited(30, 5), get(both))
+    assertEquals(listOf(now + hour, now + 60_000 + hour), both.pending.map { it.appliesAt })
+    assertEquals(AppRule.limited(60, 5), get(TimeDelay.applyDue(both, now + hour)))
+    assertEquals(AppRule.limited(30, 10), get(TimeDelay.applyDue(TimeDelay.cancel(both, both.pending.first().id), now + 2 * hour)))
+    // Lowered: at once, and the other keeps waiting.
+    val lower = both.limit(now + 90_000, 60, 3)
+    assertEquals(AppRule.limited(30, 3), get(lower))
+    assertEquals(now + hour, lower.pending.single().appliesAt)
+    // One given up for the other: the new one applies at once.
+    val swapped = strict(set(work(), AppRule.limited(30, null))).limit(now, null, 5)
+    assertEquals(AppRule.limited(30, 5), get(swapped))
+    assertEquals(AppRule.limited(null, 5), get(TimeDelay.applyDue(swapped, now + hour)))
+    assertEquals(swapped, StateCodec.decode(StateCodec.encode(swapped)))
+  }
+
+  @Test fun `blocking a limited app or category drops its waiting limits, and a new limit its waiting removal`() = eachLimit { set, get ->
+    val start = strict(set(work(), AppRule.limited(30, 5)))
+    val raised = start.edit { set(it, AppRule.limited(60, 10)) }
+    assertEquals(2, raised.pending.size)
+    val blocked = raised.edit(now + 60_000) { set(it, AppRule.BLOCKED) }
+    assertEquals(AppRule.BLOCKED, get(blocked))
+    assertTrue(blocked.pending.isEmpty())
+    val removed = start.edit { set(it, null) }
+    assertEquals(1, removed.pending.size)
+    val kept = removed.edit(now + 60_000) { set(it, AppRule.limited(60, 3)) }
+    assertEquals(AppRule.limited(30, 3), get(kept))
+    assertEquals(AppRule.limited(60, 3), get(TimeDelay.applyDue(kept, now + 2 * hour)))
+    // The same limits as before: nothing waits any more.
+    assertTrue(removed.edit(now + 60_000) { set(it, AppRule.limited(30, 5)) }.pending.isEmpty())
+  }
+
+  @Test fun `a waiting limit saved by an older version becomes one change for each amount`() {
+    val old = strict(work().copy(appRules = mapOf("x" to AppRule.limited(30, 5)))).copy(
+      pending = listOf(PendingChange("l", SetAppRule("work", "x", AppRule.limited(60, 10)), now, now + hour)),
+    )
+    val read = StateCodec.decode(StateCodec.encode(old))
+    assertEquals(
+      listOf(SetLimit("work", LimitAmount.MINUTES, 60, "x"), SetLimit("work", LimitAmount.OPENS, 10, "x")),
+      read.pending.map { it.change },
+    )
+    assertEquals(TimeDelay.applyDue(old, now + hour).profiles, TimeDelay.applyDue(read, now + hour).profiles)
+  }
+
+  @Test fun `an app allowed before and after all apps are blocked or unblocked is never blocked`() {
+    val only = work().copy(appRules = mapOf("x" to AppRule.BLOCKED), otherApps = AppAccess.ALLOWED)
+    val allBut = work().copy(
+      appRules = mapOf("y" to AppRule.ALLOWED),
+      categoryRules = mapOf(social to CategoryRule(AppRule.ALLOWED)),
+      otherApps = AppAccess.BLOCKED,
+    )
+    fun swap(from: Profile, to: Profile) = strict(from).edit { from.copy(appRules = to.appRules, categoryRules = to.categoryRules, otherApps = to.otherApps) }
+    val blocking = swap(only, allBut)
+    assertEquals(AppRule.ALLOWED, blocking.profile("work")!!.ruleFor("y"))
+    assertEquals(AppRule.ALLOWED, blocking.profile("work")!!.categoryRules[social]?.rule)
+    assertEquals(AppRule.BLOCKED, blocking.profile("work")!!.ruleFor("z"))
+    val unblocking = swap(allBut, only)
+    assertEquals(AppRule.ALLOWED, unblocking.profile("work")!!.ruleFor("y"))
+    assertEquals(AppRule.BLOCKED, unblocking.profile("work")!!.ruleFor("z"))
+    assertEquals(only, TimeDelay.applyDue(unblocking, now + hour).profile("work"))
+  }
+
+  @Test fun `changing a waiting delay again replaces it and waits from the start`() {
+    val first = TimeDelay.submit(strict(work(), delaySeconds = 1800), SetDelay(60), now, newId()).state
+    val second = TimeDelay.submit(first, SetDelay(120), now + 60_000, newId()).state
+    assertEquals(SetDelay(120), second.pending.single().change)
+    assertEquals(now + 60_000 + 1800_000, second.pending.single().appliesAt)
+    // Back to the delay in force: nothing waits any more.
+    assertTrue(TimeDelay.submit(second, SetDelay(1800), now + 90_000, newId()).state.pending.isEmpty())
   }
 
   @Test fun `times wait only when some blocked minute is no longer covered`() {
-    fun waits(st: AppState, vararg w: TimeWindow) = TimeDelay.submit(st, SetWindows(st.profiles[0].id, w.toList()), now, newId()).queued != null
+    fun waits(st: AppState, vararg w: TimeWindow) = st.waits { it.copy(windows = w.toList()) }
     val work = strict(work())
     // Bug: 09:00-18:00 to 18:30-18:00 is longer, but leaves Monday morning uncovered.
     assertTrue(waits(work, TimeWindow(18 * 60 + 30, 18 * 60)))
@@ -162,11 +457,11 @@ class TimeDelayTest {
 
   @Test fun `shortening hours waits, extending them is immediate (crossing midnight)`() {
     // Night 23:00-07:00
-    fun set(start: Int, end: Int) = SetWindows("night", listOf(TimeWindow(start, end)))
-    assertNull(TimeDelay.submit(strict(night()), set(22 * 60, 7 * 60), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(strict(night()), set(0, 7 * 60), now, newId()).queued)
-    assertNull(TimeDelay.submit(strict(night()), set(23 * 60, 8 * 60), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(strict(night()), set(23 * 60, 6 * 60), now, newId()).queued)
+    fun waits(start: Int, end: Int) = strict(night()).waits("night") { it.copy(windows = listOf(TimeWindow(start, end))) }
+    assertFalse(waits(22 * 60, 7 * 60))
+    assertTrue(waits(0, 7 * 60))
+    assertFalse(waits(23 * 60, 8 * 60))
+    assertTrue(waits(23 * 60, 6 * 60))
   }
 
   @Test fun `removing a day waits, adding one is immediate`() {
@@ -207,24 +502,24 @@ class TimeDelayTest {
 
   @Test fun `place - adding one waits, removing is immediate, radius depends on mode`() {
     val here = Place("Office", 45.0, 9.0, 150)
-    assertNotNull(TimeDelay.submit(strict(work()), SetPlaces("work", listOf(here)), now, newId()).queued)
+    assertTrue(strict(work()).waits { it.copy(places = listOf(here)) })
     val s = strict(work().copy(places = listOf(here)))
-    assertNull(TimeDelay.submit(s, SetPlaces("work", emptyList()), now, newId()).queued)
-    assertNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(radiusMeters = 300))), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(radiusMeters = 50))), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(latitude = 45.1))), now, newId()).queued)
-    assertNull(TimeDelay.submit(s, SetPlaces("work", listOf(here.copy(label = "Work"))), now, newId()).queued)
+    assertFalse(s.waits { it.copy(places = emptyList()) })
+    assertFalse(s.waits { it.copy(places = listOf(here.copy(radiusMeters = 300))) })
+    assertTrue(s.waits { it.copy(places = listOf(here.copy(radiusMeters = 50))) })
+    assertTrue(s.waits { it.copy(places = listOf(here.copy(latitude = 45.1))) })
+    assertFalse(s.waits { it.copy(places = listOf(here.copy(label = "Work"))) })
   }
 
   @Test fun `places - with block here, adding a place is immediate and removing one waits`() {
     val office = Place("Office", 45.0, 9.0, 150)
     val gym = Place("Gym", 45.2, 9.2, 100)
     val s = strict(work().copy(places = listOf(office)))
-    assertNull(TimeDelay.submit(s, SetPlaces("work", listOf(office, gym)), now, newId()).queued)
+    assertFalse(s.waits { it.copy(places = listOf(office, gym)) })
     val both = strict(work().copy(places = listOf(office, gym)))
-    assertNotNull(TimeDelay.submit(both, SetPlaces("work", listOf(office)), now, newId()).queued)
-    assertNull(TimeDelay.submit(both, SetPlaces("work", listOf(gym, office)), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(both, SetPlaces("work", listOf(office, gym), PlaceMode.BLOCK_EVERYWHERE_BUT_HERE), now, newId()).queued)
+    assertTrue(both.waits { it.copy(places = listOf(office)) })
+    assertFalse(both.waits { it.copy(places = listOf(gym, office)) })
+    assertTrue(both.waits { it.copy(placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE) })
   }
 
   @Test fun `places - with everywhere but here, adding a place waits and removing one is immediate`() {
@@ -232,11 +527,11 @@ class TimeDelayTest {
     val parents = Place("Parents", 45.2, 9.2, 100)
     val but = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE
     val s = strict(work().copy(places = listOf(home), placeMode = but))
-    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(home, parents), but), now, newId()).queued)
-    assertNotNull(TimeDelay.submit(s, SetPlaces("work", listOf(home.copy(radiusMeters = 300)), but), now, newId()).queued)
+    assertTrue(s.waits { it.copy(places = listOf(home, parents)) })
+    assertTrue(s.waits { it.copy(places = listOf(home.copy(radiusMeters = 300))) })
     val both = strict(work().copy(places = listOf(home, parents), placeMode = but))
-    assertNull(TimeDelay.submit(both, SetPlaces("work", listOf(parents), but), now, newId()).queued)
-    assertNull(TimeDelay.submit(both, SetPlaces("work", emptyList(), but), now, newId()).queued)
+    assertFalse(both.waits { it.copy(places = listOf(parents)) })
+    assertFalse(both.waits { it.copy(places = emptyList()) })
   }
 
   @Test fun `options - turning one off waits`() {
@@ -246,7 +541,7 @@ class TimeDelayTest {
   }
 
   @Test fun `deleting an enabled profile waits, and its waiting changes go with it`() {
-    var s = TimeDelay.submit(strict(work()), SetWindows("work", listOf(TimeWindow(10 * 60, 18 * 60))), now, newId()).state
+    var s = TimeDelay.submit(strict(work()), SetWindow("work", TimeWindow(9 * 60, 18 * 60), TimeWindow(10 * 60, 18 * 60)), now, newId()).state
     s = TimeDelay.submit(s, DeleteProfile("work"), now, newId()).state
     assertEquals(2, s.pending.size)
     s = TimeDelay.applyDue(s, now + 3600_000)
@@ -325,7 +620,7 @@ class TimeDelayTest {
   }
 
   @Test fun `preview splits immediate and waiting changes`() {
-    val changes = listOf(SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), SetWindows("work", listOf(TimeWindow(10 * 60, 18 * 60))))
+    val changes = listOf(SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), SetWindow("work", TimeWindow(9 * 60, 18 * 60), TimeWindow(10 * 60, 18 * 60)))
     val (immediate, queued) = TimeDelay.preview(strict(work()), changes, now)
     assertEquals(listOf(changes[0]), immediate)
     assertEquals(changes[1], queued.single().change)

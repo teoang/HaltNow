@@ -41,6 +41,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -223,7 +224,7 @@ fun SitesEditor(
     // Removed, but still in force while the removal waits: its status and Cancel stay visible.
     itemsIndexed(removed, key = { _, it -> "waiting/$it" }) { i, site ->
       Column(Modifier.groupCard(current.size + i, total)) {
-        SiteRow(site, enabled = false)
+        SiteRow(site)
         Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) { status(FieldKeys.site(profile.id, site)) }
       }
     }
@@ -239,7 +240,6 @@ fun SitesEditor(
             if (profile.siteMode != mode) tick()
             onChange(profile.copy(siteMode = mode))
           },
-          enabled = !isPending(FieldKeys.siteMode(profile.id)),
         )
         status(FieldKeys.siteMode(profile.id))
         Text(
@@ -267,17 +267,17 @@ fun SitesEditor(
 }
 
 @Composable
-private fun SiteRow(site: String, enabled: Boolean = true, trailing: @Composable () -> Unit = {}) {
+private fun SiteRow(site: String, trailing: @Composable () -> Unit = {}) {
   Row(
     Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    LeadIcon(Icons.Rounded.Language, enabled = enabled, tone = LocalHaltColors.current.icons.other)
+    LeadIcon(Icons.Rounded.Language, tone = LocalHaltColors.current.icons.other)
     Text(
       site,
       style = MaterialTheme.typography.titleMedium,
-      color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED),
+      color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.weight(1f),
     )
     trailing()
@@ -291,18 +291,17 @@ fun WhenEditor(
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
-  isPending: (field: String) -> Boolean = { false },
+  waiting: List<String> = emptyList(),
 ) {
   val context = LocalContext.current
-  // Like every waiting change: its controls are grayed until it applies or is canceled.
+  // While a change waits only its switch or button is locked. Times stay open: each one waits on
+  // its own, and editing it again replaces its change.
   val alwaysField = FieldKeys.alwaysOn(profile.id)
-  val windowsField = FieldKeys.windows(profile.id)
-  val alwaysLocked = isPending(alwaysField)
-  val windowsLocked = isPending(windowsField)
   val dayNames = stringArrayResource(R.array.days_short)
   val weekDays = remember(LocalConfiguration.current) { Format.weekDays() }
-  // The window being edited, and true for its start, false for its end.
-  var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
+  // The time being added (null index) or edited, and whether its start is chosen. Saved only with
+  // both: half an edit could block at once, and correcting it would wait for the Time Delay.
+  var picking by remember { mutableStateOf<TimePick?>(null) }
   val tick = segmentTick()
   Column(modifier) {
     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -314,7 +313,7 @@ fun WhenEditor(
           if (profile.alwaysOn != always) tick()
           onChange(profile.copy(alwaysOn = always))
         },
-        enabled = !alwaysLocked,
+        enabled = alwaysField !in waiting,
       )
       status(alwaysField)
     }
@@ -323,7 +322,7 @@ fun WhenEditor(
       // The bar of the profile cards, tall enough to tap.
       Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         weekDays.forEachIndexed { i, d ->
-          DayToggle(dayNames[d - 1], d in profile.days, !isPending(FieldKeys.day(profile.id, d)), DayShapes[i], Modifier.weight(1f)) {
+          DayToggle(dayNames[d - 1], d in profile.days, FieldKeys.day(profile.id, d) !in waiting, DayShapes[i], Modifier.weight(1f)) {
             onChange(profile.copy(days = if (d in profile.days) profile.days - d else profile.days + d))
           }
         }
@@ -334,16 +333,15 @@ fun WhenEditor(
         profile.windows.forEachIndexed { i, w ->
           Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-              TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), !windowsLocked, Modifier.weight(1f)) {
-                picking = i to true
+              TimeButton(stringResource(R.string.field_start), Format.minuteOfDay(context, w.startMinute), Modifier.weight(1f)) {
+                picking = TimePick(i, w)
               }
-              TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), !windowsLocked, Modifier.weight(1f)) {
-                picking = i to false
+              TimeButton(stringResource(R.string.field_end), Format.minuteOfDay(context, w.endMinute), Modifier.weight(1f)) {
+                picking = TimePick(i, w)
               }
               if (profile.windows.size > 1) {
                 IconButton(
                   onClick = { onChange(profile.copy(windows = profile.windows.filterIndexed { j, _ -> j != i })) },
-                  enabled = !windowsLocked,
                   modifier = Modifier.width(40.dp),
                 ) {
                   Icon(Icons.Rounded.Close, stringResource(R.string.remove))
@@ -360,33 +358,43 @@ fun WhenEditor(
             }
           }
         }
-        AddRow(stringResource(R.string.when_add_time), enabled = !windowsLocked) {
-          // The new time starts an hour after the last one ends, or falls back to the default window.
+        AddRow(stringResource(R.string.when_add_time)) {
+          // It proposes an hour after the last one ends, or the default window.
           val next = profile.windows.lastOrNull()?.let { last ->
             val start = (last.endMinute + 60) % MINUTES_PER_DAY
             TimeWindow(start, (start + 60) % MINUTES_PER_DAY)
           } ?: TimeWindow(9 * 60, 18 * 60)
-          onChange(profile.copy(windows = profile.windows + next))
+          picking = TimePick(null, next)
         }
-        GroupStatus { status(windowsField) }
+        // Together at the end: a time waiting to be removed has no row any more.
+        GroupStatus { waiting.filter { it.startsWith(FieldKeys.windows(profile.id)) }.forEach { key(it) { status(it) } } }
       }
     }
   }
-  picking?.let { (index, start) ->
-    val w = profile.windows.getOrNull(index) ?: return@let
-    TimeDialog(
-      initial = if (start) w.startMinute else w.endMinute,
-      title = stringResource(if (start) R.string.field_start else R.string.field_end),
-      confirm = stringResource(R.string.save),
-      onDismiss = { picking = null },
-      onPicked = { m ->
-        val edited = if (start) w.copy(startMinute = m) else w.copy(endMinute = m)
-        onChange(profile.copy(windows = profile.windows.mapIndexed { j, old -> if (j == index) edited else old }))
-        picking = null
-      },
-    )
+  picking?.let { (index, w, hasStart) ->
+    key(hasStart) {
+      TimeDialog(
+        initial = if (hasStart) w.endMinute else w.startMinute,
+        title = stringResource(if (hasStart) R.string.field_end else R.string.field_start),
+        confirm = stringResource(if (hasStart) R.string.save else R.string.next),
+        onDismiss = { picking = null },
+        onPicked = { m ->
+          if (hasStart) {
+            val new = w.copy(endMinute = m)
+            val windows = if (index == null) profile.windows + new else profile.windows.mapIndexed { i, old -> if (i == index) new else old }
+            onChange(profile.copy(windows = windows.distinct()))
+            picking = null
+          } else {
+            // A new one ends an hour later until its end is chosen.
+            picking = TimePick(index, TimeWindow(m, if (index == null) (m + 60) % MINUTES_PER_DAY else w.endMinute), hasStart = true)
+          }
+        },
+      )
+    }
   }
 }
+
+private data class TimePick(val index: Int?, val window: TimeWindow, val hasStart: Boolean = false)
 
 private val DayHeight = 48.dp
 private val DayShapes = weekShapes(DayHeight)
@@ -411,14 +419,13 @@ private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, shape:
 }
 
 @Composable
-private fun TimeButton(label: String, value: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TimeButton(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
-    enabled = enabled,
     shape = MaterialTheme.shapes.medium,
     color = LocalHaltColors.current.field,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    modifier = modifier.alpha(if (enabled) 1f else DISABLED),
+    modifier = modifier,
   ) {
     Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

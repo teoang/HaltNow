@@ -44,11 +44,13 @@ object Categories {
 /**
  * A category's rule in a profile: every app of the category follows [rule], apps installed later
  * too, except the apps in [except] and the apps with a rule of their own (the more specific rule
- * always wins).
+ * always wins; an app with limits of its own has the category's too).
  */
 @Serializable
 data class CategoryRule(
   val rule: AppRule,
   /** Apps of the category that don't follow it: they follow the rule for other apps. */
   val except: Set<String> = emptySet(),
+  /** Apps blocked instead of limited with the others, whose use still takes from the limits while that waits to end. */
+  val stillCounted: Set<String> = emptySet(),
 )

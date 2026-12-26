@@ -66,6 +66,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -75,7 +76,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -119,7 +119,6 @@ import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.PermissionIntents
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.BigButton
-import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.FieldShape
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
@@ -162,7 +161,8 @@ private data class Picking(val index: Int?)
 /**
  * A profile's places (#24): where it blocks, or everywhere except where. Places can be added
  * from the ones saved in any profile ([saved]) or picked on the map, and removed one by one.
- * Without [canAddNew] only the saved ones can be added.
+ * Without [canAddNew] only the saved ones can be added. [waiting] are the fields of the profile
+ * with a change waiting: each place and the mode have their own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,16 +173,12 @@ fun PlacesEditor(
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
   hasLocationAccess: (Context) -> LocationAccess = PermissionCheck::location,
-  isPending: (field: String) -> Boolean = { false },
   lessPreciseLocation: Boolean = false,
   canAddNew: Boolean = true,
+  waiting: List<String> = emptyList(),
 ) {
   val context = LocalContext.current
   val places = profile.places
-  // Which places and their mode are one change: while it waits, all of it is grayed until it
-  // applies or is canceled. Editing a place is another, shared by every profile that uses it.
-  val placeField = FieldKeys.place(profile.id)
-  val locked = isPending(placeField)
   var picking by remember { mutableStateOf<Picking?>(null) }
   var denied by remember { mutableStateOf(false) }
   var locationAccess by remember { mutableStateOf(hasLocationAccess(context)) }
@@ -252,19 +248,18 @@ fun PlacesEditor(
       }
       places.forEachIndexed { i, place ->
         val editField = FieldKeys.editPlace(place.identity())
-        val editLocked = locked || isPending(editField)
         Column(Modifier.clip(groupShape(i, rows)).background(LocalHaltColors.current.card)) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
-              .clickable(enabled = !editLocked) { withLocation { picking = Picking(i) } }
+              .clickable { withLocation { picking = Picking(i) } }
               .heightIn(min = 64.dp)
               .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(14.dp),
-              modifier = Modifier.weight(1f).padding(end = 14.dp).alpha(if (editLocked) DISABLED else 1f),
+              modifier = Modifier.weight(1f).padding(end = 14.dp),
             ) {
               LeadIcon(Icons.Rounded.Place, tone = LocalHaltColors.current.icons.other)
               Column {
@@ -279,8 +274,6 @@ fun PlacesEditor(
             // Removing it is this profile's own change, also while an edit of the place waits.
             IconButton(
               onClick = { set(places.filterNot { it.identity() == place.identity() }) },
-              enabled = !locked,
-              modifier = Modifier.alpha(if (locked) DISABLED else 1f),
             ) {
               Icon(Icons.Rounded.Close, stringResource(R.string.place_remove_one, place.label))
             }
@@ -291,7 +284,7 @@ fun PlacesEditor(
       AddRow(
         stringResource(R.string.place_add),
         Modifier.clip(groupShape(rows - 1, rows)).background(LocalHaltColors.current.card),
-        enabled = !locked && (canAddNew || reusable.isNotEmpty()),
+        enabled = canAddNew || reusable.isNotEmpty(),
       ) {
         if (reusable.isEmpty()) withLocation { picking = Picking(null) } else adding = true
       }
@@ -315,7 +308,6 @@ fun PlacesEditor(
             if (profile.placeMode != mode) tick()
             onChange(profile.copy(placeMode = mode))
           },
-          enabled = !locked,
         )
         // What the two together do, elsewhere too.
         Text(
@@ -335,7 +327,8 @@ fun PlacesEditor(
         },
       )
     }
-    status(placeField)
+    // Together at the end: a place waiting to be removed has no row any more.
+    waiting.filter { it.startsWith(FieldKeys.place(profile.id)) }.forEach { key(it) { status(it) } }
   }
 
   if (adding) {

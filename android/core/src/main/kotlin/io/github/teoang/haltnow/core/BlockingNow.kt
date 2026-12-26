@@ -46,7 +46,7 @@ data class BlockingNow(
         p.dailyLimits().mapNotNull { l ->
           val used = when (l.kind) {
             LimitKind.MINUTES_PER_APP -> if (l.packageName in inUse) usage.msByApp[l.packageName] ?: 0 else null
-            LimitKind.MINUTES_PER_CATEGORY -> if (inUse.any { p.categoryFor(it) == l.category }) usage.msByCategory[l.category] ?: 0 else null
+            LimitKind.MINUTES_PER_CATEGORY -> if (inUse.any { p.countsToward(it) == l.category }) usage.msByCategory[l.category] ?: 0 else null
             LimitKind.MINUTES_ALL_APPS -> if (inUse.isNotEmpty()) usage.totalMs else null
             LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> null
           }

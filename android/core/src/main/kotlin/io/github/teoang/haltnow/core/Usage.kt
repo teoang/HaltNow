@@ -12,7 +12,7 @@ data class ProfileUsage(
   val day: String,
   val msByApp: Map<String, Long> = emptyMap(),
   val opensByApp: Map<String, Int> = emptyMap(),
-  /** Time in the apps following each limited category, and in all apps: split screen counts once. */
+  /** Time in the apps that share each limited category's limits, and in all apps: split screen counts once. */
   val msByCategory: Map<String, Long> = emptyMap(),
   val totalMs: Long = 0,
   /** App whose current open is already counted in [opensByApp], so staying in it isn't blocked. */
@@ -344,7 +344,7 @@ object UsageFromEvents {
         if (s.isOpen && spans.any { s.start in it.start..it.end }) opens[s.pkg] = (opens[s.pkg] ?: 0) + 1
       }
       val byCategory = if (p.categoryRules.values.none { it.rule.minutes != null }) emptyMap() else
-        counted.groupBy { p.categoryFor(it.pkg) }.entries
+        counted.groupBy { p.countsToward(it.pkg) }.entries
           .mapNotNull { (category, used) -> category?.let { it to inside(covered(used)) } }.toMap()
       val activeOpen = lastPkg?.takeIf { lastRunStart != null && (it == front || lastRunStart > frontSince) && spans.any { sp -> lastRunStart in sp.start..sp.end } }
       p.id to ProfileUsage(day, ms, opens, byCategory, inside(all), activeOpen)

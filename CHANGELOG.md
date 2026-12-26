@@ -4,6 +4,25 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.17 — 2026-12-26
+
+### New features
+- `Pause before opening`: breathe with your mascot for a few seconds before an app opens
+- `Ask how long you want to stay`: choose a time each time you open an app, then it's blocked for a while
+- Website blocking now works in Firefox Nightly, Cromite, Helium, Fennec, Iceraven, IronFox and Waterfox
+
+### Improvements
+- Each limit now has its own switch
+- Hold `−` or `+` to change a value faster
+- Daily limits also count picture-in-picture time
+- Each waiting change now counts down on its own, without affecting the others
+- More reliable website blocking
+- Edge, Samsung Internet, DuckDuckGo and Kiwi Browser are no longer supported
+
+### Bug fixes
+- Some changes that make a profile stricter waited for the `Time Delay` instead of applying at once
+- Opens could be counted wrong in split screen
+
 ## 0.2.16 — 2026-12-25
 
 ### New features

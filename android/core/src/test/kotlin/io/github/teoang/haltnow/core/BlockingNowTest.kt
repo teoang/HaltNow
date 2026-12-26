@@ -36,7 +36,7 @@ class BlockingNowTest {
           day, ms.toMap(), opens,
           msByCategory = mapOf(social to ms.toMap().filterKeys { it != chess }.values.sum()),
           totalMs = ms.sumOf { it.second },
-          activeOpen = open,
+          activeOpens = setOfNotNull(open),
         ),
       ),
     )

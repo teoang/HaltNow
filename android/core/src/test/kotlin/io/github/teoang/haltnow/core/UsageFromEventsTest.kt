@@ -20,28 +20,39 @@ class UsageFromEventsTest {
   private fun on(iso: String, pkg: String, cls: String = "Main") = AppEvent(at(iso), pkg, cls, true)
   private fun off(iso: String, pkg: String, cls: String = "Main") = AppEvent(at(iso), pkg, cls, false)
 
+  /** With the stop that Android sends after each pause, where a test leaves them out. */
+  private fun withStops(events: List<AppEvent>): List<AppEvent> =
+    events.flatMap { e ->
+      val isPause = e.device == null && !e.resumed && !e.stopped
+      val hasStop = events.any { it.stopped && it.pkg == e.pkg && it.className == e.className && it.time in e.time..e.time + 15_000 }
+      if (isPause && !hasStop) listOf(e, e.copy(stopped = true)) else listOf(e)
+    }
+
+  /** [windows] given: [events] are exactly what Android reported. */
   private fun usage(
     events: List<AppEvent>,
     nowIso: String,
     log: ActiveLog = ActiveLog(),
-    front: String? = null,
+    shown: Set<String> = emptySet(),
     frontSince: Long = 0,
+    windows: List<WindowChange>? = null,
   ): ProfileUsage {
     val c = cond(nowIso)
     val recorded = UsageFromEvents.record(log, state, c)
     val sessions = UsageFromEvents.sessions(events, UsageFromEvents.dayStart(state, c.now, c.zone), c.now)
-    return UsageFromEvents.usage(state, recorded, sessions, setOf(launcher), c, front, frontSince).getValue("work")
+    val behind = UsageFromEvents.behind(if (windows == null) withStops(events) else events, windows.orEmpty(), UsageFromEvents.dayStart(state, c.now, c.zone), c.now)
+    return UsageFromEvents.usage(state, recorded, sessions, setOf(launcher), c, shown, frontSince, behind).getValue("work")
   }
 
   @Test fun `the open going on is told from one just left, whichever of Android and HaltNow is behind`() {
     val opening = listOf(on("2026-12-09T10:00", launcher), off("2026-12-09T10:01", launcher), on("2026-12-09T10:01", insta))
     fun active(front: String, since: String) =
-      usage(opening, "2026-12-09T10:02", front = front, frontSince = at(since)).activeOpen
-    assertEquals(insta, active(insta, "2026-12-09T10:01"))
+      usage(opening, "2026-12-09T10:02", shown = setOf(front), frontSince = at(since)).activeOpens
+    assertEquals(setOf(insta), active(insta, "2026-12-09T10:01"))
     // Android already reports the app, HaltNow still sees the launcher: its last open must not be blocked.
-    assertEquals(insta, active(launcher, "2026-12-09T10:00"))
+    assertEquals(setOf(insta), active(launcher, "2026-12-09T10:00"))
     // The user left, and Android hasn't reported it yet: the open is over.
-    assertNull(active(launcher, "2026-12-09T10:02"))
+    assertEquals(emptySet<String>(), active(launcher, "2026-12-09T10:02"))
   }
 
   @Test fun `only use while the profile is active counts`() {
@@ -101,13 +112,13 @@ class UsageFromEventsTest {
     val andoff = "app.plucky.dpc"
     val events = listOf(off("2026-12-09T09:13:36", andoff), on("2026-12-09T09:13:58", launcher))
     val sessions = UsageFromEvents.sessions(events, at("2026-12-09T04:00"), at("2026-12-09T09:15"))
-    assertEquals(listOf(Session(launcher, at("2026-12-09T09:13:58"), at("2026-12-09T09:15"), true)), sessions)
+    assertEquals(listOf(Session(launcher, at("2026-12-09T09:13:58"), at("2026-12-09T09:15"), true, goesOn = true)), sessions)
   }
 
   @Test fun `an app already in front at the day start counts from there, without an open`() {
     val events = listOf(on("2026-12-09T03:50", insta), off("2026-12-09T04:10", insta))
     val sessions = UsageFromEvents.sessions(events, at("2026-12-09T04:00"), at("2026-12-09T05:00"))
-    assertEquals(listOf(Session(insta, at("2026-12-09T04:00"), at("2026-12-09T04:10"), false)), sessions)
+    assertEquals(listOf(Session(insta, at("2026-12-09T04:00"), at("2026-12-09T04:10"), false, goesOn = true)), sessions)
   }
 
   private fun device(iso: String, event: DeviceEvent) = AppEvent.device(at(iso), event)
@@ -145,7 +156,7 @@ class UsageFromEventsTest {
       off("2026-12-09T09:01", locker),
     )
     val sessions = UsageFromEvents.sessions(events, at("2026-12-09T04:00"), at("2026-12-09T10:00"))
-    assertEquals(listOf(Session(locker, at("2026-12-09T09:00:30"), at("2026-12-09T09:01"), true)), sessions)
+    assertEquals(listOf(Session(locker, at("2026-12-09T09:00:30"), at("2026-12-09T09:01"), true, goesOn = true)), sessions)
   }
 
   @Test fun `time on the lock screen doesn't count, unlocking back into the same app isn't an open`() {
@@ -297,7 +308,7 @@ class UsageFromEventsTest {
       off("2026-12-09T10:20", insta), on("2026-12-09T10:20", launcher), stopped("2026-12-09T10:20", insta),
     )
     assertEquals(20 * MINUTE_MS, visible(events, "2026-12-09T12:00")[insta])
-    assertEquals(10 * MINUTE_MS, usage(events, "2026-12-09T12:00").msByApp[insta])
+    assertEquals(20 * MINUTE_MS, usage(events, "2026-12-09T12:00", windows = emptyList()).msByApp[insta])
   }
 
   @Test fun `time on screen ends with the screen, a crash or a reboot, and survives a late stop`() {
@@ -356,6 +367,53 @@ class UsageFromEventsTest {
     assertEquals(1, u.opensByApp[insta])
     assertEquals(15 * MINUTE_MS, u.msByApp[clock])
     assertEquals(15 * MINUTE_MS, u.totalMs)
+  }
+
+  @Test fun `the last open allowed goes on while the other side of a split screen is used`() {
+    fun blocked(events: List<AppEvent>, nowIso: String, shown: Set<String>, frontSince: String): Boolean {
+      val u = usage(events, nowIso, shown = shown, frontSince = at(frontSince))
+      return BlockEngine.decideApp(state, insta, cond(nowIso, UsageLedger(mapOf("work" to u))), emptySet()) != null
+    }
+    val events = (0..2).flatMap {
+      listOf(on("2026-12-09T10:0$it:00", insta), off("2026-12-09T10:0$it:30", insta), on("2026-12-09T10:0$it:30", launcher), off("2026-12-09T10:0$it:59", launcher))
+    }.dropLast(3) + on("2026-12-09T10:02:10", clock)
+    // The clock has been in use since 10:03: Instagram's third open, of 3, is still on screen.
+    assertEquals(false, blocked(events, "2026-12-09T10:04:00", setOf(insta, clock), "2026-12-09T10:03:00"))
+    // Its side is closed: opening it again would be the fourth.
+    val closed = events + off("2026-12-09T10:05:00", insta) + stopped("2026-12-09T10:05:00", insta)
+    assertEquals(true, blocked(closed, "2026-12-09T10:06:00", setOf(clock), "2026-12-09T10:03:00"))
+    assertEquals(true, blocked(closed, "2026-12-09T10:06:00", setOf(insta, clock), "2026-12-09T10:06:00"))
+    // Home: the split screen is left, also before Android reports it.
+    assertEquals(true, blocked(events, "2026-12-09T10:06:00", setOf(launcher), "2026-12-09T10:06:00"))
+  }
+
+  @Test fun `a video in a small window goes on using the limit, without a new open`() {
+    // 5 min in front, then in a small window over the launcher and the clock.
+    val events = listOf(
+      on("2026-12-09T10:00", insta), off("2026-12-09T10:05", insta), on("2026-12-09T10:05", launcher),
+      off("2026-12-09T10:10", launcher), on("2026-12-09T10:10", clock),
+    )
+    val going = usage(events, "2026-12-09T10:20", windows = emptyList())
+    assertEquals(20 * MINUTE_MS, going.msByApp[insta])
+    assertEquals(20 * MINUTE_MS, going.totalMs)
+    assertEquals(1, going.opensByApp[insta])
+    // Closed at 10:20.
+    assertEquals(20 * MINUTE_MS, usage(events + stopped("2026-12-09T10:20", insta), "2026-12-09T12:00", windows = emptyList()).msByApp[insta])
+  }
+
+  @Test fun `an app left without a window stops counting, even if Android never reports its stop`() {
+    val events = listOf(
+      on("2026-12-09T10:00", insta), off("2026-12-09T10:05", insta), on("2026-12-09T10:05", clock),
+      off("2026-12-09T11:00", clock), on("2026-12-09T11:00", insta), off("2026-12-09T11:01", insta), on("2026-12-09T11:01", clock),
+    )
+    // The window is seen going just before Android's pause, or some minutes after it.
+    for ((goneAt, minutes) in listOf("2026-12-09T10:04:59" to 6, "2026-12-09T10:08" to 9)) {
+      val windows = listOf(
+        WindowChange(at(goneAt), insta, false), WindowChange(at("2026-12-09T11:00"), insta, true),
+        WindowChange(at("2026-12-09T11:01"), insta, false),
+      )
+      assertEquals(minutes * MINUTE_MS, usage(events, "2026-12-09T12:00", windows = windows).msByApp[insta])
+    }
   }
 
   @Test fun `an app that crashes stops counting, even without a pause`() {

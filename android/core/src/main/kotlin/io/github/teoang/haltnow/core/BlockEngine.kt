@@ -167,10 +167,10 @@ object BlockEngine {
       LimitKind.MINUTES_PER_APP -> (usage.msByApp[limit.packageName] ?: 0) >= limit.amount * MINUTE_MS
       LimitKind.MINUTES_PER_CATEGORY -> (usage.msByCategory[limit.category] ?: 0) >= limit.amount * MINUTE_MS
       LimitKind.MINUTES_ALL_APPS -> usage.totalMs >= limit.amount * MINUTE_MS
-      LimitKind.OPENS_PER_APP -> opens(usage.opensByApp[limit.packageName] ?: 0, usage.activeOpen == limit.packageName)
+      LimitKind.OPENS_PER_APP -> opens(usage.opensByApp[limit.packageName] ?: 0, limit.packageName in usage.activeOpens)
       LimitKind.OPENS_PER_CATEGORY -> opens(
         usage.opensByApp.entries.sumOf { (k, n) -> if (p.countsToward(k) == limit.category) n else 0 },
-        usage.activeOpen?.let { p.countsToward(it) == limit.category } == true,
+        usage.activeOpens.any { p.countsToward(it) == limit.category },
       )
     }
   }

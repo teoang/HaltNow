@@ -121,7 +121,7 @@ class BlockEngineTest {
 
   /** Today's usage of the "work" profile, as counted from Android's usage events. */
   private fun used(ms: Map<String, Long> = emptyMap(), opens: Map<String, Int> = emptyMap(), activeOpen: String? = null) =
-    UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", ms, opens, totalMs = ms.values.sum(), activeOpen = activeOpen)))
+    UsageLedger(mapOf("work" to ProfileUsage("2026-12-09", ms, opens, totalMs = ms.values.sum(), activeOpens = setOfNotNull(activeOpen))))
 
   @Test fun `limits block when used up and reset at the start of the day`() {
     val reddit = "com.reddit.frontpage"
@@ -150,7 +150,7 @@ class BlockEngineTest {
 
   @Test fun `leaving an app ends its active open`() {
     val ledger = used(opens = mapOf(insta to 1), activeOpen = insta)
-    assertNull(UsageCounter.clearActiveOpen(ledger).byProfile.getValue("work").activeOpen)
+    assertEquals(emptySet<String>(), UsageCounter.clearActiveOpens(ledger).byProfile.getValue("work").activeOpens)
   }
 
   @Test fun `apps follow their own rule, the rest follow other apps`() {

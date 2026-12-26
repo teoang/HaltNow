@@ -15,8 +15,8 @@ data class ProfileUsage(
   /** Time in the apps that share each limited category's limits, and in all apps: split screen counts once. */
   val msByCategory: Map<String, Long> = emptyMap(),
   val totalMs: Long = 0,
-  /** App whose current open is already counted in [opensByApp], so staying in it isn't blocked. */
-  val activeOpen: String? = null,
+  /** Apps whose current open is already counted in [opensByApp], so staying in them isn't blocked: two in split screen. */
+  val activeOpens: Set<String> = emptySet(),
 )
 
 /** A time span [start, end], epoch millis. */
@@ -56,9 +56,9 @@ data class Conditions(
 object UsageCounter {
 
   /** Marks that the user has left the foreground app, ending any active open. */
-  fun clearActiveOpen(ledger: UsageLedger): UsageLedger {
-    if (ledger.byProfile.values.none { it.activeOpen != null }) return ledger
-    return ledger.copy(byProfile = ledger.byProfile.mapValues { (_, u) -> if (u.activeOpen != null) u.copy(activeOpen = null) else u })
+  fun clearActiveOpens(ledger: UsageLedger): UsageLedger {
+    if (ledger.byProfile.values.all { it.activeOpens.isEmpty() }) return ledger
+    return ledger.copy(byProfile = ledger.byProfile.mapValues { (_, u) -> if (u.activeOpens.isEmpty()) u else u.copy(activeOpens = emptySet()) })
   }
 }
 
@@ -83,8 +83,14 @@ data class AppEvent(
   }
 }
 
-/** A stretch of time [pkg] was in front. [isOpen]: the user came to it from another app. */
-data class Session(val pkg: String, val start: Long, val end: Long, val isOpen: Boolean)
+/** [pkg] has windows on screen since [time], or no more if not [shown], as HaltNow sees them. */
+data class WindowChange(val time: Long, val pkg: String, val shown: Boolean)
+
+/**
+ * A stretch of time [pkg] was in front. [isOpen]: the user came to it from another app.
+ * [goesOn]: the app's latest one, and coming back to the app now wouldn't be a new open.
+ */
+data class Session(val pkg: String, val start: Long, val end: Long, val isOpen: Boolean, val goesOn: Boolean = false)
 
 /** Daily limits from Android's usage events instead of HaltNow's own timing (#59). */
 object UsageFromEvents {
@@ -241,6 +247,12 @@ object UsageFromEvents {
     }
     resumed.clear()
     update(now)
+    for (pkg in last) {
+      val left = leftAt[pkg]
+      if (left != null && now - left > SAME_OPEN_MS) continue
+      val i = out.indexOfLast { it.pkg == pkg }
+      if (i >= 0) out[i] = out[i].copy(goesOn = true)
+    }
     return out.filter { it.end >= from }.map { if (it.start < from) it.copy(start = from, isOpen = false) else it }
   }
 
@@ -294,6 +306,66 @@ object UsageFromEvents {
     return out
   }
 
+  /**
+   * When each app was on screen without being in front, mostly playing in a small window (picture
+   * in picture): Android reports it as paused, and as stopped once it's gone. Daily limits count
+   * this time too, like Android's own app timers.
+   *
+   * [windows] are the changes HaltNow saw, oldest first: an app without windows doesn't count,
+   * even if Android never reports its stop.
+   */
+  fun behind(events: List<AppEvent>, windows: List<WindowChange>, from: Long, now: Long): List<Session> {
+    val out = ArrayList<Session>()
+    val resumed = HashSet<ActivityKey>()
+    val paused = HashSet<ActivityKey>()
+    val gone = HashSet<String>()
+    val since = HashMap<String, Long>()
+    var screenOn = true
+    var locked = false
+
+    fun update(t: Long) {
+      val shown = if (screenOn && !locked) paused.mapTo(HashSet()) { it.pkg } - gone - resumed.mapTo(HashSet()) { it.pkg } else emptySet()
+      for (pkg in since.keys - shown) {
+        val start = maxOf(since.remove(pkg)!!, from)
+        if (t > start) out += Session(pkg, start, t, isOpen = false)
+      }
+      for (pkg in shown) since.putIfAbsent(pkg, t)
+    }
+
+    var next = 0
+    fun windowsUntil(t: Long) {
+      while (next < windows.size && windows[next].time <= t) {
+        val w = windows[next++]
+        if (w.shown) gone -= w.pkg else gone += w.pkg
+        update(w.time)
+      }
+    }
+
+    for (e in events.sortedWith(compareBy({ it.time }, { rank(it) }))) {
+      windowsUntil(e.time)
+      val key = ActivityKey(e.pkg, e.className)
+      when (e.device) {
+        null -> when {
+          e.resumed -> { resumed += key; paused -= key; gone -= e.pkg }
+          e.stopped -> if (!paused.remove(key)) resumed -= key
+          resumed.remove(key) -> paused += key
+        }
+        // Whatever is still shown is resumed or paused again with the screen.
+        DeviceEvent.SCREEN_ON, DeviceEvent.SCREEN_OFF -> { screenOn = e.device == DeviceEvent.SCREEN_ON; paused.clear() }
+        DeviceEvent.LOCKED -> locked = true
+        DeviceEvent.UNLOCKED -> locked = false
+        DeviceEvent.SHUTDOWN -> { resumed.clear(); paused.clear() }
+        DeviceEvent.STARTUP -> { resumed.clear(); paused.clear(); screenOn = true; locked = false }
+      }
+      update(e.time)
+    }
+    windowsUntil(now)
+    resumed.clear()
+    paused.clear()
+    update(now)
+    return out
+  }
+
   /** When at least one of [sessions] was going on, without overlaps, oldest first. */
   fun covered(sessions: List<Session>): List<Span> = buildList {
     for (s in sessions.sortedBy { it.start }) if (s.end > s.start) addSpan(s.start, s.end)
@@ -313,10 +385,12 @@ object UsageFromEvents {
 
   /**
    * Today's usage per profile with limits: the part of each session inside the profile's active
-   * spans. [excluded] (launcher, HaltNow, system screens) never counts.
+   * spans, and of the time [behind] another app, which adds no opens. [excluded] (launcher,
+   * HaltNow, system screens) never counts.
    *
-   * [front] is the app HaltNow sees in front, since [frontSince]. The events can be behind it or
-   * ahead of it: an app opened before then has been left, one opened after is on its way in.
+   * [shown] are the apps HaltNow sees on screen, and [frontSince] is when the one in use came to
+   * the front. The events can be behind or ahead: an app not shown and opened before then has been
+   * left, one opened after is on its way in.
    */
   fun usage(
     state: AppState,
@@ -324,30 +398,32 @@ object UsageFromEvents {
     sessions: List<Session>,
     excluded: Set<String>,
     c: Conditions,
-    front: String? = null,
+    shown: Set<String> = emptySet(),
     frontSince: Long = 0,
+    behind: List<Session> = emptyList(),
   ): Map<String, ProfileUsage> {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
-    val lastPkg = sessions.lastOrNull()?.pkg?.takeIf { it !in excluded }
     val counted = sessions.filter { it.pkg !in excluded }
-    val lastRunStart = if (lastPkg != null) counted.lastOrNull { it.pkg == lastPkg && it.isOpen }?.start else null
-    val all = covered(counted)
+    // When the opens still going on began.
+    val going = counted.filter { it.goesOn }
+      .mapNotNull { s -> counted.lastOrNull { it.pkg == s.pkg && it.isOpen }?.let { s.pkg to it.start } }.toMap()
+    val onScreen = counted + behind.filter { it.pkg !in excluded }
+    val byApp = onScreen.groupBy { it.pkg }.mapValues { covered(it.value) }
+    val all = covered(onScreen)
     return state.profiles.filter { it.hasLimits() }.associate { p ->
       val spans = log.byProfile[p.id].orEmpty()
       fun inside(start: Long, end: Long) = spans.sumOf { maxOf(0L, minOf(end, it.end) - maxOf(start, it.start)) }
       fun inside(used: List<Span>) = used.sumOf { inside(it.start, it.end) }
-      val ms = HashMap<String, Long>()
+      val ms = byApp.mapValues { inside(it.value) }.filterValues { it > 0 }
       val opens = HashMap<String, Int>()
       for (s in counted) {
-        val inside = inside(s.start, s.end)
-        if (inside > 0) ms[s.pkg] = (ms[s.pkg] ?: 0L) + inside
         if (s.isOpen && spans.any { s.start in it.start..it.end }) opens[s.pkg] = (opens[s.pkg] ?: 0) + 1
       }
       val byCategory = if (p.categoryRules.values.none { it.rule.minutes != null }) emptyMap() else
-        counted.groupBy { p.countsToward(it.pkg) }.entries
+        onScreen.groupBy { p.countsToward(it.pkg) }.entries
           .mapNotNull { (category, used) -> category?.let { it to inside(covered(used)) } }.toMap()
-      val activeOpen = lastPkg?.takeIf { lastRunStart != null && (it == front || lastRunStart > frontSince) && spans.any { sp -> lastRunStart in sp.start..sp.end } }
-      p.id to ProfileUsage(day, ms, opens, byCategory, inside(all), activeOpen)
+      val activeOpens = going.filter { (pkg, start) -> (pkg in shown || start > frontSince) && spans.any { start in it.start..it.end } }.keys.toSet()
+      p.id to ProfileUsage(day, ms, opens, byCategory, inside(all), activeOpens)
     }
   }
 }

@@ -131,12 +131,30 @@ class AppsEditorTest {
     assertEquals(mapOf(social to CategoryRule(AppRule.BLOCKED, except = setOf(tiktok))), profile().categoryRules)
   }
 
-  @Test fun `a limited app opens its limit, which can be removed`() {
+  @Test fun `a limited app opens its limit, and its row X button removes it`() {
     val profile = editor(Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null))))
     compose.onNodeWithText("Instagram").performClick()
     compose.onNodeWithText("Choose apps to block").assertDoesNotExist()
-    compose.onNodeWithText("Remove from list").performClick()
+    compose.onNodeWithText("Cancel").performClick()
+    compose.onNodeWithContentDescription("Remove Instagram").performClick()
     assertEquals(emptyMap<String, AppRule>(), profile().appRules)
+  }
+
+  @Test fun `blocked apps and categories can be removed from their row X button`() {
+    Categories.byPackage = mapOf(tiktok to social)
+    val profile = editor(
+      Profile(
+        id = "p",
+        name = "Work",
+        appRules = mapOf(insta to AppRule.BLOCKED),
+        categoryRules = mapOf(social to CategoryRule(AppRule.BLOCKED)),
+      ),
+      entries + AppEntry(tiktok, "TikTok"),
+    )
+    compose.onNodeWithContentDescription("Remove Instagram").performClick()
+    assertEquals(emptyMap<String, AppRule>(), profile().appRules)
+    compose.onNodeWithContentDescription("Remove Social media").performClick()
+    assertEquals(emptyMap<String, CategoryRule>(), profile().categoryRules)
   }
 
   /** A limit whose removal waits is still in force: its row opens it, and a new limit replaces the removal. */
@@ -180,9 +198,9 @@ class AppsEditorTest {
         )
       }
     }
+    compose.onNodeWithContentDescription("Remove Instagram").assertIsNotEnabled()
     compose.onNodeWithText("Instagram").performClick()
     compose.onNodeWithText("Save").assertDoesNotExist()
-    compose.onNodeWithText("Remove from list").assertDoesNotExist()
     compose.onAllNodesWithContentDescription("Increase")[0].assertIsNotEnabled()
     compose.onNode(isToggleable() and hasText("Time a day")).assertIsOn().assertIsNotEnabled()
 

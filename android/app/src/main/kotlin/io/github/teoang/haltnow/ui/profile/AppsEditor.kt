@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -209,14 +211,21 @@ fun AppsEditor(
   @Composable
   fun itemRow(item: Item, modifier: Modifier = Modifier) {
     // A limit is changed on its own; anything else opens the picker on the row, to uncheck it
-    // (or the apps of a category one by one).
+    // (or the apps of a category one by one). The X button removes the rule straight from the list.
     val open = {
       if (item.access == AppRule.Access.LIMITED) editing = item
       else picking = Pick(PickMode.BLOCK, if (item is Item.Category) "cat/${item.category.id}" else (item as Item.App).pkg)
     }
+    val canRemove = !isPending(item.field)
+    val remove = {
+      when (item) {
+        is Item.App -> onChange(profile.copy(appRules = profile.appRules - item.pkg))
+        is Item.Category -> onChange(profile.copy(categoryRules = profile.categoryRules - item.category.id))
+      }
+    }
     when (item) {
-      is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, open, modifier)
-      is Item.Category -> CategoryRuleRow(waiting?.takeIf { item.category.id in it.categoryRules } ?: profile, item, members[item.category].orEmpty(), usage, open, modifier)
+      is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, open, remove, canRemove, modifier)
+      is Item.Category -> CategoryRuleRow(waiting?.takeIf { item.category.id in it.categoryRules } ?: profile, item, members[item.category].orEmpty(), usage, open, remove, canRemove, modifier)
     }
     GroupStatus {
       ruleFields(item.field).forEach { key(it) { status(it) } }
@@ -568,13 +577,15 @@ private fun RuleRow(
   rule: AppRule,
   usage: ProfileUsage?,
   onClick: () -> Unit,
+  onRemove: () -> Unit,
+  canRemove: Boolean,
   modifier: Modifier = Modifier,
 ) {
   Row(
     modifier.fillMaxWidth()
       .clickable(onClick = onClick)
       .heightIn(min = 64.dp)
-      .padding(horizontal = 14.dp, vertical = 11.dp),
+      .padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
@@ -596,7 +607,9 @@ private fun RuleRow(
         OpeningLine(rule)
       }
     }
-    Chevron()
+    IconButton(onClick = onRemove, enabled = canRemove) {
+      Icon(Icons.Rounded.Close, stringResource(R.string.rule_remove_one, label))
+    }
   }
 }
 
@@ -611,9 +624,12 @@ private fun CategoryRuleRow(
   members: List<AppEntry>,
   usage: ProfileUsage?,
   onClick: () -> Unit,
+  onRemove: () -> Unit,
+  canRemove: Boolean,
   modifier: Modifier = Modifier,
 ) {
   val id = item.category.id
+  val title = stringResource(item.category.title())
   val size = pluralStringResource(R.plurals.summary_apps, members.size, members.size)
   val out = members.filter { it.packageName in item.rule.except }.map { it.label }
   val rule = item.rule.rule
@@ -621,13 +637,13 @@ private fun CategoryRuleRow(
     modifier.fillMaxWidth()
       .clickable(onClick = onClick)
       .heightIn(min = 64.dp)
-      .padding(horizontal = 14.dp, vertical = 11.dp),
+      .padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     CategoryIcon(item.category)
     Column(Modifier.weight(1f)) {
-      Text(stringResource(item.category.title()), style = MaterialTheme.typography.titleMedium)
+      Text(title, style = MaterialTheme.typography.titleMedium)
       Text(
         when {
           out.isNotEmpty() -> stringResource(R.string.category_all_but, size, Format.list(LocalContext.current, out))
@@ -654,7 +670,9 @@ private fun CategoryRuleRow(
         OpeningLine(rule)
       }
     }
-    Chevron()
+    IconButton(onClick = onRemove, enabled = canRemove) {
+      Icon(Icons.Rounded.Close, stringResource(R.string.rule_remove_one, title))
+    }
   }
 }
 
@@ -982,15 +1000,6 @@ private fun LimitSheet(
     if (ruleField != null) status(ruleField)
     if (onLimitApp != null && !ruleLocked) {
       TextButton(onClick = onLimitApp, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.limit_one_app)) }
-    }
-    if (onRemove != null && !ruleLocked) {
-      TextButton(
-        onClick = {
-          onRemove()
-          onDismiss()
-        },
-        modifier = Modifier.fillMaxWidth(),
-      ) { Text(stringResource(R.string.rule_remove), color = MaterialTheme.colorScheme.error) }
     }
   }
 }

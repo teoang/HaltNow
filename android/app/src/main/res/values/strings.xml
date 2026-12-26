@@ -239,7 +239,7 @@
     <string name="rule_minutes">Time a day</string>
     <string name="rule_opens">Opens a day</string>
     <string name="rule_no_limit">No limit</string>
-    <string name="rule_remove">Remove from list</string>
+    <string name="rule_remove_one">Remove %1$s</string>
     <string name="screen_time_title">Screen time</string>
     <string name="screen_time_row">All apps together</string>
     <string name="screen_time_none">No limit</string>

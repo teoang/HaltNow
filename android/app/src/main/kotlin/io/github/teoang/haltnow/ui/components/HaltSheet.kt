@@ -48,8 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -259,5 +259,5 @@ private fun lowSheetWidth(): Dp {
   val insets = WindowInsets.safeDrawing.asPaddingValues()
   val direction = LocalLayoutDirection.current
   val side = max(insets.calculateLeftPadding(direction), insets.calculateRightPadding(direction))
-  return min(760.dp, LocalConfiguration.current.screenWidthDp.dp - side * 2)
+  return min(760.dp, LocalWindowInfo.current.containerDpSize.width - side * 2)
 }

@@ -57,9 +57,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,8 +98,8 @@ fun Modifier.screenBackground(): Modifier {
  */
 @Composable
 fun isSideways(): Boolean {
-  val c = LocalConfiguration.current
-  return c.screenWidthDp >= 600 && c.screenHeightDp < 480
+  val size = LocalWindowInfo.current.containerDpSize
+  return size.width >= 600.dp && size.height < 480.dp
 }
 
 /**

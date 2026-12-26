@@ -64,9 +64,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -531,8 +532,9 @@ private fun tileColumns(): Int = columnsOf(110, 2..6)
 
 @Composable
 private fun columnsOf(width: Int, range: IntRange): Int {
-  val c = LocalConfiguration.current
-  return ((c.screenWidthDp - 32) / (width * c.fontScale.coerceAtLeast(1f))).toInt().coerceIn(range)
+  val windowWidth = LocalWindowInfo.current.containerDpSize.width.value
+  val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+  return ((windowWidth - 32f) / (width * fontScale)).toInt().coerceIn(range)
 }
 
 /** Corners of the card at [index] of [count] in a grid that reads as one group (see [groupShape]). */

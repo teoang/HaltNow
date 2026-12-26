@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -364,6 +366,7 @@ fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
   ThemeMode.DARK -> true
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HaltNowTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
   val dark = isDarkTheme(mode)
@@ -376,6 +379,12 @@ fun HaltNowTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> 
     scheme to haltColors(tones, scheme, dark)
   }
   CompositionLocalProvider(LocalHaltColors provides halt) {
-    MaterialTheme(colorScheme = scheme, typography = HaltTypography, shapes = HaltShapes, content = content)
+    MaterialTheme(
+      colorScheme = scheme,
+      motionScheme = MotionScheme.expressive(),
+      typography = HaltTypography,
+      shapes = HaltShapes,
+      content = content,
+    )
   }
 }

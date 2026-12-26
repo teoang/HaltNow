@@ -82,6 +82,7 @@ import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
@@ -588,6 +589,7 @@ private fun GeneralPage(vm: MainViewModel) {
   val context = LocalContext.current
   var dayStartDialog by rememberSaveable { mutableStateOf(false) }
   var pillSheet by rememberSaveable { mutableStateOf(false) }
+  var excludedSheet by rememberSaveable { mutableStateOf(false) }
   SectionHeader(stringResource(R.string.section_appearance))
   Group {
     val tick = segmentTick()
@@ -626,6 +628,15 @@ private fun GeneralPage(vm: MainViewModel) {
     TimePill.entries.forEach { kind ->
       GroupStatus { FieldStatus(vm, FieldKeys.timePill(kind)) }
     }
+    SettingRow(
+      title = stringResource(R.string.setting_screen_time_excluded),
+      subtitle = excludedScreenTimeSubtitle(context, s.excludedFromScreenTime, vm::label),
+      icon = AppIcons.DoNotDisturbOn,
+      onClick = { excludedSheet = true },
+    )
+    state.pending
+      .filter { it.change is SetScreenTimeExcluded }
+      .forEach { pending -> GroupStatus { FieldStatus(vm, pending.change.field) } }
   }
   if (dayStartDialog) {
     val initial = remember { (state.pendingOn(FieldKeys.DAY_START)?.change as? SetDayStart)?.minute ?: s.dayStartMinute }
@@ -647,6 +658,9 @@ private fun GeneralPage(vm: MainViewModel) {
       isPending = { field -> state.pendingOn(field) != null },
       onDismiss = { pillSheet = false },
     )
+  }
+  if (excludedSheet) {
+    ScreenTimeExcludedSheet(vm = vm, onDismiss = { excludedSheet = false })
   }
 }
 

@@ -153,4 +153,53 @@ class BlockingNowTest {
     val screenTimeOnly = base.copy(settings = base.settings.copy(persistentPill = setOf(TimePill.SCREEN_TIME)))
     assertEquals(19 * MINUTE_MS, BlockingNow.pillLeftIn(screenTimeOnly, c, setOf("com.other")))
   }
+
+  @Test fun `excluded apps skip Screen time totals, blocks and pill while keeping all other rules`() {
+    val yazio = "com.yazio.android"
+    val base = strict(
+      work().copy(
+        appRules = mapOf(yazio to limited(minutes = 15, opens = 3)),
+        screenTimeMinutes = 20,
+      ),
+    ).copy(settings = Settings(delaySeconds = 60, excludedFromScreenTime = setOf(yazio), persistentPill = setOf(TimePill.SCREEN_TIME)))
+
+    // UsageFromEvents.usage excludes yazio from totalMs, while still counting its own minutes and opens.
+    val dayStart = at("${day}T04:00")
+    val events = listOf(
+      AppEvent(at("${day}T10:00"), yazio, "Main", true),
+      AppEvent(at("${day}T10:10"), yazio, "Main", false),
+      AppEvent(at("${day}T10:10"), insta, "Main", true),
+      AppEvent(at("${day}T10:30"), insta, "Main", false),
+    )
+    val log = ActiveLog(mapOf("work" to listOf(Span(at("${day}T09:00"), at("${day}T11:00")))), at("${day}T11:00"))
+    val cAt = cond("${day}T11:00")
+    val sessions = UsageFromEvents.sessions(events, dayStart, cAt.now)
+    val byProfile = UsageFromEvents.usage(base, log, sessions, emptySet(), cAt)
+    val u = byProfile.getValue("work")
+    assertEquals(10 * MINUTE_MS, u.msByApp[yazio])
+    assertEquals(1, u.opensByApp[yazio])
+    assertEquals(20 * MINUTE_MS, u.totalMs) // only insta (20 min), not yazio (10 min)
+
+    val spent = cond("${day}T11:00", UsageLedger(byProfile, log))
+    // Screen time (20 min) is used up: insta is blocked, yazio is NOT blocked by LIMIT_TOTAL_TIME.
+    assertEquals(BlockReason.Kind.LIMIT_TOTAL_TIME, BlockEngine.decideApp(base, insta, spent, emptySet())?.kind)
+    assertNull(BlockEngine.decideApp(base, yazio, spent, emptySet()))
+
+    // Screen time pill does not trigger for yazio alone, only when another app is also on screen;
+    // yazio's own per-app limit (5 min left) still counts down.
+    val remaining = cond(
+      "${day}T10:15",
+      UsageLedger(mapOf("work" to ProfileUsage(day, msByApp = mapOf(insta to 10 * MINUTE_MS, yazio to 10 * MINUTE_MS), totalMs = 10 * MINUTE_MS))),
+    )
+    assertEquals(5 * MINUTE_MS, BlockingNow.nextLimitIn(base, remaining, setOf(yazio)))
+    assertNull(BlockingNow.pillLeftIn(base, remaining, setOf(yazio))) // persistentPill is SCREEN_TIME only
+    assertEquals(5 * MINUTE_MS, BlockingNow.pillLeftIn(base, remaining, setOf(yazio, "com.other"))) // soonest (yazio 5m) shown because SCREEN_TIME (10m) is persistent!
+    assertEquals(10 * MINUTE_MS, BlockingNow.pillLeftIn(base, remaining, setOf("com.other")))
+
+    // yazio's own per-app limit (15 min) and Dumbphone mode still block yazio.
+    val ownSpent = cond("${day}T11:00", using(yazio to 15 * MINUTE_MS))
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, BlockEngine.decideApp(base, yazio, ownSpent, emptySet())?.kind)
+    val dumbphone = base.copy(quickBlock = QuickBlock(endsAt = at("${day}T12:00"), allowed = emptySet()))
+    assertEquals(BlockReason.Kind.QUICK_BLOCK, BlockEngine.decideApp(dumbphone, yazio, spent, emptySet())?.kind)
+  }
 }

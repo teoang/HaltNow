@@ -149,7 +149,7 @@ object BlockEngine {
       val applies = when (limit.kind) {
         LimitKind.MINUTES_PER_APP, LimitKind.OPENS_PER_APP -> limit.packageName == pkg
         LimitKind.MINUTES_PER_CATEGORY, LimitKind.OPENS_PER_CATEGORY -> limit.category == shared
-        LimitKind.MINUTES_ALL_APPS -> true
+        LimitKind.MINUTES_ALL_APPS -> pkg !in state.settings.excludedFromScreenTime
       }
       if (applies && isSpent(limit, p, usage, pkg)) {
         val kind = when (limit.kind) {

@@ -55,6 +55,8 @@ object FieldKeys {
   const val THEME = "settings/theme"
   const val MASCOT = "settings/mascot"
   const val DAY_START = "settings/day_start"
+  const val SCREEN_TIME_EXCLUDED = "settings/screen_time_excluded"
+  fun screenTimeExcluded(pkg: String) = "$SCREEN_TIME_EXCLUDED/$pkg"
   fun timePill(kind: TimePill) = "settings/time_pill/${kind.name}"
   const val LESS_PRECISE_LOCATION = "settings/less_precise_location"
   const val VACATION = "settings/vacation"
@@ -1136,6 +1138,24 @@ data class SetDayStart(val minute: Int) : Change {
   override val field get() = FieldKeys.DAY_START
   override fun loosens(state: AppState, now: Long) = minute != state.settings.dayStartMinute
   override fun apply(state: AppState) = state.updateSettings { it.copy(dayStartMinute = minute) }
+}
+
+/**
+ * Excludes [packageName] from Statistics and daily Screen time limits (and from being blocked when
+ * Screen time runs out). Excluding always waits for the Time Delay so stats and limits cannot be
+ * hidden on impulse; counting an app again is always immediate.
+ */
+@Serializable
+@SerialName("screen_time_excluded")
+data class SetScreenTimeExcluded(val packageName: String, val excluded: Boolean) : Change {
+  override val field get() = FieldKeys.screenTimeExcluded(packageName)
+  override fun loosens(state: AppState, now: Long): Boolean =
+    excluded && packageName !in state.settings.excludedFromScreenTime
+  override fun apply(state: AppState) = state.updateSettings { s ->
+    s.copy(
+      excludedFromScreenTime = if (excluded) s.excludedFromScreenTime + packageName else s.excludedFromScreenTime - packageName,
+    )
+  }
 }
 
 @Serializable

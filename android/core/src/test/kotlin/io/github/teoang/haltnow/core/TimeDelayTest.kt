@@ -619,6 +619,29 @@ class TimeDelayTest {
     assertEquals(1, otherOn.state.pending.size)
   }
 
+  @Test fun `excluding from screen time always waits for Time Delay while removing is immediate`() {
+    val yazio = "com.yazio.android"
+    // Even without any Screen time limit, excluding waits so stats can't be hidden on impulse.
+    val noLimit = strict(work(enabled = false))
+    val queued = TimeDelay.submit(noLimit, SetScreenTimeExcluded(yazio, true), now, newId())
+    assertNotNull(queued.queued)
+    assertFalse(yazio in queued.state.settings.excludedFromScreenTime)
+
+    // Undoing while waiting cancels the pending change immediately.
+    val cancelled = TimeDelay.submit(queued.state, SetScreenTimeExcluded(yazio, false), now, newId())
+    assertNull(cancelled.queued)
+    assertTrue(cancelled.state.pending.isEmpty())
+
+    // Once applied, re-submitting excluded=true is a no-op, and removing is immediate.
+    val atDue = queued.queued!!.appliesAt
+    val applied = TimeDelay.applyDue(queued.state, atDue)
+    assertTrue(yazio in applied.settings.excludedFromScreenTime)
+    assertNull(TimeDelay.submit(applied, SetScreenTimeExcluded(yazio, true), atDue, newId()).queued)
+    val removed = TimeDelay.submit(applied, SetScreenTimeExcluded(yazio, false), atDue, newId())
+    assertNull(removed.queued)
+    assertFalse(yazio in removed.state.settings.excludedFromScreenTime)
+  }
+
   @Test fun `Strict mode off waits when Time Delay is positive`() {
     val s0 = AppState(settings = Settings(delaySeconds = 3600, preventBypasses = true))
     val res = TimeDelay.submit(s0, SetPreventBypasses(false), now, newId())

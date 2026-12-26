@@ -109,7 +109,7 @@ import androidx.compose.ui.res.painterResource
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
 
-enum class PickMode { BLOCK, LIMIT, ALLOW }
+enum class PickMode { BLOCK, LIMIT, ALLOW, EXCLUDE }
 
 @StringRes
 fun AppCategory.title(): Int = when (this) {
@@ -360,6 +360,7 @@ fun AppPicker(
       PickMode.BLOCK -> R.string.picker_block_title
       PickMode.LIMIT -> R.string.picker_limit_title
       PickMode.ALLOW -> R.string.picker_allow_title
+      PickMode.EXCLUDE -> R.string.picker_exclude_title
     },
   )
   val save = @Composable { modifier: Modifier -> BigButton(stringResource(if (needsNext(sel)) R.string.next else R.string.save), { onDone(sel) }, modifier) }

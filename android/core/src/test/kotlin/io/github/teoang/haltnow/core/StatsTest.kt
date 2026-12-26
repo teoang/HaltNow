@@ -127,4 +127,35 @@ class StatsTest {
     assertEquals(setOf(today.toString()), pruned.days.keys)
     assertTrue(pruned.final.isEmpty())
   }
+
+  @Test
+  fun excludingAppsUpdatesTodayWeekAndMonthRetroactivelyAndReversibly() {
+    val yazio = "com.yazio.android"
+    val insta = "com.instagram.android"
+    val noise = "com.tiny.app"
+    val log = StatsLog(
+      mapOf(
+        today.toString() to DayStats(screenMs = 50 * m, msByApp = mapOf(insta to 30 * m, yazio to 20 * m, noise to 45_000L)),
+        today.minusDays(1).toString() to DayStats(screenMs = 60 * m, msByApp = mapOf(insta to 40 * m, yazio to 20 * m)),
+        today.minusDays(2).toString() to DayStats(screenMs = 40 * m, msByApp = mapOf(insta to 20 * m, yazio to 20 * m)),
+      ),
+    )
+
+    val filteredToday = Stats.summary(log, Stats.Period.TODAY, today, excluded = setOf(yazio))
+    assertEquals(30 * m, filteredToday.screenMs)
+    assertEquals(40 * m, filteredToday.previousScreenMs)
+    // Apps under 1 minute are omitted from topApps.
+    assertEquals(listOf(insta to 30 * m), filteredToday.topApps)
+
+    // Week averages past days (40m and 20m -> 30m per day) for both screenMs and topApps.
+    val filteredWeek = Stats.summary(log, Stats.Period.WEEK, today, excluded = setOf(yazio))
+    assertEquals(30 * m, filteredWeek.screenMs)
+    assertEquals(listOf(insta to 30 * m), filteredWeek.topApps)
+
+    // Removing the exclusion brings all original totals and apps back unchanged.
+    val restoredToday = Stats.summary(log, Stats.Period.TODAY, today, excluded = emptySet())
+    assertEquals(50 * m, restoredToday.screenMs)
+    assertEquals(60 * m, restoredToday.previousScreenMs)
+    assertEquals(listOf(insta to 30 * m, yazio to 20 * m), restoredToday.topApps)
+  }
 }

@@ -66,11 +66,13 @@ import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.Schedule
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.ProfileHighlight
 import io.github.teoang.haltnow.ui.SubpageStack
+import io.github.teoang.haltnow.ui.settings.ScreenTimeExcludedSheet
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
@@ -182,6 +184,7 @@ fun ProfileScreen(
   val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled), state.savedPlaces(), state)) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
+  var excludedSheet by rememberSaveable { mutableStateOf(false) }
   val goBack: () -> Unit = {
     when {
       dndDisplay -> dndDisplay = false
@@ -281,6 +284,13 @@ fun ProfileScreen(
             },
             highlightReason = pendingInnerReason?.takeIf { highlightSectionFor(it) == ProfileHighlight.APPS },
             onHighlightConsumed = { pendingInnerReason = null },
+            excludedFromScreenTime = state.settings.excludedFromScreenTime,
+            excludedStatus = {
+              state.pending
+                .filter { it.change is SetScreenTimeExcluded }
+                .forEach { pending -> status(pending.change.field) }
+            },
+            onEditExcluded = { excludedSheet = true },
           )
         }
         section == Section.SITES -> SitesEditor(draft, edit, listPadding, status, waiting = saved, isPending = isPending)
@@ -406,6 +416,9 @@ fun ProfileScreen(
         ProfileIconPicker(emoji, { emoji = it })
       }
     }
+  }
+  if (excludedSheet) {
+    ScreenTimeExcludedSheet(vm = vm, onDismiss = { excludedSheet = false })
   }
 }
 

@@ -336,6 +336,7 @@ class EditsTest {
         theme = ThemeMode.DARK,
         mascot = Mascot.HAL,
         dayStartMinute = 5 * 60,
+        excludedFromScreenTime = setOf("com.yazio.android", "com.google.android.apps.maps"),
         persistentPill = setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS),
         lessPreciseLocation = true,
         vacation = vac,
@@ -361,7 +362,10 @@ class EditsTest {
     assertEquals(ThemeMode.DARK, sanitized.settings.theme)
     assertEquals(Mascot.HAL, sanitized.settings.mascot)
     assertEquals(5 * 60, sanitized.settings.dayStartMinute)
+    assertEquals(setOf("com.yazio.android", "com.google.android.apps.maps"), sanitized.settings.excludedFromScreenTime)
     assertEquals(setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS), sanitized.settings.persistentPill)
+    val roundTripped = RestoreBackup(Backup.of(restored)).apply(AppState())
+    assertEquals(setOf("com.yazio.android", "com.google.android.apps.maps"), roundTripped.settings.excludedFromScreenTime)
     assertTrue(sanitized.settings.lessPreciseLocation)
     assertEquals(vac, sanitized.settings.vacation)
     assertTrue(sanitized.settings.analytics)
@@ -388,5 +392,11 @@ class EditsTest {
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(windows = emptyList())))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(places = listOf(Place("Bad", 91.0, 0.0, 100)))))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(places = listOf(Place("Bad", 45.0, 9.0, 0)))))))
+    val badStats = StatsLog(mapOf("2026-12-26" to DayStats(screenByHour = listOf(1L, 2L))))
+    assertFalse(Backup.isValid(valid.copy(stats = badStats)))
+    val goodStats = StatsLog(mapOf("2026-12-26" to DayStats(screenMs = 60_000L, unlocks = 5)))
+    val withStats = Backup.of(strict(work()), goodStats)
+    assertTrue(Backup.isValid(withStats))
+    assertEquals(goodStats, StateCodec.decodeBackup(StateCodec.encodeBackup(withStats)).stats)
   }
 }

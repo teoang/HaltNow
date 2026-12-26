@@ -475,7 +475,8 @@ object UsageFromEvents {
       .mapNotNull { s -> counted.lastOrNull { it.pkg == s.pkg && it.isOpen }?.let { s.pkg to it.start } }.toMap()
     val onScreen = counted + behind.filter { it.pkg !in excluded }
     val byApp = onScreen.groupBy { it.pkg }.mapValues { covered(it.value) }
-    val all = covered(onScreen)
+    val screenTimeExcluded = state.settings.excludedFromScreenTime
+    val all = covered(if (screenTimeExcluded.isEmpty()) onScreen else onScreen.filter { it.pkg !in screenTimeExcluded })
     return state.profiles.filter { it.hasLimits() }.associate { p ->
       val spans = log.byProfile[p.id].orEmpty()
       fun inside(start: Long, end: Long) = spans.sumOf { maxOf(0L, minOf(end, it.end) - maxOf(start, it.start)) }

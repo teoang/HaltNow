@@ -69,6 +69,7 @@ import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
@@ -306,6 +307,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetEmergencyCooldown -> LeadIcon(AppIcons.Warning, tone = tones.danger)
     is SetDayStart -> LeadIcon(AppIcons.WbTwilight, tone = tones.soft)
     is SetTimePill -> LeadIcon(AppIcons.Timer, tone = tones.soft)
+    is SetScreenTimeExcluded -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
     is SetLessPreciseLocation -> LeadIcon(AppIcons.Lock, tone = tones.strong)
     is SetUpdatesWait, is ApproveUpdate -> LeadIcon(AppIcons.SystemUpdate, tone = tones.other)
     is RestoreBackup -> LeadIcon(AppIcons.SettingsBackupRestore, tone = tones.quiet)

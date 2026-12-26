@@ -7,8 +7,10 @@ import io.github.teoang.haltnow.core.BlockGroup
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DayStats
 import io.github.teoang.haltnow.core.Schedule
+import io.github.teoang.haltnow.core.Session
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.Stats
+import io.github.teoang.haltnow.core.Stats.without
 import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.data.InstalledApps
@@ -26,7 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Statistics: screen time and unlocks read from Android's usage events, and blocked attempts
- * recorded by the guard. Kept in stats.json on the phone only: never in backups or analytics.
+ * recorded by the guard. Kept in stats.json on the phone (and included in backups, never sent
+ * to analytics).
  *
  * Android keeps detailed usage events for a few days only, so each day is saved here once it is
  * over ([backfill]); today is read again incrementally ([refreshToday]).
@@ -38,6 +41,7 @@ class StatsRepository(
 ) {
 
   private val file = AtomicFile(File(context.createDeviceProtectedStorageContext().filesDir, "stats.json"))
+  private val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences("stats_prefs", Context.MODE_PRIVATE)
   private val lock = Any()
 
   private val _log = MutableStateFlow(load())
@@ -50,12 +54,35 @@ class StatsRepository(
   private var savedAt = 0L
   private var excluded: Set<String> = emptySet()
   private var excludedAt = 0L
+  private var lastTodayDay: LocalDate? = null
+  private var lastTodaySessions: List<Session> = emptyList()
+  private var lastTodayUnlocks: List<Long> = emptyList()
+  private var lastTodayStart = 0L
+  private var lastTodayNow = 0L
 
   private val zone: ZoneId get() = ZoneId.systemDefault()
   private val dayStartMinute: Int get() = repo.state.value.settings.dayStartMinute
 
   fun today(now: Long = repo.now()): LocalDate =
     Schedule.dayKey(ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone), dayStartMinute)
+
+  /** Last period selected on Statistics, defaulting to Week. */
+  fun savedPeriod(): Stats.Period =
+    prefs.getString(KEY_PERIOD, null)?.let { name -> Stats.Period.entries.firstOrNull { it.name == name } }
+      ?: Stats.Period.WEEK
+
+  fun savePeriod(period: Stats.Period) {
+    prefs.edit().putString(KEY_PERIOD, period.name).apply()
+  }
+
+  /** Replaces saved statistics from a restored backup and flushes stats.json. */
+  fun restore(log: StatsLog) = synchronized(lock) {
+    _log.value = Stats.prune(log, today())
+    lastTodayDay = null
+    lastTodaySessions = emptyList()
+    dirty = true
+    flush()
+  }
 
   private fun startOf(day: LocalDate): Long = Schedule.dayStart(day, dayStartMinute, zone)
 
@@ -84,7 +111,9 @@ class StatsRepository(
 
   /**
    * Reads today's screen time and unlocks (only what happened since the last call) and returns
-   * today's stats, or null without usage access. Saves at most every few minutes, or with [save].
+   * today's stats without the user's excluded apps, or null without usage access. Raw per-app
+   * totals are kept in [log] / stats.json so adding or removing exclusions stays retroactive and
+   * reversible. Saves at most every few minutes, or with [save].
    */
   fun refreshToday(save: Boolean = false): DayStats? = synchronized(lock) {
     if (!hasUsageAccess()) return null
@@ -93,15 +122,39 @@ class StatsRepository(
     val start = startOf(day)
     val events = todaySource.events(start, now)
     val sessions = UsageFromEvents.visible(events, start, now)
+    val unlocks = todaySource.unlocks.toList()
+    lastTodayDay = day
+    lastTodaySessions = sessions
+    lastTodayUnlocks = unlocks
+    lastTodayStart = start
+    lastTodayNow = now
     val key = day.toString()
     val old = _log.value.days[key] ?: DayStats()
-    val next = Stats.usage(old, sessions, todaySource.unlocks, excluded(), start, now)
+    val next = Stats.usage(old, sessions, unlocks, excluded(), start, now)
     if (next != old) {
       _log.value = _log.value.copy(days = _log.value.days + (key to next))
       dirty = true
     }
     if (save || now - savedAt > SAVE_EVERY_MS) flush()
-    next
+    todayForLocked(repo.state.value.settings.excludedFromScreenTime)
+  }
+
+  /**
+   * Today's stats with [userExcluded] omitted, computed with exact hourly bars from today's
+   * cached sessions when available (so changing exclusions updates Today's chart immediately).
+   */
+  fun todayFor(userExcluded: Set<String>): DayStats? = synchronized(lock) {
+    todayForLocked(userExcluded)
+  }
+
+  private fun todayForLocked(userExcluded: Set<String>): DayStats? {
+    val day = today()
+    val raw = _log.value.days[day.toString()] ?: return null
+    if (userExcluded.isEmpty()) return raw
+    if (lastTodayDay == day && lastTodaySessions.isNotEmpty()) {
+      return Stats.usage(raw, lastTodaySessions, lastTodayUnlocks, excluded() + userExcluded, lastTodayStart, lastTodayNow)
+    }
+    return raw.without(userExcluded)
   }
 
   /**
@@ -178,6 +231,7 @@ class StatsRepository(
   }
 
   private companion object {
+    const val KEY_PERIOD = "period"
     const val SAVE_EVERY_MS = 5 * 60_000L
     /** Android usually keeps about a week of detailed events. */
     const val BACKFILL_DAYS = 7L

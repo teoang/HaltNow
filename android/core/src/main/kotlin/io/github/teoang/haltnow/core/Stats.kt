@@ -141,10 +141,31 @@ object Stats {
     val blockedTotal: Int? get() = if (screenMs == null && blocked.isEmpty()) null else blocked.values.sum()
   }
 
-  fun summary(log: StatsLog, period: Period, today: LocalDate, topApps: Int = 5): Summary {
+  /** Returns this day with [excluded] packages removed from screen time and per-app totals. */
+  fun DayStats.without(excluded: Set<String>): DayStats {
+    if (excluded.isEmpty() || msByApp.keys.none { it in excluded }) return this
+    val kept = msByApp.filterKeys { it !in excluded }
+    val removedMs = msByApp.entries.sumOf { (pkg, ms) -> if (pkg in excluded) ms else 0L }
+    return copy(screenMs = (screenMs - removedMs).coerceAtLeast(0L), msByApp = kept)
+  }
+
+  fun summary(
+    log: StatsLog,
+    period: Period,
+    today: LocalDate,
+    topApps: Int = Int.MAX_VALUE,
+    excluded: Set<String> = emptySet(),
+    todayOverride: DayStats? = null,
+  ): Summary {
+    val todayKey = today.toString()
+    fun dayFor(date: LocalDate): DayStats? {
+      val key = date.toString()
+      if (key == todayKey && todayOverride != null) return todayOverride
+      return log.days[key]?.without(excluded)
+    }
     if (period == Period.TODAY) {
-      val d = log.days[today.toString()]
-      val y = log.days[today.minusDays(1).toString()]
+      val d = dayFor(today)
+      val y = dayFor(today.minusDays(1))
       return Summary(
         screenMs = d?.screenMs,
         unlocks = d?.unlocks,
@@ -161,10 +182,11 @@ object Stats {
     }
     val n = period.days.toLong()
     val range = (n - 1 downTo 0).map { today.minusDays(it) }
-    val inRange = range.map { log.days[it.toString()] }
-    val current = average(range.zip(inRange).filter { it.second != null && it.first != today }.map { it.second!! }
-      .ifEmpty { listOfNotNull(log.days[today.toString()]) })
-    val previous = average((1..n).mapNotNull { log.days[today.minusDays(n - 1 + it).toString()] })
+    val inRange = range.map(::dayFor)
+    val currentDays = range.zip(inRange).filter { it.second != null && it.first != today }.map { it.second!! }
+      .ifEmpty { listOfNotNull(dayFor(today)) }
+    val current = average(currentDays)
+    val previous = average((1..n).mapNotNull { dayFor(today.minusDays(n - 1 + it)) })
     return Summary(
       screenMs = current?.screenMs,
       unlocks = current?.unlocks,
@@ -176,7 +198,7 @@ object Stats {
       unlockBars = inRange.map { it?.unlocks },
       blockedBars = inRange.map { it?.blockedTotal },
       days = range,
-      topApps = top(inRange.filterNotNull(), topApps),
+      topApps = top(currentDays, topApps),
     )
   }
 
@@ -191,9 +213,16 @@ object Stats {
     )
   }
 
+  /** Average ms per day across [days] (exact ms for a single day), omitting apps under 1 minute. */
   private fun top(days: List<DayStats>, count: Int): List<Pair<String, Long>> {
+    if (days.isEmpty()) return emptyList()
     val sum = HashMap<String, Long>()
     for (d in days) for ((pkg, ms) in d.msByApp) sum[pkg] = (sum[pkg] ?: 0L) + ms
-    return sum.entries.sortedByDescending { it.value }.take(count).map { it.key to it.value }
+    val k = days.size
+    return sum.entries
+      .map { it.key to it.value / k }
+      .filter { it.second >= MINUTE_MS }
+      .sortedByDescending { it.second }
+      .take(count)
   }
 }

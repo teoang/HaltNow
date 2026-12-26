@@ -86,6 +86,7 @@ import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.components.AppIcons
+import io.github.teoang.haltnow.ui.settings.excludedScreenTimeSubtitle
 import androidx.compose.ui.res.painterResource
 
 private const val MINUTE_MS = 60_000L
@@ -141,6 +142,9 @@ fun AppsEditor(
   lockedFor: @Composable (field: String) -> String? = { null },
   highlightReason: BlockReason.Kind? = null,
   onHighlightConsumed: () -> Unit = {},
+  excludedFromScreenTime: Set<String> = emptySet(),
+  excludedStatus: @Composable () -> Unit = {},
+  onEditExcluded: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   // Limits count only with Usage access: shown missing here as on Home, like location for places.
@@ -333,6 +337,16 @@ fun AppsEditor(
           },
         )
         GroupStatus { status(screenField) }
+        if (onEditExcluded != null) {
+          IconRow(
+            icon = AppIcons.DoNotDisturbOn,
+            tone = LocalHaltColors.current.icons.soft,
+            title = stringResource(R.string.setting_screen_time_excluded),
+            subtitle = excludedScreenTimeSubtitle(context, excludedFromScreenTime, ::label),
+            onClick = onEditExcluded,
+          )
+          GroupStatus { excludedStatus() }
+        }
       }
       Text(
         stringResource(R.string.screen_time_hint),

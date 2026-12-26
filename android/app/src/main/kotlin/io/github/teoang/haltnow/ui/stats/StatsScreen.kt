@@ -1,6 +1,9 @@
 package io.github.teoang.haltnow.ui.stats
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -34,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,6 +50,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,18 +62,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockGroup
 import io.github.teoang.haltnow.core.Permission
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.Stats
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.AppIcon
+import io.github.teoang.haltnow.ui.components.AppIcons
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.CardShape
+import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.Segments
+import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.navOnSide
+import io.github.teoang.haltnow.ui.settings.ScreenTimeExcludedSheet
+import io.github.teoang.haltnow.ui.settings.excludedScreenTimeSubtitle
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.time.format.TextStyle
 import java.util.Locale
@@ -81,14 +95,19 @@ fun StatsScreen(vm: MainViewModel) {
   val context = LocalContext.current
   val log by vm.stats.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
-  var period by rememberSaveable { mutableStateOf(Stats.Period.TODAY) }
+  var period by rememberSaveable { mutableStateOf(vm.statsPeriod()) }
+  var excludedSheet by rememberSaveable { mutableStateOf(false) }
+  var showAllApps by rememberSaveable { mutableStateOf(false) }
   var access by remember { mutableStateOf(vm.hasUsageAccess()) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     access = vm.hasUsageAccess()
     vm.refreshStats()
   }
+  val excluded = state.settings.excludedFromScreenTime
   val today = remember(log) { vm.statsToday() }
-  val s = remember(log, period, today) { Stats.summary(log, period, today) }
+  val s = remember(log, period, today, excluded) {
+    Stats.summary(log, period, today, excluded = excluded, todayOverride = vm.todayStatsFor(excluded))
+  }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
 
   val labels: List<String> = remember(context, LocalConfiguration.current, period, today, state.settings.dayStartMinute) {
@@ -131,7 +150,14 @@ fun StatsScreen(vm: MainViewModel) {
         )
       },
       selected = periods.indexOf(period),
-      onSelect = { i -> if (periods[i] != period) tick(); period = periods[i] },
+      onSelect = { i ->
+        val next = periods[i]
+        if (next != period) {
+          tick()
+          period = next
+          vm.setStatsPeriod(next)
+        }
+      },
       modifier = modifier,
     )
   }
@@ -172,14 +198,64 @@ fun StatsScreen(vm: MainViewModel) {
   )
   val topApps: @Composable (Modifier, Int) -> Unit = { modifier, columns ->
     StatCard(modifier) {
-      ChartTitle(stringResource(R.string.stats_top_apps))
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          stringResource(R.string.stats_top_apps),
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.weight(1f),
+        )
+        if (perDay) {
+          Text(
+            stringResource(R.string.stats_per_day),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
       val max = s.topApps.first().second.coerceAtLeast(1L)
-      s.topApps.chunked(columns).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-          row.forEach { (pkg, ms) ->
-            Box(Modifier.weight(1f)) { AppRow(pkg, vm.label(pkg), ms.toFloat() / max, Format.hoursMinutes(context, ms)) }
+      val primary = s.topApps.filter { it.second >= RELEVANT_APP_MS }.ifEmpty { s.topApps }
+      val extra = s.topApps.drop(primary.size)
+      val renderRows: @Composable (List<Pair<String, Long>>) -> Unit = { items ->
+        items.chunked(columns).forEach { row ->
+          Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            row.forEach { (pkg, ms) ->
+              Box(Modifier.weight(1f)) { AppRow(pkg, vm.label(pkg), ms.toFloat() / max, Format.hoursMinutes(context, ms)) }
+            }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
           }
-          repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+      }
+      renderRows(primary)
+      if (extra.isNotEmpty()) {
+        AnimatedVisibility(visible = showAllApps) {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            renderRows(extra)
+          }
+        }
+        val arrow by animateFloatAsState(if (showAllApps) 180f else 0f, label = "expandApps")
+        Row(
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showAllApps = !showAllApps }
+            .padding(vertical = 6.dp),
+          horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            if (showAllApps) stringResource(R.string.stats_show_less)
+            else stringResource(R.string.stats_show_more, extra.size),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Spacer(Modifier.width(4.dp))
+          Icon(
+            painterResource(AppIcons.ExpandMore),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp).rotate(arrow),
+          )
         }
       }
     }
@@ -241,21 +317,34 @@ fun StatsScreen(vm: MainViewModel) {
           }
           if (s.topApps.isNotEmpty()) item("top_apps") { topApps(Modifier, 1) }
         }
-        item("private") {
-          Text(
-            stringResource(R.string.stats_private),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-          )
+        item("excluded") {
+          Surface(shape = CardShape, color = LocalHaltColors.current.card, modifier = Modifier.fillMaxWidth()) {
+            Column {
+              SettingRow(
+                title = stringResource(R.string.setting_screen_time_excluded),
+                subtitle = excludedScreenTimeSubtitle(context, excluded, vm::label),
+                icon = AppIcons.DoNotDisturbOn,
+                onClick = { excludedSheet = true },
+              )
+              val pendingExcluded = state.pending.filter { it.change is SetScreenTimeExcluded }
+              if (pendingExcluded.isNotEmpty()) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  pendingExcluded.forEach { pending -> FieldStatus(vm, pending.change.field) }
+                }
+              }
+            }
+          }
         }
       }
     }
   }
+  if (excludedSheet) {
+    ScreenTimeExcludedSheet(vm = vm, onDismiss = { excludedSheet = false })
+  }
 }
 
 private val CARD_WIDTH = 230.dp
+private const val RELEVANT_APP_MS = 5 * 60_000L
 
 /** One thing counted: its number for the period, how it changed, and a bar per hour or day. */
 private class Metric(

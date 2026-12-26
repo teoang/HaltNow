@@ -224,6 +224,7 @@
     <string name="picker_block_title">Choose apps to block</string>
     <string name="picker_limit_title">Choose apps to limit</string>
     <string name="picker_allow_title">Choose apps to allow</string>
+    <string name="picker_exclude_title">Exclude from screen time</string>
     <string name="picker_search">Search apps and categories</string>
     <string name="picker_most_used">Most used today</string>
     <string name="picker_categories">Categories</string>
@@ -511,6 +512,12 @@
     <string name="day_start_desc">Daily limits and statistics reset at %1$s</string>
     <string name="setting_time_pill">Time left pill</string>
     <string name="change_in_time_pill">Time left pill: %1$s</string>
+    <string name="setting_screen_time_excluded">Excluded from screen time</string>
+    <string name="screen_time_excluded_sheet_desc">These apps don\'t count in Statistics or toward daily Screen time limits, and aren\'t blocked when Screen time runs out. Their own blocks and limits still apply.</string>
+    <string name="screen_time_excluded_empty">No apps excluded yet.</string>
+    <string name="add_apps">Add apps</string>
+    <string name="change_exclude_screen_time">Exclude %1$s from screen time</string>
+    <string name="change_include_screen_time">Count %1$s in screen time</string>
     <string name="time_pill_last_minute">Last minute only</string>
     <string name="time_pill_always_for">Always on for %1$s</string>
     <string name="time_pill_sheet_desc">Always shown during the last minute. Choose where to keep it on screen the whole time.</string>
@@ -526,7 +533,7 @@
     <string name="setting_less_precise">Privacy-preserving location</string>
     <string name="less_precise_desc">Use Android\'s location instead of Google Play services. May be less precise.</string>
     <string name="backup_export">Back up HaltNow</string>
-    <string name="backup_export_desc">Save your profiles and settings to a file</string>
+    <string name="backup_export_desc">Save your profiles, settings and statistics to a file</string>
     <string name="backup_restore">Restore a backup</string>
     <string name="backup_restore_desc">Load a previously exported backup</string>
     <string name="backup_saved">Backup saved</string>
@@ -535,8 +542,8 @@
     <string name="backup_too_many_places">That backup has more than %1$d places</string>
     <string name="backup_same">Nothing to restore: your rules already match</string>
     <string name="restore_title">Restore this backup?</string>
-    <string name="restore_waits">Your profiles and settings will be replaced all at once in %1$s. Restored profiles start off, `Time delay` resets to 0, and `Strict mode` turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
-    <string name="restore_now">Your profiles and settings will be replaced now. Restored profiles start off, `Time delay` stays at 0, and `Strict mode` turns off so you can review your rules.</string>
+    <string name="restore_waits">Your profiles, settings and statistics will be replaced all at once in %1$s. Restored profiles start off, `Time delay` resets to 0, and `Strict mode` turns off so you can review your rules. Anything you change in the meantime will be overwritten, and changes still waiting will be dropped.</string>
+    <string name="restore_now">Your profiles, settings and statistics will be replaced now. Restored profiles start off, `Time delay` stays at 0, and `Strict mode` turns off so you can review your rules.</string>
     <string name="restore_confirm">Restore</string>
     <string name="change_restore">Backup restore</string>
     <string name="replaced_by_restore">Will be replaced by the backup restore</string>
@@ -681,8 +688,9 @@
     <string name="stats_by_day_unlocks">Unlocks per day</string>
     <string name="stats_blocked_split">Apps %1$d · Websites %2$d · App sections %3$d</string>
     <string name="stats_top_apps">Most used apps</string>
+    <string name="stats_show_more">Show %1$d more</string>
+    <string name="stats_show_less">Show less</string>
     <string name="stats_no_data">No data yet</string>
-    <string name="stats_private">Statistics stay on your phone and are never sent.</string>
 
     <!-- Ongoing notification with today\'s screen time (and its share of the day) and unlocks (and how many an hour) -->
     <string name="today_text">Screen on %1$s (%2$d%%), %3$s</string>

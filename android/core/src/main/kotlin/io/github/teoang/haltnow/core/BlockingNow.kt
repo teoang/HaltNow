@@ -78,7 +78,9 @@ data class BlockingNow(
             LimitKind.MINUTES_PER_CATEGORY -> if (tracked.any { p.countsToward(it) == l.category }) {
               record(TimePill.DAILY_LIMITS, l.amount * MINUTE_MS - (usage.msByCategory[l.category] ?: 0L))
             }
-            LimitKind.MINUTES_ALL_APPS -> record(TimePill.SCREEN_TIME, l.amount * MINUTE_MS - usage.totalMs)
+            LimitKind.MINUTES_ALL_APPS -> if (tracked.any { it !in state.settings.excludedFromScreenTime }) {
+              record(TimePill.SCREEN_TIME, l.amount * MINUTE_MS - usage.totalMs)
+            }
             LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> Unit
           }
         }

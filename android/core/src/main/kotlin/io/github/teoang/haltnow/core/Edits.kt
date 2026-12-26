@@ -195,6 +195,7 @@ data class Backup(
   val theme: ThemeMode = ThemeMode.SYSTEM,
   val mascot: Mascot = Mascot.BLOB,
   val dayStartMinute: Int = Settings().dayStartMinute,
+  val excludedFromScreenTime: Set<String> = emptySet(),
   val persistentPill: Set<TimePill> = emptySet(),
   val lessPreciseLocation: Boolean = false,
   val vacation: Pause? = null,
@@ -205,13 +206,14 @@ data class Backup(
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
+  val stats: StatsLog? = null,
 ) {
   /** More different places than [MAX_PLACES]: it can't be restored. */
   val hasTooManyPlaces: Boolean
     get() = profiles.flatMap { it.places }.distinctBy { it.identity() }.size > MAX_PLACES
 
   companion object {
-    fun of(state: AppState): Backup {
+    fun of(state: AppState, stats: StatsLog? = null): Backup {
       val s = state.settings
       return Backup(
         version = 2,
@@ -221,6 +223,7 @@ data class Backup(
         theme = s.theme,
         mascot = s.mascot,
         dayStartMinute = s.dayStartMinute,
+        excludedFromScreenTime = s.excludedFromScreenTime,
         persistentPill = s.persistentPill,
         lessPreciseLocation = s.lessPreciseLocation,
         vacation = s.vacation,
@@ -231,6 +234,7 @@ data class Backup(
         emergencyModeEnabled = s.emergencyModeEnabled,
         emergencyDurationSeconds = s.emergencyDurationSeconds,
         emergencyCooldownHours = s.emergencyCooldownHours,
+        stats = stats,
       )
     }
 
@@ -255,6 +259,8 @@ data class Backup(
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
       if (backup.mascot != s.mascot) add(SetMascot(backup.mascot))
       if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
+      for (pkg in backup.excludedFromScreenTime - s.excludedFromScreenTime) add(SetScreenTimeExcluded(pkg, true))
+      for (pkg in s.excludedFromScreenTime - backup.excludedFromScreenTime) add(SetScreenTimeExcluded(pkg, false))
       for (kind in TimePill.entries) {
         val want = kind in backup.persistentPill
         if (want != (kind in s.persistentPill)) add(SetTimePill(kind, want))
@@ -317,6 +323,11 @@ data class Backup(
       ) return false
       if (backup.profiles.any { it.id.isBlank() }) return false
       if (backup.profiles.map { it.id }.distinct().size != backup.profiles.size) return false
+      if (backup.stats != null && backup.stats.days.values.any { d ->
+          d.screenMs < 0 || d.unlocks < 0 ||
+            d.screenByHour.size != 24 || d.unlocksByHour.size != 24 || d.blockedByHour.size != 24
+        }
+      ) return false
       return backup.profiles.all { p ->
         p.days.all { it in 1..7 } &&
           p.windows.isNotEmpty() &&
@@ -354,5 +365,6 @@ data class RestoreBackup(val backup: Backup) : Change {
     )
 
   /** Whether restoring would change nothing. */
-  fun isNoOp(state: AppState): Boolean = Backup.restoreChanges(state, backup).isEmpty()
+  fun isNoOp(state: AppState): Boolean =
+    Backup.restoreChanges(state, backup).isEmpty() && backup.stats?.days.isNullOrEmpty()
 }

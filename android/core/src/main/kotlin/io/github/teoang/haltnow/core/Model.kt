@@ -396,6 +396,8 @@ data class Settings(
   val mascot: Mascot = Mascot.BLOB,
   /** Daily counters reset at this minute of the day (default 04:00). */
   val dayStartMinute: Int = 4 * 60,
+  /** Apps left out of Statistics and daily Screen time limits (and not blocked when Screen time runs out). */
+  val excludedFromScreenTime: Set<String> = emptySet(),
   /** Limits whose countdown pill stays on screen the whole time instead of only the last minute. */
   val persistentPill: Set<TimePill> = emptySet(),
   val lessPreciseLocation: Boolean = false,

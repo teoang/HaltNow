@@ -52,7 +52,13 @@ class HaltNowApp : Application() {
   private val stateDisk by lazy {
     Executors.newSingleThreadExecutor { r -> Thread(r, "haltnow-state-io").apply { isDaemon = true } }
   }
-  val repository by lazy { StateRepository(this, disk = stateDisk) }
+  val repository: StateRepository by lazy {
+    StateRepository(
+      this,
+      disk = stateDisk,
+      onRestoreStats = { restored -> scope.launch(Dispatchers.IO) { stats.restore(restored) } },
+    )
+  }
   val installedApps by lazy { InstalledApps(this) }
   val categories by lazy { AppCategoryCatalog(this) }
   val updater by lazy { Updater(this) }

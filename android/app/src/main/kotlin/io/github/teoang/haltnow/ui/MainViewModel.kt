@@ -15,6 +15,7 @@ import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.CreateProfile
+import io.github.teoang.haltnow.core.DayStats
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.ProfileUsage
@@ -27,6 +28,7 @@ import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.StateCodec
+import io.github.teoang.haltnow.core.Stats
 import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.AdminReceiver
@@ -216,6 +218,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   /** Statistics, kept on the phone (screen time, unlocks, blocked attempts). */
   val stats: StateFlow<StatsLog> = haltNow.stats.log
   fun statsToday(): LocalDate = haltNow.stats.today()
+  fun statsPeriod(): Stats.Period = haltNow.stats.savedPeriod()
+  fun setStatsPeriod(period: Stats.Period) = haltNow.stats.savePeriod(period)
+  fun todayStatsFor(excluded: Set<String>): DayStats? = haltNow.stats.todayFor(excluded)
   fun hasUsageAccess(): Boolean = haltNow.stats.hasUsageAccess()
 
   /** Reads today's screen time and unlocks again, and saves past days Android still has. */
@@ -230,8 +235,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   suspend fun exportBackup(uri: Uri): Boolean = withContext(Dispatchers.IO) {
     runCatching {
+      haltNow.stats.refreshToday()
       haltNow.contentResolver.openOutputStream(uri, "wt")!!.use {
-        it.write(StateCodec.encodeBackup(Backup.of(state.value)).toByteArray())
+        it.write(StateCodec.encodeBackup(Backup.of(state.value, haltNow.stats.log.value)).toByteArray())
       }
     }.isSuccess.also { Telemetry.event("backup_exported", "ok" to if (it) 1L else 0L) }
   }

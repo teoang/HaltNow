@@ -65,11 +65,11 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 
 ### Yours to keep
 
-- **Statistics**: Screen time, unlocks, blocked attempts and your most used apps. They never leave your phone.
+- **Statistics**: Screen time, unlocks, blocked attempts and your most used apps, included in your backups and never sent to analytics.
 - **Copy profile**: Start from one you already have. Each can have its own emoji.
 - **Mascot**: Blob, Fuzzy, Hal or Mochi. They’re on Home, and there when something is blocked.
 - **Theme**: Light, dark, or the same as your phone.
-- **Backup and restore**: Save your profiles and settings to a file, and load them on another phone.
+- **Backup and restore**: Save your profiles, settings and statistics to a file, and load them on another phone.
 - **Updates**: They arrive inside the app. They can wait for your delay too.
 
 ## Questions

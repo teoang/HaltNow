@@ -6,7 +6,9 @@ import android.util.Log
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.PendingChange
+import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.StateCodec
+import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.UsageLedger
 import java.io.File
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class StateRepository(
   context: Context,
   private val disk: Executor = Executor(Runnable::run),
+  private val onRestoreStats: ((StatsLog) -> Unit)? = null,
   private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -51,23 +54,40 @@ class StateRepository(
 
   /** Applies waiting changes that are due. Cheap when nothing is due. */
   fun tick() {
-    synchronized(lock) {
+    val restoredStats = synchronized(lock) {
       val s = _state.value
+      val now = clock()
       val next = TimeDelay.nextDue(s) ?: return
-      if (next > clock()) return
-      write(TimeDelay.applyDue(s, clock()))
+      if (next > now) return
+      val stats = s.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }
+        .mapNotNull { (it.change as? RestoreBackup)?.backup?.stats }.lastOrNull()
+      write(TimeDelay.applyDue(s, now))
+      stats
     }
+    restoredStats?.let { onRestoreStats?.invoke(it) }
   }
 
   /** Submits changes in order. Returns the ones that were queued. */
   fun submit(vararg changes: Change): List<PendingChange> = submit(changes.toList())
 
-  fun submit(changes: List<Change>): List<PendingChange> = synchronized(lock) {
-    val now = clock()
-    val base = TimeDelay.applyDue(_state.value, now)
-    val (next, queued) = TimeDelay.submitAll(base, changes, now) { UUID.randomUUID().toString() }
-    write(next)
-    queued
+  fun submit(changes: List<Change>): List<PendingChange> {
+    var restoredStats: StatsLog? = null
+    val queued = synchronized(lock) {
+      val now = clock()
+      val before = _state.value
+      restoredStats = before.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }
+        .mapNotNull { (it.change as? RestoreBackup)?.backup?.stats }.lastOrNull()
+      val base = TimeDelay.applyDue(before, now)
+      val (next, queued) = TimeDelay.submitAll(base, changes, now) { UUID.randomUUID().toString() }
+      val queuedChanges = queued.map { it.change }.toSet()
+      val appliedNow = changes.filterNot { it in queuedChanges }
+        .mapNotNull { (it as? RestoreBackup)?.backup?.stats }.lastOrNull()
+      if (appliedNow != null) restoredStats = appliedNow
+      write(next)
+      queued
+    }
+    restoredStats?.let { onRestoreStats?.invoke(it) }
+    return queued
   }
 
   fun preview(changes: List<Change>): Pair<List<Change>, List<PendingChange>> =

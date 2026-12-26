@@ -37,6 +37,7 @@ import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetOption
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
@@ -127,7 +128,7 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     is SetPreventBypasses -> Screen.Settings(SettingsHighlight.PREVENT_BYPASSES)
     is SetVacation -> Screen.Settings(SettingsHighlight.VACATION)
     is SetEmergencyModeEnabled, is SetEmergencyDuration, is SetEmergencyCooldown -> Screen.Settings(SettingsHighlight.EMERGENCY)
-    is SetTheme, is SetMascot, is SetDayStart, is SetTimePill -> Screen.Settings(SettingsHighlight.GENERAL)
+    is SetTheme, is SetMascot, is SetDayStart, is SetTimePill, is SetScreenTimeExcluded -> Screen.Settings(SettingsHighlight.GENERAL)
     is SetSkipDumbphoneCountdown, is SetDumbphoneAllowedApps, is SetDumbphoneApp, is SetDumbphoneDurations, is SetDumbphoneOption -> Screen.Dumbphone()
     is SetDumbphoneDnd -> Screen.Dumbphone(openDnd = true)
     is SetLessPreciseLocation, is SetAnalytics -> Screen.Settings(SettingsHighlight.PRIVACY)

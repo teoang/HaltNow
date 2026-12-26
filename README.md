@@ -181,18 +181,47 @@ No. When the phone comes back on, your blocks and countdowns are still there.
 <summary><b>Which browsers does it work with?</b></summary>
 <br>
 
-- Chrome, also Beta, Dev and Canary
-- Firefox, also Beta
-- Firefox Focus
-- Brave, also Beta
-- Edge
-- Opera
-- Samsung Internet
-- DuckDuckGo
-- Vivaldi
-- Kiwi Browser
+Website, link, `YouTube Shorts`, `YouTube Subscriptions` and `Instagram Reels` blocking works in these browsers:
 
-While you're blocking a website, HaltNow blocks all the other browsers, so you can't use them to get around it.
+<table>
+<tr>
+<td><img src="site/img/browsers/chrome.svg" width="22" height="22" align="absmiddle" alt=""> <b>Chrome</b><br><sub>also Beta, Dev, Canary</sub></td>
+<td><img src="site/img/browsers/firefox.svg" width="22" height="22" align="absmiddle" alt=""> <b>Firefox</b><br><sub>also Beta, Nightly</sub></td>
+<td><img src="site/img/browsers/firefox-focus.svg" width="22" height="22" align="absmiddle" alt=""> <b>Firefox Focus</b></td>
+</tr>
+<tr>
+<td><img src="site/img/browsers/brave.svg" width="22" height="22" align="absmiddle" alt=""> <b>Brave</b><br><sub>also Beta</sub></td>
+<td><img src="site/img/browsers/opera.svg" width="22" height="22" align="absmiddle" alt=""> <b>Opera</b></td>
+<td><img src="site/img/browsers/vivaldi.svg" width="22" height="22" align="absmiddle" alt=""> <b>Vivaldi</b></td>
+</tr>
+<tr>
+<td><img src="site/img/browsers/cromite.webp" width="22" height="22" align="absmiddle" alt=""> <b>Cromite</b></td>
+<td><img src="site/img/browsers/helium.webp" width="22" height="22" align="absmiddle" alt=""> <b>Helium</b></td>
+<td><img src="site/img/browsers/fennec.webp" width="22" height="22" align="absmiddle" alt=""> <b>Fennec F-Droid</b></td>
+</tr>
+<tr>
+<td><img src="site/img/browsers/iceraven.webp" width="22" height="22" align="absmiddle" alt=""> <b>Iceraven</b></td>
+<td><img src="site/img/browsers/ironfox.svg" width="22" height="22" align="absmiddle" alt=""> <b>IronFox</b></td>
+<td><img src="site/img/browsers/waterfox.svg" width="22" height="22" align="absmiddle" alt=""> <b>Waterfox</b></td>
+</tr>
+</table>
+
+Tested versions: Chrome 145, Firefox 162, Firefox Focus 162, Brave 1.101, Opera 105, Vivaldi 8.3, Cromite 153, Helium 159, Fennec F-Droid 162, Iceraven 2.55, IronFox 162 and Waterfox 1.2. As long as a browser doesn't change in a major way, newer versions should keep working.
+
+After testing, HaltNow cannot support:
+
+<table>
+<tr>
+<td><img src="site/img/browsers/samsung-internet.svg" width="22" height="22" align="absmiddle" alt=""> <b>Samsung Internet</b></td>
+<td><img src="site/img/browsers/edge.svg" width="22" height="22" align="absmiddle" alt=""> <b>Microsoft Edge</b></td>
+</tr>
+<tr>
+<td><img src="site/img/browsers/duckduckgo.webp" width="22" height="22" align="absmiddle" alt=""> <b>DuckDuckGo</b></td>
+<td><img src="site/img/browsers/kiwi.webp" width="22" height="22" align="absmiddle" alt=""> <b>Kiwi Browser</b></td>
+</tr>
+</table>
+
+While you're blocking a website, HaltNow blocks all other browsers, so you can't use them to get around it.
 
 </details>
 

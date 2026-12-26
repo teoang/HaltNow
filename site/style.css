@@ -325,6 +325,16 @@ summary svg{flex:none;transition:transform .25s}[open]>summary svg{transform:rot
 details p{padding-bottom:22px;max-width:40em;text-wrap:pretty}
 details p a{text-decoration:underline;text-underline-offset:3px}
 details ul{margin:0;padding:0 0 22px 1.2em;list-style:disc}
+details ul.browsers{list-style:none;padding:0 0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:42em}
+details ul.browsers.no{grid-template-columns:repeat(2,minmax(0,1fr))}
+.browsers li{display:flex;align-items:center;gap:11px;min-height:54px;padding:10px 13px;border-radius:18px;background:var(--dew);border:1px solid rgba(47,90,49,.1);line-height:1.18}
+.browsers.no li{background:#f7ece9;border-color:rgba(171,17,24,.14)}
+.browsers img{width:28px;height:28px;object-fit:contain;flex:none;display:block}
+.browsers span{display:flex;flex-direction:column;min-width:0}
+.browsers b{font-size:15.5px;font-weight:650;color:var(--ink)}
+.browsers small{font-size:12px;font-weight:500;color:#45543f;margin-top:2px}
+details p.tested{font-size:15px;line-height:1.5;color:#45543f;padding-bottom:22px}
+@media(max-width:640px){details ul.browsers{grid-template-columns:repeat(2,minmax(0,1fr))}.browsers li{padding:9px 11px;gap:9px}.browsers img{width:24px;height:24px}.browsers b{font-size:14.5px}}
 .without{font-weight:600;color:#45543f;margin-top:-12px}
 /* 10. the end */
 #end{background:var(--forest);color:var(--mint);text-align:center;padding-bottom:0}
@@ -521,7 +531,8 @@ footer{flex-direction:column;align-items:flex-start}footer nav{flex-direction:co
 /* the whole website in Dumbphone mode */
 #mute-site{margin-top:16px;background:rgba(71,76,28,.14);padding:0 28px;height:62px}#mute-site:hover{background:rgba(71,76,28,.24)}#quiet.on #mute-site{background:rgba(233,237,175,.14)}
 .mute,.mute body{background:#14150a!important}
-.mute :is(main,footer,header) :is(section,article,div,li,ul,a,button,details,p,span,label,input,fieldset,b,em,output,nav){background:none!important;color:#e9edaf!important;box-shadow:none!important}
+.mute :is(main,footer,header) :is(section,article,div,li,ul,a,button,details,p,span,label,input,fieldset,b,em,small,output,nav){background:none!important;color:#e9edaf!important;box-shadow:none!important}
+.mute .browsers li{border-color:rgba(233,237,175,.28)!important}
 .mute :is(section,footer){background:#14150a!important;color:#e9edaf!important}
 .mute main :is(svg,img,video,.phone,.toy,.stage,.room,.map,.beach,.tv,.shade,.chart,.months,.draft,.ring,.big,.switch,.shelf,.crowd,.cast,.clock,.apps,i,s){visibility:hidden!important}
 .mute :is(.phone,.toy,.room,.map,.beach,.tv,.shade,.draft,.clock,.big) *{visibility:hidden!important}

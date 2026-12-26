@@ -53,24 +53,54 @@ data class BlockingNow(
     }
 
     /**
+     * Remaining time of each active limit kind running down for [inUse], ignoring temporarily
+     * unblocked apps.
+     */
+    fun nextLimitsByKind(state: AppState, c: Conditions, inUse: Set<String>): Map<TimePill, Long> {
+      val tracked = inUse.filterNotTo(HashSet()) { state.isUnblocked(UnblockTarget.app(it), c.now) }
+      if (tracked.isEmpty()) return emptyMap()
+      val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
+      val out = LinkedHashMap<TimePill, Long>()
+      fun record(kind: TimePill, left: Long) {
+        if (left <= 0) return
+        val cur = out[kind]
+        if (cur == null || left < cur) out[kind] = left
+      }
+      for (pkg in tracked) Openings.leftMs(state, pkg, c)?.let { record(TimePill.CHOSEN_STAYS, it) }
+      for (p in state.profiles) {
+        if (!p.hasLimits() || !BlockEngine.isActive(p, state, c)) continue
+        val usage = c.usage.usage(p.id, day)
+        for (l in p.dailyLimits()) {
+          when (l.kind) {
+            LimitKind.MINUTES_PER_APP -> if (l.packageName in tracked) {
+              record(TimePill.DAILY_LIMITS, l.amount * MINUTE_MS - (usage.msByApp[l.packageName] ?: 0L))
+            }
+            LimitKind.MINUTES_PER_CATEGORY -> if (tracked.any { p.countsToward(it) == l.category }) {
+              record(TimePill.DAILY_LIMITS, l.amount * MINUTE_MS - (usage.msByCategory[l.category] ?: 0L))
+            }
+            LimitKind.MINUTES_ALL_APPS -> record(TimePill.SCREEN_TIME, l.amount * MINUTE_MS - usage.totalMs)
+            LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> Unit
+          }
+        }
+      }
+      return out
+    }
+
+    /**
      * How long until the first time limit, or time chosen when opening, runs out if the apps [inUse]
      * stay on screen, or null if none is running down.
      */
-    fun nextLimitIn(state: AppState, c: Conditions, inUse: Set<String>): Long? {
-      val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
-      val chosen = inUse.mapNotNull { Openings.leftMs(state, it, c) }.filter { it > 0 }
-      return (chosen + state.profiles.filter { it.hasLimits() && BlockEngine.isActive(it, state, c) }.flatMap { p ->
-        val usage = c.usage.usage(p.id, day)
-        p.dailyLimits().mapNotNull { l ->
-          val used = when (l.kind) {
-            LimitKind.MINUTES_PER_APP -> if (l.packageName in inUse) usage.msByApp[l.packageName] ?: 0 else null
-            LimitKind.MINUTES_PER_CATEGORY -> if (inUse.any { p.countsToward(it) == l.category }) usage.msByCategory[l.category] ?: 0 else null
-            LimitKind.MINUTES_ALL_APPS -> if (inUse.isNotEmpty()) usage.totalMs else null
-            LimitKind.OPENS_PER_APP, LimitKind.OPENS_PER_CATEGORY -> null
-          }
-          used?.let { l.amount * MINUTE_MS - it }?.takeIf { it > 0 }
-        }
-      }).minOrNull()
+    fun nextLimitIn(state: AppState, c: Conditions, inUse: Set<String>): Long? =
+      nextLimitsByKind(state, c, inUse).values.minOrNull()
+
+    /**
+     * Remaining time to display in the countdown pill for [inUse], or null when no pill should be
+     * shown yet (more than a minute left and none of the active limit kinds is persistent).
+     */
+    fun pillLeftIn(state: AppState, c: Conditions, inUse: Set<String>): Long? {
+      val byKind = nextLimitsByKind(state, c, inUse)
+      val soonest = byKind.values.minOrNull() ?: return null
+      return soonest.takeIf { it <= MINUTE_MS || byKind.keys.any { k -> k in state.settings.persistentPill } }
     }
   }
 }

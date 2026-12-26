@@ -65,12 +65,14 @@ import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.core.TimePill
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UpdateHandled
 import io.github.teoang.haltnow.ui.profile.title
@@ -249,6 +251,7 @@ object ChangeText {
       is SetTheme -> value(s(R.string.setting_theme), themeText(context, change.theme))
       is RestoreBackup -> ChangeLine(s(R.string.change_restore), countdownRes = R.string.change_restores_in)
       is SetDayStart -> value(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
+      is SetTimePill -> toggle(s(R.string.change_in_time_pill, timePillTitle(context, change.kind)), change.on)
       is SetLessPreciseLocation -> toggle(s(R.string.setting_less_precise), change.on)
       is SetAnalytics -> toggle(s(R.string.setting_analytics), change.on)
       is SetVacation -> window(s(R.string.setting_vacation), change.vacation, R.string.change_pauses_in)
@@ -361,4 +364,26 @@ object ChangeText {
       DndKey.DARK_THEME -> R.string.dnd_dark_theme
     },
   )
+
+  fun timePillTitle(context: Context, kind: TimePill): String = context.getString(
+    when (kind) {
+      TimePill.CHOSEN_STAYS -> R.string.time_pill_chosen_stays
+      TimePill.DAILY_LIMITS -> R.string.time_pill_daily_limits
+      TimePill.SCREEN_TIME -> R.string.time_pill_screen_time
+    },
+  )
+
+  fun persistentPillText(context: Context, persistent: Set<TimePill>): String {
+    if (persistent.isEmpty()) return context.getString(R.string.time_pill_last_minute)
+    val names = TimePill.entries.filter { it in persistent }.map {
+      context.getString(
+        when (it) {
+          TimePill.CHOSEN_STAYS -> R.string.time_pill_chosen_stays_short
+          TimePill.DAILY_LIMITS -> R.string.time_pill_daily_limits_short
+          TimePill.SCREEN_TIME -> R.string.time_pill_screen_time_short
+        },
+      )
+    }
+    return context.getString(R.string.time_pill_always_for, Format.list(context, names))
+  }
 }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -203,6 +204,17 @@ fun liveColors(context: Context): LiveColors {
   val t = Tones { Color(context.getColor(it)) }
   return if (context.resources.configuration.isNightModeActive) LiveColors(t.c200, t.c900, mascotsOnDark(t))
   else LiveColors(t.c600, Color.White, mascotsOnLight(t))
+}
+
+/** Fill and text colors of the last-minute countdown pill, matching an active blocking card. */
+fun limitPillColors(context: Context, theme: ThemeMode): Pair<Int, Int> {
+  val dark = when (theme) {
+    ThemeMode.DARK -> true
+    ThemeMode.LIGHT -> false
+    ThemeMode.SYSTEM -> context.resources.configuration.isNightModeActive
+  }
+  val t = Tones { Color(context.getColor(it)) }
+  return (if (dark) t.a700 else t.a600).toArgb() to (if (dark) t.a100 else t.a10).toArgb()
 }
 
 private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors {

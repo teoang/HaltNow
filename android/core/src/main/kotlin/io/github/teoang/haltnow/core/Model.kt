@@ -382,6 +382,10 @@ data class EmergencySession(
   val cooldownEndsAt: Long,
 )
 
+/** Limits whose remaining time can stay visible in the countdown pill before the last minute. */
+@Serializable
+enum class TimePill { CHOSEN_STAYS, DAILY_LIMITS, SCREEN_TIME }
+
 @Serializable
 data class Settings(
   /** The Time Delay `D`, in seconds. Default 30 s, minimum 0. */
@@ -392,6 +396,8 @@ data class Settings(
   val mascot: Mascot = Mascot.BLOB,
   /** Daily counters reset at this minute of the day (default 04:00). */
   val dayStartMinute: Int = 4 * 60,
+  /** Limits whose countdown pill stays on screen the whole time instead of only the last minute. */
+  val persistentPill: Set<TimePill> = emptySet(),
   val lessPreciseLocation: Boolean = false,
   val vacation: Pause? = null,
   /** "Help improve HaltNow": crash reports and feature usage. Opt-in, off by default. */

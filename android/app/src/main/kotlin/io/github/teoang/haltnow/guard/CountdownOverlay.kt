@@ -16,30 +16,50 @@ import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.MINUTE_MS
+import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.theme.Red
+import io.github.teoang.haltnow.ui.theme.limitPillColors
 
 /**
- * While Emergency mode is on: a blinking red line around the screen and a pill with the seconds left, over
- * any app. It only draws: every touch goes to the app underneath. The window exists only while it
- * is shown, and it takes itself away when the time is over, whatever else happens.
+ * A countdown pill over any app, shared by two modes:
+ * - [Mode.EMERGENCY]: a blinking red line around the screen and a red pill with the seconds left.
+ * - [Mode.LIMIT]: only the pill, in the app's accent tone, during the last minute of a time limit
+ *   or of the stay chosen when opening an app.
+ *
+ * It only draws: every touch goes to the app underneath. The window exists only while a countdown
+ * is shown, and takes itself away when the time is over, whatever else happens.
  */
-class EmergencyFrame(private val context: Context, private val now: () -> Long) {
+class CountdownOverlay(private val context: Context, private val now: () -> Long) {
+
+  enum class Mode { EMERGENCY, LIMIT }
+
+  private data class Config(val mode: Mode, val endsAt: Long, val fill: Int, val text: Int)
 
   private val wm = context.getSystemService(WindowManager::class.java)
   private var endsAt = 0L
 
-  internal var view: FrameView? = null
+  internal var view: OverlayView? = null
     private set
 
   private val tick = Runnable { update() }
 
-  /** Shows, updates or removes the frame for [state]. */
-  fun sync(state: AppState) {
-    val e = state.emergency
-    if (e == null || !state.inEmergency(now())) return hide()
-    endsAt = e.endsAt
-    if (view == null) {
-      val v = FrameView(context)
+  /** Shows, updates or removes the overlay for [state] and an optional [limitEndsAt] timestamp. */
+  fun sync(state: AppState, limitEndsAt: Long? = null) {
+    val t = now()
+    val emergency = state.emergency?.takeIf { state.inEmergency(t) }
+    val config = when {
+      emergency != null -> Config(Mode.EMERGENCY, emergency.endsAt, Red.toArgb(), Color.WHITE)
+      limitEndsAt != null && limitEndsAt > t -> {
+        val colors = limitPillColors(context, state.settings.theme)
+        Config(Mode.LIMIT, limitEndsAt, colors.first, colors.second)
+      }
+      else -> return hide()
+    }
+    endsAt = config.endsAt
+    val existing = view
+    if (existing == null) {
+      val v = OverlayView(context).apply { configure(config.mode, config.fill, config.text) }
       try {
         wm.addView(v, params())
         view = v
@@ -47,6 +67,8 @@ class EmergencyFrame(private val context: Context, private val now: () -> Long) 
         // The service is going away.
         return
       }
+    } else {
+      existing.configure(config.mode, config.fill, config.text)
     }
     update()
   }
@@ -65,9 +87,15 @@ class EmergencyFrame(private val context: Context, private val now: () -> Long) 
     v.removeCallbacks(tick)
     val left = endsAt - now()
     if (left <= 0) return hide()
-    // Rounded up: it starts from the full duration, and 1 is the last one shown.
-    v.text = context.getString(R.string.emergency_duration_value, ((left + 999) / 1000).toInt())
-    v.postDelayed(tick, (left - 1) % 1000 + 1)
+    if (left > MINUTE_MS) {
+      val minutes = (left + MINUTE_MS - 1) / MINUTE_MS
+      v.text = Format.hoursMinutes(context, minutes * MINUTE_MS)
+      v.postDelayed(tick, (left - 1) % MINUTE_MS + 1)
+    } else {
+      // Rounded up: it starts from the full duration, and 1 is the last one shown.
+      v.text = context.getString(R.string.emergency_duration_value, ((left + 999) / 1000).toInt())
+      v.postDelayed(tick, (left - 1) % 1000 + 1)
+    }
   }
 
   private fun params() = WindowManager.LayoutParams(
@@ -85,11 +113,14 @@ class EmergencyFrame(private val context: Context, private val now: () -> Long) 
     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     fitInsetsTypes = 0
     windowAnimations = 0
-    title = "HaltNow Emergency mode"
+    title = "HaltNow countdown"
   }
 
   /** A plain view: nothing here is worth starting Compose for. */
-  internal class FrameView(context: Context) : View(context) {
+  internal class OverlayView(context: Context) : View(context) {
+
+    var mode = Mode.EMERGENCY
+      private set
 
     var text = ""
       set(value) {
@@ -130,10 +161,24 @@ class EmergencyFrame(private val context: Context, private val now: () -> Long) 
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
+    fun configure(mode: Mode, pillFill: Int, pillText: Int) {
+      val changed = this.mode != mode || fill.color != pillFill || label.color != pillText
+      this.mode = mode
+      fill.color = pillFill
+      label.color = pillText
+      if (mode == Mode.EMERGENCY && isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
+        if (!blink.isStarted) blink.start()
+      } else {
+        blink.cancel()
+        line.alpha = 255
+      }
+      if (changed) invalidate()
+    }
+
     override fun onAttachedToWindow() {
       super.onAttachedToWindow()
       // With animations off on the phone, the line stays still and solid.
-      if (ValueAnimator.areAnimatorsEnabled()) blink.start()
+      if (mode == Mode.EMERGENCY && ValueAnimator.areAnimatorsEnabled()) blink.start()
     }
 
     override fun onDetachedFromWindow() {
@@ -169,7 +214,7 @@ class EmergencyFrame(private val context: Context, private val now: () -> Long) 
     }
 
     override fun onDraw(canvas: Canvas) {
-      canvas.drawPath(outline, line)
+      if (mode == Mode.EMERGENCY) canvas.drawPath(outline, line)
       val m = label.fontMetrics
       val h = m.descent - m.ascent + 2 * 6 * dp
       val w = label.measureText(text) + 2 * 16 * dp

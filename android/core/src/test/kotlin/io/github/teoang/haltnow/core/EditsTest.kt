@@ -64,6 +64,7 @@ class EditsTest {
         theme = ThemeMode.DARK,
         mascot = Mascot.HAL,
         dayStartMinute = 5 * 60,
+        persistentPill = setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS),
         lessPreciseLocation = true,
         vacation = vac,
         analytics = true,
@@ -335,6 +336,7 @@ class EditsTest {
         theme = ThemeMode.DARK,
         mascot = Mascot.HAL,
         dayStartMinute = 5 * 60,
+        persistentPill = setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS),
         lessPreciseLocation = true,
         vacation = vac,
         analytics = true,
@@ -359,6 +361,7 @@ class EditsTest {
     assertEquals(ThemeMode.DARK, sanitized.settings.theme)
     assertEquals(Mascot.HAL, sanitized.settings.mascot)
     assertEquals(5 * 60, sanitized.settings.dayStartMinute)
+    assertEquals(setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS), sanitized.settings.persistentPill)
     assertTrue(sanitized.settings.lessPreciseLocation)
     assertEquals(vac, sanitized.settings.vacation)
     assertTrue(sanitized.settings.analytics)

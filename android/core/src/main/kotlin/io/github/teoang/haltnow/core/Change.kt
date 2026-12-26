@@ -55,6 +55,7 @@ object FieldKeys {
   const val THEME = "settings/theme"
   const val MASCOT = "settings/mascot"
   const val DAY_START = "settings/day_start"
+  fun timePill(kind: TimePill) = "settings/time_pill/${kind.name}"
   const val LESS_PRECISE_LOCATION = "settings/less_precise_location"
   const val VACATION = "settings/vacation"
   const val ANALYTICS = "settings/analytics"
@@ -1116,6 +1117,16 @@ data class SetMascot(val mascot: Mascot) : Change {
   override val field get() = FieldKeys.MASCOT
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateSettings { it.copy(mascot = mascot) }
+}
+
+/** Keeping the time left pill on screen is stricter (immediate); turning it off waits for Time Delay. */
+@Serializable
+@SerialName("time_pill")
+data class SetTimePill(val kind: TimePill, val on: Boolean) : Change {
+  override val field get() = FieldKeys.timePill(kind)
+  override fun loosens(state: AppState, now: Long) = !on && kind in state.settings.persistentPill
+  override fun apply(state: AppState) =
+    state.updateSettings { s -> s.copy(persistentPill = if (on) s.persistentPill + kind else s.persistentPill - kind) }
 }
 
 /** Moving the start of the day either way can reset today's counters, so any change waits. */

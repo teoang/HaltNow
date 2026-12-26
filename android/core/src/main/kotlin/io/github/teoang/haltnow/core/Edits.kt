@@ -195,6 +195,7 @@ data class Backup(
   val theme: ThemeMode = ThemeMode.SYSTEM,
   val mascot: Mascot = Mascot.BLOB,
   val dayStartMinute: Int = Settings().dayStartMinute,
+  val persistentPill: Set<TimePill> = emptySet(),
   val lessPreciseLocation: Boolean = false,
   val vacation: Pause? = null,
   val analytics: Boolean = false,
@@ -220,6 +221,7 @@ data class Backup(
         theme = s.theme,
         mascot = s.mascot,
         dayStartMinute = s.dayStartMinute,
+        persistentPill = s.persistentPill,
         lessPreciseLocation = s.lessPreciseLocation,
         vacation = s.vacation,
         analytics = s.analytics,
@@ -253,6 +255,10 @@ data class Backup(
       if (backup.theme != s.theme) add(SetTheme(backup.theme))
       if (backup.mascot != s.mascot) add(SetMascot(backup.mascot))
       if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
+      for (kind in TimePill.entries) {
+        val want = kind in backup.persistentPill
+        if (want != (kind in s.persistentPill)) add(SetTimePill(kind, want))
+      }
       if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
       if (backup.updatesWaitForDelay != s.updatesWaitForDelay) add(SetUpdatesWait(backup.updatesWaitForDelay))
       if (backup.skipDumbphoneCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(backup.skipDumbphoneCountdown))

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbTwilight
@@ -91,6 +92,7 @@ import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
+import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
@@ -325,6 +327,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetEmergencyDuration,
     is SetEmergencyCooldown -> LeadIcon(Icons.Rounded.Warning, tone = tones.danger)
     is SetDayStart -> LeadIcon(Icons.Rounded.WbTwilight, tone = tones.soft)
+    is SetTimePill -> LeadIcon(Icons.Rounded.Timer, tone = tones.soft)
     is SetLessPreciseLocation -> LeadIcon(Icons.Rounded.Lock, tone = tones.strong)
     is SetUpdatesWait, is ApproveUpdate -> LeadIcon(Icons.Rounded.SystemUpdate, tone = tones.other)
     is RestoreBackup -> LeadIcon(Icons.Rounded.SettingsBackupRestore, tone = tones.quiet)

@@ -605,6 +605,18 @@ class TimeDelayTest {
     assertNotNull(TimeDelay.submit(s, SetLessPreciseLocation(true), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetTheme(ThemeMode.DARK), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetMascot(Mascot.MOCHI), now, newId()).queued)
+    // Time left pill: turning on is immediate, turning off waits per kind.
+    val pillOn = TimeDelay.submit(s, SetTimePill(TimePill.CHOSEN_STAYS, true), now, newId())
+    assertNull(pillOn.queued)
+    assertTrue(TimePill.CHOSEN_STAYS in pillOn.state.settings.persistentPill)
+    val pillOff = TimeDelay.submit(pillOn.state, SetTimePill(TimePill.CHOSEN_STAYS, false), now, newId())
+    assertNotNull(pillOff.queued)
+    assertTrue(TimePill.CHOSEN_STAYS in pillOff.state.settings.persistentPill)
+    // Turning on another kind at the same time is still immediate and independent.
+    val otherOn = TimeDelay.submit(pillOff.state, SetTimePill(TimePill.DAILY_LIMITS, true), now, newId())
+    assertNull(otherOn.queued)
+    assertTrue(TimePill.DAILY_LIMITS in otherOn.state.settings.persistentPill)
+    assertEquals(1, otherOn.state.pending.size)
   }
 
   @Test fun `Strict mode off waits when Time Delay is positive`() {

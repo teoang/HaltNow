@@ -115,5 +115,42 @@ class BlockingNowTest {
     val spent = cond("${day}T10:00", using(insta to 6 * MINUTE_MS))
     assertNotNull(BlockEngine.decideApp(s, insta, spent, emptySet()))
     assertEquals(24 * MINUTE_MS, next(insta, at = spent))
+    // An unblocked app is not counting down to a block, while another app beside it still is.
+    val unblocked = s.copy(unblocked = mapOf(UnblockTarget.app(chess) to Pause(at("${day}T09:00"), at("${day}T11:00"))))
+    assertNull(BlockingNow.nextLimitIn(unblocked, c, setOf(chess)))
+    assertEquals(3 * MINUTE_MS, BlockingNow.nextLimitIn(unblocked, c, setOf(insta, chess)))
+  }
+
+  @Test fun `pill stays hidden until the last minute unless that limit kind is persistent`() {
+    val stay = AppRule(AppRule.Access.LIMITED, minutes = 20, breakMinutes = 30, stayMinutes = listOf(5, 10, 15))
+    val base = strict(
+      work().copy(
+        appRules = mapOf(chess to limited(minutes = 10), insta to stay),
+        screenTimeMinutes = 30,
+      ),
+    )
+    val usage = using(chess to 9 * MINUTE_MS, insta to 2 * MINUTE_MS).copy(
+      sessions = mapOf("work/app/$insta" to UseSession(minutes = 10, day = day, startMs = 2 * MINUTE_MS)),
+    )
+    val c = cond("${day}T10:00", usage)
+
+    // Default (no persistent pill): only shows when <= 1 minute is left.
+    assertEquals(MINUTE_MS, BlockingNow.pillLeftIn(base, c, setOf(chess)))
+    assertNull(BlockingNow.pillLeftIn(base, c, setOf(insta)))
+    assertNull(BlockingNow.pillLeftIn(base, c, setOf("com.other")))
+
+    // Persistent for chosen stays: shows on insta (10 min left), not on an app with only screen time.
+    val chosenOnly = base.copy(settings = base.settings.copy(persistentPill = setOf(TimePill.CHOSEN_STAYS)))
+    assertEquals(10 * MINUTE_MS, BlockingNow.pillLeftIn(chosenOnly, c, setOf(insta)))
+    assertNull(BlockingNow.pillLeftIn(chosenOnly, c, setOf("com.other")))
+
+    // Persistent for daily limits: shows on insta (soonest is still 10 min chosen stay), not on screen-time-only app.
+    val dailyOnly = base.copy(settings = base.settings.copy(persistentPill = setOf(TimePill.DAILY_LIMITS)))
+    assertEquals(10 * MINUTE_MS, BlockingNow.pillLeftIn(dailyOnly, c, setOf(insta)))
+    assertNull(BlockingNow.pillLeftIn(dailyOnly, c, setOf("com.other")))
+
+    // Persistent for screen time: shows on any tracked app (19 min remaining out of 30 min total).
+    val screenTimeOnly = base.copy(settings = base.settings.copy(persistentPill = setOf(TimePill.SCREEN_TIME)))
+    assertEquals(19 * MINUTE_MS, BlockingNow.pillLeftIn(screenTimeOnly, c, setOf("com.other")))
   }
 }

@@ -19,7 +19,6 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,7 +74,7 @@ class Guard(private val service: GuardService) {
   private val installed = app.installedApps
   private val handler = Handler(Looper.getMainLooper())
   private val overlay = OverlayHost(service)
-  private val emergencyFrame = EmergencyFrame(service, repo::now)
+  private val countdown = CountdownOverlay(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
   private val alwaysAllowed: Set<String> get() = installed.alwaysAllowed()
@@ -120,8 +119,8 @@ class Guard(private val service: GuardService) {
   /** Apps that went through it and are still in use, and when they left the screen. */
   private val passed = HashSet<String>()
   private val passedLeftAt = HashMap<String, Long>()
-  /** Apps told that a minute is left, until they are given more. */
-  private val warned = HashSet<String>()
+  /** When the current app's active time limit runs out, while it is in its last minute. */
+  private var limitEndsAt: Long? = null
 
   val anti = AntiTamper(service, this)
 
@@ -157,7 +156,8 @@ class Guard(private val service: GuardService) {
             refreshStats(save = true)
             handler.removeCallbacks(placesTick)
             handler.removeCallbacks(dumbphoneMinute)
-            emergencyFrame.hide()
+            limitEndsAt = null
+            countdown.hide()
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
@@ -249,8 +249,9 @@ class Guard(private val service: GuardService) {
     banner = null
     bannerReopen = null
     waiting = null
+    limitEndsAt = null
     overlay.destroy()
-    emergencyFrame.hide()
+    countdown.hide()
     anti.stop()
     app.places.stop()
   }
@@ -282,7 +283,7 @@ class Guard(private val service: GuardService) {
     recheck()
     handler.post(placesTick)
     showDumbphoneTime()
-    showEmergencyFrame()
+    showCountdown()
   }
 
   /** Checks what is on screen without waiting for its next event. */
@@ -298,7 +299,7 @@ class Guard(private val service: GuardService) {
     refreshStats()
     handler.post(placesTick)
     showDumbphoneTime()
-    showEmergencyFrame()
+    showCountdown()
   }
 
   private fun showDumbphoneTime() {
@@ -310,8 +311,8 @@ class Guard(private val service: GuardService) {
   }
 
   /** Never over a banner: a protected screen is covered during Emergency mode too. */
-  private fun showEmergencyFrame() {
-    if (overlay.isShown || !isScreenOn()) emergencyFrame.hide() else emergencyFrame.sync(repo.state.value)
+  private fun showCountdown() {
+    if (overlay.isShown || !isScreenOn()) countdown.hide() else countdown.sync(repo.state.value, limitEndsAt)
   }
 
   private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
@@ -435,14 +436,14 @@ class Guard(private val service: GuardService) {
         )
       }
     }
-    showEmergencyFrame()
+    limitEndsAt = null
+    showCountdown()
   }
 
   private fun open(w: Waiting, minutes: Int?) {
     if (waiting !== w) return
     passed += w.pkg
     passedLeftAt -= w.pkg
-    warned -= w.pkg
     endWaiting(opened = true)
     if (minutes != null) {
       repo.updateUsage { Openings.start(repo.state.value, w.pkg, minutes, conditions()) }
@@ -462,7 +463,7 @@ class Guard(private val service: GuardService) {
           if (waiting === w) {
             waiting = null
             overlay.hide()
-            showEmergencyFrame()
+            showCountdown()
             countUsage()
             evaluate()
           }
@@ -476,7 +477,7 @@ class Guard(private val service: GuardService) {
     recordWait(opened)
     waiting = null
     overlay.hide()
-    showEmergencyFrame()
+    showCountdown()
     countUsage()
   }
 
@@ -905,7 +906,8 @@ class Guard(private val service: GuardService) {
         onColor = { overlay.coverColor = it },
       )
     }
-    showEmergencyFrame()
+    limitEndsAt = null
+    showCountdown()
     // Felt once per banner (#37): a firm click for a block, a stronger double buzz for a bypass attempt.
     if (fresh) {
       triggerBannerFeedback(
@@ -924,7 +926,7 @@ class Guard(private val service: GuardService) {
     banner = null
     bannerReopen = null
     overlay.hide()
-    showEmergencyFrame()
+    showCountdown()
     // If something blocked is still in front (Home didn't work), block it again.
     handler.postDelayed({ safe { anti.recheck(); evaluate() } }, 150)
   }
@@ -1044,6 +1046,7 @@ class Guard(private val service: GuardService) {
   private fun countUsage() {
     handler.removeCallbacks(limitCheck)
     handler.removeCallbacks(breakEnd)
+    limitEndsAt = null
     val state = repo.state.value
     val c = conditions()
     // Until this moment the rules and places of the last count held, not the ones of now.
@@ -1051,8 +1054,12 @@ class Guard(private val service: GuardService) {
     val then = c.copy(places = if (countedState == null) c.places else countedPlaces)
     countedState = state
     countedPlaces = c.places
-    if (!PermissionCheck.usageAccess(service)) return
-    if (before.profiles.none { it.enabled && it.hasLimits() } && state.profiles.none { it.enabled && it.hasLimits() }) return
+    if (!PermissionCheck.usageAccess(service) ||
+      (before.profiles.none { it.enabled && it.hasLimits() } && state.profiles.none { it.enabled && it.hasLimits() })
+    ) {
+      showCountdown()
+      return
+    }
     val log = UsageFromEvents.record(repo.usage.value.active, before, then)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
     val events = usageSource.events(dayStart, c.now)
@@ -1072,22 +1079,19 @@ class Guard(private val service: GuardService) {
       lastFlush = now
       app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
     }
-    if (!isScreenOn() || keyguard.isKeyguardLocked) return
-    val inUse = (visiblePackages + listOfNotNull(foreground)) - alwaysAllowed
-    val chosenLeft = if (waiting == null) warnLastMinute(state, inUse) else null
-    listOfNotNull(BlockingNow.nextLimitIn(state, conditions(), inUse), chosenLeft).minOrNull()
-      ?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
-  }
-
-  /** Says once that the time chosen has a minute left. Returns how long until the next app to warn. */
-  private fun warnLastMinute(state: AppState, inUse: Set<String>): Long? = inUse.mapNotNull { pkg ->
-    val left = Openings.leftMs(state, pkg, conditions()) ?: return@mapNotNull null
-    if (left > MINUTE_MS) return@mapNotNull left - MINUTE_MS
-    if (left > 0 && warned.add(pkg)) {
-      Toast.makeText(service, service.getString(R.string.opening_minute_left, label(pkg)), Toast.LENGTH_LONG).show()
+    if (!isScreenOn() || keyguard.isKeyguardLocked) {
+      showCountdown()
+      return
     }
-    null
-  }.minOrNull()
+    val inUse = (visiblePackages + listOfNotNull(foreground)) - alwaysAllowed
+    val cNow = conditions()
+    val next = if (waiting == null) BlockingNow.nextLimitIn(state, cNow, inUse) else null
+    val pillLeft = if (waiting == null) BlockingNow.pillLeftIn(state, cNow, inUse) else null
+    limitEndsAt = pillLeft?.let { repo.now() + it }
+    showCountdown()
+    val checkIn = next?.let { if (pillLeft != null) it else it - MINUTE_MS }
+    checkIn?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
+  }
 
   fun label(pkg: String) = installed.label(pkg)
 

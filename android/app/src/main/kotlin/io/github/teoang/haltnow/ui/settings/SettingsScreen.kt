@@ -5,11 +5,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
@@ -71,8 +75,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,9 +105,11 @@ import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetTheme
+import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.core.TimePill
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -458,7 +466,7 @@ private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
 internal val SettingsPage.fields: Set<String>
   get() = when (this) {
     SettingsPage.EMERGENCY -> setOf(FieldKeys.EMERGENCY_ENABLED, FieldKeys.EMERGENCY_DURATION, FieldKeys.EMERGENCY_COOLDOWN)
-    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START)
+    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START) + TimePill.entries.map(FieldKeys::timePill)
     SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
     SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
     SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
@@ -600,6 +608,7 @@ private fun GeneralPage(vm: MainViewModel) {
   val s = state.settings
   val context = LocalContext.current
   var dayStartDialog by remember { mutableStateOf(false) }
+  var pillSheet by remember { mutableStateOf(false) }
   SectionHeader(stringResource(R.string.section_appearance))
   Group {
     val tick = segmentTick()
@@ -629,6 +638,15 @@ private fun GeneralPage(vm: MainViewModel) {
       onClick = { dayStartDialog = true },
     )
     GroupStatus { FieldStatus(vm, FieldKeys.DAY_START) }
+    SettingRow(
+      title = stringResource(R.string.setting_time_pill),
+      subtitle = ChangeText.persistentPillText(context, s.persistentPill),
+      icon = Icons.Rounded.Timer,
+      onClick = { pillSheet = true },
+    )
+    TimePill.entries.forEach { kind ->
+      GroupStatus { FieldStatus(vm, FieldKeys.timePill(kind)) }
+    }
   }
   if (dayStartDialog) {
     val initial = remember { (state.pendingOn(FieldKeys.DAY_START)?.change as? SetDayStart)?.minute ?: s.dayStartMinute }
@@ -642,6 +660,112 @@ private fun GeneralPage(vm: MainViewModel) {
         if (m != initial) vm.submit(SetDayStart(m))
       },
     )
+  }
+  if (pillSheet) {
+    TimePillSheet(
+      vm = vm,
+      inForce = s.persistentPill,
+      isPending = { field -> state.pendingOn(field) != null },
+      onDismiss = { pillSheet = false },
+    )
+  }
+}
+
+/**
+ * Choosing where the time left pill stays on screen before the last minute. Matches the limit
+ * sheets: each option sits in its own card, Save keeps the edits, and options waiting for the Time
+ * Delay stay in their in-force state, disabled, with their waiting status card inside.
+ */
+@Composable
+private fun TimePillSheet(
+  vm: MainViewModel,
+  inForce: Set<TimePill>,
+  isPending: (String) -> Boolean,
+  onDismiss: () -> Unit,
+) {
+  val halt = LocalHaltColors.current
+  val context = LocalContext.current
+  var draft by remember { mutableStateOf(inForce) }
+  var prevInForce by remember { mutableStateOf(inForce) }
+  if (inForce != prevInForce) {
+    draft = TimePill.entries.filterTo(LinkedHashSet()) { kind ->
+      if ((kind in inForce) != (kind in prevInForce)) kind in inForce else kind in draft
+    }
+    prevInForce = inForce
+  }
+  val allLocked = TimePill.entries.all { isPending(FieldKeys.timePill(it)) }
+  HaltSheet(
+    title = stringResource(R.string.setting_time_pill),
+    subtitle = stringResource(R.string.time_pill_sheet_desc),
+    onDismiss = onDismiss,
+    confirm = if (allLocked) null else stringResource(R.string.save),
+    onConfirm = {
+      val changes = TimePill.entries.mapNotNull { kind ->
+        if (isPending(FieldKeys.timePill(kind))) return@mapNotNull null
+        val want = kind in draft
+        if (want == (kind in inForce)) null else SetTimePill(kind, want)
+      }
+      if (changes.isNotEmpty()) vm.submit(changes)
+    },
+    other = stringResource(if (allLocked) R.string.close else R.string.cancel),
+  ) {
+    Row(
+      Modifier
+        .fillMaxWidth()
+        .padding(vertical = 4.dp)
+        .clip(MaterialTheme.shapes.large)
+        .background(halt.field)
+        .padding(vertical = 14.dp),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      PillSample(Format.hoursMinutes(context, 14 * 60_000L))
+      Spacer(Modifier.width(10.dp))
+      Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(Modifier.width(10.dp))
+      PillSample(stringResource(R.string.emergency_duration_value, 45))
+    }
+    val rows = listOf(
+      Triple(TimePill.CHOSEN_STAYS, R.string.time_pill_chosen_stays, R.string.time_pill_chosen_stays_desc),
+      Triple(TimePill.DAILY_LIMITS, R.string.time_pill_daily_limits, R.string.time_pill_daily_limits_desc),
+      Triple(TimePill.SCREEN_TIME, R.string.time_pill_screen_time, R.string.time_pill_screen_time_desc),
+    )
+    rows.forEach { row ->
+      val kind = row.first
+      val field = FieldKeys.timePill(kind)
+      val locked = isPending(field)
+      Column(
+        Modifier
+          .fillMaxWidth()
+          .padding(vertical = 4.dp)
+          .clip(MaterialTheme.shapes.large)
+          .background(halt.field)
+          .animateContentSize(),
+      ) {
+        SwitchSettingRow(
+          title = stringResource(row.second),
+          subtitle = stringResource(row.third),
+          checked = if (locked) kind in inForce else kind in draft,
+          enabled = !locked,
+          onCheckedChange = { on -> draft = if (on) draft + kind else draft - kind },
+        )
+        GroupStatus { FieldStatus(vm, field) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PillSample(text: String) {
+  val halt = LocalHaltColors.current
+  Box(
+    Modifier
+      .clip(CircleShape)
+      .background(halt.blocking)
+      .padding(horizontal = 16.dp, vertical = 6.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(text, color = halt.onBlocking, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
   }
 }
 

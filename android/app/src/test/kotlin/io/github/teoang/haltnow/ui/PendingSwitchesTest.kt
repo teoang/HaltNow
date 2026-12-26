@@ -253,7 +253,8 @@ class PendingSwitchesTest {
       app.repository.state.value.pendingOn("p/work/dnd/DARK_THEME")?.change,
     )
 
-    // Cancelling via the Cancel button re-enables Enable dark theme (scroll footer first so the Done FAB doesn't cover Cancel).
+    // Cancelling via the Cancel button re-enables Enable dark theme.
+    compose.onNodeWithText("Done").assertDoesNotExist()
     compose.onNodeWithText("Unless all notifications", substring = true).performScrollTo()
     compose.onNodeWithText("Cancel").performClick()
     compose.waitForIdle()

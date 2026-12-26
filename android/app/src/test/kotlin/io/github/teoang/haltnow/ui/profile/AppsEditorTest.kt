@@ -2,19 +2,25 @@ package io.github.teoang.haltnow.ui.profile
 
 import android.provider.Settings
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppCategory
@@ -153,16 +159,87 @@ class AppsEditorTest {
     assertEquals(start.categoryRules, profile().categoryRules)
   }
 
-  @Test fun `a limit with a waiting change can be changed again`() {
+  @Test fun `a limit waiting to be removed stays locked in its sheet until cancelled`() {
     val saved = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null)))
     var profile by mutableStateOf(saved.copy(appRules = emptyMap()))
+    var pending by mutableStateOf(true)
     compose.setContent {
-      HaltNowTheme { AppsEditor(profile, entries, { profile = it }, PaddingValues(), waiting = saved, isPending = { it == "p/p/app/$insta" }) }
+      HaltNowTheme {
+        AppsEditor(
+          profile,
+          entries,
+          { profile = it },
+          PaddingValues(),
+          status = { field ->
+            if (pending && field == "p/p/app/$insta") {
+              TextButton(onClick = { pending = false; profile = saved }) { Text("Cancel pending") }
+            }
+          },
+          waiting = saved,
+          isPending = { pending && it == "p/p/app/$insta" },
+        )
+      }
     }
     compose.onNodeWithText("Instagram").performClick()
+    compose.onNodeWithText("Save").assertDoesNotExist()
+    compose.onNodeWithText("Remove from list").assertDoesNotExist()
+    compose.onAllNodesWithContentDescription("Increase")[0].assertIsNotEnabled()
+    compose.onNode(isToggleable() and hasText("Time a day")).assertIsOn().assertIsNotEnabled()
+
+    // Cancelling the pending removal inside the sheet unlocks editing again.
+    compose.onNode(hasText("Cancel pending") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+    compose.waitForIdle()
+    compose.onNode(isToggleable() and hasText("Time a day")).assertIsOn().assertIsEnabled()
     compose.onAllNodesWithContentDescription("Increase")[0].performClick()
     compose.onNodeWithText("Save").performClick()
     assertEquals(mapOf(insta to AppRule.limited(35, null)), profile.appRules)
+  }
+
+  @Test fun `a pending limit option stays in force and disabled while other options remain editable`() {
+    val inForce = AppRule.limited(30, null).copy(pauseSeconds = 10)
+    val saved = Profile(id = "p", name = "Work", appRules = mapOf(insta to inForce))
+    var profile by mutableStateOf(saved.copy(appRules = mapOf(insta to inForce.copy(pauseSeconds = null))))
+    var pausePending by mutableStateOf(true)
+    val pauseField = "p/p/app/$insta#pause"
+    compose.setContent {
+      HaltNowTheme {
+        AppsEditor(
+          profile,
+          entries,
+          { profile = it },
+          PaddingValues(),
+          status = { field ->
+            if (pausePending && field == pauseField) {
+              TextButton(onClick = {
+                pausePending = false
+                profile = profile.copy(appRules = mapOf(insta to profile.appRules.getValue(insta).copy(pauseSeconds = 10)))
+              }) { Text("Cancel pause") }
+            }
+          },
+          waiting = saved,
+          isPending = { pausePending && it == pauseField },
+        )
+      }
+    }
+
+    compose.onNodeWithText("Instagram").performClick()
+    // Pause before opening stays ON at 10 s and disabled; Time a day stays editable.
+    compose.onNodeWithText("10 s").assertExists()
+    compose.onNode(isToggleable() and hasText("Time a day")).assertIsOn().assertIsEnabled()
+    compose.onNode(isToggleable() and hasText("Pause before opening")).assertIsOn().assertIsNotEnabled()
+
+    // Saving a change to Time a day keeps the pending pause removal untouched (pauseSeconds stays null).
+    compose.onAllNodesWithContentDescription("Decrease")[0].performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(AppRule.limited(25, null), profile.appRules[insta])
+
+    // Reopening and cancelling the pending pause re-enables it at its in-force 10 s value.
+    compose.onNodeWithText("Instagram").performClick()
+    compose.onNode(isToggleable() and hasText("Pause before opening")).assertIsOn().assertIsNotEnabled()
+    compose.onNode(hasText("Cancel pause") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+    compose.waitForIdle()
+    compose.onNode(isToggleable() and hasText("Pause before opening")).assertIsOn().assertIsEnabled()
+    compose.onNodeWithText("10 s").assertExists()
   }
 
   /** A category's change covers many apps: while one waits, more can be taken out, and those waiting stay checked. */

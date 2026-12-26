@@ -312,7 +312,7 @@ fun AppsEditor(
     item {
       SectionHeader(stringResource(R.string.screen_time_title))
       Group {
-        val total = profile.screenTimeMinutes
+        val total = (waiting ?: profile).screenTimeMinutes
         IconRow(
           icon = Icons.Rounded.HourglassTop,
           tone = LocalHaltColors.current.icons.other,
@@ -345,10 +345,26 @@ fun AppsEditor(
   }
 
   editing?.let { item ->
+    val current = when (item) {
+      is Item.App -> profile.appRules[item.pkg]?.takeIf { it.access == AppRule.Access.LIMITED }
+      is Item.Category -> profile.categoryRules[item.category.id]?.rule?.takeIf { it.access == AppRule.Access.LIMITED }
+    }
+    val inForce = when (item) {
+      is Item.App -> waiting?.appRules?.get(item.pkg)?.takeIf { it.access == AppRule.Access.LIMITED }
+      is Item.Category -> waiting?.categoryRules?.get(item.category.id)?.rule?.takeIf { it.access == AppRule.Access.LIMITED }
+    } ?: current
+    if (inForce == null) {
+      LaunchedEffect(item.field) { editing = null }
+      return@let
+    }
     when (item) {
       is Item.App -> LimitSheet(
         key = item.field,
-        initial = profile.appRules[item.pkg]?.takeIf { it.access == AppRule.Access.LIMITED } ?: item.rule,
+        initial = current ?: inForce,
+        inForce = inForce,
+        ruleField = item.field,
+        isPending = isPending,
+        status = status,
         title = label(item.pkg),
         description = sharedLimitText(profile, item.pkg),
         lead = { AppIcon(item.pkg) },
@@ -358,7 +374,11 @@ fun AppsEditor(
       )
       is Item.Category -> LimitSheet(
         key = item.field,
-        initial = profile.categoryRules[item.category.id]?.rule?.takeIf { it.access == AppRule.Access.LIMITED } ?: item.rule.rule,
+        initial = current ?: inForce,
+        inForce = inForce,
+        ruleField = item.field,
+        isPending = isPending,
+        status = status,
         title = stringResource(item.category.title()),
         lead = { CategoryIcon(item.category) },
         onSave = { r ->
@@ -466,7 +486,9 @@ fun AppsEditor(
   }
   if (screenSheet) {
     ScreenTimeSheet(
-      initial = profile.screenTimeMinutes,
+      initial = (waiting ?: profile).screenTimeMinutes,
+      locked = isPending(screenField),
+      status = { status(screenField) },
       onSave = { onChange(profile.copy(screenTimeMinutes = it)) },
       onDismiss = { screenSheet = false },
     )
@@ -704,11 +726,19 @@ private fun IconRow(
 
 /** "−  30 min  +": steps through values, the lowest being "No limit" (null). */
 @Composable
-private fun Stepper(title: String, value: Int?, text: (Int) -> String, onChange: (Int?) -> Unit, step: Int, max: Int) = StepRow(
+private fun Stepper(
+  title: String,
+  value: Int?,
+  text: (Int) -> String,
+  onChange: (Int?) -> Unit,
+  step: Int,
+  max: Int,
+  enabled: Boolean = true,
+) = StepRow(
   title = title,
   text = value?.let(text) ?: stringResource(R.string.rule_no_limit),
-  onLess = value?.let { v -> { onChange((v - step).takeIf { it > 0 }) } },
-  onMore = { onChange(((value ?: 0) + step).coerceAtMost(max)) }.takeIf { (value ?: 0) < max },
+  onLess = value?.takeIf { enabled }?.let { v -> { onChange((v - step).takeIf { it > 0 }) } },
+  onMore = { onChange(((value ?: 0) + step).coerceAtMost(max)) }.takeIf { enabled && (value ?: 0) < max },
   modifier = Modifier.padding(vertical = 2.dp).background(LocalHaltColors.current.field, MaterialTheme.shapes.large),
 )
 
@@ -734,48 +764,112 @@ private fun StepRow(title: String, text: String, onLess: (() -> Unit)?, onMore: 
 
 /** The four things a limited app or category can have, each on its own. */
 @Composable
-private fun LimitOptions(rule: AppRule, onChange: (AppRule) -> Unit) {
+private fun LimitOptions(
+  rule: AppRule,
+  onChange: (AppRule) -> Unit,
+  inForce: AppRule = rule,
+  ruleField: String? = null,
+  isPending: (String) -> Boolean = { false },
+  status: StatusSlot = NoStatus,
+) {
   val context = LocalContext.current
-  LimitOption(R.string.rule_minutes, null, rule.minutes, DEFAULT_MINUTES, { onChange(rule.copy(minutes = it)) }) { minutes, set ->
-    AmountRow(R.string.limit_at_most, Format.duration(context, minutes * MINUTE_MS), minutes, step = 5, max = 24 * 60, set)
+  val ruleLocked = ruleField != null && isPending(ruleField)
+  fun amountField(a: LimitAmount) = ruleField?.let { FieldKeys.limit(it, a) }
+  fun locked(a: LimitAmount) = ruleLocked || amountField(a)?.let(isPending) == true
+  val stayField = ruleField?.let(FieldKeys::stay)
+  val stayPending = stayField?.let(isPending) == true
+
+  val minutesField = amountField(LimitAmount.MINUTES)
+  val minutesLocked = locked(LimitAmount.MINUTES)
+  LimitOption(
+    title = R.string.rule_minutes,
+    description = null,
+    value = if (minutesLocked) inForce.minutes else rule.minutes,
+    default = DEFAULT_MINUTES,
+    onChange = { onChange(rule.copy(minutes = it)) },
+    enabled = !minutesLocked,
+    status = { if (!ruleLocked && minutesField != null) status(minutesField) },
+  ) { minutes, set ->
+    AmountRow(R.string.limit_at_most, Format.duration(context, minutes * MINUTE_MS), minutes, step = 5, max = 24 * 60, set, enabled = !minutesLocked)
   }
-  LimitOption(R.string.rule_opens, null, rule.opens, DEFAULT_OPENS, { onChange(rule.copy(opens = it)) }) { opens, set ->
-    AmountRow(R.string.limit_at_most, opens.toString(), opens, step = 1, max = 999, set)
+
+  val opensField = amountField(LimitAmount.OPENS)
+  val opensLocked = locked(LimitAmount.OPENS)
+  LimitOption(
+    title = R.string.rule_opens,
+    description = null,
+    value = if (opensLocked) inForce.opens else rule.opens,
+    default = DEFAULT_OPENS,
+    onChange = { onChange(rule.copy(opens = it)) },
+    enabled = !opensLocked,
+    status = { if (!ruleLocked && opensField != null) status(opensField) },
+  ) { opens, set ->
+    AmountRow(R.string.limit_at_most, opens.toString(), opens, step = 1, max = 999, set, enabled = !opensLocked)
   }
-  LimitOption(R.string.limit_pause, R.string.limit_pause_desc, rule.pauseSeconds, DEFAULT_PAUSE_SECONDS, { onChange(rule.copy(pauseSeconds = it)) }) { seconds, set ->
-    AmountRow(R.string.limit_pause_wait, stringResource(R.string.limit_seconds, seconds), seconds, step = 1, max = MAX_PAUSE_SECONDS, set, min = MIN_PAUSE_SECONDS)
+
+  val pauseField = amountField(LimitAmount.PAUSE)
+  val pauseLocked = locked(LimitAmount.PAUSE)
+  LimitOption(
+    title = R.string.limit_pause,
+    description = R.string.limit_pause_desc,
+    value = if (pauseLocked) inForce.pauseSeconds else rule.pauseSeconds,
+    default = DEFAULT_PAUSE_SECONDS,
+    onChange = { onChange(rule.copy(pauseSeconds = it)) },
+    enabled = !pauseLocked,
+    status = { if (!ruleLocked && pauseField != null) status(pauseField) },
+  ) { seconds, set ->
+    AmountRow(R.string.limit_pause_wait, stringResource(R.string.limit_seconds, seconds), seconds, step = 1, max = MAX_PAUSE_SECONDS, set, min = MIN_PAUSE_SECONDS, enabled = !pauseLocked)
   }
-  LimitOption(R.string.limit_ask, R.string.limit_ask_desc, rule.breakMinutes, DEFAULT_BREAK_MINUTES, { onChange(rule.copy(breakMinutes = it)) }) { minutes, set ->
+
+  val breakField = amountField(LimitAmount.BREAK)
+  val breakLocked = locked(LimitAmount.BREAK)
+  val stayLocked = breakLocked || stayPending
+  LimitOption(
+    title = R.string.limit_ask,
+    description = R.string.limit_ask_desc,
+    value = if (breakLocked) inForce.breakMinutes else rule.breakMinutes,
+    default = DEFAULT_BREAK_MINUTES,
+    onChange = { onChange(rule.copy(breakMinutes = it)) },
+    enabled = !stayLocked,
+    status = {
+      if (!ruleLocked) {
+        if (stayField != null) status(stayField)
+        if (breakField != null) status(breakField)
+      }
+    },
+  ) { minutes, set ->
     val less = BREAK_MINUTES.lastOrNull { it < minutes }
     val more = BREAK_MINUTES.firstOrNull { it > minutes }
-    StayTimes(rule.stayMinutes) { onChange(rule.copy(stayMinutes = it)) }
+    StayTimes(if (stayLocked) inForce.stayMinutes else rule.stayMinutes, enabled = !stayLocked) { onChange(rule.copy(stayMinutes = it)) }
     HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
     StepRow(
       title = stringResource(R.string.limit_ask_then),
       text = if (minutes >= Openings.UNTIL_TOMORROW) stringResource(R.string.limit_until_tomorrow) else Format.duration(context, minutes * MINUTE_MS),
-      onLess = less?.let { { set(it) } },
-      onMore = more?.let { { set(it) } },
+      onLess = less?.takeIf { !breakLocked }?.let { { set(it) } },
+      onMore = more?.takeIf { !breakLocked }?.let { { set(it) } },
     )
   }
 }
 
 /** The times to choose from: a tap on one shows how to change it, a minute at a time. */
 @Composable
-private fun StayTimes(stay: List<Int>, onChange: (List<Int>) -> Unit) {
+private fun StayTimes(stay: List<Int>, enabled: Boolean = true, onChange: (List<Int>) -> Unit) {
   val context = LocalContext.current
   var editing by remember { mutableStateOf<Int?>(null) }
+  if (!enabled && editing != null) editing = null
   val tick = segmentTick()
   Segments(
     labels = stay.map { Format.duration(context, it * MINUTE_MS) },
-    selected = stay.indexOf(editing),
+    selected = if (enabled) stay.indexOf(editing) else -1,
     onSelect = { i ->
       tick()
       editing = stay[i].takeIf { it != editing }
     },
     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+    enabled = enabled,
     check = false,
   )
-  editing?.takeIf { it in stay }?.let { value ->
+  if (enabled) editing?.takeIf { it in stay }?.let { value ->
     fun step(by: Int): (() -> Unit)? = Openings.nextStay(stay, value, by)?.let { next ->
       {
         editing = next
@@ -794,6 +888,8 @@ private fun LimitOption(
   value: Int?,
   default: Int,
   onChange: (Int?) -> Unit,
+  enabled: Boolean = true,
+  status: @Composable () -> Unit = {},
   amount: @Composable (Int, (Int) -> Unit) -> Unit,
 ) {
   Column(
@@ -807,27 +903,39 @@ private fun LimitOption(
       subtitle = description?.let { stringResource(it) },
       checked = value != null,
       onCheckedChange = { onChange(if (it) default else null) },
+      enabled = enabled,
     )
     if (value != null) {
       HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
       amount(value, onChange)
     }
+    GroupStatus { status() }
   }
 }
 
 /** An amount from [min] to [max]. */
 @Composable
-private fun AmountRow(@StringRes title: Int, text: String, value: Int, step: Int, max: Int, onChange: (Int) -> Unit, min: Int = step) = StepRow(
+private fun AmountRow(
+  @StringRes title: Int,
+  text: String,
+  value: Int,
+  step: Int,
+  max: Int,
+  onChange: (Int) -> Unit,
+  min: Int = step,
+  enabled: Boolean = true,
+) = StepRow(
   title = stringResource(title),
   text = text,
-  onLess = { onChange((value - step).coerceAtLeast(min)) }.takeIf { value > min },
-  onMore = { onChange((value + step).coerceAtMost(max)) }.takeIf { value < max },
+  onLess = { onChange((value - step).coerceAtLeast(min)) }.takeIf { enabled && value > min },
+  onMore = { onChange((value + step).coerceAtMost(max)) }.takeIf { enabled && value < max },
 )
 
 /**
  * What limits the apps and categories just picked, or one already limited (then with Remove, which
- * is also what saving it with everything off does). Save keeps it; closing the sheet any other way drops the edit. [onLimitApp], for a
- * category, goes on to limit one of its apps more.
+ * is also what saving it with everything off does). Save keeps it; closing the sheet any other way
+ * drops the edit. Options waiting for the Time Delay stay in their in-force state, disabled, with
+ * their waiting status card. [onLimitApp], for a category, goes on to limit one of its apps more.
  */
 @Composable
 private fun LimitSheet(
@@ -836,26 +944,46 @@ private fun LimitSheet(
   title: String,
   onSave: (AppRule) -> Unit,
   onDismiss: () -> Unit,
+  inForce: AppRule = initial,
+  ruleField: String? = null,
+  isPending: (String) -> Boolean = { false },
+  status: StatusSlot = NoStatus,
   description: String? = null,
   lead: (@Composable () -> Unit)? = null,
   onRemove: (() -> Unit)? = null,
   onLimitApp: (() -> Unit)? = null,
 ) {
+  val ruleLocked = ruleField != null && isPending(ruleField)
   var rule by remember(key) { mutableStateOf(initial) }
+  // Sync fields whose external projected value changed (e.g. a waiting change was cancelled or applied
+  // while the sheet is open) without discarding unsaved edits on other fields.
+  var prevInitial by remember(key) { mutableStateOf(initial) }
+  if (initial != prevInitial) {
+    rule = rule.copy(
+      minutes = if (initial.minutes != prevInitial.minutes) initial.minutes else rule.minutes,
+      opens = if (initial.opens != prevInitial.opens) initial.opens else rule.opens,
+      pauseSeconds = if (initial.pauseSeconds != prevInitial.pauseSeconds) initial.pauseSeconds else rule.pauseSeconds,
+      breakMinutes = if (initial.breakMinutes != prevInitial.breakMinutes) initial.breakMinutes else rule.breakMinutes,
+      stayMinutes = if (initial.stayMinutes != prevInitial.stayMinutes) initial.stayMinutes else rule.stayMinutes,
+    )
+    prevInitial = initial
+  }
   HaltSheet(
     title = title,
     subtitle = description,
     lead = lead,
     onDismiss = onDismiss,
-    confirm = stringResource(R.string.save),
+    confirm = if (ruleLocked) null else stringResource(R.string.save),
     onConfirm = { if (rule.isEmpty) onRemove?.invoke() else if (rule != initial || onRemove == null) onSave(rule) },
     confirmEnabled = !rule.isEmpty || onRemove != null,
+    other = stringResource(if (ruleLocked) R.string.close else R.string.cancel),
   ) {
-    LimitOptions(rule) { rule = it }
-    if (onLimitApp != null) {
+    LimitOptions(rule, { rule = it }, inForce = inForce, ruleField = ruleField, isPending = isPending, status = status)
+    if (ruleField != null) status(ruleField)
+    if (onLimitApp != null && !ruleLocked) {
       TextButton(onClick = onLimitApp, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.limit_one_app)) }
     }
-    if (onRemove != null) {
+    if (onRemove != null && !ruleLocked) {
       TextButton(
         onClick = {
           onRemove()
@@ -868,24 +996,38 @@ private fun LimitSheet(
 }
 
 @Composable
-private fun ScreenTimeSheet(initial: Int?, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
+private fun ScreenTimeSheet(
+  initial: Int?,
+  onSave: (Int?) -> Unit,
+  onDismiss: () -> Unit,
+  locked: Boolean = false,
+  status: @Composable () -> Unit = {},
+) {
   val context = LocalContext.current
   var minutes by remember { mutableStateOf(initial) }
+  var prevInitial by remember { mutableStateOf(initial) }
+  if (initial != prevInitial) {
+    minutes = initial
+    prevInitial = initial
+  }
   // Like an app's rule: Save keeps the amount, closing the sheet any other way drops it.
   HaltSheet(
     title = stringResource(R.string.screen_time_row),
     subtitle = stringResource(R.string.screen_time_hint),
     onDismiss = onDismiss,
-    confirm = stringResource(R.string.save),
+    confirm = if (locked) null else stringResource(R.string.save),
     onConfirm = { if (minutes != initial) onSave(minutes) },
+    other = stringResource(if (locked) R.string.close else R.string.cancel),
   ) {
     Stepper(
       title = stringResource(R.string.screen_time_a_day),
-      value = minutes,
+      value = if (locked) initial else minutes,
       text = { Format.duration(context, it * MINUTE_MS) },
       onChange = { v -> minutes = if (minutes == null && v != null) DEFAULT_SCREEN_TIME else v },
       step = 15,
       max = 24 * 60,
+      enabled = !locked,
     )
+    status()
   }
 }

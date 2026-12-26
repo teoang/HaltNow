@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
@@ -96,7 +95,6 @@ import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.LightStatusBar
-import io.github.teoang.haltnow.ui.components.MainFab
 import io.github.teoang.haltnow.ui.components.ScheduledPause
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SettingRow
@@ -180,7 +178,7 @@ fun ProfileScreen(
   highlight: ProfileHighlight? = null,
   highlightReason: BlockReason.Kind? = null,
   onCopied: (String) -> Unit = {},
-  /** Next to [ProfileListPane], which has the way back: no Back arrow and no Done here. */
+  /** Next to [ProfileListPane], which has the way back: no Back arrow here. */
   pane: Boolean = false,
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
@@ -251,7 +249,6 @@ fun ProfileScreen(
     // Next to the list the clock is on the list's light color, so the strip on top is light here too.
     val cutout: Density.() -> Int = { insets.getRight(this, direction) }
     if (page == PAGE_ROOT) LightStatusBar(onHeader && !pane)
-    val hasDone = !isSideways() && (!pane || page != PAGE_ROOT)
     ScreenScaffold(
       modifier = if (page == PAGE_ROOT) {
         Modifier.headerAndSheet(
@@ -273,20 +270,8 @@ fun ProfileScreen(
           )
         }
       },
-      // Edits are saved as they're made: Done only leaves, within thumb reach (#38).
-      // Sideways Back is just as close, and Done would cover the switches.
-      floatingActionButton = {
-        if (hasDone) MainFab(stringResource(R.string.done), Icons.Rounded.Check) {
-          when {
-            dndDisplay -> dndDisplay = false
-            section != null -> section = null
-            else -> onBack()
-          }
-        }
-      },
     ) { padding ->
-      // Room for the Done button below the last row.
-      val bottom = padding.calculateBottomPadding() + if (hasDone) 96.dp else 16.dp
+      val bottom = padding.calculateBottomPadding() + 16.dp
       val listPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = bottom)
       // The space at the bottom scrolls too, or the page would be cut above the system bar.
       val subpage = Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(bottom = bottom)

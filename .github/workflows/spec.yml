@@ -1,0 +1,27 @@
+name: Formal specs
+
+# Runs the TLA+ model checker whenever a specification changes, without building a beta APK.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'spec/**'
+      - '.github/workflows/spec.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tla:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 26
+
+      - name: Check TLA+ specifications
+        run: ./spec/check.sh

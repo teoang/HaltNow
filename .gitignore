@@ -19,3 +19,8 @@ android/app/google-services.json
 local-only/
 AGENTS.md
 CLAUDE.md
+
+# TLA+ model checker cache and state dumps
+spec/.tools/
+spec/states/
+spec/*_TTrace_*

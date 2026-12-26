@@ -53,6 +53,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,7 +162,7 @@ fun HomeScreen(
   val now by vm.now.collectAsStateWithLifecycle()
   val update by vm.updater.state.collectAsStateWithLifecycle()
   val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
-  var notes by remember { mutableStateOf(false) }
+  var notes by rememberSaveable { mutableStateOf(false) }
   val conditions = remember(state, now / 1000) { vm.conditions() }
   // Checked again when the user comes back from a Settings page, right when GuardService
   // reconnects (#63), every second while it is disconnected, and every few seconds otherwise.
@@ -269,7 +270,7 @@ fun HomeScreen(
   val cutout: Density.() -> Int = { if (side) insets.getRight(this, direction) else 0 }
   LightStatusBar(onHeader && !side)
 
-  var pausing by remember { mutableStateOf<String?>(null) }
+  var pausing by rememberSaveable { mutableStateOf<String?>(null) }
   // Here and not in its card, which can end up off the screen when the phone is turned.
   pausing?.let(state::profile)?.let { profile ->
     val lengths = profileLengths(now) { UsageFromEvents.nextDayStart(state, it, conditions.zone) }

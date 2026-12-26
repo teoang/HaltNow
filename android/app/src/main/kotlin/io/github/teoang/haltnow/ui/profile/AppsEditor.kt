@@ -32,7 +32,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,6 +98,7 @@ private val BREAK_MINUTES = listOf(15, 30, 60, 180, Openings.UNTIL_TOMORROW)
 
 /** An app or a category with a rule in the profile, as a row of the editor. */
 /** The picker open, on [focus] if given (a package, or `cat/<id>`). */
+@Serializable
 private data class Pick(val mode: PickMode, val focus: String? = null)
 
 private sealed interface Item {
@@ -151,14 +155,15 @@ fun AppsEditor(
     AppCategory.entries.mapNotNull { c -> byId[c.id]?.let { c to it } }.toMap()
   }
   val items = remember(profile, waiting, apps) { items(profile, waiting, isPending, ::label) }
-  var editing by remember { mutableStateOf<Item?>(null) }
-  var picking by remember { mutableStateOf<Pick?>(null) }
+  var editingField by rememberSaveable { mutableStateOf<String?>(null) }
+  val editing = editingField?.let { f -> items.find { it.field == f } }
+  var picking by rememberSerializable { mutableStateOf<Pick?>(null) }
   // Apps and categories picked to limit, waiting for their amount.
-  var toLimit by remember { mutableStateOf<AppSelection?>(null) }
+  var toLimit by rememberSerializable { mutableStateOf<AppSelection?>(null) }
   // The limited category one of whose apps is about to get its own limit, then that app.
-  var limitingIn by remember { mutableStateOf<AppCategory?>(null) }
-  var limitingApp by remember { mutableStateOf<String?>(null) }
-  var screenSheet by remember { mutableStateOf(false) }
+  var limitingIn by rememberSaveable { mutableStateOf<AppCategory?>(null) }
+  var limitingApp by rememberSaveable { mutableStateOf<String?>(null) }
+  var screenSheet by rememberSaveable { mutableStateOf(false) }
   val newAppsField = FieldKeys.option(profile.id, ProfileOption.BLOCK_NEW_APPS)
   val otherField = FieldKeys.otherApps(profile.id)
   val screenField = FieldKeys.screenTime(profile.id)
@@ -205,7 +210,7 @@ fun AppsEditor(
     // A limit is changed on its own; anything else opens the picker on the row, to uncheck it
     // (or the apps of a category one by one). The X button removes the rule straight from the list.
     val open = {
-      if (item.access == AppRule.Access.LIMITED) editing = item
+      if (item.access == AppRule.Access.LIMITED) editingField = item.field
       else picking = Pick(PickMode.BLOCK, if (item is Item.Category) "cat/${item.category.id}" else (item as Item.App).pkg)
     }
     val canRemove = !isPending(item.field)
@@ -355,7 +360,7 @@ fun AppsEditor(
       is Item.Category -> waiting?.categoryRules?.get(item.category.id)?.rule?.takeIf { it.access == AppRule.Access.LIMITED }
     } ?: current
     if (inForce == null) {
-      LaunchedEffect(item.field) { editing = null }
+      LaunchedEffect(item.field) { editingField = null }
       return@let
     }
     when (item) {
@@ -371,7 +376,7 @@ fun AppsEditor(
         lead = { AppIcon(item.pkg) },
         onSave = { onChange(profile.copy(appRules = profile.appRules + (item.pkg to it))) },
         onRemove = { onChange(profile.copy(appRules = profile.appRules - item.pkg)) },
-        onDismiss = { editing = null },
+        onDismiss = { editingField = null },
       )
       is Item.Category -> LimitSheet(
         key = item.field,
@@ -387,10 +392,10 @@ fun AppsEditor(
           onChange(profile.copy(categoryRules = profile.categoryRules + (item.category.id to CategoryRule(r, except))))
         },
         onRemove = { onChange(profile.copy(categoryRules = profile.categoryRules - item.category.id)) },
-        onDismiss = { editing = null },
+        onDismiss = { editingField = null },
         onLimitApp = if (members[item.category].orEmpty().any { profile.sharesLimits(it.packageName) }) {
           {
-            editing = null
+            editingField = null
             limitingIn = item.category
           }
         } else {
@@ -865,7 +870,7 @@ private fun LimitOptions(
 @Composable
 private fun StayTimes(stay: List<Int>, enabled: Boolean = true, onChange: (List<Int>) -> Unit) {
   val context = LocalContext.current
-  var editing by remember { mutableStateOf<Int?>(null) }
+  var editing by rememberSaveable { mutableStateOf<Int?>(null) }
   if (!enabled && editing != null) editing = null
   val tick = segmentTick()
   Segments(
@@ -964,7 +969,7 @@ private fun LimitSheet(
   onLimitApp: (() -> Unit)? = null,
 ) {
   val ruleLocked = ruleField != null && isPending(ruleField)
-  var rule by remember(key) { mutableStateOf(initial) }
+  var rule by rememberSerializable(key) { mutableStateOf(initial) }
   // Sync fields whose external projected value changed (e.g. a waiting change was cancelled or applied
   // while the sheet is open) without discarding unsaved edits on other fields.
   var prevInitial by remember(key) { mutableStateOf(initial) }
@@ -1005,7 +1010,7 @@ private fun ScreenTimeSheet(
   status: @Composable () -> Unit = {},
 ) {
   val context = LocalContext.current
-  var minutes by remember { mutableStateOf(initial) }
+  var minutes by rememberSaveable { mutableStateOf(initial) }
   var prevInitial by remember { mutableStateOf(initial) }
   if (initial != prevInitial) {
     minutes = initial

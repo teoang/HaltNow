@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -179,11 +180,11 @@ fun AppPicker(
   /** Whether Done leads to another step for [AppSelection], so the button says Next. */
   needsNext: (AppSelection) -> Boolean = { false },
 ) {
-  var sel by remember { mutableStateOf(initial) }
+  var sel by rememberSerializable { mutableStateOf(initial) }
   var query by rememberSaveable { mutableStateOf("") }
   val focusCategory = focus?.removePrefix("cat/")?.takeIf { focus.startsWith("cat/") }?.let(AppCategory::of)
   // One at a time: a category's apps open right under its tile.
-  var open by remember { mutableStateOf(focusCategory) }
+  var open by rememberSaveable { mutableStateOf(focusCategory) }
   val maxColumns = appColumns()
   // Two apps on their own fill the line instead of leaving a hole.
   fun columnsFor(count: Int) = maxColumns.coerceAtMost(count.coerceAtLeast(1))

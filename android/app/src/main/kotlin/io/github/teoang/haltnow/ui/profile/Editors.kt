@@ -39,7 +39,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -111,7 +114,7 @@ fun NameEditor(
 ) {
   val focus = remember { FocusRequester() }
   if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
-  var field by remember { mutableStateOf(TextFieldValue(profile.name, TextRange(profile.name.length))) }
+  var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(profile.name, TextRange(profile.name.length))) }
   if (field.text != profile.name) {
     field = TextFieldValue(profile.name, TextRange(profile.name.length))
   }
@@ -152,8 +155,8 @@ fun SitesEditor(
   waiting: Profile? = null,
   isPending: (field: String) -> Boolean = { false },
 ) {
-  var input by remember { mutableStateOf("") }
-  var error by remember { mutableStateOf(false) }
+  var input by rememberSaveable { mutableStateOf("") }
+  var error by rememberSaveable { mutableStateOf(false) }
   val haptic = LocalHaptics.current
   val add = {
     val d = Sites.normalizeEntry(input)
@@ -297,7 +300,7 @@ fun WhenEditor(
   val weekDays = remember(LocalConfiguration.current) { Format.weekDays() }
   // The time being added (null index) or edited, and whether its start is chosen. Saved only with
   // both: half an edit could block at once, and correcting it would wait for the Time Delay.
-  var picking by remember { mutableStateOf<TimePick?>(null) }
+  var picking by rememberSerializable { mutableStateOf<TimePick?>(null) }
   val tick = segmentTick()
   Column(modifier) {
     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -390,6 +393,7 @@ fun WhenEditor(
   }
 }
 
+@Serializable
 private data class TimePick(val index: Int?, val window: TimeWindow, val hasStart: Boolean = false)
 
 private val DayHeight = 48.dp

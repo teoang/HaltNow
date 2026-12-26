@@ -1,8 +1,6 @@
 package io.github.teoang.haltnow.ui
 
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
+import androidx.navigation3.runtime.NavKey
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.BlockReason
@@ -57,11 +55,14 @@ import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
+import kotlinx.serialization.Serializable
 
 /** A profile section to highlight when arriving from a block banner or waiting change. */
+@Serializable
 enum class ProfileHighlight { APPS, SITES, APP_SECTIONS, WHEN, PLACE, OPTIONS }
 
 /** A Settings row to scroll to and highlight when arriving from Home or Waiting changes. */
+@Serializable
 enum class SettingsHighlight { DELAY, PREVENT_BYPASSES, VACATION, EMERGENCY, GENERAL, PRIVACY, UPDATES, BACKUP }
 
 /** Which section of a profile explains [kind], or null when none applies. */
@@ -139,91 +140,24 @@ fun screenForChange(change: Change, state: AppState): Screen? {
   }
 }
 
-sealed interface Screen {
-  data object Home : Screen
-  data object Stats : Screen
-  data object Waiting : Screen
-  data class Settings(val highlight: SettingsHighlight? = null) : Screen
-  data object About : Screen
+@Serializable
+sealed interface Screen : NavKey {
+  @Serializable data object Home : Screen
+  @Serializable data object Stats : Screen
+  @Serializable data object Waiting : Screen
+  @Serializable data class Settings(val highlight: SettingsHighlight? = null) : Screen
+  @Serializable data object About : Screen
   /** A subpage of Settings, opened from its main list. */
-  data class SettingsSub(val page: SettingsPage) : Screen
-  data object NewProfile : Screen
-  data class Dumbphone(val openDnd: Boolean = false) : Screen
-  data class Profile(
+  @Serializable data class SettingsSub(val page: SettingsPage) : Screen
+  @Serializable data object NewProfile : Screen
+  @Serializable data class Dumbphone(val openDnd: Boolean = false) : Screen
+  @Serializable data class Profile(
     val id: String,
     val highlight: ProfileHighlight? = null,
     val highlightReason: BlockReason.Kind? = null,
   ) : Screen
-
-  companion object {
-    /**
-     * Keeps the back stack when Android recreates the activity (a theme change, for example
-     * from a Do Not Disturb mode that turns on the dark theme) or restarts the process (#34).
-     */
-    val BackStackSaver = listSaver<SnapshotStateList<Screen>, String>(
-      save = { stack -> stack.map(::encode) },
-      restore = { saved -> saved.mapNotNull(::decode).ifEmpty { listOf(Home) }.toMutableStateList() },
-    )
-
-    private const val PROFILE = "profile:"
-    private const val SETTINGS_PREFIX = "settings:"
-    private const val SETTINGS_PAGE = "settings_page:"
-    private const val DUMBPHONE = "dumbphone"
-    private const val DUMBPHONE_DND = "dumbphone:dnd"
-
-    /** A stable name for [s]: saved back stack entries and per-screen saved state (#48). */
-    fun encode(s: Screen): String = when (s) {
-      Home -> "home"
-      Stats -> "stats"
-      Waiting -> "waiting"
-      is Settings -> if (s.highlight != null) "$SETTINGS_PREFIX${s.highlight.name}" else "settings"
-      About -> "about"
-      is SettingsSub -> SETTINGS_PAGE + s.page.name
-      NewProfile -> "new_profile"
-      is Dumbphone -> if (s.openDnd) DUMBPHONE_DND else DUMBPHONE
-      is Profile -> when {
-        s.highlightReason != null -> "$PROFILE${s.id}:r:${s.highlightReason.name}"
-        s.highlight != null -> "$PROFILE${s.id}:s:${s.highlight.name}"
-        else -> PROFILE + s.id
-      }
-    }
-
-    internal fun decode(s: String): Screen? = when {
-      s.startsWith(PROFILE) -> {
-        val rest = s.removePrefix(PROFILE)
-        val reasonIdx = rest.lastIndexOf(":r:")
-        val sectionIdx = rest.lastIndexOf(":s:")
-        when {
-          reasonIdx > 0 -> {
-            val reason = BlockReason.Kind.entries.find { it.name == rest.substring(reasonIdx + 3) }
-            if (reason != null) Profile(rest.substring(0, reasonIdx), highlightSectionFor(reason), reason) else Profile(rest)
-          }
-          sectionIdx > 0 -> {
-            val section = ProfileHighlight.entries.find { it.name == rest.substring(sectionIdx + 3) }
-            if (section != null) Profile(rest.substring(0, sectionIdx), section) else Profile(rest)
-          }
-          else -> Profile(rest)
-        }
-      }
-      s.startsWith(SETTINGS_PREFIX) -> {
-        val name = s.removePrefix(SETTINGS_PREFIX)
-        Settings(SettingsHighlight.entries.find { it.name.equals(name, ignoreCase = true) })
-      }
-      s.startsWith(SETTINGS_PAGE) -> SettingsPage.entries.find { it.name == s.removePrefix(SETTINGS_PAGE) }?.let(::SettingsSub)
-      else -> when (s) {
-        "home" -> Home
-        "stats" -> Stats
-        "waiting" -> Waiting
-        "settings" -> Settings()
-        "about" -> About
-        "new_profile" -> NewProfile
-        DUMBPHONE -> Dumbphone()
-        DUMBPHONE_DND -> Dumbphone(openDnd = true)
-        else -> null
-      }
-    }
-  }
 }
 
 /** The subpages of Settings, in the order they are listed. */
+@Serializable
 enum class SettingsPage { EMERGENCY, GENERAL, PRIVACY, UPDATES, BACKUP }

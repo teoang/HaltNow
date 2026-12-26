@@ -40,6 +40,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,8 +155,8 @@ fun SettingsScreen(
   val tones = LocalHaltColors.current.icons
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-  var delaySheet by remember { mutableStateOf(false) }
-  var vacationSheet by remember { mutableStateOf(false) }
+  var delaySheet by rememberSaveable { mutableStateOf(false) }
+  var vacationSheet by rememberSaveable { mutableStateOf(false) }
 
   val adminLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     if (AdminReceiver.isActive(context)) vm.submit(SetPreventBypasses(true))
@@ -291,7 +293,7 @@ fun SettingsScreen(
   if (delaySheet) {
     // From the value that waits, if any: another one replaces it, the one of now cancels it.
     val initial = remember { (state.pendingOn(FieldKeys.DELAY)?.change as? SetDelay)?.seconds ?: s.delaySeconds }
-    var value by remember { mutableLongStateOf(initial) }
+    var value by rememberSaveable { mutableLongStateOf(initial) }
     HaltSheet(
       title = stringResource(R.string.setting_delay),
       // With the delay being chosen, so it says what Save will do.
@@ -509,8 +511,8 @@ fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: (() -> Uni
 private fun EmergencyPage(vm: MainViewModel) {
   val state by vm.state.collectAsStateWithLifecycle()
   val s = state.settings
-  var durationSheet by remember { mutableStateOf(false) }
-  var cooldownSheet by remember { mutableStateOf(false) }
+  var durationSheet by rememberSaveable { mutableStateOf(false) }
+  var cooldownSheet by rememberSaveable { mutableStateOf(false) }
   Group(Modifier.padding(top = 8.dp)) {
     SwitchSettingRow(
       title = stringResource(R.string.setting_emergency_mode),
@@ -551,8 +553,8 @@ private fun EmergencyPage(vm: MainViewModel) {
     }
   }
   if (durationSheet) {
-    val initial = remember { (state.pendingOn(FieldKeys.EMERGENCY_DURATION)?.change as? SetEmergencyDuration)?.seconds ?: s.emergencyDurationSeconds }
-    var seconds by remember { mutableIntStateOf(initial) }
+    val initial = rememberSaveable { (state.pendingOn(FieldKeys.EMERGENCY_DURATION)?.change as? SetEmergencyDuration)?.seconds ?: s.emergencyDurationSeconds }
+    var seconds by rememberSaveable { mutableIntStateOf(initial) }
     HaltSheet(
       title = stringResource(R.string.setting_emergency_duration),
       onDismiss = { durationSheet = false },
@@ -564,8 +566,8 @@ private fun EmergencyPage(vm: MainViewModel) {
     }
   }
   if (cooldownSheet) {
-    val initial = remember { (state.pendingOn(FieldKeys.EMERGENCY_COOLDOWN)?.change as? SetEmergencyCooldown)?.hours ?: s.emergencyCooldownHours }
-    var hours by remember { mutableIntStateOf(initial) }
+    val initial = rememberSaveable { (state.pendingOn(FieldKeys.EMERGENCY_COOLDOWN)?.change as? SetEmergencyCooldown)?.hours ?: s.emergencyCooldownHours }
+    var hours by rememberSaveable { mutableIntStateOf(initial) }
     HaltSheet(
       title = stringResource(R.string.setting_emergency_cooldown),
       onDismiss = { cooldownSheet = false },
@@ -584,8 +586,8 @@ private fun GeneralPage(vm: MainViewModel) {
   val state by vm.state.collectAsStateWithLifecycle()
   val s = state.settings
   val context = LocalContext.current
-  var dayStartDialog by remember { mutableStateOf(false) }
-  var pillSheet by remember { mutableStateOf(false) }
+  var dayStartDialog by rememberSaveable { mutableStateOf(false) }
+  var pillSheet by rememberSaveable { mutableStateOf(false) }
   SectionHeader(stringResource(R.string.section_appearance))
   Group {
     val tick = segmentTick()
@@ -662,7 +664,7 @@ private fun TimePillSheet(
 ) {
   val halt = LocalHaltColors.current
   val context = LocalContext.current
-  var draft by remember { mutableStateOf(inForce) }
+  var draft by rememberSerializable { mutableStateOf(inForce) }
   var prevInForce by remember { mutableStateOf(inForce) }
   if (inForce != prevInForce) {
     draft = TimePill.entries.filterTo(LinkedHashSet()) { kind ->
@@ -821,7 +823,7 @@ private fun BackupPage(vm: MainViewModel) {
   val context = LocalContext.current
   val resources = LocalResources.current
   val scope = rememberCoroutineScope()
-  var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
+  var restoring by rememberSerializable { mutableStateOf<RestoreBackup?>(null) }
   val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
     if (uri != null) scope.launch {
       val ok = vm.exportBackup(uri)

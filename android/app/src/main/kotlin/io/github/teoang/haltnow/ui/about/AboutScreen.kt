@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +58,7 @@ private enum class Sheet { NOTES, LICENSE }
 fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
   val context = LocalContext.current
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-  var sheet by remember { mutableStateOf<Sheet?>(null) }
+  var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
   val repo = "https://github.com/${BuildConfig.GITHUB_REPO}"
   val open = { url: String ->
     context.startActivitySafely(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

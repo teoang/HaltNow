@@ -64,7 +64,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -149,7 +153,13 @@ import io.github.teoang.haltnow.ui.components.AppIcons
 import androidx.compose.ui.res.painterResource
 
 /** What the map picker is open for: a new place, or the place at [index]. */
+@Serializable
 private data class Picking(val index: Int?)
+
+private val LatLngSaver = Saver<LatLng?, DoubleArray>(
+  save = { if (it == null) DoubleArray(0) else doubleArrayOf(it.latitude, it.longitude) },
+  restore = { if (it.size < 2) null else LatLng(it[0], it[1]) },
+)
 
 /**
  * A profile's places (#24): where it blocks, or everywhere except where. Places can be added
@@ -172,12 +182,12 @@ fun PlacesEditor(
 ) {
   val context = LocalContext.current
   val places = profile.places
-  var picking by remember { mutableStateOf<Picking?>(null) }
-  var denied by remember { mutableStateOf(false) }
+  var picking by rememberSerializable { mutableStateOf<Picking?>(null) }
+  var denied by rememberSaveable { mutableStateOf(false) }
   var locationAccess by remember { mutableStateOf(hasLocationAccess(context)) }
   var fgRationaleBefore by remember { mutableStateOf(false) }
   var fgRequestedAt by remember { mutableLongStateOf(0L) }
-  var adding by remember { mutableStateOf(false) }
+  var adding by rememberSaveable { mutableStateOf(false) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     locationAccess = hasLocationAccess(context)
     if (locationAccess == LocationAccess.ALWAYS) denied = false
@@ -592,11 +602,11 @@ private fun PlacePicker(
   // Before any MapView exists; it does nothing after the first time.
   initMap(context)
   val defaultName = stringResource(R.string.place_default_name)
-  var center by remember { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
-  var radius by remember { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
-  var label by remember { mutableStateOf(initial?.label ?: "") }
-  var editing by remember { mutableStateOf(false) }
-  var satellite by remember { mutableStateOf(true) }
+  var center by rememberSaveable(stateSaver = LatLngSaver) { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
+  var radius by rememberSaveable { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
+  var label by rememberSaveable { mutableStateOf(initial?.label ?: "") }
+  var editing by rememberSaveable { mutableStateOf(false) }
+  var satellite by rememberSaveable { mutableStateOf(true) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
   var overlay by remember { mutableStateOf(MapOverlay()) }

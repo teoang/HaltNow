@@ -26,10 +26,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -37,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import kotlinx.serialization.serializer
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DndRules
 import io.github.teoang.haltnow.guard.GuardService
@@ -94,7 +96,9 @@ class MainActivity : ComponentActivity() {
       val guardOn by vm.guardOn.collectAsStateWithLifecycle()
       // Above the screens that can briefly replace everything (Accessibility off), so leaving
       // them doesn't drop the stack.
-      val stack = rememberSaveable(saver = Screen.BackStackSaver) { mutableStateListOf<Screen>(Screen.Home) }
+      val stack = rememberSerializable(serializer = NavBackStackSerializer<Screen>(serializer())) {
+        NavBackStack(Screen.Home)
+      }
       var highlightProfileId by remember { mutableStateOf<String?>(null) }
       backStack = stack
       val view = LocalView.current
@@ -331,7 +335,7 @@ class MainActivity : ComponentActivity() {
       s == Screen.Home -> while (stack.size > 1) stack.removeAt(stack.lastIndex)
       s is Screen.Profile && (stack.lastOrNull() as? Screen.Profile)?.id == s.id -> stack[stack.lastIndex] = s
       else -> {
-        stack.removeAll { Screen.encode(it) == Screen.encode(s) }
+        stack.removeAll { it == s }
         stack.add(s)
       }
     }

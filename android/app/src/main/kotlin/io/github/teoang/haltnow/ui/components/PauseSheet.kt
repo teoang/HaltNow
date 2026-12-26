@@ -36,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,13 +100,13 @@ fun PauseSheet(
   val context = LocalContext.current
   val tick = segmentTick()
   // When the sheet opened: the clock goes on meanwhile, the start stays.
-  val opened = remember { now }
-  var start by remember { mutableLongStateOf(opened) }
+  val opened = rememberSaveable { now }
+  var start by rememberSaveable { mutableLongStateOf(opened) }
   // The chosen length, or null once the end is picked by hand.
-  var length by remember { mutableStateOf<Int?>(defaultLength) }
-  var pickedEnd by remember { mutableLongStateOf(0L) }
+  var length by rememberSaveable { mutableStateOf<Int?>(defaultLength) }
+  var pickedEnd by rememberSaveable { mutableLongStateOf(0L) }
   val end = length?.let { lengths[it].end(start) } ?: pickedEnd
-  var picking by remember { mutableStateOf<Boolean?>(null) }
+  var picking by rememberSaveable { mutableStateOf<Boolean?>(null) }
   HaltSheet(
     title = title,
     subtitle = body,
@@ -224,6 +226,11 @@ private fun SidewaysDateDialog(
   }
 }
 
+private val LocalDateSaver = Saver<LocalDate?, Long>(
+  save = { it?.toEpochDay() ?: Long.MIN_VALUE },
+  restore = { if (it == Long.MIN_VALUE) null else LocalDate.ofEpochDay(it) },
+)
+
 /** Date first, then time. Nothing before [notBefore] can be picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,7 +238,7 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
   val context = LocalContext.current
   val zone = ZoneId.systemDefault()
   val local = Instant.ofEpochMilli(maxOf(initial, notBefore)).atZone(zone)
-  var date by remember { mutableStateOf<LocalDate?>(null) }
+  var date by rememberSaveable(stateSaver = LocalDateSaver) { mutableStateOf<LocalDate?>(null) }
   if (date == null) {
     val ds = rememberDatePickerState(
       initialSelectedDateMillis = local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),

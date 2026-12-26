@@ -38,8 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +75,6 @@ import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.twoPanes
 import java.util.UUID
-import kotlinx.serialization.json.Json
 import io.github.teoang.haltnow.ui.components.AppIcons
 
 private enum class WizardStep(val title: Int, val skippable: Boolean = false, val section: Section? = null) {
@@ -88,12 +87,6 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false, va
   OPTIONS(R.string.wizard_options, section = Section.OPTIONS),
 }
 
-private val ProfileJson = Json { ignoreUnknownKeys = true }
-private val ProfileSaver = Saver<Profile, String>(
-  save = { ProfileJson.encodeToString(Profile.serializer(), it) },
-  restore = { ProfileJson.decodeFromString(Profile.serializer(), it) },
-)
-
 /**
  * New profile, one screen per step. The profile is created off. With room for it, the steps are a
  * [ListPane] on the left, as the profiles and Settings have: each shows what was chosen, and opens with a tap.
@@ -105,7 +98,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
-  var profile by rememberSaveable(stateSaver = ProfileSaver) { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
+  var profile by rememberSerializable { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
   var index by rememberSaveable { mutableIntStateOf(0) }
   var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]

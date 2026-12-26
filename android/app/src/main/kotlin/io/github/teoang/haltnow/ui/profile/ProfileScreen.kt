@@ -189,8 +189,8 @@ fun ProfileScreen(
       else -> onBack()
     }
   }
-  var confirmDelete by remember { mutableStateOf(false) }
-  var renaming by remember { mutableStateOf(false) }
+  var confirmDelete by rememberSaveable { mutableStateOf(false) }
+  var renaming by rememberSaveable { mutableStateOf(false) }
   val defaultCopyName = stringResource(R.string.copy_profile_default_name, draft.name)
   val sectionTarget = highlight ?: highlightSectionFor(highlightReason)
   var pendingInnerReason by remember(highlightReason) { mutableStateOf(highlightReason) }
@@ -387,8 +387,8 @@ fun ProfileScreen(
     )
   }
   if (renaming) {
-    var name by remember { mutableStateOf(draft.name) }
-    var emoji by remember { mutableStateOf(draft.emoji) }
+    var name by rememberSaveable { mutableStateOf(draft.name) }
+    var emoji by rememberSaveable { mutableStateOf(draft.emoji) }
     HaltSheet(
       title = stringResource(R.string.rename),
       onDismiss = { renaming = false },

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -125,8 +126,8 @@ fun rememberLeaveActions(vm: MainViewModel, onPreventBypasses: () -> Unit): Leav
   val context = LocalContext.current
   val haptic = LocalHaptics.current
   val guarded = state.settings.preventBypasses
-  var resetSheet by remember { mutableStateOf(false) }
-  var uninstallSheet by remember { mutableStateOf(false) }
+  var resetSheet by rememberSaveable { mutableStateOf(false) }
+  var uninstallSheet by rememberSaveable { mutableStateOf(false) }
   if (resetSheet) {
     if (guarded) {
       PreventBypassesFirst(

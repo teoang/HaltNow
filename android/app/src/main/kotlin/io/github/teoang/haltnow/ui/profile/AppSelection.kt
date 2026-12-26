@@ -5,9 +5,11 @@ import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.Profile
+import kotlinx.serialization.Serializable
 
 /** A category's choice in the picker: on or off, but for the apps in [except]. */
 @Immutable
+@Serializable
 data class CategoryPick(val selected: Boolean, val except: Set<String> = emptySet())
 
 /**
@@ -16,6 +18,7 @@ data class CategoryPick(val selected: Boolean, val except: Set<String> = emptySe
  * get anyway aren't kept, so the profile only gets the rules that change something.
  */
 @Immutable
+@Serializable
 data class AppSelection(
   val all: Boolean = false,
   val categories: Map<String, CategoryPick> = emptyMap(),

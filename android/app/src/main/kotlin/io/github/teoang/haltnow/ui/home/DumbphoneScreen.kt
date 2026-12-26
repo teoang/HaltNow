@@ -27,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
+import kotlinx.serialization.Serializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +83,7 @@ import io.github.teoang.haltnow.ui.profile.dndEffects
 import io.github.teoang.haltnow.ui.components.AppIcons
 import androidx.compose.ui.res.painterResource
 
+@Serializable
 private data class AllowPick(val focus: String? = null)
 
 private val DURATION_PRESETS = listOf(10, 15, 30, 45, 60, 120, 180, 360)
@@ -105,8 +108,8 @@ fun DumbphoneScreen(
   var dndDisplay by rememberSaveable { mutableStateOf(openDnd) }
   LaunchedEffect(openDnd) { if (openDnd) dndDisplay = true }
 
-  var picking by remember { mutableStateOf<AllowPick?>(null) }
-  var editingSlot by remember { mutableStateOf<Int?>(null) }
+  var picking by rememberSerializable { mutableStateOf<AllowPick?>(null) }
+  var editingSlot by rememberSaveable { mutableStateOf<Int?>(null) }
 
   val isPending: (String) -> Boolean = { field -> state.pendingOn(field) != null }
   val status: StatusSlot = { field -> FieldStatus(vm, field) }
@@ -381,7 +384,7 @@ private fun DurationPickerSheet(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  var minutes by remember(initial) { mutableIntStateOf(initial) }
+  var minutes by rememberSaveable(initial) { mutableIntStateOf(initial) }
   val tick = stepTick()
   val segTick = segmentTick()
   val duplicate = minutes in others

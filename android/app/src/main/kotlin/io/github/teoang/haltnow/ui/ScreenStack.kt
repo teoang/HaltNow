@@ -39,7 +39,7 @@ fun ScreenStack(
     popTransitionSpec = { fadeIn() togetherWith fadeOut() },
     predictivePopTransitionSpec = predictivePopSpec(),
     entryProvider = { screen ->
-      NavEntry(key = screen, contentKey = Screen.encode(screen)) {
+      NavEntry(key = screen) {
         // Each entry paints an opaque surface so the screen underneath never bleeds through during
         // predictive back.
         Box(Modifier.fillMaxSize().screenBackground()) {

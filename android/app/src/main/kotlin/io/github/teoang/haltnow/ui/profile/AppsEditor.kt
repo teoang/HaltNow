@@ -200,7 +200,7 @@ fun AppsEditor(
     }
     when (item) {
       is Item.App -> RuleRow(item.pkg, label(item.pkg), item.rule, usage, open, modifier)
-      is Item.Category -> CategoryRuleRow(profile, item, members[item.category].orEmpty(), usage, open, modifier)
+      is Item.Category -> CategoryRuleRow(waiting?.takeIf { item.category.id in it.categoryRules } ?: profile, item, members[item.category].orEmpty(), usage, open, modifier)
     }
     GroupStatus {
       ruleFields(item.field).forEach { key(it) { status(it) } }
@@ -561,10 +561,13 @@ private fun RuleRow(
   }
 }
 
-/** A category: how many of its apps, the ones taken out, and for a limit how much its apps used together. */
+/**
+ * A category: how many of its apps, the ones taken out, and for a limit how much its apps used
+ * together, by the rules [inForce]: an app whose leaving waits still counts.
+ */
 @Composable
 private fun CategoryRuleRow(
-  profile: Profile,
+  inForce: Profile,
   item: Item.Category,
   members: List<AppEntry>,
   usage: ProfileUsage?,
@@ -601,7 +604,7 @@ private fun CategoryRuleRow(
           UsedLine(used = usage?.let { it.msByCategory[id] ?: 0L }, limitMs = m * MINUTE_MS)
         }
         rule.opens?.let { o ->
-          val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (profile.countsToward(pkg) == id) n else 0 }
+          val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (inForce.countsToward(pkg) == id) n else 0 }
           Text(
             if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
             else pluralStringResource(R.plurals.limit_opens_value, o, o),

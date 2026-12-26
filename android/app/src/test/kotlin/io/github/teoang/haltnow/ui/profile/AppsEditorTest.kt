@@ -22,6 +22,7 @@ import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import org.junit.Assert.assertEquals
@@ -183,6 +184,23 @@ class AppsEditorTest {
     compose.onAllNodesWithText("Instagram")[0].performClick()
     compose.onNodeWithText("Save").performClick()
     assertEquals(setOf(tiktok, insta), profile.categoryRules.getValue(social).except)
+  }
+
+  /** Until the wait ends, the app being taken out still uses the shared opens. */
+  @Test fun `the opens of an app whose leaving waits still count in its category`() {
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val limit = CategoryRule(AppRule.limited(null, 2))
+    val saved = Profile(id = "p", name = "Work", categoryRules = mapOf(social to limit))
+    val draft = saved.copy(categoryRules = mapOf(social to limit.copy(except = setOf(tiktok))))
+    compose.setContent {
+      HaltNowTheme {
+        AppsEditor(
+          draft, entries + AppEntry(tiktok, "TikTok"), {}, PaddingValues(),
+          waiting = saved, usage = ProfileUsage("2026-01-01", opensByApp = mapOf(insta to 1, tiktok to 1)),
+        )
+      }
+    }
+    compose.onNodeWithText("2 of 2 opens today", substring = true).assertExists()
   }
 
   /** Cancel under one app checks it again: blocked right away, the others keep waiting. */

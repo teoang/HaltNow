@@ -268,17 +268,22 @@ object UsageFromEvents {
    * When each app was on screen, for Statistics: like Digital Wellbeing, from coming to the front
    * until Android stops showing it. Unlike in [sessions], an app still visible behind the share
    * sheet or a permission request, or playing in a small window, goes on counting.
+   *
+   * Unclosed activities at [DeviceEvent.SHUTDOWN] are dropped rather than credited up to the
+   * shutdown timestamp, matching Android's UsageStats and Digital Wellbeing (normal shutdowns
+   * emit pause/stop or screen-off before shutdown; sudden shutdowns/crashes leave stale resumes).
    */
   fun visible(events: List<AppEvent>, from: Long, now: Long): List<Session> {
     val out = ArrayList<Session>()
     val resumed = HashSet<ActivityKey>()
-    val paused = HashMap<ActivityKey, ArrayDeque<Long>>() // Pauses whose stop hasn't come yet.
+    val paused = HashSet<ActivityKey>()
+    val lateStops = HashMap<ActivityKey, ArrayDeque<Long>>() // Replaced instances whose stop hasn't come yet.
     val since = HashMap<String, Long>()
     var screenOn = true
     var locked = false
 
     fun update(t: Long) {
-      val shown = if (screenOn && !locked) (resumed + paused.keys).mapTo(HashSet()) { it.pkg } else emptySet()
+      val shown = if (screenOn && !locked) (resumed + paused).mapTo(HashSet()) { it.pkg } else emptySet()
       for (pkg in since.keys - shown) {
         val start = maxOf(since.remove(pkg)!!, from)
         if (t > start) out += Session(pkg, start, t, isOpen = false)
@@ -291,20 +296,34 @@ object UsageFromEvents {
       val key = ActivityKey(e.pkg, e.className)
       when (e.device) {
         null -> when {
-          e.resumed -> resumed += key
-          e.stopped -> {
-            // With one of the same class in front, it's the late stop of the previous one, if any.
-            val previous = paused.remove(key)?.apply { removeAll { t - it > LATE_STOP_MS } }
-            if (previous.isNullOrEmpty()) resumed -= key
+          e.resumed -> {
+            if (paused.remove(key)) lateStops.getOrPut(key) { ArrayDeque() }.addLast(t)
+            resumed += key
           }
-          resumed.remove(key) -> paused.getOrPut(key) { ArrayDeque() }.addLast(t)
+          e.stopped -> {
+            if (key in resumed) {
+              // With an instance of the same class in front, consume one pending late stop if any;
+              // otherwise the front instance itself stopped (e.g. crashed).
+              val waiting = lateStops[key]
+              while (waiting != null && waiting.isNotEmpty() && t - waiting.first() > LATE_STOP_MS) waiting.removeFirst()
+              if (waiting?.removeFirstOrNull() == null) resumed -= key
+              if (waiting != null && waiting.isEmpty()) lateStops.remove(key)
+            } else {
+              paused.remove(key)
+            }
+          }
+          resumed.remove(key) -> paused += key
         }
         // Whatever is still shown is resumed again with the screen.
-        DeviceEvent.SCREEN_ON, DeviceEvent.SCREEN_OFF -> { screenOn = e.device == DeviceEvent.SCREEN_ON; paused.clear() }
+        DeviceEvent.SCREEN_ON, DeviceEvent.SCREEN_OFF -> {
+          screenOn = e.device == DeviceEvent.SCREEN_ON
+          paused.clear()
+          lateStops.clear()
+        }
         DeviceEvent.LOCKED -> locked = true
         DeviceEvent.UNLOCKED -> locked = false
-        DeviceEvent.SHUTDOWN -> { resumed.clear(); paused.clear() }
-        DeviceEvent.STARTUP -> { resumed.clear(); paused.clear(); screenOn = true; locked = false }
+        DeviceEvent.SHUTDOWN -> { resumed.clear(); paused.clear(); lateStops.clear(); since.clear() }
+        DeviceEvent.STARTUP -> { resumed.clear(); paused.clear(); lateStops.clear(); since.clear(); screenOn = true; locked = false }
       }
       update(t)
     }

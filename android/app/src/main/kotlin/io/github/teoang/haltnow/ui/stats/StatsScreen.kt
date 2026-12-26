@@ -140,7 +140,9 @@ fun StatsScreen(vm: MainViewModel) {
   val screenTime = Metric(
     title = stringResource(R.string.stats_screen_time),
     value = s.screenMs?.let { Format.hoursMinutes(context, it) },
-    comparison = compare(s.screenMs, s.previousScreenMs) { Format.hoursMinutes(context, it) },
+    comparison = compare(s.screenMs?.div(60_000), s.previousScreenMs?.div(60_000)) {
+      Format.hoursMinutes(context, it * 60_000)
+    },
     bars = s.screenBars.map { it?.toFloat() },
     color = MaterialTheme.colorScheme.primary,
   )

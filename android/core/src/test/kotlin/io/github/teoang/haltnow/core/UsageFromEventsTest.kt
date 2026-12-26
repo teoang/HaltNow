@@ -311,7 +311,7 @@ class UsageFromEventsTest {
     assertEquals(20 * MINUTE_MS, usage(events, "2026-12-09T12:00", windows = emptyList()).msByApp[insta])
   }
 
-  @Test fun `time on screen ends with the screen, a crash or a reboot, and survives a late stop`() {
+  @Test fun `time on screen ends with the screen, a crash or a clean shutdown, and survives a late stop`() {
     val events = listOf(
       // 1 min: the screen turns off, and the stop never comes.
       on("2026-12-09T10:00", insta), device("2026-12-09T10:01", DeviceEvent.SCREEN_OFF), off("2026-12-09T10:01:01", insta),
@@ -320,10 +320,48 @@ class UsageFromEventsTest {
       off("2026-12-09T10:11", insta), on("2026-12-09T10:11", insta), stopped("2026-12-09T10:11:05", insta),
       // A crash: only the stop.
       stopped("2026-12-09T10:12", insta), on("2026-12-09T10:12", launcher),
-      // 3 min, then the phone shuts down.
-      on("2026-12-09T10:20", insta), device("2026-12-09T10:23", DeviceEvent.SHUTDOWN), device("2026-12-09T10:30", DeviceEvent.STARTUP),
+      // 3 min, then a clean shutdown (screen off before shutdown).
+      on("2026-12-09T10:20", insta), device("2026-12-09T10:23", DeviceEvent.SCREEN_OFF),
+      device("2026-12-09T10:23:01", DeviceEvent.SHUTDOWN), device("2026-12-09T10:30", DeviceEvent.STARTUP),
     )
     assertEquals(6 * MINUTE_MS, visible(events, "2026-12-09T12:00")[insta])
+  }
+
+  @Test fun `unclosed activity at sudden shutdown is dropped like Android UsageStats`() {
+    // Seen on Android 17 emulator: Chrome resumed, no pause/stop/screen-off, then DEVICE_SHUTDOWN 20 min later.
+    val events = listOf(
+      on("2026-12-09T10:00", insta), off("2026-12-09T10:02", insta), stopped("2026-12-09T10:02:01", insta),
+      on("2026-12-09T14:08", insta),
+      device("2026-12-09T14:28", DeviceEvent.SHUTDOWN),
+      device("2026-12-09T15:00", DeviceEvent.STARTUP),
+    )
+    assertEquals(2 * MINUTE_MS + 1_000L, visible(events, "2026-12-09T16:00")[insta])
+  }
+
+  @Test fun `multiple rapid recreations of the same activity class consume late stops one by one`() {
+    // Seen on Android 17 emulator: three rapid instances of the same class; two late stops arrive
+    // while the third instance is in front and must not drop the active third instance.
+    val events = listOf(
+      on("2026-12-09T10:00:00", insta), off("2026-12-09T10:00:00", insta),
+      on("2026-12-09T10:00:00", insta), off("2026-12-09T10:00:01", insta),
+      on("2026-12-09T10:00:01", insta),
+      stopped("2026-12-09T10:00:02", insta),
+      stopped("2026-12-09T10:00:02", insta),
+      off("2026-12-09T10:00:10", insta),
+      stopped("2026-12-09T10:00:11", insta),
+    )
+    assertEquals(11_000L, visible(events, "2026-12-09T12:00")[insta])
+  }
+
+  @Test fun `resuming after a brief dialog then closing does not leak a paused activity`() {
+    val events = listOf(
+      on("2026-12-09T10:00:00", insta),
+      off("2026-12-09T10:05:00", insta),
+      on("2026-12-09T10:05:03", insta),
+      off("2026-12-09T10:05:06", insta),
+      stopped("2026-12-09T10:05:07", insta),
+    )
+    assertEquals(5 * MINUTE_MS + 7_000L, visible(events, "2026-12-09T12:00")[insta])
   }
 
   // ---- Split screen: both apps stay resumed, and Android says nothing when the focus moves (API 37) ----

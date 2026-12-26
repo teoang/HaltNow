@@ -61,12 +61,20 @@ class StatsRepository(
 
   fun hasUsageAccess(): Boolean = PermissionCheck.usageAccess(context)
 
-  /** Screen time doesn't count the launcher and System UI. */
+  /**
+   * Screen time skips the launcher, System UI, and non-launchable system helpers (photo picker,
+   * share sheet, permission dialogs, Play Services, etc.), matching Digital Wellbeing's launchable
+   * app set verified empirically on Android 17.
+   */
   private fun excluded(): Set<String> {
     val now = System.currentTimeMillis()
     if (excludedAt == 0L || now - excludedAt > 5 * 60_000) {
       excludedAt = now
-      excluded = setOfNotNull(installed.defaultLauncher(), "com.android.systemui")
+      excluded = buildSet {
+        installed.defaultLauncher()?.let(::add)
+        add("com.android.systemui")
+        addAll(installed.systemHelpers())
+      }
     }
     return excluded
   }

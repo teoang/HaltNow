@@ -99,7 +99,7 @@ You put your rules in profiles, like "Work" or "Sleep". Each one has its own app
 
 - **`Statistics`:** see your screen time, how often you unlock the phone, what you tried to open and the apps you use most.
 - **`Copy profile`:** start from one you already have instead of doing it all again.
-- **`Backup and restore`:** save your profiles and settings to a file, and load them on another phone.
+- **`Backup and restore`:** save your profiles, settings and statistics to a file, and load them on another phone.
 - **`Theme`:** light, dark or the same as your phone.
 - **`Mascot`:** choose who keeps you company on `Home` and when something is blocked.
 - **Emoji:** give each profile its own.
@@ -322,7 +322,7 @@ No. Android's Advanced Protection blocks apps that don't come from the Play Stor
 
 Yes, in two ways:
 
-1. With Android's backup: if it's on, your profiles and settings come back when you install HaltNow on the new phone.
+1. With Android's backup: if it's on, your profiles, settings and statistics come back when you install HaltNow on the new phone.
 2. With a file: in `Settings`, open `Backup and restore`, save it and load it on the new phone.
 
 Either way, your profiles start off, so you can check them before turning them on.
@@ -438,7 +438,7 @@ Off by default. If you turn on `Help improve HaltNow`, Google Firebase gets cras
 <summary><b>What about Android backups?</b></summary>
 <br>
 
-If backup is on in Android, your profiles and settings are saved to your own Google account, like those of other apps. Statistics aren't included. You can turn it off in Android's settings.
+If backup is on in Android, your profiles, settings and statistics are saved to your own Google account, like those of other apps. You can turn it off in Android's settings.
 
 </details>
 

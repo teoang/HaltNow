@@ -65,7 +65,7 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 
 ### Yours to keep
 
-- **Statistics**: Screen time, unlocks, blocked attempts and your most used apps, included in your backups and never sent to analytics.
+- **Statistics**: Screen time, unlocks, blocked attempts and your most used apps, included in your backups and never sent to us.
 - **Copy profile**: Start from one you already have. Each can have its own emoji.
 - **Mascot**: Blob, Fuzzy, Hal or Mochi. They’re on Home, and there when something is blocked.
 - **Theme**: Light, dark, or the same as your phone.

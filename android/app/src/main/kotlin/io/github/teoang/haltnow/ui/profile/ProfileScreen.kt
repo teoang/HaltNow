@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +92,6 @@ import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.components.headerAndSheet
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
-import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.highlightOptionFor
 import io.github.teoang.haltnow.ui.highlightSectionFor
 import io.github.teoang.haltnow.ui.theme.IconTone
@@ -441,12 +438,12 @@ private fun ProfileHeader(
   pane: Boolean = false,
 ) {
   val context = LocalContext.current
-  val halt = LocalHaltColors.current
   val state by vm.state.collectAsStateWithLifecycle()
   val now by vm.now.collectAsStateWithLifecycle()
   val conditions = remember(state, now / 1000) { vm.conditions() }
   val status = remember(saved, state, conditions) { BlockEngine.status(saved, state, conditions) }
   val paused = state.isPaused(saved, now)
+  val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val isPending = { field: String -> state.pendingOn(field) != null }
   val actions: @Composable () -> Unit = {
     SquareIconButton(AppIcons.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
@@ -478,13 +475,8 @@ private fun ProfileHeader(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         draft.emoji?.takeIf { it.isNotEmpty() }?.let { emoji ->
-          Box(
-            Modifier.size(if (pane) 64.dp else 88.dp).drawWithCache {
-              val shape = scallop(9, 0.06f, size.width / 2, size.height / 2, size.width / 2)
-              onDrawBehind { drawPath(shape, halt.blockingLine) }
-            },
-            contentAlignment = Alignment.Center,
-          ) { ProfileIconImage(emoji, if (pane) 36.dp else 46.dp, filled = true, tint = colors.content) }
+          // Filled only while blocking, as on Home.
+          ProfileIconImage(emoji, if (pane) 36.dp else 46.dp, filled = blocking, tint = colors.content)
         }
         Column(Modifier.weight(1f)) {
           Text(

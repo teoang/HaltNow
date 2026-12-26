@@ -288,7 +288,7 @@ object ChangeText {
   fun accessText(context: Context, a: AppAccess): String =
     context.getString(if (a == AppAccess.BLOCKED) R.string.rule_blocked else R.string.rule_allowed)
 
-  /** "Blocked", "Allowed", or a limited app's limits: "30 min a day · 5 opens a day". */
+  /** "Blocked", "Allowed", or a limited app's limits: "30 m a day · 5 opens a day". */
   fun ruleText(context: Context, r: AppRule): String = when (r.access) {
     AppRule.Access.BLOCKED -> context.getString(R.string.rule_blocked)
     AppRule.Access.ALLOWED -> context.getString(R.string.rule_allowed)

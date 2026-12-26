@@ -58,7 +58,7 @@ if ($('.crisis')) {
   const box = $('.crisis'), page = $('.page', box), reel = $('.reel', box), pill = $('.pill span', box), red = $('#sos'), says = $('#sos-says'), pal = $('.pal', box)
   let rest = 0, timer = 0, name = 'Video'
   const block = () => { $('h3', page).textContent = `${name} is blocked`; cover(page, () => { says.textContent = 'Closed. Try opening an app.' }) }
-  const label = () => { red.disabled = rest > 0; red.textContent = rest > 0 ? `Emergency mode, ${Math.floor(rest / 60)} h ${rest % 60} min left` : 'Emergency mode (20 s)' }
+  const label = () => { red.disabled = rest > 0; red.textContent = rest > 0 ? `Emergency mode, ${Math.floor(rest / 60)} h ${rest % 60} m left` : 'Emergency mode (20 s)' }
   page.hidden = false; $('.ok', page).textContent = 'OK'; $('.ok', page).onclick = () => { page.hidden = true; says.textContent = 'Closed. Try opening an app.' }
   red.onclick = () => {
     let n = 20; page.hidden = true; reel.hidden = false; pill.textContent = '20 s'; mood(pal, 'hungry'); says.textContent = 'Everything is open. Quick!'; clearInterval(timer)
@@ -94,7 +94,7 @@ if ($('.trip')) {
 if ($('.limit')) {
   const box = $('.limit'), deck = $('.deck', box), shut = $('.shut', box), out = $('output', box), more = $('#more-clips'); let n = 1
   const WORDS = ['One more video', 'Just one more', 'Okay, the last one', 'This one is short', 'Really the last one']
-  const show = () => { const used = n * 5; deck.style.setProperty('--n', n - 1); out.textContent = `${used} of 30 min`; box.style.setProperty('--used', used / 30); shut.hidden = used < 30; box.classList.toggle('done', used >= 30); more.textContent = used >= 30 ? 'Wait until tomorrow' : WORDS[n - 1] }
+  const show = () => { const used = n * 5; deck.style.setProperty('--n', n - 1); out.textContent = `${used} of 30 m`; box.style.setProperty('--used', used / 30); shut.hidden = used < 30; box.classList.toggle('done', used >= 30); more.textContent = used >= 30 ? 'Wait until tomorrow' : WORDS[n - 1] }
   more.onclick = () => { n = n >= 6 ? 1 : n + 1; show() }; show()
 }
 
@@ -136,7 +136,7 @@ if ($('.stats')) {
   const WEEK = [[251, 232, 244, 218, 205, 226, 202], [71, 66, 69, 60, 58, 61, 57], [38, 41, 33, 30, 27, 29, 24]], wob = [0, 9, -5, 12, 3, -8, 6, -3, 10, -6]
   const MONTH = [[290, 200, 4], [84, 56, 1], [61, 24, 1]].map(([a, b, k]) => Array.from({ length: 30 }, (_, i) => Math.round(a + (b - a) * i / 29 + wob[i % 10] * k * .5)))
   const DATA = [HOUR, WEEK, MONTH], DAYS = ['Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue']; let k = 2, r = 0
-  const say = v => k === 0 ? (v >= 60 ? `${Math.floor(v / 60)} h ${Math.round(v % 60)} min` : `${Math.round(v)} min`) : String(Math.round(v))
+  const say = v => k === 0 ? (v >= 60 ? `${Math.floor(v / 60)} h ${Math.round(v % 60)} m` : `${Math.round(v)} m`) : String(Math.round(v))
   const name = i => r === 0 ? `${two(i)}:00` : r === 1 ? DAYS[i] : i === 29 ? 'today' : `${29 - i} days ago`
   function draw() {
     const all = DATA[r].map(d => d.reduce((a, b) => a + b, 0)), old = $$('button', chart)

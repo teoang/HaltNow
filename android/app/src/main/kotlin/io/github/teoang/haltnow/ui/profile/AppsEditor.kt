@@ -693,7 +693,7 @@ private fun OpeningLine(rule: AppRule) {
   Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** A progress bar and "12 min of 30 min today"; just "30 min a day" when usage isn't known. */
+/** A progress bar and "12 m of 30 m today"; just "30 m a day" when usage isn't known. */
 @Composable
 private fun UsedLine(used: Long?, limitMs: Long) {
   val context = LocalContext.current
@@ -753,7 +753,7 @@ private fun IconRow(
   }
 }
 
-/** "−  30 min  +": steps through values, the lowest being "No limit" (null). */
+/** "−  30 m  +": steps through values, the lowest being "No limit" (null). */
 @Composable
 private fun Stepper(
   title: String,

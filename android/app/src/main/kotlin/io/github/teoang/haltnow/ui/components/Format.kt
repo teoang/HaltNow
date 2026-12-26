@@ -44,7 +44,7 @@ object Format {
   }
 
   /**
-   * Screen time: "2 h 14 min", "3 h", "45 min", "< 1 min", "0 min" (floored to whole minutes,
+   * Screen time: "2 h 14 m", "3 h", "45 m", "< 1 m", "0 m" (floored to whole minutes,
    * matching Digital Wellbeing).
    */
   fun hoursMinutes(context: Context, ms: Long): String {
@@ -61,7 +61,7 @@ object Format {
   }
 
   /**
-   * Live countdown omitting zero units (#60): "2 d 3 h 5 s", "5 h", "1 h 5 min", "9 s", "0 s".
+   * Live countdown omitting zero units (#60): "2 d 3 h 5 s", "5 h", "1 h 5 m", "9 s", "0 s".
    */
   fun countdown(context: Context, ms: Long): String = delay(context, (ms.coerceAtLeast(0) + 999) / 1000)
 
@@ -79,7 +79,7 @@ object Format {
   fun remaining(appliesAt: Long, createdAt: Long, now: Long): Long =
     (appliesAt - maxOf(now, createdAt)).coerceAtLeast(0)
 
-  /** Delay value as shown big in the picker: "1 min", "1 h 30 min", "0 s". */
+  /** Delay value as shown big in the picker: "1 m", "1 h 30 m", "0 s". */
   /** The Time Delay to the second, every unit shown: "1 d 2 h 5 s". */
   fun delay(context: Context, seconds: Long): String {
     val total = seconds.coerceAtLeast(0)

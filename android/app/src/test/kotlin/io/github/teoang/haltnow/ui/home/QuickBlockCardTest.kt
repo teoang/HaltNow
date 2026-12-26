@@ -33,6 +33,6 @@ class QuickBlockCardTest {
       }
     }
     compose.onNodeWithText("Stop early").assertIsNotEnabled()
-    compose.onNodeWithText("+15 min").assertIsEnabled()
+    compose.onNodeWithText("+15 m").assertIsEnabled()
   }
 }

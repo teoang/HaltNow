@@ -24,8 +24,8 @@
     <!-- Durations -->
     <string name="unit_days">%1$d d</string>
     <string name="unit_hours">%1$d h</string>
-    <string name="unit_minutes">%1$d min</string>
-    <string name="unit_less_than_minute">&lt; 1 min</string>
+    <string name="unit_minutes">%1$d m</string>
+    <string name="unit_less_than_minute">&lt; 1 m</string>
     <string name="unit_seconds">%1$d s</string>
 
     <!-- Days (ISO order: Monday first) -->
@@ -54,8 +54,8 @@
     <!-- Time Delay picker -->
     <string name="delay_add_day">+1 d</string>
     <string name="delay_add_hour">+1 h</string>
-    <string name="delay_add_10min">+10 min</string>
-    <string name="delay_add_min">+1 min</string>
+    <string name="delay_add_10min">+10 m</string>
+    <string name="delay_add_min">+1 m</string>
     <string name="delay_add_sec">+1 s</string>
     <string name="delay_reset">Reset</string>
     <string name="delay_desc">Changes that weaken your rules wait %1$s before taking effect. Making rules stricter is always immediate.</string>
@@ -163,9 +163,9 @@
     <string name="dumbphone_apps_defaults">Default apps</string>
     <string name="quick_block_active">Everything is blocked</string>
     <string name="quick_block_countdown">Starting for %1$s in %2$d s</string>
-    <string name="quick_block_min_left">min left</string>
-    <string name="quick_block_h_min_left">%1$d min left</string>
-    <string name="quick_block_extend">+15 min</string>
+    <string name="quick_block_min_left">m left</string>
+    <string name="quick_block_h_min_left">%1$d m left</string>
+    <string name="quick_block_extend">+15 m</string>
     <string name="quick_block_stop">Stop early</string>
     <string name="place_search">Search for a place or address</string>
     <string name="place_search_none">No places found</string>
@@ -186,7 +186,7 @@
     <string name="name_placeholder">Work, Night, Study…</string>
     <string name="apps_other">All other apps</string>
     <string name="apps_minutes_used">%1$s of %2$s today</string>
-    <string name="apps_less_than_minute">Less than 1 min</string>
+    <string name="apps_less_than_minute">Less than 1 m</string>
     <plurals name="apps_opens_used">
         <item quantity="one">%1$d of %2$d open today</item>
         <item quantity="other">%1$d of %2$d opens today</item>
@@ -518,6 +518,7 @@
     <string name="add_apps">Add apps</string>
     <string name="change_exclude_screen_time">Exclude %1$s from screen time</string>
     <string name="change_include_screen_time">Count %1$s in screen time</string>
+    <string name="time_pill_left">%1$s left</string>
     <string name="time_pill_last_minute">Last minute only</string>
     <string name="time_pill_always_for">Always on for %1$s</string>
     <string name="time_pill_sheet_desc">Always shown during the last minute. Choose where to keep it on screen the whole time.</string>

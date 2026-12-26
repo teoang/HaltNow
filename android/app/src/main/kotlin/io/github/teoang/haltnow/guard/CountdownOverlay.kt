@@ -89,14 +89,17 @@ class CountdownOverlay(private val context: Context, private val now: () -> Long
     if (left <= 0) return hide()
     if (left > MINUTE_MS) {
       val minutes = (left + MINUTE_MS - 1) / MINUTE_MS
-      v.text = Format.hoursMinutes(context, minutes * MINUTE_MS)
+      v.text = timeLeft(Format.hoursMinutes(context, minutes * MINUTE_MS))
       v.postDelayed(tick, (left - 1) % MINUTE_MS + 1)
     } else {
       // Rounded up: it starts from the full duration, and 1 is the last one shown.
-      v.text = context.getString(R.string.emergency_duration_value, ((left + 999) / 1000).toInt())
+      v.text = timeLeft(context.getString(R.string.emergency_duration_value, ((left + 999) / 1000).toInt()))
       v.postDelayed(tick, (left - 1) % 1000 + 1)
     }
   }
+
+  /** "14 m left", the same in both modes. */
+  private fun timeLeft(time: String): String = context.getString(R.string.time_pill_left, time)
 
   private fun params() = WindowManager.LayoutParams(
     WindowManager.LayoutParams.MATCH_PARENT,

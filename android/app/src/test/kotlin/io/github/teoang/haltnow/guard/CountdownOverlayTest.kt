@@ -37,12 +37,12 @@ class CountdownOverlayTest {
     val params = overlay.view!!.layoutParams as WindowManager.LayoutParams
     assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
     assertEquals(CountdownOverlay.Mode.EMERGENCY, overlay.view!!.mode)
-    assertEquals("30 s", overlay.view!!.text)
+    assertEquals("30 s left", overlay.view!!.text)
     passUntil(start + 10_000)
-    assertEquals("20 s", overlay.view!!.text)
+    assertEquals("20 s left", overlay.view!!.text)
     passUntil(start + 29_999)
     assertNotNull(overlay.view)
-    assertEquals("1 s", overlay.view!!.text)
+    assertEquals("1 s left", overlay.view!!.text)
     passUntil(start + 30_000)
     assertNull(overlay.view)
   }
@@ -59,9 +59,9 @@ class CountdownOverlayTest {
     val params = overlay.view!!.layoutParams as WindowManager.LayoutParams
     assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
     assertEquals(CountdownOverlay.Mode.LIMIT, overlay.view!!.mode)
-    assertEquals("60 s", overlay.view!!.text)
+    assertEquals("60 s left", overlay.view!!.text)
     passUntil(start + 25_000)
-    assertEquals("35 s", overlay.view!!.text)
+    assertEquals("35 s left", overlay.view!!.text)
     overlay.sync(AppState(), limitEndsAt = null)
     assertNull(overlay.view)
   }
@@ -71,26 +71,26 @@ class CountdownOverlayTest {
     overlay.sync(emergency(20_000), limitEndsAt = start + 50_000)
     val view = overlay.view!!
     assertEquals(CountdownOverlay.Mode.EMERGENCY, view.mode)
-    assertEquals("20 s", view.text)
+    assertEquals("20 s left", view.text)
     overlay.sync(AppState(), limitEndsAt = start + 50_000)
     assertSame(view, overlay.view)
     assertEquals(CountdownOverlay.Mode.LIMIT, view.mode)
-    assertEquals("50 s", view.text)
+    assertEquals("50 s left", view.text)
   }
 
   @Test fun `persistent limit pill shows minutes and hours before switching to seconds in the last minute`() {
     val start = SystemClock.uptimeMillis()
     overlay.sync(AppState(), limitEndsAt = start + 90 * 60_000L)
-    assertEquals("1 h 30 min", overlay.view!!.text)
+    assertEquals("1 h 30 m left", overlay.view!!.text)
 
     overlay.sync(AppState(), limitEndsAt = start + 3 * 60_000L)
-    assertEquals("3 min", overlay.view!!.text)
+    assertEquals("3 m left", overlay.view!!.text)
     passUntil(start + 60_000L)
-    assertEquals("2 min", overlay.view!!.text)
+    assertEquals("2 m left", overlay.view!!.text)
     passUntil(start + 2 * 60_000L)
-    assertEquals("60 s", overlay.view!!.text)
+    assertEquals("60 s left", overlay.view!!.text)
     passUntil(start + 2 * 60_000L + 1_000L)
-    assertEquals("59 s", overlay.view!!.text)
+    assertEquals("59 s left", overlay.view!!.text)
     passUntil(start + 3 * 60_000L)
     assertNull(overlay.view)
   }

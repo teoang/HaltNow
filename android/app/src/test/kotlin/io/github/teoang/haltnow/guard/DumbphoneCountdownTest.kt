@@ -151,9 +151,9 @@ class DumbphoneCountdownTest {
       }
     }
 
-    compose.onNodeWithText("Starting for 30 min in 5 s").assertExists()
+    compose.onNodeWithText("Starting for 30 m in 5 s").assertExists()
     countdown = PendingDumbphone(30, 3)
-    compose.onNodeWithText("Starting for 30 min in 3 s").assertExists()
+    compose.onNodeWithText("Starting for 30 m in 3 s").assertExists()
     compose.onNodeWithText("Cancel").performClick()
     assertTrue(cancelled)
     compose.onNodeWithText("Cancel").assertDoesNotExist()

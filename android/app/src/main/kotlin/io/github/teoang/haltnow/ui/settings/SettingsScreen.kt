@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -702,21 +701,16 @@ private fun TimePillSheet(
     },
     other = stringResource(if (allLocked) R.string.close else R.string.cancel),
   ) {
-    Row(
+    Box(
       Modifier
         .fillMaxWidth()
         .padding(vertical = 4.dp)
         .clip(MaterialTheme.shapes.large)
         .background(halt.field)
         .padding(vertical = 14.dp),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
+      contentAlignment = Alignment.Center,
     ) {
-      PillSample(Format.hoursMinutes(context, 14 * 60_000L))
-      Spacer(Modifier.width(10.dp))
-      Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Spacer(Modifier.width(10.dp))
-      PillSample(stringResource(R.string.emergency_duration_value, 45))
+      PillSample(stringResource(R.string.time_pill_left, Format.hoursMinutes(context, 14 * 60_000L)))
     }
     val rows = listOf(
       Triple(TimePill.CHOSEN_STAYS, R.string.time_pill_chosen_stays, R.string.time_pill_chosen_stays_desc),

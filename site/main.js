@@ -84,7 +84,7 @@ const NAMES = { 30: '30 seconds', 1800: '30 minutes', 43200: '12 hours', 604800:
 let delay = 1800
 const span = s => {
   s = Math.ceil(s); const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60
-  return (d ? [d + ' d', h + ' h'] : h ? [h + ' h', m + ' min'] : m ? [m + ' min', s % 60 + ' s'] : [s + ' s']).join(' ')
+  return (d ? [d + ' d', h + ' h'] : h ? [h + ' h', m + ' m'] : m ? [m + ' m', s % 60 + ' s'] : [s + ' s']).join(' ')
 }
 /** Puts a "Locked for" row in host. done runs when the time is up, undo on Cancel. Returns a way to take the row away. */
 function later(host, done, undo) {

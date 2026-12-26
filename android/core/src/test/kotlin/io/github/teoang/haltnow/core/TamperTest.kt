@@ -33,7 +33,7 @@ class TamperTest {
   @Test fun `Notification history listing HaltNow's notifications stays usable`() {
     val history = arrayOf(
       "Notification history", "Use notification history", "Recently dismissed",
-      "HaltNow", "1:32 PM", "HaltNow is on", "2 min of screen time today", "Last 24 hours", "Collapse",
+      "HaltNow", "1:32 PM", "HaltNow is on", "2 m of screen time today", "Last 24 hours", "Collapse",
     )
     assertNull(hit(settings, *history))
     // Without the history title, the same texts are a page about HaltNow.

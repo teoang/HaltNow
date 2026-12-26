@@ -33,7 +33,7 @@ if ($('#trap')) {
 if ($('#hours')) {
   const r = $('#hours'), bars = $$('.months i')
   r.oninput = () => {
-    const h = +r.value, d = Math.round(h * 365 / 24), t = `${Math.floor(h)} h${h % 1 ? ' 30 min' : ''}`
+    const h = +r.value, d = Math.round(h * 365 / 24), t = `${Math.floor(h)} h${h % 1 ? ' 30 m' : ''}`
     fill(r); r.parentNode.dataset.v = t; r.setAttribute('aria-valuetext', t + ' a day')
     $('#days').textContent = `${d} full days a year`; $('#back').textContent = h > 1 ? 'With one hour less a day, you get 15 of them back.' : 'Hal has nothing to teach you.'
     bars.forEach((b, i) => b.style.setProperty('--f', Math.min(1, Math.max(0, d / 365 * 12 - i))))
@@ -63,7 +63,7 @@ if ($('#morning')) {
     const light = c[0] * .3 + c[1] * .6 + c[2] * .1 > 140, clock = `${two(at / 60)}:${two(at % 60)}`
     box.style.setProperty('--room', `rgb(${c})`); box.style.setProperty('--sky', `rgb(${sky})`); box.style.setProperty('--n', v / 500); box.classList.toggle('light', light)
     $('#night-at').textContent = clock; $('#night-says').textContent = bubble.textContent = line; if (m.dataset.mood !== mo) mood(m, mo)
-    $('#night-left').textContent = v >= 465 ? 'Cancelled. HaltNow is still on' : `Turning off in ${Math.floor(left / 60)} h${left % 60 ? ` ${left % 60} min` : ''}`
+    $('#night-left').textContent = v >= 465 ? 'Cancelled. HaltNow is still on' : `Turning off in ${Math.floor(left / 60)} h${left % 60 ? ` ${left % 60} m` : ''}`
     fill(r); r.parentNode.dataset.v = clock; r.setAttribute('aria-valuetext', `${clock}. ${line}`); box.classList.toggle('up', v >= 465)
   }
   r.oninput()

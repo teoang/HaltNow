@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -818,6 +819,7 @@ private fun PrivacyPage(vm: MainViewModel) {
 @Composable
 private fun BackupPage(vm: MainViewModel) {
   val context = LocalContext.current
+  val resources = LocalResources.current
   val scope = rememberCoroutineScope()
   var restoring by remember { mutableStateOf<RestoreBackup?>(null) }
   val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -837,7 +839,7 @@ private fun BackupPage(vm: MainViewModel) {
         }
         restore.backup.hasTooManyPlaces -> {
           vm.haptic(HapticFeedbackConstants.REJECT)
-          Toast.makeText(context, context.getString(R.string.backup_too_many_places, MAX_PLACES), Toast.LENGTH_SHORT).show()
+          Toast.makeText(context, resources.getString(R.string.backup_too_many_places, MAX_PLACES), Toast.LENGTH_SHORT).show()
         }
         restore.isNoOp(vm.state.value) -> Toast.makeText(context, R.string.backup_same, Toast.LENGTH_SHORT).show()
         else -> restoring = restore

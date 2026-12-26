@@ -18,13 +18,15 @@ import java.time.ZoneId
  */
 object EdgeAlarm {
 
+  internal const val ACTION_EDGE = "io.github.teoang.haltnow.action.TIME_EDGE"
+
   /** Sets the alarm for the next edge after [now], or cancels it when nothing changes with time. */
   fun schedule(context: Context, state: AppState, now: Long) {
     val am = context.getSystemService(AlarmManager::class.java)
     val intent = PendingIntent.getBroadcast(
       context,
       0,
-      Intent(context, EdgeReceiver::class.java),
+      Intent(context, EdgeReceiver::class.java).setAction(ACTION_EDGE),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val at = TimeEdges.next(state, now, ZoneId.systemDefault())
@@ -59,5 +61,10 @@ object EdgeAlarm {
 }
 
 class EdgeReceiver : BroadcastReceiver() {
-  override fun onReceive(context: Context, intent: Intent) = EdgeAlarm.onEdge(context.applicationContext as HaltNowApp)
+  override fun onReceive(context: Context, intent: Intent) {
+    when (intent.action) {
+      EdgeAlarm.ACTION_EDGE, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
+        EdgeAlarm.onEdge(context.applicationContext as HaltNowApp)
+    }
+  }
 }

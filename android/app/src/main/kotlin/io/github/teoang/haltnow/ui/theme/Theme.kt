@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -318,7 +318,6 @@ private fun lightScheme(context: Context, t: Tones): ColorScheme {
   )
 }
 
-@OptIn(ExperimentalTextApi::class)
 private fun flex(weight: FontWeight, value: Int) =
   Font(R.font.google_sans_flex, weight, variationSettings = FontVariation.Settings(FontVariation.weight(value)))
 
@@ -371,10 +370,11 @@ fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
 fun HaltNowTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
   val dark = isDarkTheme(mode)
   val context = LocalContext.current
+  val resources = LocalResources.current
   // Kept across recompositions: a new wallpaper palette arrives as a configuration change.
   val configuration = LocalConfiguration.current
-  val (scheme, halt) = remember(context, configuration, dark) {
-    val tones = Tones { Color(context.getColor(it)) }
+  val (scheme, halt) = remember(context, resources, configuration, dark) {
+    val tones = Tones { Color(resources.getColor(it, context.theme)) }
     val scheme = if (dark) dynamicDarkColorScheme(context) else lightScheme(context, tones)
     scheme to haltColors(tones, scheme, dark)
   }

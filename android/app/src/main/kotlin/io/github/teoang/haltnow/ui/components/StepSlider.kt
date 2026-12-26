@@ -5,9 +5,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +30,7 @@ import androidx.compose.ui.res.painterResource
  * A slider over whole numbers in steps of [step], with − and + to move one step at a time;
  * each step has its light tick (#37). [showSteps] draws a mark for every value.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StepSlider(
   value: Int,
@@ -45,13 +48,18 @@ fun StepSlider(
       onChange(v)
     }
   }
+  val steps = if (showSteps) (range.last - range.first) / step - 1 else 0
+  val state = rememberSliderState(
+    value = value.toFloat(),
+    steps = steps,
+    trackRange = range.first.toFloat()..range.last.toFloat(),
+  )
+  state.value = value.toFloat()
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     StepButton(AppIcons.Remove, stringResource(R.string.decrease), value > range.first) { set(value - step) }
     Slider(
-      value = value.toFloat(),
+      state = state,
       onValueChange = { set((it / step).roundToInt() * step) },
-      valueRange = range.first.toFloat()..range.last.toFloat(),
-      steps = if (showSteps) (range.last - range.first) / step - 1 else 0,
       modifier = Modifier.weight(1f),
     )
     StepButton(AppIcons.Add, stringResource(R.string.increase), value < range.last) { set(value + step) }

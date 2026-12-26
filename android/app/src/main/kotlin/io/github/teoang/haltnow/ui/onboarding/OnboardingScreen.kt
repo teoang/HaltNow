@@ -331,236 +331,236 @@ internal fun OnboardingContent(
 
   RestoreStatusBar()
   val progress = currentIndex.toFloat() / visibleSteps.lastIndex.coerceAtLeast(1)
-      AnimatedContent(
-        step,
-        transitionSpec = {
-          val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-          slideInHorizontally { dir * it } togetherWith slideOutHorizontally { -dir * it }
-        },
-        label = "onboarding",
-        modifier = Modifier.fillMaxSize(),
-      ) { s ->
-        when (s) {
-          OnboardingStep.WELCOME -> Welcome(onStart = ::nextStep)
+  AnimatedContent(
+    step,
+    transitionSpec = {
+      val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+      slideInHorizontally { dir * it } togetherWith slideOutHorizontally { -dir * it }
+    },
+    label = "onboarding",
+    modifier = Modifier.fillMaxSize(),
+  ) { s ->
+    when (s) {
+      OnboardingStep.WELCOME -> Welcome(onStart = ::nextStep)
 
-          OnboardingStep.FEATURES -> Page(
-            scene = FeaturesScene,
-            title = stringResource(R.string.onb_features_title),
-            body = stringResource(R.string.onb_features_body),
-            primary = stringResource(R.string.next),
-            onPrimary = ::nextStep,
+      OnboardingStep.FEATURES -> Page(
+        scene = FeaturesScene,
+        title = stringResource(R.string.onb_features_title),
+        body = stringResource(R.string.onb_features_body),
+        primary = stringResource(R.string.next),
+        onPrimary = ::nextStep,
+        progress = progress,
+        onBack = ::prevStep,
+      )
+
+      OnboardingStep.LANGUAGE -> Page(
+        scene = LanguageScene,
+        title = stringResource(R.string.onb_language_title),
+        body = stringResource(R.string.onb_language_body),
+        primary = stringResource(R.string.onb_language_open),
+        onPrimary = actions.openLanguageSettings,
+        progress = progress,
+        onBack = ::prevStep,
+      )
+
+      OnboardingStep.PERMISSIONS_OVERVIEW -> Page(
+        scene = PermissionsScene,
+        title = stringResource(R.string.onb_permissions_title),
+        body = stringResource(R.string.onb_permissions_body),
+        primary = stringResource(R.string.next),
+        onPrimary = ::nextStep,
+        progress = progress,
+        onBack = ::prevStep,
+      )
+
+      OnboardingStep.ACCESSIBILITY -> {
+        if (!status.accessibilityOn && showRestricted) {
+          Page(
+            scene = RestrictedScene,
+            title = stringResource(R.string.onb_restricted_title),
+            body = stringResource(R.string.onb_restricted_body),
+            steps = listOf(
+              stringResource(R.string.onb_restricted_step1),
+              stringResource(R.string.onb_restricted_step2),
+              stringResource(R.string.onb_restricted_step3),
+            ),
+            primary = stringResource(R.string.onb_restricted_open),
+            onPrimary = {
+              pendingReturn = PendingReturn.APP_INFO
+              actions.openAppInfo()
+            },
             progress = progress,
-            onBack = ::prevStep,
+            onBack = { showRestricted = false },
           )
-
-          OnboardingStep.LANGUAGE -> Page(
-            scene = LanguageScene,
-            title = stringResource(R.string.onb_language_title),
-            body = stringResource(R.string.onb_language_body),
-            primary = stringResource(R.string.onb_language_open),
-            onPrimary = actions.openLanguageSettings,
-            progress = progress,
-            onBack = ::prevStep,
-          )
-
-          OnboardingStep.PERMISSIONS_OVERVIEW -> Page(
-            scene = PermissionsScene,
-            title = stringResource(R.string.onb_permissions_title),
-            body = stringResource(R.string.onb_permissions_body),
-            primary = stringResource(R.string.next),
-            onPrimary = ::nextStep,
-            progress = progress,
-            onBack = ::prevStep,
-          )
-
-          OnboardingStep.ACCESSIBILITY -> {
-            if (!status.accessibilityOn && showRestricted) {
-              Page(
-                scene = RestrictedScene,
-                title = stringResource(R.string.onb_restricted_title),
-                body = stringResource(R.string.onb_restricted_body),
-                steps = listOf(
-                  stringResource(R.string.onb_restricted_step1),
-                  stringResource(R.string.onb_restricted_step2),
-                  stringResource(R.string.onb_restricted_step3),
-                ),
-                primary = stringResource(R.string.onb_restricted_open),
-                onPrimary = {
-                  pendingReturn = PendingReturn.APP_INFO
-                  actions.openAppInfo()
-                },
-                progress = progress,
-                onBack = { showRestricted = false },
+        } else {
+          val restrictedUnlocked = status.restricted == RestrictedState.ALLOWED
+          val showRestrictedHint = !status.accessibilityOn && !restrictedUnlocked && !returnedFromAppInfo
+          Page(
+            scene = if (status.accessibilityOn || restrictedUnlocked) AccessibilityOnScene else AccessibilityScene,
+            title = stringResource(R.string.onb_accessibility_title),
+            body = stringResource(R.string.onb_accessibility_body),
+            steps = if (showRestrictedHint) {
+              listOf(
+                stringResource(R.string.onb_accessibility_step1),
+                stringResource(R.string.onb_accessibility_step2),
+                stringResource(R.string.onb_accessibility_step3_restricted),
               )
             } else {
-              val restrictedUnlocked = status.restricted == RestrictedState.ALLOWED
-              val showRestrictedHint = !status.accessibilityOn && !restrictedUnlocked && !returnedFromAppInfo
-              Page(
-                scene = if (status.accessibilityOn || restrictedUnlocked) AccessibilityOnScene else AccessibilityScene,
-                title = stringResource(R.string.onb_accessibility_title),
-                body = stringResource(R.string.onb_accessibility_body),
-                steps = if (showRestrictedHint) {
-                  listOf(
-                    stringResource(R.string.onb_accessibility_step1),
-                    stringResource(R.string.onb_accessibility_step2),
-                    stringResource(R.string.onb_accessibility_step3_restricted),
-                  )
-                } else {
-                  listOf(
-                    stringResource(R.string.onb_accessibility_step1),
-                    stringResource(R.string.onb_accessibility_step2),
-                  )
-                },
-                primary = stringResource(if (status.accessibilityOn) R.string.next else R.string.onb_accessibility_open),
-                onPrimary = if (status.accessibilityOn) {
-                  ::nextStep
-                } else {
-                  {
-                    pendingReturn = PendingReturn.ACCESSIBILITY
-                    actions.openAccessibility()
-                  }
-                },
-                progress = progress,
-                onBack = ::prevStep,
-                doneText = when {
-                  status.accessibilityOn -> stringResource(R.string.onb_accessibility_on)
-                  restrictedUnlocked -> stringResource(R.string.onb_restricted_on)
-                  else -> null
-                },
+              listOf(
+                stringResource(R.string.onb_accessibility_step1),
+                stringResource(R.string.onb_accessibility_step2),
               )
-            }
-          }
-
-          OnboardingStep.NOTIFICATIONS -> Page(
-            scene = if (status.notificationsOn) NotificationsOnScene else NotificationsScene,
-            title = stringResource(R.string.onb_notifications_title),
-            body = stringResource(R.string.onb_notifications_body),
-            primary = stringResource(if (status.notificationsOn) R.string.next else R.string.onb_notifications_open),
-            onPrimary = if (status.notificationsOn) ::nextStep else actions.requestNotifications,
-            progress = progress,
-            onBack = ::prevStep,
-            doneText = if (status.notificationsOn) stringResource(R.string.onb_notifications_on) else null,
-          )
-
-          OnboardingStep.BATTERY -> Page(
-            scene = BatteryScene,
-            title = stringResource(R.string.onb_battery_title),
-            body = stringResource(R.string.onb_battery_body),
-            primary = stringResource(if (status.batteryExcluded) R.string.next else R.string.onb_battery_open),
-            onPrimary = if (status.batteryExcluded) ::nextStep else actions.requestBattery,
-            progress = progress,
-            onBack = ::prevStep,
-            doneText = if (status.batteryExcluded) stringResource(R.string.onb_battery_on) else null,
-          )
-
-          OnboardingStep.USAGE_ACCESS -> Page(
-            scene = if (status.usageAccessOn) UsageOnScene else UsageScene,
-            title = stringResource(R.string.onb_usage_title),
-            body = stringResource(R.string.onb_usage_body),
-            primary = stringResource(if (status.usageAccessOn) R.string.next else R.string.onb_usage_open),
-            onPrimary = if (status.usageAccessOn) ::nextStep else actions.requestUsageAccess,
-            progress = progress,
-            onBack = ::prevStep,
-            doneText = if (status.usageAccessOn) stringResource(R.string.onb_usage_on) else null,
-          )
-
-          OnboardingStep.DELAY -> Page(
-            scene = DelayScene,
-            title = stringResource(R.string.onb_delay_title),
-            aboveButtons = if (sideways) ({ DelayPicker(delay, { delay = it }, Modifier.padding(bottom = 12.dp), low = true) }) else null,
-            body = stringResource(R.string.onb_delay_body),
-            primary = stringResource(R.string.next),
-            onPrimary = ::nextStep,
-            progress = progress,
-            onBack = ::prevStep,
-          ) {
-            Surface(
-              color = LocalHaltColors.current.outside,
-              contentColor = LocalHaltColors.current.onOutside,
-              shape = CardShape,
-              modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-            ) {
-              Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(painterResource(AppIcons.Warning), null)
-                Text(stringResource(R.string.onb_delay_warning), style = MaterialTheme.typography.bodyMedium)
+            },
+            primary = stringResource(if (status.accessibilityOn) R.string.next else R.string.onb_accessibility_open),
+            onPrimary = if (status.accessibilityOn) {
+              ::nextStep
+            } else {
+              {
+                pendingReturn = PendingReturn.ACCESSIBILITY
+                actions.openAccessibility()
               }
-            }
-            if (!sideways) DelayPicker(delay, { delay = it })
-            Text(
-              stringResource(R.string.onb_delay_hint),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              textAlign = if (sideways) TextAlign.Start else TextAlign.Center,
-              modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            )
-          }
-
-          OnboardingStep.RECAP -> {
-            val allComplete = status.accessibilityOn && status.notificationsOn && status.batteryExcluded && status.usageAccessOn
-            Page(
-              scene = if (allComplete) RecapDoneScene else RecapScene,
-              title = stringResource(R.string.onb_recap_title),
-              body = stringResource(if (allComplete) R.string.onb_recap_body_complete else R.string.onb_recap_body_missing),
-              primary = stringResource(R.string.next),
-              onPrimary = ::nextStep,
-              primaryEnabled = allComplete,
-              progress = progress,
-              onBack = ::prevStep,
-            ) {
-              RecapRows(
-                listOf(
-                  Recap(stringResource(R.string.onb_recap_accessibility), status.accessibilityOn, actions.openAccessibility),
-                  Recap(stringResource(R.string.onb_recap_notifications), status.notificationsOn, actions.requestNotifications),
-                  Recap(stringResource(R.string.onb_recap_battery), status.batteryExcluded, actions.requestBattery),
-                  Recap(stringResource(R.string.onb_recap_usage), status.usageAccessOn, actions.requestUsageAccess),
-                  Recap(stringResource(R.string.onb_recap_delay, Format.delay(context, delay)), complete = true, onFix = null),
-                ),
-              )
-            }
-          }
-
-          OnboardingStep.BYPASSES -> Page(
-            scene = BypassesScene,
-            title = stringResource(R.string.setting_prevent_bypasses),
-            body = stringResource(R.string.prevent_bypasses_desc),
-            primary = stringResource(R.string.onb_finish),
-            onPrimary = { actions.onFinish(delay, wantsBypasses && status.adminOn) },
+            },
             progress = progress,
             onBack = ::prevStep,
-          ) {
-            Surface(
-              color = LocalHaltColors.current.field,
-              contentColor = MaterialTheme.colorScheme.onSurface,
-              shape = MaterialTheme.shapes.extraLarge,
-              modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-            ) {
-              Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-              ) {
-                Text(
-                  stringResource(R.string.setting_prevent_bypasses),
-                  style = MaterialTheme.typography.titleMedium,
-                  modifier = Modifier.weight(1f),
-                )
-                Switch(
-                  checked = wantsBypasses && status.adminOn,
-                  onCheckedChange = rememberToggleWithHaptic { on ->
-                    if (!on) {
-                      wantsBypasses = false
-                    } else if (status.adminOn) {
-                      wantsBypasses = true
-                    } else {
-                      wantsBypasses = true
-                      actions.requestAdmin()
-                    }
-                  },
-                )
-              }
-            }
+            doneText = when {
+              status.accessibilityOn -> stringResource(R.string.onb_accessibility_on)
+              restrictedUnlocked -> stringResource(R.string.onb_restricted_on)
+              else -> null
+            },
+          )
+        }
+      }
+
+      OnboardingStep.NOTIFICATIONS -> Page(
+        scene = if (status.notificationsOn) NotificationsOnScene else NotificationsScene,
+        title = stringResource(R.string.onb_notifications_title),
+        body = stringResource(R.string.onb_notifications_body),
+        primary = stringResource(if (status.notificationsOn) R.string.next else R.string.onb_notifications_open),
+        onPrimary = if (status.notificationsOn) ::nextStep else actions.requestNotifications,
+        progress = progress,
+        onBack = ::prevStep,
+        doneText = if (status.notificationsOn) stringResource(R.string.onb_notifications_on) else null,
+      )
+
+      OnboardingStep.BATTERY -> Page(
+        scene = BatteryScene,
+        title = stringResource(R.string.onb_battery_title),
+        body = stringResource(R.string.onb_battery_body),
+        primary = stringResource(if (status.batteryExcluded) R.string.next else R.string.onb_battery_open),
+        onPrimary = if (status.batteryExcluded) ::nextStep else actions.requestBattery,
+        progress = progress,
+        onBack = ::prevStep,
+        doneText = if (status.batteryExcluded) stringResource(R.string.onb_battery_on) else null,
+      )
+
+      OnboardingStep.USAGE_ACCESS -> Page(
+        scene = if (status.usageAccessOn) UsageOnScene else UsageScene,
+        title = stringResource(R.string.onb_usage_title),
+        body = stringResource(R.string.onb_usage_body),
+        primary = stringResource(if (status.usageAccessOn) R.string.next else R.string.onb_usage_open),
+        onPrimary = if (status.usageAccessOn) ::nextStep else actions.requestUsageAccess,
+        progress = progress,
+        onBack = ::prevStep,
+        doneText = if (status.usageAccessOn) stringResource(R.string.onb_usage_on) else null,
+      )
+
+      OnboardingStep.DELAY -> Page(
+        scene = DelayScene,
+        title = stringResource(R.string.onb_delay_title),
+        aboveButtons = if (sideways) ({ DelayPicker(delay, { delay = it }, Modifier.padding(bottom = 12.dp), low = true) }) else null,
+        body = stringResource(R.string.onb_delay_body),
+        primary = stringResource(R.string.next),
+        onPrimary = ::nextStep,
+        progress = progress,
+        onBack = ::prevStep,
+      ) {
+        Surface(
+          color = LocalHaltColors.current.outside,
+          contentColor = LocalHaltColors.current.onOutside,
+          shape = CardShape,
+          modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+        ) {
+          Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(AppIcons.Warning), null)
+            Text(stringResource(R.string.onb_delay_warning), style = MaterialTheme.typography.bodyMedium)
           }
         }
+        if (!sideways) DelayPicker(delay, { delay = it })
+        Text(
+          stringResource(R.string.onb_delay_hint),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = if (sideways) TextAlign.Start else TextAlign.Center,
+          modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        )
+      }
+
+      OnboardingStep.RECAP -> {
+        val allComplete = status.accessibilityOn && status.notificationsOn && status.batteryExcluded && status.usageAccessOn
+        Page(
+          scene = if (allComplete) RecapDoneScene else RecapScene,
+          title = stringResource(R.string.onb_recap_title),
+          body = stringResource(if (allComplete) R.string.onb_recap_body_complete else R.string.onb_recap_body_missing),
+          primary = stringResource(R.string.next),
+          onPrimary = ::nextStep,
+          primaryEnabled = allComplete,
+          progress = progress,
+          onBack = ::prevStep,
+        ) {
+          RecapRows(
+            listOf(
+              Recap(stringResource(R.string.onb_recap_accessibility), status.accessibilityOn, actions.openAccessibility),
+              Recap(stringResource(R.string.onb_recap_notifications), status.notificationsOn, actions.requestNotifications),
+              Recap(stringResource(R.string.onb_recap_battery), status.batteryExcluded, actions.requestBattery),
+              Recap(stringResource(R.string.onb_recap_usage), status.usageAccessOn, actions.requestUsageAccess),
+              Recap(stringResource(R.string.onb_recap_delay, Format.delay(context, delay)), complete = true, onFix = null),
+            ),
+          )
+        }
+      }
+
+      OnboardingStep.BYPASSES -> Page(
+        scene = BypassesScene,
+        title = stringResource(R.string.setting_prevent_bypasses),
+        body = stringResource(R.string.prevent_bypasses_desc),
+        primary = stringResource(R.string.onb_finish),
+        onPrimary = { actions.onFinish(delay, wantsBypasses && status.adminOn) },
+        progress = progress,
+        onBack = ::prevStep,
+      ) {
+        Surface(
+          color = LocalHaltColors.current.field,
+          contentColor = MaterialTheme.colorScheme.onSurface,
+          shape = MaterialTheme.shapes.extraLarge,
+          modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+        ) {
+          Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Text(
+              stringResource(R.string.setting_prevent_bypasses),
+              style = MaterialTheme.typography.titleMedium,
+              modifier = Modifier.weight(1f),
+            )
+            Switch(
+              checked = wantsBypasses && status.adminOn,
+              onCheckedChange = rememberToggleWithHaptic { on ->
+                if (!on) {
+                  wantsBypasses = false
+                } else if (status.adminOn) {
+                  wantsBypasses = true
+                } else {
+                  wantsBypasses = true
+                  actions.requestAdmin()
+                }
+              },
+            )
+          }
+        }
+      }
+    }
       }
 }
 
@@ -829,7 +829,7 @@ internal fun isPrimaryLanguageEnglish(): Boolean {
 /** State of Android's "Allow restricted settings" appop for this package. */
 private fun restrictedSettingsState(context: Context): RestrictedState = try {
   val ops = context.getSystemService(AppOpsManager::class.java)
-  when (ops.unsafeCheckOpNoThrow("android:access_restricted_settings", context.applicationInfo.uid, context.packageName)) {
+  when (ops.checkOpNoThrow("android:access_restricted_settings", context.applicationInfo.uid, context.packageName, context.attributionTag)) {
     AppOpsManager.MODE_ALLOWED -> RestrictedState.ALLOWED
     AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> RestrictedState.DENIED
     else -> RestrictedState.UNKNOWN

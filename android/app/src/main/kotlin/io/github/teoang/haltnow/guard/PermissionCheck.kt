@@ -29,7 +29,12 @@ object PermissionCheck {
   /** Usage access, for daily limits (#59). */
   fun usageAccess(context: Context): Boolean {
     val ops = context.getSystemService(android.app.AppOpsManager::class.java)
-    val mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+    val mode = ops.checkOpNoThrow(
+      android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+      android.os.Process.myUid(),
+      context.packageName,
+      context.attributionTag,
+    )
     return mode == android.app.AppOpsManager.MODE_ALLOWED
   }
 

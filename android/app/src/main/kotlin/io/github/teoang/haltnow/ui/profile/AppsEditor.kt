@@ -590,7 +590,7 @@ private fun RuleRow(
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.get(pkg)
           Text(
-            if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
+            if (opened != null) pluralStringResource(R.plurals.apps_opens_used, o, opened.coerceAtMost(o), o)
             else pluralStringResource(R.plurals.limit_opens_value, o, o),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -653,7 +653,7 @@ private fun CategoryRuleRow(
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (inForce.countsToward(pkg) == id) n else 0 }
           Text(
-            if (opened != null) stringResource(R.string.apps_opens_used, opened.coerceAtMost(o), o)
+            if (opened != null) pluralStringResource(R.plurals.apps_opens_used, o, opened.coerceAtMost(o), o)
             else pluralStringResource(R.plurals.limit_opens_value, o, o),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -54,7 +55,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** A length offered with one tap: when a pause that starts at the given time ends. */
 class PauseLength(val label: String, val end: (start: Long) -> Long)
@@ -74,7 +74,7 @@ fun profileLengths(now: Long, nextDay: (Long) -> Long): List<PauseLength> {
   // Before the day starts (at night, with a day that starts at 4) it is still today.
   val end = day(nextDay(now))
   val last = if (end == day(now).plusDays(1)) stringResource(R.string.pause_tomorrow)
-  else end.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+  else end.dayOfWeek.getDisplayName(TextStyle.SHORT, LocalLocale.current.platformLocale)
   return listOf(30, 60, 180).map { m -> PauseLength(Format.duration(context, m * 60_000L)) { it + m * 60_000L } } +
     PauseLength(last, nextDay)
 }

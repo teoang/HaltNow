@@ -186,7 +186,10 @@
     <string name="apps_other">All other apps</string>
     <string name="apps_minutes_used">%1$s of %2$s today</string>
     <string name="apps_less_than_minute">Less than 1 min</string>
-    <string name="apps_opens_used">%1$d of %2$d opens today</string>
+    <plurals name="apps_opens_used">
+        <item quantity="one">%1$d of %2$d open today</item>
+        <item quantity="other">%1$d of %2$d opens today</item>
+    </plurals>
     <string name="apps_blocked">Blocked</string>
     <plurals name="apps_blocked_count">
         <item quantity="one">Blocked · %1$d app</item>
@@ -489,7 +492,6 @@
     <string name="settings_backup_restore">Backup and restore</string>
     <string name="section_appearance">Appearance</string>
     <string name="section_daily_limits">Daily limits</string>
-    <string name="section_dumbphone">Dumbphone</string>
     <string name="section_emergency_use">When you use it</string>
     <string name="section_update_options">Options</string>
     <string name="delay_summary">Weakening changes wait %1$s</string>
@@ -573,7 +575,6 @@
     <string name="setting_updates_wait">Updates wait for the time delay</string>
     <string name="updates_wait_desc">Updates wait for your time delay, then install automatically</string>
     <string name="setting_skip_dumbphone_countdown">Skip Dumbphone countdown</string>
-    <string name="skip_dumbphone_countdown_desc">Start Dumbphone mode without the 5-second countdown</string>
     <string name="setting_emergency_mode">Emergency mode</string>
     <string name="emergency_mode_desc">Pause all blocks briefly from the block banner</string>
     <string name="setting_emergency_duration">Emergency duration</string>

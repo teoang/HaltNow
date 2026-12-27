@@ -7,7 +7,7 @@ TOOLS="$DIR/.tools"
 JAR="$TOOLS/tla2tools.jar"
 VERSION="v1.8.0"
 URL="https://github.com/tlaplus/tlaplus/releases/download/${VERSION}/tla2tools.jar"
-SHA256="9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+SHA256="660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8"
 
 mkdir -p "$TOOLS"
 if [ ! -f "$JAR" ]; then

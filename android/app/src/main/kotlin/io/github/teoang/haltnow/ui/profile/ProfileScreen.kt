@@ -285,7 +285,7 @@ fun ProfileScreen(
             excludedStatus = {
               state.pending
                 .filter { it.change is SetScreenTimeExcluded }
-                .forEach { pending -> status(pending.change.field) }
+                .forEach { pending -> androidx.compose.runtime.key(pending.change.field) { status(pending.change.field) } }
             },
             onEditExcluded = { excludedSheet = true },
           )

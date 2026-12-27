@@ -43,6 +43,8 @@ import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetDumbphoneApp
 import io.github.teoang.haltnow.core.SetPlace
 import io.github.teoang.haltnow.core.SetPlaceMode
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
+import io.github.teoang.haltnow.core.SetTimePill
 import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -79,9 +81,14 @@ fun FieldStatus(
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
       val line = ChangeText.describe(context, shown.change, state, vm::label, appliesAt = shown.appliesAt, includeScope = !shown.change.isListed())
-      if (showValue && line.detail != null) {
+      val header = when {
+        !showValue -> null
+        shown.change.isListed() -> listOfNotNull(line.item, line.detail).joinToString(" ")
+        else -> line.detail
+      }
+      if (header != null) {
         Text(
-          if (shown.change.isListed()) "${line.item} ${line.detail}" else line.detail,
+          header,
           style = MaterialTheme.typography.bodyMedium,
           color = color,
           modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
@@ -99,7 +106,8 @@ fun FieldStatus(
 
 /** One of the items of a list, whose cards are together under it: the card says which one. */
 private fun Change.isListed() =
-  this is SetWindow || this is SetPlace || this is SetPlaceMode || this is SetCategoryApp || this is SetCategoryUse || this is SetDumbphoneApp
+  this is SetWindow || this is SetPlace || this is SetPlaceMode || this is SetCategoryApp ||
+    this is SetCategoryUse || this is SetDumbphoneApp || this is SetScreenTimeExcluded || this is SetTimePill
 
 /**
  * One chunky row at any width: the text takes a second line before Cancel is moved, and Cancel

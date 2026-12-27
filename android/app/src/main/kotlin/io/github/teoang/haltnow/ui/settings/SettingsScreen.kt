@@ -631,9 +631,11 @@ private fun GeneralPage(vm: MainViewModel) {
       icon = AppIcons.DoNotDisturbOn,
       onClick = { excludedSheet = true },
     )
-    state.pending
-      .filter { it.change is SetScreenTimeExcluded }
-      .forEach { pending -> GroupStatus { FieldStatus(vm, pending.change.field) } }
+    GroupStatus {
+      state.pending
+        .filter { it.change is SetScreenTimeExcluded }
+        .forEach { pending -> androidx.compose.runtime.key(pending.change.field) { FieldStatus(vm, pending.change.field) } }
+    }
   }
   if (dayStartDialog) {
     val initial = remember { (state.pendingOn(FieldKeys.DAY_START)?.change as? SetDayStart)?.minute ?: s.dayStartMinute }
@@ -734,7 +736,7 @@ private fun TimePillSheet(
           enabled = !locked,
           onCheckedChange = { on -> draft = if (on) draft + kind else draft - kind },
         )
-        GroupStatus { FieldStatus(vm, field) }
+        GroupStatus { FieldStatus(vm, field, showValue = false) }
       }
     }
   }

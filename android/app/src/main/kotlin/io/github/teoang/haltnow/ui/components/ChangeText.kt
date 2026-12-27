@@ -252,13 +252,23 @@ object ChangeText {
       is SetTheme -> value(s(R.string.setting_theme), themeText(context, change.theme))
       is RestoreBackup -> ChangeLine(s(R.string.change_restore), countdownRes = R.string.change_restores_in)
       is SetDayStart -> value(s(R.string.setting_day_start), Format.minuteOfDay(context, change.minute))
-      is SetTimePill -> toggle(s(R.string.change_in_time_pill, timePillTitle(context, change.kind)), change.on)
-      is SetScreenTimeExcluded -> ChangeLine(
-        s(
-          if (change.excluded) R.string.change_exclude_screen_time else R.string.change_include_screen_time,
-          appLabel(change.packageName),
-        ),
+      is SetTimePill -> toggle(
+        if (includeScope) s(R.string.change_in_time_pill, timePillTitle(context, change.kind)) else timePillTitle(context, change.kind),
+        change.on,
       )
+      is SetScreenTimeExcluded -> if (includeScope) {
+        ChangeLine(
+          s(
+            if (change.excluded) R.string.change_exclude_screen_time else R.string.change_include_screen_time,
+            appLabel(change.packageName),
+          ),
+        )
+      } else {
+        value(
+          appLabel(change.packageName),
+          s(if (change.excluded) R.string.value_added else R.string.value_removed),
+        )
+      }
       is SetLessPreciseLocation -> toggle(s(R.string.setting_less_precise), change.on)
       is SetAnalytics -> toggle(s(R.string.setting_analytics), change.on)
       is SetVacation -> window(s(R.string.setting_vacation), change.vacation, R.string.change_pauses_in)

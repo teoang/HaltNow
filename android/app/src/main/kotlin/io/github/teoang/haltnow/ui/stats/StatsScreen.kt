@@ -329,7 +329,7 @@ fun StatsScreen(vm: MainViewModel) {
               val pendingExcluded = state.pending.filter { it.change is SetScreenTimeExcluded }
               if (pendingExcluded.isNotEmpty()) {
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  pendingExcluded.forEach { pending -> FieldStatus(vm, pending.change.field) }
+                  pendingExcluded.forEach { pending -> androidx.compose.runtime.key(pending.change.field) { FieldStatus(vm, pending.change.field) } }
                 }
               }
             }

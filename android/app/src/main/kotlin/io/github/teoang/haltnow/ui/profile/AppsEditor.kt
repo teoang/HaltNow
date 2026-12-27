@@ -1091,7 +1091,7 @@ private fun ScreenTimeSheet(
       value = if (locked) initial else minutes,
       text = { Format.duration(context, it * MINUTE_MS) },
       onChange = { v -> minutes = if (minutes == null && v != null) DEFAULT_SCREEN_TIME else v },
-      step = 15,
+      step = 5,
       max = 24 * 60,
       enabled = !locked,
     )

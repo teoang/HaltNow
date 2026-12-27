@@ -4,6 +4,19 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.19 — 2026-12-27
+
+### New features
+
+### Improvements
+- Set `Ask how long` breaks and daily `Screen time` limits in 5-minute steps
+- New app limits start with nothing selected
+- `Emergency mode` is on by default on new installs
+- More consistent vibrations and clearer texts
+
+### Bug fixes
+- Stronger `Time Delay` for `Ask how long` breaks
+
 ## 0.2.18 — 2026-12-27
 
 ### New features

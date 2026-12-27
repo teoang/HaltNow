@@ -1,10 +1,16 @@
 package io.github.teoang.haltnow.guard
 
 import android.icu.text.MessageFormat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +22,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -34,6 +41,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Mascot
@@ -160,22 +168,42 @@ fun OpeningScreen(
       ) {
         val width = Modifier.widthIn(max = 480.dp).fillMaxWidth()
         val ready = done && !refused
-        if (!splitScreen) {
-          val choices: List<Pair<String, Int?>> =
-            if (asks) opening.choices.map { Format.duration(context, it * MINUTE_MS) to it } else listOf(stringResource(R.string.opening_open, app) to null)
-          if (LocalDensity.current.fontScale > 1.3f) {
-            choices.forEach { (label, minutes) -> Choice(label, ready, width) { onOpen(minutes) } }
-          } else {
-            Row(width, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              choices.forEach { (label, minutes) -> Choice(label, ready, Modifier.weight(1f)) { onOpen(minutes) } }
-            }
-          }
-        }
         BigButton(
           stringResource(R.string.opening_not_now),
           { if (!refused) { refused = true; onRefuse() } },
           Modifier.widthIn(max = 480.dp).heightIn(min = 62.dp),
         )
+        AnimatedVisibility(
+          visible = ready,
+          enter = fadeIn() + expandVertically(),
+          exit = fadeOut() + shrinkVertically(),
+        ) {
+          if (asks) {
+            val choices = opening.choices.map { Format.duration(context, it * MINUTE_MS) to it }
+            if (LocalDensity.current.fontScale > 1.3f) {
+              Column(width, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { (label, minutes) -> Choice(label, ready, width) { onOpen(minutes) } }
+              }
+            } else {
+              Row(width, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { (label, minutes) -> Choice(label, ready, Modifier.weight(1f)) { onOpen(minutes) } }
+              }
+            }
+          } else {
+            TextButton(
+              onClick = { onOpen(null) },
+              enabled = ready,
+              modifier = Modifier.widthIn(max = 480.dp).heightIn(min = 48.dp),
+            ) {
+              Text(
+                stringResource(R.string.opening_open, app),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
       }
     }
   }
@@ -183,7 +211,7 @@ fun OpeningScreen(
 
 @Composable
 private fun Choice(label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-  FilledTonalButton(onClick, modifier.heightIn(min = 54.dp), enabled = enabled) {
+  FilledTonalButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled) {
     Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
   }
 }

@@ -67,7 +67,7 @@ class OnboardingScreenTest {
 
     // 2. Feature overview
     compose.onNodeWithText(
-      "With HaltNow, you can block apps and websites, including Instagram Reels and YouTube Shorts. Set daily limits and schedule blocks by time or place.",
+      "Block apps, websites, Instagram Reels, YouTube Shorts and WhatsApp Updates. Set daily limits, schedule blocks by time or place, or switch to Dumbphone mode.",
     ).assertExists()
     compose.onNodeWithContentDescription("Back").assertExists()
     compose.onNodeWithText("Next").performClick()
@@ -147,7 +147,7 @@ class OnboardingScreenTest {
     compose.onNodeWithText("Next").performClick()
 
     // 9. Time Delay (clearly states it is NOT a timer)
-    compose.onNodeWithText("the delay is not a timer!", substring = true).assertExists()
+    compose.onNodeWithText("The delay isn't a timer.", substring = true).assertExists()
     compose.onNodeWithText("Next").performClick()
 
     // 10. Recap: if a permission was revoked before recap, Fix still works and updates live.

@@ -113,7 +113,9 @@ class AppsEditorTest {
     compose.onNodeWithText("Instagram").performClick()
     compose.onNodeWithText("Next").performClick()
     assertEquals(emptyMap<String, AppRule>(), profile().appRules)
-    compose.onNodeWithText("Save").performClick()
+    compose.onNodeWithText("Save").assertIsNotEnabled()
+    compose.onNode(isToggleable() and hasText("Time a day")).performClick()
+    compose.onNodeWithText("Save").assertIsEnabled().performClick()
     assertEquals(mapOf(insta to AppRule.limited(30, null)), profile().appRules)
   }
 
@@ -165,7 +167,9 @@ class AppsEditorTest {
     compose.onNodeWithText("Social media").performClick()
     compose.onNodeWithText("Limit a single app").performClick()
     compose.onNodeWithText("Instagram").performClick()
-    compose.onNodeWithText("Save").performClick()
+    compose.onNodeWithText("Save").assertIsNotEnabled()
+    compose.onNode(isToggleable() and hasText("Time a day")).performClick()
+    compose.onNodeWithText("Save").assertIsEnabled().performClick()
     compose.waitForIdle()
     assertEquals(mapOf(insta to AppRule.limited(30, null)), profile().appRules)
     assertEquals(start.categoryRules, profile().categoryRules)

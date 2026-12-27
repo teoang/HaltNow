@@ -439,7 +439,7 @@ fun AppsEditor(
   limitingApp?.let { pkg ->
     LimitSheet(
       key = "own/$pkg",
-      initial = AppRule.limited(DEFAULT_MINUTES, null),
+      initial = AppRule.limited(null, null),
       title = label(pkg),
       description = sharedLimitText(profile, pkg),
       lead = { AppIcon(pkg) },
@@ -497,7 +497,7 @@ fun AppsEditor(
   toLimit?.let { sel ->
     LimitSheet(
       key = "new",
-      initial = AppRule.limited(DEFAULT_MINUTES, null),
+      initial = AppRule.limited(null, null),
       title = stringResource(R.string.limit_sheet_title),
       description = stringResource(R.string.limit_sheet_desc),
       onSave = { onChange(profile.withLimited(sel, it)) },
@@ -812,7 +812,7 @@ private fun LimitOptions(
   val minutesLocked = locked(LimitAmount.MINUTES)
   LimitOption(
     title = R.string.rule_minutes,
-    description = null,
+    description = R.string.rule_minutes_desc,
     value = if (minutesLocked) inForce.minutes else rule.minutes,
     default = DEFAULT_MINUTES,
     onChange = { onChange(rule.copy(minutes = it)) },
@@ -826,7 +826,7 @@ private fun LimitOptions(
   val opensLocked = locked(LimitAmount.OPENS)
   LimitOption(
     title = R.string.rule_opens,
-    description = null,
+    description = R.string.rule_opens_desc,
     value = if (opensLocked) inForce.opens else rule.opens,
     default = DEFAULT_OPENS,
     onChange = { onChange(rule.copy(opens = it)) },
@@ -886,26 +886,39 @@ private fun StayTimes(stay: List<Int>, enabled: Boolean = true, onChange: (List<
   val context = LocalContext.current
   var editing by rememberSaveable { mutableStateOf<Int?>(null) }
   if (!enabled && editing != null) editing = null
+  val active = if (enabled) editing?.takeIf { it in stay } else null
   val tick = segmentTick()
   Segments(
     labels = stay.map { Format.duration(context, it * MINUTE_MS) },
-    selected = if (enabled) stay.indexOf(editing) else -1,
+    selected = if (enabled) stay.indexOf(active) else -1,
     onSelect = { i ->
       tick()
       editing = stay[i].takeIf { it != editing }
     },
-    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+    modifier = Modifier.padding(
+      start = 14.dp,
+      end = 14.dp,
+      top = 10.dp,
+      bottom = if (enabled && active == null) 6.dp else 10.dp,
+    ),
     enabled = enabled,
     check = false,
   )
-  if (enabled) editing?.takeIf { it in stay }?.let { value ->
-    fun step(by: Int): (() -> Unit)? = Openings.nextStay(stay, value, by)?.let { next ->
+  if (active != null) {
+    fun step(by: Int): (() -> Unit)? = Openings.nextStay(stay, active, by)?.let { next ->
       {
         editing = next
-        onChange((stay - value + next).sorted())
+        onChange((stay - active + next).sorted())
       }
     }
-    StepRow(stringResource(R.string.limit_stay_change), Format.duration(context, value * MINUTE_MS), onLess = step(-1), onMore = step(1))
+    StepRow(stringResource(R.string.limit_stay_change), Format.duration(context, active * MINUTE_MS), onLess = step(-1), onMore = step(1))
+  } else if (enabled) {
+    Text(
+      stringResource(R.string.limit_stay_hint),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+    )
   }
 }
 

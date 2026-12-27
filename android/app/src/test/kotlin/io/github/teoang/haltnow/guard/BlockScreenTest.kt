@@ -34,7 +34,7 @@ class BlockScreenTest {
       BannerScreen(Banner.Protected, onClose = { closed++ }, onOpenProfile = {})
     }
     compose.mainClock.advanceTimeByFrame()
-    compose.onNodeWithText("I'm sorry, Dave. I'm afraid I can't do that. It could interfere with HaltNow.\n\nIf you need to change any HaltNow settings, open the app.")
+    compose.onNodeWithText("I'm sorry, Dave. I'm afraid I can't do that.\n\nChange HaltNow settings inside the app.")
       .assertExists()
     compose.onNodeWithText("OK (5)").assertExists()
 

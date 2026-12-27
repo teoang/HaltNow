@@ -420,9 +420,11 @@ Yes, [all of it](https://github.com/teoang/HaltNow). HaltNow is open source unde
 From version 0.2.15, you can check it in two ways:
 
 1. Quick: GitHub signs a statement of which code each APK was built from. One command verifies it.
-2. Thorough: rebuild the APK yourself and get the same file, byte by byte. GitHub does this too, after publishing each new version.
+2. Thorough: rebuild the APK yourself and get the same file, byte by byte. GitHub does this too, before publishing each new version.
 
 [How to do both](REPRODUCIBLE_BUILDS.md)
+
+Every APK is signed with the same key. Its certificate's SHA-256 is `961fab1d62b276a758146041c89e5fbc5a11683ab3e1116e96978d180915c7a6`.
 
 </details>
 

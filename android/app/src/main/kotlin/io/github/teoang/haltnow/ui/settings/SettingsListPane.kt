@@ -85,6 +85,7 @@ fun SettingsListPane(
       title = stringResource(R.string.setting_reset),
       subtitle = stringResource(R.string.reset_desc),
       icon = { LeadIcon(AppIcons.CleaningServices, tone = tones.waiting) },
+      tick = false,
       onClick = leave.reset,
     ),
     PaneItem(
@@ -92,6 +93,7 @@ fun SettingsListPane(
       title = stringResource(R.string.setting_uninstall),
       subtitle = stringResource(R.string.uninstall_desc),
       icon = { LeadIcon(AppIcons.Delete, tone = tones.danger) },
+      tick = false,
       onClick = leave.uninstall,
     ),
   )

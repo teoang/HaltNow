@@ -49,6 +49,7 @@ class PaneItem(
   val waiting: Int = 0,
   val icon: (@Composable () -> Unit)? = null,
   val enabled: Boolean = true,
+  val tick: Boolean = true,
   val onClick: () -> Unit,
 )
 
@@ -60,6 +61,7 @@ class PaneItem(
 fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit, close: Boolean = false) {
   val halt = LocalHaltColors.current
   val colors = MaterialTheme.colorScheme
+  val tick = segmentTick()
   // Opened far down the list, or from outside it as Next does, the open one is still in sight.
   val open = items.indexOfFirst { it.selected }.coerceAtLeast(0)
   val list = rememberLazyListState(open)
@@ -107,7 +109,17 @@ fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit, close: Bo
             .clip(RoundedCornerShape(20.dp))
             .background(if (item.selected) colors.primary else halt.card)
             .alpha(if (item.enabled) 1f else DISABLED)
-            .selectable(selected = item.selected, enabled = item.enabled, role = Role.Tab, onClick = { if (!item.selected) item.onClick() })
+            .selectable(
+              selected = item.selected,
+              enabled = item.enabled,
+              role = Role.Tab,
+              onClick = {
+                if (!item.selected) {
+                  if (item.tick) tick()
+                  item.onClick()
+                }
+              },
+            )
             .heightIn(min = 58.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
           verticalAlignment = Alignment.CenterVertically,

@@ -104,7 +104,6 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.LeadIcon
-import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
 import io.github.teoang.haltnow.ui.components.PauseSheet
@@ -149,7 +148,6 @@ fun SettingsScreen(
   val now by vm.now.collectAsStateWithLifecycle()
   val adminOn by vm.adminOn.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  val haptic = LocalHaptics.current
   val scope = rememberCoroutineScope()
   val s = state.settings
   val tones = LocalHaltColors.current.icons

@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.ui.components
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePickerState
 import androidx.compose.runtime.Composable
@@ -41,6 +42,18 @@ fun TimePickerTicks(state: TimePickerState) {
   val haptic = LocalHaptics.current
   LaunchedEffect(state) {
     snapshotFlow { state.hour * 60 + state.minute }.drop(1).collect { haptic(HapticFeedbackConstants.CLOCK_TICK) }
+  }
+}
+
+/** A light tick when picking another day in a Material 3 date picker, which doesn't vibrate on its own. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePickerTicks(state: DatePickerState) {
+  val haptic = LocalHaptics.current
+  LaunchedEffect(state) {
+    snapshotFlow { state.selectedDateMillis }.drop(1).collect {
+      if (it != null) haptic(HapticFeedbackConstants.SEGMENT_TICK)
+    }
   }
 }
 

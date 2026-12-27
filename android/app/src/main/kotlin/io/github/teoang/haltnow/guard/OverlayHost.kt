@@ -311,5 +311,5 @@ internal fun triggerBannerFeedback(
   onBypassBuzz: () -> Unit,
 ) {
   if (banner == Banner.Protected) onBypassBuzz()
-  else onBlockHaptic(HapticFeedbackConstants.LONG_PRESS)
+  else onBlockHaptic(HapticFeedbackConstants.REJECT)
 }

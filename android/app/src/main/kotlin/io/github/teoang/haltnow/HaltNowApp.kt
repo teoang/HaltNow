@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.UserManager
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.TamperVocab
 import io.github.teoang.haltnow.data.AppCategoryCatalog
@@ -69,10 +70,20 @@ class HaltNowApp : Application() {
   }
   val stats by lazy { StatsRepository(this, repository, installedApps) }
   val tamperVocab: TamperVocab by lazy { Vocabulary.load(this) }
+  /** Delivers a touch haptic to the resumed [MainActivity], when on screen. */
+  @Volatile var foregroundHaptic: ((Int) -> Unit)? = null
+
   val dumbphoneCountdown by lazy {
     DumbphoneCountdown(
       scope = scope,
-      vibrator = AndroidDumbphoneVibrator(this),
+      vibrator = AndroidDumbphoneVibrator(
+        context = this,
+        foregroundConfirm = {
+          val sink = foregroundHaptic ?: return@AndroidDumbphoneVibrator false
+          sink(HapticFeedbackConstants.CONFIRM)
+          true
+        },
+      ),
       skipCountdown = { repository.state.value.settings.skipDumbphoneCountdown },
       isActive = { repository.state.value.activeQuickBlock(repository.now()) != null },
       onActivate = { minutes ->

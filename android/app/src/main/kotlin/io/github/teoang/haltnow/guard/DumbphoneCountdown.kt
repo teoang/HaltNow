@@ -21,17 +21,24 @@ interface DumbphoneVibrator {
   fun confirmActivation()
 }
 
-/** Strong repeating vibration during countdown, and a light confirmation on activation (#75). */
-class AndroidDumbphoneVibrator(private val context: Context) : DumbphoneVibrator {
+/**
+ * Strong repeating vibration during countdown, and a light confirmation on activation (#75).
+ * When the app is on screen, [foregroundConfirm] plays the same CONFIRM haptic as turning on a
+ * profile; if the user left the app during the 5-second wait, a light notification click plays
+ * instead (Android suppresses touch haptics from the background).
+ */
+class AndroidDumbphoneVibrator(
+  private val context: Context,
+  private val foregroundConfirm: () -> Boolean = { false },
+) : DumbphoneVibrator {
   private val vibrator get() = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-  private val attrs = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_ALARM).build()
-  /** Follows the phone's touch vibration setting, like the vibrations in the app (#37). */
-  private val touch = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build()
+  private val alarm = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_ALARM).build()
+  private val notification = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_NOTIFICATION).build()
 
   override fun startCountdown() {
     runCatching {
       val effect = VibrationEffect.createWaveform(longArrayOf(0L, 450L, 150L), intArrayOf(0, 255, 0), 0)
-      vibrator?.vibrate(effect, attrs)
+      vibrator?.vibrate(effect, alarm)
     }
   }
 
@@ -41,10 +48,10 @@ class AndroidDumbphoneVibrator(private val context: Context) : DumbphoneVibrator
 
   /** The same light confirmation as turning on a profile: starting to block feels the same. */
   override fun confirmActivation() {
+    runCatching { vibrator?.cancel() }
+    if (foregroundConfirm()) return
     runCatching {
-      val v = vibrator ?: return
-      v.cancel()
-      v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK), touch)
+      vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK), notification)
     }
   }
 }

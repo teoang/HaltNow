@@ -247,6 +247,7 @@ private fun DateTimePicker(initial: Long, notBefore: Long, onDismiss: () -> Unit
         override fun isSelectableYear(year: Int) = NotBefore.year(year, notBefore, zone)
       },
     )
+    DatePickerTicks(ds)
     val confirm = @Composable {
       TextButton(onClick = {
         date = ds.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: local.toLocalDate()

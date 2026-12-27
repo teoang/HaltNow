@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.guard
 
 import android.icu.text.MessageFormat
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -51,7 +51,9 @@ import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.Breath
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import java.util.Locale
@@ -82,7 +84,6 @@ fun OpeningScreen(
   app: String,
   opening: Opening,
   times: Int,
-  onTick: () -> Unit,
   /** With the minutes chosen, null if they weren't asked. */
   onOpen: (Int?) -> Unit,
   onRefuse: () -> Unit,
@@ -104,7 +105,8 @@ fun OpeningScreen(
       var seconds by remember { mutableFloatStateOf(0f) }
       var still by remember { mutableStateOf(false) }
       var refused by remember { mutableStateOf(false) }
-      val tick by rememberUpdatedState(onTick)
+      val haptic = LocalHaptics.current
+      val tick = segmentTick()
       LaunchedEffect(splitScreen) {
         if (splitScreen) return@LaunchedEffect
         // With Android's animations off only the seconds change.
@@ -113,7 +115,10 @@ fun OpeningScreen(
         while (true) {
           val before = seconds
           withFrameMillis { seconds = (it - start) / 1_000f }
-          if (!refused && before < total && seconds.toInt() > before.toInt()) tick()
+          if (!refused && before < total) {
+            if (seconds >= total) haptic(HapticFeedbackConstants.CONFIRM)
+            else if (seconds.toInt() > before.toInt()) haptic(HapticFeedbackConstants.CLOCK_TICK)
+          }
         }
       }
       val done by remember { derivedStateOf { !splitScreen && seconds >= total } }
@@ -170,7 +175,13 @@ fun OpeningScreen(
         val ready = done && !refused
         BigButton(
           stringResource(R.string.opening_not_now),
-          { if (!refused) { refused = true; onRefuse() } },
+          {
+            if (!refused) {
+              refused = true
+              haptic(HapticFeedbackConstants.CONFIRM)
+              onRefuse()
+            }
+          },
           Modifier.widthIn(max = 480.dp).heightIn(min = 62.dp),
         )
         AnimatedVisibility(
@@ -182,11 +193,11 @@ fun OpeningScreen(
             val choices = opening.choices.map { Format.duration(context, it * MINUTE_MS) to it }
             if (LocalDensity.current.fontScale > 1.3f) {
               Column(width, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                choices.forEach { (label, minutes) -> Choice(label, ready, width) { onOpen(minutes) } }
+                choices.forEach { (label, minutes) -> Choice(label, ready, width) { tick(); onOpen(minutes) } }
               }
             } else {
               Row(width, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                choices.forEach { (label, minutes) -> Choice(label, ready, Modifier.weight(1f)) { onOpen(minutes) } }
+                choices.forEach { (label, minutes) -> Choice(label, ready, Modifier.weight(1f)) { tick(); onOpen(minutes) } }
               }
             }
           } else {

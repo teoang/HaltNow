@@ -7,6 +7,9 @@ import android.view.HapticFeedbackConstants.SEGMENT_TICK
 import android.view.HapticFeedbackConstants.TOGGLE_OFF
 import android.view.HapticFeedbackConstants.TOGGLE_ON
 import io.github.teoang.haltnow.core.DeleteProfile
+import io.github.teoang.haltnow.core.SetPause
+import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.ui.hapticForChanges
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,7 +37,10 @@ class HapticsTest {
     assertEquals(SEGMENT_TICK, played(SEGMENT_TICK, SEGMENT_TICK))
   }
 
-  @Test fun `deleting a profile right away confirms`() {
-    assertEquals(CONFIRM, hapticForChanges(listOf(DeleteProfile("p1")), emptyList(), 0L))
+  @Test fun `deleting a profile, resuming, re-blocking, or stopping Dumbphone right away confirms`() {
+    assertEquals(CONFIRM, hapticForChanges(listOf(DeleteProfile("p1")), emptyList()))
+    assertEquals(CONFIRM, hapticForChanges(listOf(SetPause("p1", null)), emptyList()))
+    assertEquals(CONFIRM, hapticForChanges(listOf(SetUnblock("app:com.example", null)), emptyList()))
+    assertEquals(CONFIRM, hapticForChanges(listOf(SetQuickBlockEnd(0L)), emptyList()))
   }
 }

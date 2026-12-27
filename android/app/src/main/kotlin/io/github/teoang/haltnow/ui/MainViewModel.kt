@@ -179,17 +179,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   /**
-   * A confirmation for the changes that matter (Strict mode, Vacation Mode, pausing a profile,
-   * creating, turning on or deleting a profile, extending Dumbphone mode, Emergency mode, or restoring a
-   * backup right away),
+   * A confirmation for the changes that matter (Strict mode, Vacation Mode, pausing or resuming a
+   * profile, unblocking or re-blocking an item, creating, turning on or deleting a profile,
+   * extending or stopping Dumbphone mode, Emergency mode, or restoring a backup right away),
    * and a lighter tick when something waits for the Time Delay instead. Nothing for ordinary edits.
    */
   private fun feel(changes: List<Change>, queued: List<PendingChange>) {
-    hapticForChanges(changes, queued, _now.value)?.let { _haptics.trySend(it) }
+    hapticForChanges(changes, queued)?.let { _haptics.trySend(it) }
   }
   fun preview(changes: List<Change>) = repo.preview(changes)
-  fun cancel(pendingId: String) = repo.cancel(pendingId)
-  fun cancelAll() = repo.cancelAll()
+  fun cancel(pendingId: String) {
+    if (state.value.pending.any { it.id == pendingId }) haptic(HapticFeedbackConstants.CONFIRM)
+    repo.cancel(pendingId)
+  }
+  fun cancelAll() {
+    if (state.value.pending.isNotEmpty()) haptic(HapticFeedbackConstants.CONFIRM)
+    repo.cancelAll()
+  }
 
   fun startQuickBlock(minutes: Int) {
     haltNow.dumbphoneCountdown.requestStart(minutes)
@@ -272,14 +278,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 internal fun hapticForChanges(
   changes: List<Change>,
   queued: List<PendingChange>,
-  now: Long,
 ): Int? {
   if (queued.isNotEmpty()) return HapticFeedbackConstants.CLOCK_TICK
   val important = changes.any {
     (it is SetPreventBypasses && it.on) ||
-      (it is SetVacation && it.vacation != null) || (it is SetPause && it.pause != null) || (it is SetUnblock && it.pause != null) || (it is SetEnabled && it.enabled) ||
+      (it is SetVacation && it.vacation != null) || it is SetPause || it is SetUnblock || (it is SetEnabled && it.enabled) ||
       it is CreateProfile || it is DeleteProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
-      (it is SetQuickBlockEnd && it.endsAt > now)
+      it is SetQuickBlockEnd
   }
   return if (important) HapticFeedbackConstants.CONFIRM else null
 }

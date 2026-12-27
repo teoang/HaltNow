@@ -90,6 +90,7 @@ import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.components.TimeDialog
 import io.github.teoang.haltnow.ui.components.groupCard
 import io.github.teoang.haltnow.ui.components.haltFieldColors
+import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.weekShapes
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
@@ -403,9 +404,10 @@ private val DayShapes = weekShapes(DayHeight)
 @Composable
 private fun DayToggle(label: String, selected: Boolean, enabled: Boolean, shape: Shape, modifier: Modifier, onClick: () -> Unit) {
   val colors = MaterialTheme.colorScheme
+  val toggle = rememberToggleWithHaptic { onClick() }
   Surface(
     selected = selected,
-    onClick = onClick,
+    onClick = { toggle(!selected) },
     enabled = enabled,
     shape = shape,
     color = if (selected) colors.primary else LocalHaltColors.current.neutral,

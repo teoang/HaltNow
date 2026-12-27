@@ -80,6 +80,7 @@ import io.github.teoang.haltnow.update.UpdateState
 class MainActivity : ComponentActivity() {
 
   private val vm: MainViewModel by viewModels()
+  private val hapticSink: (Int) -> Unit = { vm.haptic(it) }
   private var pendingOpen by mutableStateOf<Screen?>(null)
   private var backStack: MutableList<Screen>? = null
 
@@ -89,6 +90,8 @@ class MainActivity : ComponentActivity() {
     // A recreated activity gets the same intent again: its screen is already in the saved stack.
     if (savedInstanceState == null) {
       pendingOpen = screenFor(intent)
+      // Register before starting Dumbphone so a cold-start shortcut with Skip countdown plays CONFIRM.
+      (application as HaltNowApp).foregroundHaptic = hapticSink
       startDumbphone(intent)
     }
     setContent {
@@ -167,7 +170,7 @@ class MainActivity : ComponentActivity() {
           val badge = update is UpdateState.Available
           val select: (Screen) -> Unit = { target ->
             if (tab != null && !sameTab(target, tab)) {
-              view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
+              vm.haptic(HapticFeedbackConstants.SEGMENT_TICK)
               selectTab(stack, target)
             }
           }
@@ -309,6 +312,17 @@ class MainActivity : ComponentActivity() {
   private fun selectTab(stack: MutableList<Screen>, target: Screen) {
     while (stack.size > 1) stack.removeAt(stack.lastIndex)
     if (target != Screen.Home) stack.add(target)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    (application as HaltNowApp).foregroundHaptic = hapticSink
+  }
+
+  override fun onPause() {
+    val app = application as HaltNowApp
+    if (app.foregroundHaptic === hapticSink) app.foregroundHaptic = null
+    super.onPause()
   }
 
   override fun onNewIntent(intent: Intent) {

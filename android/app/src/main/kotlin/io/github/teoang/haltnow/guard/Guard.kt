@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -427,7 +426,6 @@ class Guard(private val service: GuardService) {
           opening = opening,
           times = before + 1,
           splitScreen = split,
-          onTick = { safe { overlay.haptic(HapticFeedbackConstants.CLOCK_TICK) } },
           onOpen = { minutes -> safe { open(w, minutes) } },
           onRefuse = { safe { refuse(w) } },
           theme = state.settings.theme,
@@ -847,7 +845,7 @@ class Guard(private val service: GuardService) {
             val changes = listOf(ActivateEmergencyMode(repo.now()))
             val queued = repo.submit(changes)
             // Felt like the other changes that matter, before the cover goes away.
-            hapticForChanges(changes, queued, repo.now())?.let { overlay.haptic(it) }
+            hapticForChanges(changes, queued)?.let { overlay.haptic(it) }
             val action = bannerReopen
             closeBanner()
             action?.invoke()
@@ -882,7 +880,13 @@ class Guard(private val service: GuardService) {
             waiting = waiting,
             unblocked = t in blocking.unblocked || live.isUnblocked(t, repo.now()),
             now = repo::now,
-            onCancel = { safe { repo.submit(SetUnblock(t, null)) } },
+            onCancel = {
+              safe {
+                val changes = listOf(SetUnblock(t, null))
+                val queued = repo.submit(changes)
+                hapticForChanges(changes, queued)?.let { overlay.haptic(it) }
+              }
+            },
             onUnblocked = {
               safe {
                 val action = bannerReopen
@@ -895,7 +899,7 @@ class Guard(private val service: GuardService) {
                 safe {
                   val changes = listOf(SetUnblock(t, pause))
                   val queued = repo.submit(changes)
-                  hapticForChanges(changes, queued, repo.now())?.let { overlay.haptic(it) }
+                  hapticForChanges(changes, queued)?.let { overlay.haptic(it) }
                 }
               }
             },
@@ -908,7 +912,7 @@ class Guard(private val service: GuardService) {
     }
     limitEndsAt = null
     showCountdown()
-    // Felt once per banner (#37): a firm click for a block, a stronger double buzz for a bypass attempt.
+    // Felt once per banner (#37): a light rejection for a block, a stronger double buzz for a bypass attempt.
     if (fresh) {
       triggerBannerFeedback(
         banner = b,

@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.ui.home
 
 import android.content.Context
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -64,11 +65,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -121,6 +120,7 @@ import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.LightStatusBar
+import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.MainFab
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
@@ -177,14 +177,14 @@ fun HomeScreen(
   // Drag to reorder (#61): the order changes locally while dragging and is saved on drop.
   val listState = rememberLazyGridState()
   ScrollToTopWhenShown(missing.isNotEmpty(), listState)
-  val haptic = LocalHapticFeedback.current
+  val haptic = LocalHaptics.current
   var order by remember(state.profiles) { mutableStateOf(state.profiles) }
   val reorder = rememberReorderableLazyGridState(listState) { from, to ->
     val f = order.indexOfFirst { it.id == from.key }
     val t = order.indexOfFirst { it.id == to.key }
     if (f >= 0 && t >= 0) {
       order = order.toMutableList().apply { add(t, removeAt(f)) }
-      haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+      haptic(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
     }
   }
   fun saveOrder(id: String) {
@@ -373,7 +373,7 @@ fun HomeScreen(
                 if (i < order.lastIndex) add(CustomAccessibilityAction(moveDown) { vm.submit(MoveProfile(p.id, i + 1)); true })
               },
               modifier = Modifier.padding(bottom = if (i == order.lastIndex) 12.dp else 6.dp).longPressDraggableHandle(
-                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                onDragStarted = { haptic(HapticFeedbackConstants.LONG_PRESS) },
                 onDragStopped = { saveOrder(p.id) },
               ),
             )

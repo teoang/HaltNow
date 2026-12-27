@@ -419,10 +419,13 @@ data class Settings(
 ) {
   companion object {
     /**
-     * Settings of a new installation. Not the default of [persistentPill] itself: files saved
-     * before it existed don't have it, and an update must not turn the pill on by itself.
+     * Settings of a new installation. Not the defaults of [Settings] itself: files saved before a
+     * setting existed (or with it off) don't have it, and an update must not turn it on by itself.
      */
-    val NEW_INSTALL = Settings(persistentPill = setOf(TimePill.CHOSEN_STAYS))
+    val NEW_INSTALL = Settings(
+      persistentPill = setOf(TimePill.CHOSEN_STAYS),
+      emergencyModeEnabled = true,
+    )
   }
 }
 

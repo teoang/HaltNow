@@ -60,7 +60,7 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 
 - **Pause**: Stops one profile for a while, after your delay. It starts again by itself.
 - **Vacation mode**: Rests every profile between two dates. The protection stays on.
-- **Emergency mode**: Opens everything for up to a minute, then makes you wait hours. Off until you turn it on.
+- **Emergency mode**: Opens everything for up to a minute, then makes you wait hours. You can change both or turn it off.
 - **Calls**: Your phone app is never blocked.
 
 ### Yours to keep

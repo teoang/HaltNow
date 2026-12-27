@@ -400,10 +400,15 @@ class EditsTest {
     assertEquals(goodStats, StateCodec.decodeBackup(StateCodec.encodeBackup(withStats)).stats)
   }
 
-  @Test fun `chosen stays pill is on for new installations only`() {
+  @Test fun `new-install defaults stay off when decoding older state or backups`() {
     assertEquals(setOf(TimePill.CHOSEN_STAYS), Settings.NEW_INSTALL.persistentPill)
-    // Files saved before the setting existed.
-    assertEquals(emptySet<TimePill>(), StateCodec.decode("""{"settings":{"delaySeconds":60}}""").settings.persistentPill)
-    assertEquals(emptySet<TimePill>(), StateCodec.decodeBackup("""{"profiles":[]}""").persistentPill)
+    assertTrue(Settings.NEW_INSTALL.emergencyModeEnabled)
+    // Files saved before a setting existed (or before the new-install default changed).
+    val decodedState = StateCodec.decode("""{"settings":{"delaySeconds":60}}""")
+    assertEquals(emptySet<TimePill>(), decodedState.settings.persistentPill)
+    assertFalse(decodedState.settings.emergencyModeEnabled)
+    val decodedBackup = StateCodec.decodeBackup("""{"profiles":[]}""")
+    assertEquals(emptySet<TimePill>(), decodedBackup.persistentPill)
+    assertFalse(decodedBackup.emergencyModeEnabled)
   }
 }

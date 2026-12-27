@@ -288,9 +288,20 @@ enum class LimitAmount {
     BREAK -> rule.copy(breakMinutes = value)
   }
 
-  /** Whether going from [old] to [new] restricts less: a longer limit, a shorter wait or block, or none. */
-  fun looser(old: Int?, new: Int?): Boolean =
-    old != null && (new == null || if (this == MINUTES || this == OPENS) new > old else new < old)
+  /**
+   * Whether going from [old] to [new] restricts less: a longer limit, a shorter wait or block,
+   * switching between a fixed break and until tomorrow (neither always outlasts the other across
+   * the day), or removing any of them.
+   */
+  fun looser(old: Int?, new: Int?): Boolean {
+    if (old == null) return false
+    if (new == null) return true
+    return when (this) {
+      MINUTES, OPENS -> new > old
+      PAUSE -> new < old
+      BREAK -> (old >= Openings.UNTIL_TOMORROW) != (new >= Openings.UNTIL_TOMORROW) || new < old
+    }
+  }
 }
 
 /**

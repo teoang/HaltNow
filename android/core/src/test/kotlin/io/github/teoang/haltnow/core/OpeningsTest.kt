@@ -124,6 +124,13 @@ class OpeningsTest {
     assertTrue(longer.pending.isEmpty())
     assertEquals(30, longer.profiles[0].appRules.getValue(ig).pauseSeconds)
     assertFalse(AppRules.looser(AppRule.limited(60, null), both))
+    // Switching between a fixed break and Until tomorrow waits in both directions (neither always
+    // outlasts the other across the day), while turning Ask how long on with Until tomorrow is immediate.
+    assertTrue(AppRules.looser(both, both.copy(breakMinutes = Openings.UNTIL_TOMORROW)))
+    assertTrue(AppRules.looser(both.copy(breakMinutes = Openings.UNTIL_TOMORROW), both.copy(breakMinutes = Openings.UNTIL_TOMORROW - 5)))
+    assertFalse(AppRules.looser(both.copy(breakMinutes = null), both.copy(breakMinutes = Openings.UNTIL_TOMORROW)))
+    val toTomorrow = edit(both.copy(breakMinutes = Openings.UNTIL_TOMORROW))
+    assertEquals(setOf(LimitAmount.BREAK), toTomorrow.pending.map { (it.change as SetLimit).amount }.toSet())
   }
 
   private var counter = 0

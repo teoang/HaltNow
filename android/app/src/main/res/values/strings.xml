@@ -287,7 +287,9 @@
     <string name="limit_stay_hint">Tap a time to change it</string>
     <string name="limit_stay_change">Change to</string>
     <string name="limit_stay_value">Choose %1$s</string>
-    <string name="limit_ask_then">Then block for</string>
+    <string name="limit_ask_then">Then block</string>
+    <string name="limit_break_set_duration">Set duration</string>
+    <string name="limit_break_duration">Duration</string>
     <string name="limit_until_tomorrow">Until tomorrow</string>
     <string name="limit_ask_value">Asks how long, then blocked for %1$s</string>
     <string name="limit_ask_value_tomorrow">Asks how long, then blocked until tomorrow</string>

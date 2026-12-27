@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,7 +96,8 @@ private const val DEFAULT_OPENS = 5
 private const val DEFAULT_SCREEN_TIME = 120
 private const val DEFAULT_PAUSE_SECONDS = 10
 private const val DEFAULT_BREAK_MINUTES = 60
-private val BREAK_MINUTES = listOf(15, 30, 60, 180, Openings.UNTIL_TOMORROW)
+private const val BREAK_STEP_MINUTES = 5
+private const val MAX_BREAK_MINUTES = Openings.UNTIL_TOMORROW - BREAK_STEP_MINUTES
 
 /** An app or a category with a rule in the profile, as a row of the editor. */
 /** The picker open, on [focus] if given (a package, or `cat/<id>`). */
@@ -867,15 +869,47 @@ private fun LimitOptions(
       }
     },
   ) { minutes, set ->
-    val less = BREAK_MINUTES.lastOrNull { it < minutes }
-    val more = BREAK_MINUTES.firstOrNull { it > minutes }
     StayTimes(if (stayLocked) inForce.stayMinutes else rule.stayMinutes, enabled = !stayLocked) { onChange(rule.copy(stayMinutes = it)) }
     HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    BreakDuration(minutes, enabled = !breakLocked, onChange = set)
+  }
+}
+
+/** How long the app stays blocked after the chosen time is up: every 5 m, or until tomorrow. */
+@Composable
+private fun BreakDuration(minutes: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+  val context = LocalContext.current
+  val tick = segmentTick()
+  val untilTomorrow = minutes >= Openings.UNTIL_TOMORROW
+  var customMinutes by rememberSaveable { mutableIntStateOf(if (untilTomorrow) DEFAULT_BREAK_MINUTES else minutes) }
+  if (!untilTomorrow) customMinutes = minutes
+  Text(
+    stringResource(R.string.limit_ask_then),
+    style = MaterialTheme.typography.labelLarge,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
+  )
+  Segments(
+    labels = listOf(stringResource(R.string.limit_break_set_duration), stringResource(R.string.limit_until_tomorrow)),
+    selected = if (untilTomorrow) 1 else 0,
+    onSelect = { i ->
+      val pickTomorrow = i == 1
+      if (pickTomorrow != untilTomorrow) {
+        tick()
+        onChange(if (pickTomorrow) Openings.UNTIL_TOMORROW else customMinutes)
+      }
+    },
+    enabled = enabled,
+    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = if (untilTomorrow) 12.dp else 4.dp),
+  )
+  if (!untilTomorrow) {
+    val less = ((minutes - 1) / BREAK_STEP_MINUTES * BREAK_STEP_MINUTES).takeIf { it >= BREAK_STEP_MINUTES }
+    val more = ((minutes / BREAK_STEP_MINUTES + 1) * BREAK_STEP_MINUTES).takeIf { it <= MAX_BREAK_MINUTES }
     StepRow(
-      title = stringResource(R.string.limit_ask_then),
-      text = if (minutes >= Openings.UNTIL_TOMORROW) stringResource(R.string.limit_until_tomorrow) else Format.duration(context, minutes * MINUTE_MS),
-      onLess = less?.takeIf { !breakLocked }?.let { { set(it) } },
-      onMore = more?.takeIf { !breakLocked }?.let { { set(it) } },
+      title = stringResource(R.string.limit_break_duration),
+      text = Format.duration(context, minutes * MINUTE_MS),
+      onLess = less?.takeIf { enabled }?.let { { onChange(it) } },
+      onMore = more?.takeIf { enabled }?.let { { onChange(it) } },
     )
   }
 }

@@ -4,6 +4,22 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.18 — 2026-12-27
+
+### New features
+- `Time left pill`: a small countdown on screen during the last minute of a time limit or chosen stay, with an option in `Settings` > `General` to keep it visible the whole time
+- `Excluded from screen time` in `Settings` > `General`: pick apps that don't count in `Statistics` or toward daily `Screen time` limits
+- Your `Statistics` are now included when you export or restore a backup
+
+### Improvements
+- On the `Pause before opening` screen, `Not now` is now the main button at the top, and `Open` or `Ask how long` choices appear below only after the pause ends
+- Screen time in `Statistics` matches Android's Digital Wellbeing even more closely, and `Most used apps` can now expand to show more apps
+- Refreshed icons throughout the app, predictive back animations, and smoother transitions
+- Cleaner profile editing: remove apps and categories with one tap, limits waiting on `Time Delay` stay locked in their sheet, and `Dumbphone mode`'s `Stop` button is now `Stop early`
+
+### Bug fixes
+- Fixed edge cases in category open limits, `Ask how long` breaks, and `Time Delay` changes
+
 ## 0.2.17 — 2026-12-26
 
 ### New features

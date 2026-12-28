@@ -73,6 +73,7 @@ class Guard(private val service: GuardService) {
   private val installed = app.installedApps
   private val handler = Handler(Looper.getMainLooper())
   private val overlay = OverlayHost(service)
+  private val recents = RecentsDismiss(service, handler, installed::defaultLauncher, ::blockedRecentsLabels)
   private val countdown = CountdownOverlay(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
@@ -120,6 +121,10 @@ class Guard(private val service: GuardService) {
   private val passedLeftAt = HashMap<String, Long>()
   /** When the current app's active time limit runs out, while it is in its last minute. */
   private var limitEndsAt: Long? = null
+
+  /** Cached blocked app labels for fast Recents sweeping; invalidated on any blocking change. */
+  private var cachedBlockedLabels: Set<String>? = null
+  private var cachedBlockedLabelsAt = 0L
 
   val anti = AntiTamper(service, this)
 
@@ -170,6 +175,7 @@ class Guard(private val service: GuardService) {
           Intent.ACTION_TIME_TICK -> refreshStats()
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
             installed.invalidate()
+            cachedBlockedLabels = null
             val added = intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
             val pkg = if (added) intent.data?.schemeSpecificPart else null
             app.scope.launch(Dispatchers.IO) {
@@ -208,6 +214,14 @@ class Guard(private val service: GuardService) {
       },
     )
     anti.start()
+    app.scope.launch(Dispatchers.IO) {
+      safe {
+        installed.defaultLauncher()
+        installed.alwaysAllowed()
+        installed.browsers()
+        installed.launchable()
+      }
+    }
     // Left by a process that was stopped: how long it covered the app isn't known.
     repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = it.start) else it }) }
     onScreenOn()
@@ -249,6 +263,7 @@ class Guard(private val service: GuardService) {
     bannerReopen = null
     waiting = null
     limitEndsAt = null
+    recents.stop()
     overlay.destroy()
     countdown.hide()
     anti.stop()
@@ -270,6 +285,24 @@ class Guard(private val service: GuardService) {
         if (watchesContent(pkg) && (pkg == foreground || pkg in visiblePackages)) checkSiteSoon()
       }
     }
+    if (repo.state.value.settings.clearFromRecents && !overlay.isShown) recents.onEvent(e)
+  }
+
+  private fun blockedRecentsLabels(): Set<String> {
+    val now = SystemClock.uptimeMillis()
+    val cached = cachedBlockedLabels
+    if (cached != null && now - cachedBlockedLabelsAt < 1_000L) return cached
+    val state = repo.state.value
+    val c = conditions()
+    val allowed = alwaysAllowed
+    val browserPkgs = browsers
+    return RecentsDismiss.unambiguousBlockedLabels(installed.launchable()) { pkg ->
+      BlockEngine.decideApp(state, pkg, c, allowed) != null ||
+        BlockEngine.decideBrowser(state, pkg, browserPkgs, c) != null
+    }.also {
+      cachedBlockedLabels = it
+      cachedBlockedLabelsAt = now
+    }
   }
 
   // ---- Decisions ----
@@ -278,6 +311,7 @@ class Guard(private val service: GuardService) {
 
   /** Rules, time, place or limits changed what is blocked: the app in use may be blocked now. */
   private fun onBlockingChanged() {
+    cachedBlockedLabels = null
     countUsage()
     recheck()
     handler.post(placesTick)

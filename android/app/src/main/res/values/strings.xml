@@ -499,6 +499,7 @@
     <string name="settings_backup_restore">Backup and restore</string>
     <string name="section_appearance">Appearance</string>
     <string name="section_daily_limits">Daily limits</string>
+    <string name="section_blocking">Blocking</string>
     <string name="section_emergency_use">When you use it</string>
     <string name="section_update_options">Options</string>
     <string name="delay_summary">Weakening changes wait %1$s</string>
@@ -509,7 +510,7 @@
     <string name="mascot_fuzzy">Fuzzy</string>
     <string name="mascot_hal">Hal</string>
     <string name="mascot_mochi">Mochi</string>
-    <string name="general_summary">Theme, mascot, daily limits</string>
+    <string name="general_summary">Theme, mascot, daily limits, Recents</string>
     <string name="privacy_summary">Location and crash reports</string>
     <string name="backup_summary">Save or load your profiles, settings and statistics</string>
     <string name="update_beta_suffix">%1$s · Beta</string>
@@ -597,6 +598,8 @@
     <string name="setting_emergency_cooldown">Emergency cooldown</string>
     <string name="emergency_cooldown_desc">Wait %1$d h before using it again</string>
     <string name="emergency_cooldown_value">%1$d h</string>
+    <string name="setting_clear_from_recents">Clear blocked apps from Recents</string>
+    <string name="clear_from_recents_desc">Closes them automatically when supported by your launcher</string>
     <string name="update_dev_build">Updates are off in development builds</string>
     <string name="update_notifications">Update notifications</string>
     <string name="update_notifications_desc">Allow notifications</string>

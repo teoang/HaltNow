@@ -69,6 +69,7 @@ object FieldKeys {
   const val EMERGENCY_DURATION = "settings/emergency_duration"
   const val EMERGENCY_COOLDOWN = "settings/emergency_cooldown"
   const val EMERGENCY_ACTIVATE = "emergency/activate"
+  const val CLEAR_FROM_RECENTS = "settings/clear_from_recents"
 }
 
 /**
@@ -1280,6 +1281,15 @@ data class SetEmergencyCooldown(val hours: Int) : Change {
   private val capped get() = hours.coerceIn(EMERGENCY_MIN_COOLDOWN_HOURS, EMERGENCY_MAX_COOLDOWN_HOURS)
   override fun loosens(state: AppState, now: Long) = capped < state.settings.emergencyCooldownHours
   override fun apply(state: AppState) = state.updateSettings { it.copy(emergencyCooldownHours = capped) }
+}
+
+/** Removes blocked apps from Recents when opened. Turning it on tightens; turning it off waits. */
+@Serializable
+@SerialName("clear_from_recents")
+data class SetClearFromRecents(val on: Boolean) : Change {
+  override val field get() = FieldKeys.CLEAR_FROM_RECENTS
+  override fun loosens(state: AppState, now: Long) = !on && state.settings.clearFromRecents
+  override fun apply(state: AppState) = state.updateSettings { it.copy(clearFromRecents = on) }
 }
 
 /** Activates Emergency Mode at [startedAt], starting both the suspension and its cooldown (#77). */

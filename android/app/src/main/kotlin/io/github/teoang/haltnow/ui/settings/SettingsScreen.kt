@@ -72,6 +72,7 @@ import io.github.teoang.haltnow.core.MAX_PLACES
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.SetAnalytics
+import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetEmergencyCooldown
@@ -443,7 +444,7 @@ private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
 internal val SettingsPage.fields: Set<String>
   get() = when (this) {
     SettingsPage.EMERGENCY -> setOf(FieldKeys.EMERGENCY_ENABLED, FieldKeys.EMERGENCY_DURATION, FieldKeys.EMERGENCY_COOLDOWN)
-    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START) + TimePill.entries.map(FieldKeys::timePill)
+    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START, FieldKeys.CLEAR_FROM_RECENTS) + TimePill.entries.map(FieldKeys::timePill)
     SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
     SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
     SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
@@ -636,6 +637,18 @@ private fun GeneralPage(vm: MainViewModel) {
         .filter { it.change is SetScreenTimeExcluded }
         .forEach { pending -> androidx.compose.runtime.key(pending.change.field) { FieldStatus(vm, pending.change.field) } }
     }
+  }
+  SectionHeader(stringResource(R.string.section_blocking))
+  Group {
+    SwitchSettingRow(
+      icon = AppIcons.CleaningServices,
+      title = stringResource(R.string.setting_clear_from_recents),
+      subtitle = stringResource(R.string.clear_from_recents_desc),
+      checked = s.clearFromRecents,
+      enabled = state.pendingOn(FieldKeys.CLEAR_FROM_RECENTS) == null,
+      onCheckedChange = { vm.submit(SetClearFromRecents(it)) },
+    )
+    GroupStatus { FieldStatus(vm, FieldKeys.CLEAR_FROM_RECENTS) }
   }
   if (dayStartDialog) {
     val initial = remember { (state.pendingOn(FieldKeys.DAY_START)?.change as? SetDayStart)?.minute ?: s.dayStartMinute }

@@ -41,6 +41,7 @@ import io.github.teoang.haltnow.core.SetAppRule
 import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
+import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetDay
@@ -308,6 +309,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetDayStart -> LeadIcon(AppIcons.WbTwilight, tone = tones.soft)
     is SetTimePill -> LeadIcon(AppIcons.Timer, tone = tones.soft)
     is SetScreenTimeExcluded -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
+    is SetClearFromRecents -> LeadIcon(AppIcons.CleaningServices, tone = tones.soft)
     is SetLessPreciseLocation -> LeadIcon(AppIcons.Lock, tone = tones.strong)
     is SetUpdatesWait, is ApproveUpdate -> LeadIcon(AppIcons.SystemUpdate, tone = tones.other)
     is RestoreBackup -> LeadIcon(AppIcons.SettingsBackupRestore, tone = tones.quiet)

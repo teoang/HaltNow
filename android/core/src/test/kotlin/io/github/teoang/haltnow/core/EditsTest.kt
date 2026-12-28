@@ -347,6 +347,7 @@ class EditsTest {
         emergencyModeEnabled = true,
         emergencyDurationSeconds = 45,
         emergencyCooldownHours = 6,
+        clearFromRecents = true,
       ),
       quickBlock = QuickBlock(endsAt = now + hour, allowed = setOf("com.android.dialer")),
       emergency = EmergencySession(startedAt = now, endsAt = now + 30_000L, cooldownEndsAt = now + hour),
@@ -374,6 +375,8 @@ class EditsTest {
     assertTrue(sanitized.settings.emergencyModeEnabled)
     assertEquals(45, sanitized.settings.emergencyDurationSeconds)
     assertEquals(6, sanitized.settings.emergencyCooldownHours)
+    assertTrue(sanitized.settings.clearFromRecents)
+    assertTrue(roundTripped.settings.clearFromRecents)
     assertEquals(null, sanitized.quickBlock)
     assertEquals(null, sanitized.emergency)
     assertTrue(sanitized.pending.isEmpty())
@@ -410,5 +413,22 @@ class EditsTest {
     val decodedBackup = StateCodec.decodeBackup("""{"profiles":[]}""")
     assertEquals(emptySet<TimePill>(), decodedBackup.persistentPill)
     assertFalse(decodedBackup.emergencyModeEnabled)
+    assertFalse(decodedBackup.clearFromRecents)
+    assertFalse(Settings.NEW_INSTALL.clearFromRecents)
+  }
+
+  @Test fun `clearFromRecents turns on immediately and turning off waits for Time Delay`() {
+    val base = AppState(settings = Settings(delaySeconds = 300))
+    val on = TimeDelay.submit(base, SetClearFromRecents(true), now) { "1" }
+    assertTrue(on.state.settings.clearFromRecents)
+    assertTrue(on.state.pending.isEmpty())
+
+    val off = TimeDelay.submit(on.state, SetClearFromRecents(false), now + 1000L) { "2" }
+    assertTrue(off.state.settings.clearFromRecents)
+    assertEquals(1, off.state.pending.size)
+
+    val applied = TimeDelay.applyDue(off.state, now + 301_000L)
+    assertFalse(applied.settings.clearFromRecents)
+    assertTrue(applied.pending.isEmpty())
   }
 }

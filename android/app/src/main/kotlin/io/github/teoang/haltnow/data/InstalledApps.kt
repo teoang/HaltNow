@@ -21,6 +21,10 @@ class InstalledApps(private val context: Context) {
   private var cachedAlwaysAllowedAt = 0L
   private var cachedBrowsers: Set<String>? = null
   private var cachedBrowsersAt = 0L
+  private var cachedLauncher: String? = null
+  private var cachedLauncherAt = 0L
+  private var cachedLaunchable: List<AppEntry>? = null
+  private var cachedLaunchableAt = 0L
 
   /** Clears cached package sets (e.g. when apps are installed, removed, or changed). */
   fun invalidate() = synchronized(cacheLock) {
@@ -28,17 +32,31 @@ class InstalledApps(private val context: Context) {
     cachedAlwaysAllowedAt = 0L
     cachedBrowsers = null
     cachedBrowsersAt = 0L
+    cachedLauncher = null
+    cachedLauncherAt = 0L
+    cachedLaunchable = null
+    cachedLaunchableAt = 0L
   }
 
   /** Apps with a launcher icon, HaltNow excluded, sorted by name. */
   fun launchable(): List<AppEntry> {
+    val now = SystemClock.elapsedRealtime()
+    synchronized(cacheLock) {
+      val cached = cachedLaunchable
+      if (cached != null && now - cachedLaunchableAt < CACHE_TTL_MS) return cached
+    }
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    return pm.queryIntentActivities(intent, 0)
+    val computed = pm.queryIntentActivities(intent, 0)
       .map { it.activityInfo.packageName }
       .distinct()
       .filter { it != context.packageName }
       .map { AppEntry(it, label(it)) }
       .sortedBy { it.label.lowercase() }
+    synchronized(cacheLock) {
+      cachedLaunchable = computed
+      cachedLaunchableAt = now
+    }
+    return computed
   }
 
   /** Packages with a launcher icon, HaltNow included (cheap: no labels). */
@@ -66,8 +84,18 @@ class InstalledApps(private val context: Context) {
     null
   }
 
-  fun defaultLauncher(): String? =
-    pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+  fun defaultLauncher(): String? {
+    val now = SystemClock.elapsedRealtime()
+    synchronized(cacheLock) {
+      if (cachedLauncherAt != 0L && now - cachedLauncherAt < CACHE_TTL_MS) return cachedLauncher
+    }
+    val computed = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+    synchronized(cacheLock) {
+      cachedLauncher = computed
+      cachedLauncherAt = now
+    }
+    return computed
+  }
 
   fun defaultDialer(): String? = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
 

@@ -34,6 +34,7 @@ import io.github.teoang.haltnow.core.SetAppRule
 import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
+import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -278,6 +279,7 @@ object ChangeText {
       is SetEmergencyModeEnabled -> toggle(s(R.string.setting_emergency_mode), change.enabled)
       is SetEmergencyDuration -> value(s(R.string.setting_emergency_duration), s(R.string.emergency_duration_value, change.seconds))
       is SetEmergencyCooldown -> value(s(R.string.setting_emergency_cooldown), s(R.string.emergency_cooldown_value, change.hours))
+      is SetClearFromRecents -> toggle(s(R.string.setting_clear_from_recents), change.on)
       is ActivateEmergencyMode -> toggle(s(R.string.setting_emergency_mode), true)
       is ApproveUpdate -> ChangeLine(s(R.string.update_title), countdownRes = R.string.change_installs_in)
       is UpdateHandled -> toggle(s(R.string.update_title), false)

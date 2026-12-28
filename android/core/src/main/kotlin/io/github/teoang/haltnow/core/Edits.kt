@@ -206,6 +206,7 @@ data class Backup(
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
+  val clearFromRecents: Boolean = false,
   val stats: StatsLog? = null,
 ) {
   /** More different places than [MAX_PLACES]: it can't be restored. */
@@ -234,6 +235,7 @@ data class Backup(
         emergencyModeEnabled = s.emergencyModeEnabled,
         emergencyDurationSeconds = s.emergencyDurationSeconds,
         emergencyCooldownHours = s.emergencyCooldownHours,
+        clearFromRecents = s.clearFromRecents,
         stats = stats,
       )
     }
@@ -284,6 +286,7 @@ data class Backup(
       if (backup.emergencyModeEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(backup.emergencyModeEnabled))
       if (backup.emergencyDurationSeconds != s.emergencyDurationSeconds) add(SetEmergencyDuration(backup.emergencyDurationSeconds))
       if (backup.emergencyCooldownHours != s.emergencyCooldownHours) add(SetEmergencyCooldown(backup.emergencyCooldownHours))
+      if (backup.clearFromRecents != s.clearFromRecents) add(SetClearFromRecents(backup.clearFromRecents))
       if (backup.analytics != s.analytics) add(SetAnalytics(backup.analytics))
     }
 

@@ -416,6 +416,8 @@ data class Settings(
   val emergencyModeEnabled: Boolean = false,
   val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
   val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
+  /** Removes blocked apps' cards from the Recents (multitasking) screen when opened. */
+  val clearFromRecents: Boolean = false,
 ) {
   companion object {
     /**

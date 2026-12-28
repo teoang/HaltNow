@@ -108,11 +108,13 @@ private val PROTECTION_FIELDS = setOf(FieldKeys.DELAY, FieldKeys.PREVENT_BYPASSE
  */
 fun settingsPageOf(screen: Screen): SettingsPage? = when (screen) {
   is Screen.SettingsSub -> screen.page
+  Screen.Diagnostics, Screen.LightLog -> SettingsPage.TROUBLESHOOTING
   is Screen.Settings -> when (screen.highlight) {
     SettingsHighlight.GENERAL -> SettingsPage.GENERAL
     SettingsHighlight.PRIVACY -> SettingsPage.PRIVACY
     SettingsHighlight.UPDATES -> SettingsPage.UPDATES
     SettingsHighlight.BACKUP -> SettingsPage.BACKUP
+    SettingsHighlight.TROUBLESHOOTING -> SettingsPage.TROUBLESHOOTING
     else -> null
   }
   else -> null

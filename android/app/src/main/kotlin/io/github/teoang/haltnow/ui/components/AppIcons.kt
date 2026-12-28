@@ -24,6 +24,7 @@ object AppIcons {
   @DrawableRes val Code = R.drawable.ic_ui_code
   @DrawableRes val ContentCopy = R.drawable.ic_ui_content_copy
   @DrawableRes val Delete = R.drawable.ic_ui_delete
+  @DrawableRes val Description = R.drawable.ic_ui_description
   @DrawableRes val DoNotDisturbOn = R.drawable.ic_ui_do_not_disturb_on
   @DrawableRes val Download = R.drawable.ic_ui_download
   @DrawableRes val Dumbphone = R.drawable.ic_mode_dumbphone
@@ -52,6 +53,7 @@ object AppIcons {
   @DrawableRes val Newspaper = R.drawable.ic_ui_newspaper
   @DrawableRes val Notifications = R.drawable.ic_ui_notifications
   @DrawableRes val NotificationsOff = R.drawable.ic_ui_notifications_off
+  @DrawableRes val OpenInNew = R.drawable.ic_ui_open_in_new
   @DrawableRes val Palette = R.drawable.ic_ui_palette
   @DrawableRes val Pause = R.drawable.ic_ui_pause
   @DrawableRes val Pets = R.drawable.ic_ui_pets
@@ -70,12 +72,16 @@ object AppIcons {
   @DrawableRes val Settings = R.drawable.ic_ui_settings
   @DrawableRes val SettingsBackupRestore = R.drawable.ic_ui_settings_backup_restore
   @DrawableRes val SettingsFilled = R.drawable.ic_ui_settings_filled
+  @DrawableRes val Share = R.drawable.ic_ui_share
   @DrawableRes val ShoppingBag = R.drawable.ic_ui_shopping_bag
   @DrawableRes val SmartDisplay = R.drawable.ic_ui_smart_display
   @DrawableRes val SportsEsports = R.drawable.ic_ui_sports_esports
+  @DrawableRes val Stop = R.drawable.ic_ui_stop
   @DrawableRes val SystemUpdate = R.drawable.ic_ui_system_update
   @DrawableRes val Timer = R.drawable.ic_ui_timer
   @DrawableRes val Tune = R.drawable.ic_ui_tune
+  @DrawableRes val Visibility = R.drawable.ic_ui_visibility
+  @DrawableRes val VisibilityOff = R.drawable.ic_ui_visibility_off
   @DrawableRes val Warning = R.drawable.ic_ui_warning
   @DrawableRes val WbTwilight = R.drawable.ic_ui_wb_twilight
   @DrawableRes val WorkOutline = R.drawable.ic_ui_work

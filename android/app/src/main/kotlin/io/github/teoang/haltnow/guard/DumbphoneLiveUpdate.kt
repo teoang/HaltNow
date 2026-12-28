@@ -18,6 +18,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Mood
 import io.github.teoang.haltnow.ui.components.checkBitmap
@@ -154,6 +155,7 @@ class ExtendDumbphoneReceiver : BroadcastReceiver() {
       DumbphoneLiveUpdate.extend(context)
     } catch (e: Exception) {
       Log.e("HaltNow", "Dumbphone extend failed", e)
+      DiagnosticLog.error("15 more minutes of Dumbphone mode", e)
     }
   }
 }

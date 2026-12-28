@@ -66,11 +66,15 @@ import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.TimeDelay
+import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.siteCount
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.ProfileHighlight
 import io.github.teoang.haltnow.ui.SubpageStack
+import io.github.teoang.haltnow.ui.components.NameText
 import io.github.teoang.haltnow.ui.sections.SectionTexts
 import io.github.teoang.haltnow.ui.settings.ScreenTimeExcludedSheet
 import io.github.teoang.haltnow.ui.components.BackTopBar
@@ -194,6 +198,8 @@ fun ProfileScreen(
   }
   var confirmDelete by rememberSaveable { mutableStateOf(false) }
   var renaming by rememberSaveable { mutableStateOf(false) }
+  // Stored with the copy, not shown.
+  @OptIn(UsersOwn::class)
   val defaultCopyName = stringResource(R.string.copy_profile_default_name, draft.name)
   val sectionTarget = highlight ?: highlightSectionFor(highlightReason)
   var pendingInnerReason by remember(highlightReason) { mutableStateOf(highlightReason) }
@@ -381,7 +387,7 @@ fun ProfileScreen(
 
   if (confirmDelete) {
     HaltSheet(
-      title = stringResource(R.string.delete_profile_title, saved.name),
+      title = stringResource(R.string.delete_profile_title, Shown.name(saved)),
       subtitle = if (saved.enabled && state.settings.delaySeconds > 0L) {
         stringResource(R.string.delete_profile_waits, Format.delay(context, state.settings.delaySeconds))
       } else {
@@ -397,7 +403,7 @@ fun ProfileScreen(
       danger = true,
     )
   }
-  if (renaming) {
+  if (renaming) @OptIn(UsersOwn::class) {
     var name by rememberSaveable { mutableStateOf(draft.name) }
     var emoji by rememberSaveable { mutableStateOf(draft.emoji) }
     HaltSheet(
@@ -409,12 +415,12 @@ fun ProfileScreen(
     ) {
       if (isSideways()) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Column(Modifier.weight(0.8f)) { NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji) }
-          Column(Modifier.weight(1.2f)) { ProfileIconPicker(emoji, { emoji = it }) }
+          Column(Modifier.weight(0.8f)) { NameEditor(draft.copy(name = name), { name = it.name }, emoji = Shown.emoji(draft, emoji)) }
+          Column(Modifier.weight(1.2f)) { ProfileIconPicker(Shown.emoji(draft, emoji), { emoji = it }) }
         }
       } else {
-        NameEditor(draft.copy(name = name), { name = it.name }, emoji = emoji)
-        ProfileIconPicker(emoji, { emoji = it })
+        NameEditor(draft.copy(name = name), { name = it.name }, emoji = Shown.emoji(draft, emoji))
+        ProfileIconPicker(Shown.emoji(draft, emoji), { emoji = it })
       }
     }
   }
@@ -478,13 +484,13 @@ private fun ProfileHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        draft.emoji?.takeIf { it.isNotEmpty() }?.let { emoji ->
+        Shown.emoji(draft)?.let { emoji ->
           // Filled only while blocking, as on Home.
           ProfileIconImage(emoji, if (pane) 36.dp else 46.dp, filled = blocking, tint = colors.content)
         }
         Column(Modifier.weight(1f)) {
-          Text(
-            draft.name,
+          NameText(
+            Shown.name(draft),
             style = if (pane) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
             color = colors.content,
             maxLines = 3,
@@ -500,7 +506,7 @@ private fun ProfileHeader(
         }
       }
       if (pane) actions()
-      val label = saved.name
+      val label = Shown.plain(Shown.name(saved))
       Box(Modifier.semantics { contentDescription = label }) {
         CardSwitch(
           checked = saved.enabled,
@@ -526,9 +532,9 @@ private fun ProfileHeader(
 internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (String) -> String): String = when (s) {
   Section.APPS -> appsSummary(context, p, label)
   Section.SITES -> when {
-    p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
-    p.sites.isEmpty() -> context.getString(R.string.none)
-    else -> Format.list(context, p.sites.sorted())
+    p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.siteCount)
+    p.siteCount == 0 -> context.getString(R.string.none)
+    else -> Format.list(context, Shown.sites(p))
   }
   Section.WHEN -> if (p.alwaysOn) context.getString(R.string.when_always_long)
   else context.getString(

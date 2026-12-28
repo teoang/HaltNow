@@ -5,6 +5,7 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.diagnostics.Shown
 import java.time.ZoneOffset
 
 /** The sections blocked at one moment. Immutable, so another thread can use it. */
@@ -84,7 +85,7 @@ internal object SectionReader {
   private fun cover(d: SectionDetector, screen: Screen, rules: SectionRules): List<CoverRect> {
     val areas = d.hides?.invoke(screen).orEmpty()
     if (areas.isEmpty()) return emptyList()
-    val profile = rules.blocker(d, screen)?.name ?: return emptyList()
+    val profile = rules.blocker(d, screen)?.let { Shown.plain(Shown.name(it)) } ?: return emptyList()
     val largest = areas.maxBy { it.width().toLong() * it.height() }
     return areas.map { CoverRect(it, profile.takeIf { _ -> it === largest }) }
   }

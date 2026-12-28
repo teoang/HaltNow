@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -68,6 +70,12 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.diagnostics.Shown
+import io.github.teoang.haltnow.ui.components.EyeButton
+import io.github.teoang.haltnow.ui.components.NameText
+import io.github.teoang.haltnow.ui.components.hiddenColor
 import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -266,7 +274,7 @@ fun PlacesEditor(
             ) {
               LeadIcon(AppIcons.Place, tone = LocalHaltColors.current.icons.other)
               Column {
-                Text(place.label, style = MaterialTheme.typography.titleMedium)
+                NameText(Shown.place(place), style = MaterialTheme.typography.titleMedium)
                 Text(
                   stringResource(R.string.place_radius, place.radiusMeters),
                   style = MaterialTheme.typography.bodySmall,
@@ -278,7 +286,7 @@ fun PlacesEditor(
             IconButton(
               onClick = { set(places.filterNot { it.identity() == place.identity() }) },
             ) {
-              Icon(painterResource(AppIcons.Close), stringResource(R.string.place_remove_one, place.label))
+              Icon(painterResource(AppIcons.Close), stringResource(R.string.place_remove_one, Shown.plain(Shown.place(place))))
             }
           }
           Column(Modifier.padding(horizontal = 14.dp)) { status(editField) }
@@ -314,7 +322,7 @@ fun PlacesEditor(
         )
         // What the two together do, elsewhere too.
         Text(
-          stringResource(if (here) R.string.place_result_here else R.string.place_result_elsewhere, Format.list(context, places.map { it.label })),
+          stringResource(if (here) R.string.place_result_here else R.string.place_result_elsewhere, Format.list(context, places.map(Shown::place))),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 6.dp),
@@ -339,7 +347,7 @@ fun PlacesEditor(
       Group {
         reusable.forEach { p ->
           SettingRow(
-            p.label,
+            Shown.place(p),
             subtitle = stringResource(R.string.place_radius, p.radiusMeters),
             icon = AppIcons.Place,
             iconTone = LocalHaltColors.current.icons.other,
@@ -587,7 +595,22 @@ private fun rememberLiveLocation(lessPreciseLocation: Boolean): State<UserLocati
   return location
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Over the map in Diagnostic mode: streets tell where a place is. It takes the touches too. */
+@Composable
+private fun MapHidden(onShow: () -> Unit) {
+  Surface(
+    color = hiddenColor,
+    modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
+  ) {
+    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.shown_map), style = MaterialTheme.typography.titleMedium)
+      EyeButton(isShown = false, { onShow() })
+    }
+  }
+}
+
+// The map and the name need the real ones: while they are hidden the map is covered.
+@OptIn(ExperimentalMaterial3Api::class, UsersOwn::class)
 @Composable
 private fun PlacePicker(
   initial: Place?,
@@ -602,6 +625,11 @@ private fun PlacePicker(
   // Before any MapView exists; it does nothing after the first time.
   initMap(context)
   val defaultName = stringResource(R.string.place_default_name)
+  // Only here on the screen: where a place is never goes in the log.
+  var isMapShown by rememberSaveable { mutableStateOf(!Shown.isOn) }
+  var isNameShown by rememberSaveable { mutableStateOf(!Shown.isOn || initial != null && Shown.isShown(Shown.of(initial))) }
+  val nameShown = isNameShown || !Shown.isOn
+  val mapShown = isMapShown || !Shown.isOn
   var center by rememberSaveable(stateSaver = LatLngSaver) { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
   var radius by rememberSaveable { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
   var label by rememberSaveable { mutableStateOf(initial?.label ?: "") }
@@ -723,7 +751,7 @@ private fun PlacePicker(
       }
     }
     val search = @Composable {
-      PlaceSearchField(
+      if (mapShown) PlaceSearchField(
         geocoder = geocoder,
         currentName = label,
         onPick = { lat, lng, name ->
@@ -877,6 +905,11 @@ private fun PlacePicker(
           verticalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.align(Alignment.BottomEnd).then(edges).padding(16.dp),
         ) {
+          if (Shown.isOn) {
+            FilledTonalIconButton(onClick = { isMapShown = false }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
+              Icon(painterResource(AppIcons.VisibilityOff), stringResource(R.string.diagnostic_hide_name))
+            }
+          }
           FilledTonalIconButton(onClick = { tick(); satellite = !satellite }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
             Icon(
               painterResource(if (satellite) AppIcons.Map else AppIcons.SatelliteAlt),
@@ -898,6 +931,7 @@ private fun PlacePicker(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
           )
         }
+        if (!mapShown) MapHidden { isMapShown = true }
       }
     }
     val radiusField = @Composable {
@@ -917,6 +951,9 @@ private fun PlacePicker(
         isError = duplicateName,
         supportingText = if (duplicateName) ({ Text(stringResource(R.string.place_name_duplicate)) }) else null,
         singleLine = true,
+        visualTransformation = Shown.typed(nameShown),
+        keyboardOptions = Shown.keyboard(KeyboardOptions.Default, nameShown),
+        trailingIcon = if (Shown.isOn) ({ EyeButton(isNameShown, { isNameShown = it }) }) else null,
         modifier = Modifier.fillMaxWidth(),
       )
     }
@@ -925,7 +962,9 @@ private fun PlacePicker(
         stringResource(R.string.save),
         {
           center?.let { c ->
-            onSave(Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString()))
+            val place = Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString())
+            if (Shown.isOn) Shown.show(Shown.of(place), isNameShown)
+            onSave(place)
           }
         },
         enabled = center != null && !duplicateName,

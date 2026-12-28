@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.Categories
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import kotlinx.serialization.json.Json
 
 /**
@@ -29,6 +30,7 @@ class AppCategoryCatalog(private val context: Context) {
       }
     } catch (e: Exception) {
       Log.e("HaltNow", "Can't read $FILE", e)
+      DiagnosticLog.error("categories of apps", e)
       emptyMap()
     }
   }

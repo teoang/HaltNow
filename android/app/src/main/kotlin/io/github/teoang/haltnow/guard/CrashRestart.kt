@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.os.SystemClock
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import kotlin.concurrent.thread
 
 /**
@@ -25,6 +26,10 @@ object CrashRestart {
           schedule(context, SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
           endSoon()
         }
+      }
+      runCatching {
+        DiagnosticLog.error("CRASH on ${thread.name}", e)
+        DiagnosticLog.flushNow()
       }
       previous?.uncaughtException(thread, e)
     }

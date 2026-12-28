@@ -8,6 +8,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 
 /**
@@ -26,10 +27,15 @@ class PlaybackGuard(
   private val players = HashMap<MediaSession.Token, Player>()
 
   private inner class Player(val controller: MediaController) : MediaController.Callback() {
-    override fun onPlaybackStateChanged(state: PlaybackState?) = safe { check(state) }
+    override fun onPlaybackStateChanged(state: PlaybackState?) = safe {
+      check(state)
+      DiagnosticLog.detail("media") { "${controller.packageName} state ${state?.state}, to pause ${isBlocked(controller.packageName)}" }
+    }
 
     fun check(state: PlaybackState? = controller.playbackState) {
-      if (state?.state == PlaybackState.STATE_PLAYING && isBlocked(controller.packageName)) pause(controller)
+      if (state?.state != PlaybackState.STATE_PLAYING || !isBlocked(controller.packageName)) return
+      DiagnosticLog.log("media") { "paused ${controller.packageName}" }
+      pause(controller)
     }
   }
 

@@ -158,7 +158,29 @@ data class TamperVocab(
   val cancel: Set<String> = setOf("Cancel"),
   /** Label of a Security and privacy card's X. */
   val dismissCard: Set<String> = setOf("Dismiss"),
-)
+) {
+
+  /** For the Diagnostic log: the names of the lists with a word in [texts], never the texts. */
+  fun found(texts: List<String>): List<String> {
+    val lists = mapOf(
+      "appInfo" to appInfo, "runningApp" to runningApp, "battery" to battery, "deviceAdminOff" to deviceAdminOff,
+      "deviceAdminOn" to deviceAdminOn, "usageAccess" to usageAccess, "specialAccess" to specialAccess,
+      "specialAccessDialog" to specialAccessDialog, "permissionDialog" to permissionDialog, "permissionChoice" to permissionChoice,
+      "appNotifications" to appNotifications, "accessibilityPage" to accessibilityPage, "notificationHistory" to notificationHistory,
+      "appPermissions" to appPermissions, "removeAccess" to removeAccess, "dateTime" to dateTime, "users" to users,
+      "privateSpace" to privateSpace, "language" to language, "resetPreferences" to resetPreferences, "mockLocation" to mockLocation,
+      "developerOptions" to developerOptions, "privacyPanel" to privacyPanel, "locationCard" to locationCard,
+      "playProtectCard" to playProtectCard, "notificationSheet" to notificationSheet, "batteryDialog" to batteryDialog,
+      "notificationPage" to notificationPage, "notificationChannel" to notificationChannel, "modePage" to modePage,
+      "modeTrigger" to modeTrigger, "externalDisplay" to externalDisplay, "externalDisplaySettings" to externalDisplaySettings,
+      "usbDebuggingDialog" to usbDebuggingDialog, "wirelessDebugging" to wirelessDebugging,
+      "wirelessDebuggingSettings" to wirelessDebuggingSettings, "cancel" to cancel, "dismissCard" to dismissCard,
+    )
+    val lower = texts.map { it.lowercase() }
+    val found = lists.filterValues { words -> words.any { w -> lower.any { w.lowercase() in it } } }.keys.toList()
+    return if (lower.any { label.lowercase() in it }) listOf("HaltNow") + found else found
+  }
+}
 
 data class TamperHit(val point: CriticalPoint, val pkg: String)
 

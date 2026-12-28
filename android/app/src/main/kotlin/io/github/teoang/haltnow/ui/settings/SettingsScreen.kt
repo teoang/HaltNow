@@ -410,6 +410,7 @@ internal val SettingsPage.title: Int
     SettingsPage.PRIVACY -> R.string.section_privacy
     SettingsPage.UPDATES -> R.string.section_updates
     SettingsPage.BACKUP -> R.string.settings_backup_restore
+    SettingsPage.TROUBLESHOOTING -> R.string.troubleshooting_title
   }
 
 internal val SettingsPage.icon: Int
@@ -419,6 +420,7 @@ internal val SettingsPage.icon: Int
     SettingsPage.PRIVACY -> AppIcons.Lock
     SettingsPage.UPDATES -> AppIcons.SystemUpdate
     SettingsPage.BACKUP -> AppIcons.SettingsBackupRestore
+    SettingsPage.TROUBLESHOOTING -> AppIcons.BugReport
   }
 
 internal val SettingsPage.tone: IconTone
@@ -429,6 +431,7 @@ internal val SettingsPage.tone: IconTone
       SettingsPage.PRIVACY -> it.strong
       SettingsPage.UPDATES -> it.other
       SettingsPage.BACKUP -> it.quiet
+      SettingsPage.TROUBLESHOOTING -> it.waiting
     }
   }
 
@@ -438,6 +441,7 @@ private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
   SettingsPage.PRIVACY -> SettingsHighlight.PRIVACY
   SettingsPage.UPDATES -> SettingsHighlight.UPDATES
   SettingsPage.BACKUP -> SettingsHighlight.BACKUP
+  SettingsPage.TROUBLESHOOTING -> SettingsHighlight.TROUBLESHOOTING
 }
 
 /** Fields of the subpage, to count its waiting changes on the Settings list. */
@@ -448,6 +452,7 @@ internal val SettingsPage.fields: Set<String>
     SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
     SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
     SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
+    SettingsPage.TROUBLESHOOTING -> emptySet()
   }
 
 @Composable
@@ -467,6 +472,7 @@ internal fun pageSummary(vm: MainViewModel, page: SettingsPage): String {
       if (beta && vm.updater.enabled) stringResource(R.string.update_beta_suffix, status) else status
     }
     SettingsPage.BACKUP -> stringResource(R.string.backup_summary)
+    SettingsPage.TROUBLESHOOTING -> stringResource(R.string.troubleshooting_summary)
   }
 }
 
@@ -486,7 +492,7 @@ private fun updateStatus(u: UpdateState, waiting: Boolean): String = when (u) {
 /** A subpage of Settings, with its own Back arrow and no navigation bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: (() -> Unit)?) {
+fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: (() -> Unit)?, navigate: (Screen) -> Unit = {}) {
   val scroll = backBarScroll()
   ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -501,6 +507,7 @@ fun SettingsPageScreen(vm: MainViewModel, page: SettingsPage, onBack: (() -> Uni
         SettingsPage.PRIVACY -> PrivacyPage(vm)
         SettingsPage.UPDATES -> UpdatesSection(vm)
         SettingsPage.BACKUP -> BackupPage(vm)
+        SettingsPage.TROUBLESHOOTING -> TroubleshootingPage(onLightLog = { navigate(Screen.LightLog) }, onDiagnostics = { navigate(Screen.Diagnostics) })
       }
     }
   }

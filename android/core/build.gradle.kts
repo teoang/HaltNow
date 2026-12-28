@@ -7,6 +7,8 @@ plugins {
 
 kotlin {
   jvmToolchain(26)
+  // The rules engine works with the real names: only what the app shows and logs is checked.
+  compilerOptions { optIn.add("io.github.teoang.haltnow.core.UsersOwn") }
 }
 
 dependencies {

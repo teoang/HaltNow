@@ -47,9 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.core.sections.with
 import io.github.teoang.haltnow.core.sections.withException
+import io.github.teoang.haltnow.diagnostics.Shown
+import io.github.teoang.haltnow.ui.components.EyeButton
+import io.github.teoang.haltnow.ui.components.NameText
 import io.github.teoang.haltnow.ui.sections.SectionTexts
 import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
@@ -115,15 +119,19 @@ typealias StatusSlot = @Composable (field: String) -> Unit
 
 val NoStatus: StatusSlot = {}
 
+// The field needs the real name; what it shows of it is up to Shown.
+@OptIn(UsersOwn::class)
 @Composable
 fun NameEditor(
   profile: Profile,
   onChange: (Profile) -> Unit,
   modifier: Modifier = Modifier,
   autoFocus: Boolean = true,
-  emoji: String? = profile.emoji,
+  emoji: String? = Shown.emoji(profile),
   container: Color = LocalHaltColors.current.card,
 ) {
+  val hidden = if (Shown.isOn) Shown.ofField(profile) else null
+  val isShown = hidden == null || Shown.isShown(hidden)
   val focus = remember { FocusRequester() }
   if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
   var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(profile.name, TextRange(profile.name.length))) }
@@ -144,7 +152,9 @@ fun NameEditor(
     label = { Text(stringResource(R.string.field_name)) },
     placeholder = { Text(stringResource(R.string.name_placeholder)) },
     singleLine = true,
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    visualTransformation = Shown.typed(isShown),
+    keyboardOptions = Shown.keyboard(KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), isShown),
+    trailingIcon = hidden?.let { { EyeButton(isShown, { on -> Shown.show(it, on) }) } },
     textStyle = MaterialTheme.typography.headlineSmall,
     // The icon picked below, inside the field: how the profile will look in the list.
     leadingIcon = emoji?.takeIf { it.isNotEmpty() }?.let { e ->
@@ -157,6 +167,7 @@ fun NameEditor(
   )
 }
 
+@OptIn(UsersOwn::class)
 @Composable
 fun SitesEditor(
   profile: Profile,
@@ -169,6 +180,7 @@ fun SitesEditor(
 ) {
   var input by rememberSaveable { mutableStateOf("") }
   var error by rememberSaveable { mutableStateOf(false) }
+  var isShown by rememberSaveable { mutableStateOf(!Shown.isOn) }
   val haptic = LocalHaptics.current
   val add = {
     val d = Sites.normalizeEntry(input)
@@ -177,6 +189,8 @@ fun SitesEditor(
       error = true
     } else {
       haptic(HapticFeedbackConstants.CONFIRM)
+      // One typed for all to see stays so.
+      if (Shown.isOn && isShown) Shown.show(Shown.ofSite(d))
       onChange(profile.copy(sites = profile.sites + d)); input = ""; error = false
     }
   }
@@ -198,7 +212,9 @@ fun SitesEditor(
             isError = error,
             supportingText = if (error) ({ Text(stringResource(R.string.site_invalid)) }) else null,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            visualTransformation = Shown.typed(isShown || !Shown.isOn),
+            keyboardOptions = Shown.keyboard(KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), isShown || !Shown.isOn),
+            trailingIcon = if (Shown.isOn) ({ EyeButton(isShown, { isShown = it }) }) else null,
             keyboardActions = KeyboardActions(onDone = { if (input.isNotBlank()) add() }),
             shape = FieldShape,
             colors = haltFieldColors(),
@@ -285,8 +301,8 @@ private fun SiteRow(site: String, trailing: @Composable () -> Unit = {}) {
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     LeadIcon(AppIcons.Language, tone = LocalHaltColors.current.icons.other)
-    Text(
-      site,
+    NameText(
+      Shown.site(site),
       style = MaterialTheme.typography.titleMedium,
       color = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.weight(1f),

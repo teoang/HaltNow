@@ -10,7 +10,9 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.data.AppEntry
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 
 /**
@@ -37,7 +39,8 @@ class RecentsDismiss(
   @Volatile private var isBlocked: (packageName: String) -> Boolean = { false }
 
   // Only on [thread].
-  private val cards = RecentsCards()
+  private val cards = RecentsCards(report = ::report)
+  private var seenBefore: Map<String, Boolean> = emptyMap()
   private var nextLook: Long? = null
   private var restUntil = 0L
   private var matcherOf: String? = null
@@ -91,15 +94,32 @@ class RecentsDismiss(
     val launcher = launcherPackage() ?: return null
     val isBlocked = isBlocked
     val metrics = service.resources.displayMetrics
+    val seen = LinkedHashMap<String, Boolean>()
     return cards.look(
       SystemClock.uptimeMillis(),
       reach = minOf(metrics.widthPixels, metrics.heightPixels),
       matcherFor(launcher),
-      isBlocked = { isBlockedName(it, apps(), allLabels, isBlocked) },
+      isBlocked = { name -> isBlockedName(name, apps(), allLabels, isBlocked).also { seen[name] = it } },
       // One question for all cards. None on the Home screen.
       snapshots = { rootOf(launcher)?.findAccessibilityNodeInfosByViewId("$launcher:id/snapshot").orEmpty() },
-    )
+    ).also { report(seen, isBlocked) }
   }
+
+  /** For the Diagnostic log: the cards there are, when they change, and the apps with their names. */
+  private fun report(seen: Map<String, Boolean>, isBlocked: (packageName: String) -> Boolean) {
+    if (!DiagnosticLog.isOn || seen.isEmpty() || seen == seenBefore) return
+    seenBefore = seen
+    DiagnosticLog.log("recents") {
+      val apps = apps()
+      seen.entries.joinToString("; ") { (name, blocked) ->
+        val same = sameName(name, apps).map { "${it.packageName} ${if (isBlocked(it.packageName)) "blocked" else "allowed"}" }
+        "card ${DiagnosticText.cardName(name, apps.map { it.label.trim() })} ${if (blocked) "to close" else "stays"}, apps with this name $same"
+      }
+    }
+  }
+
+  private fun report(name: String, what: String) =
+    DiagnosticLog.log("recents") { "$what ${DiagnosticText.cardName(name, apps().map { it.label.trim() })}" }
 
   /** Kept while its window is there, because each question waits for the launcher to end a frame. */
   private var root: AccessibilityNodeInfo? = null
@@ -178,6 +198,8 @@ class RecentsDismiss(
  */
 internal class RecentsCards(
   private val parentOf: (AccessibilityNodeInfo) -> AccessibilityNodeInfo? = { it.getParent(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS) },
+  /** For the Diagnostic log: the name of a card, and what happened to it. */
+  private val report: (name: String, what: String) -> Unit = { _, _ -> },
 ) {
   /** A card on its way out. It stays in the list, with its name, until its animation ends. */
   private class Closing(val snapshot: AccessibilityNodeInfo, val name: String, val giveUpAt: Long) {
@@ -202,15 +224,17 @@ internal class RecentsCards(
     snapshots: () -> List<AccessibilityNodeInfo>,
   ): Long? {
     if (closing?.isOver(now) == false) return CHECK_MS
+    closing?.let { report(it.name, if (now >= it.giveUpAt) "not gone after $GIVE_UP_MS ms:" else "gone:") }
     closing = null
     val found = snapshots().filter { card -> card.appName()?.let(isBlocked) == true }.sortedByDescending { it.shown() }
     for (snapshot in found) {
       if (snapshot.shown() < -reach) break
       val name = snapshot.appName() ?: continue
-      val (card, action) = closeAction(snapshot, matcher) ?: continue
+      val (card, action) = closeAction(snapshot, matcher) ?: run { report(name, "no way to close"); continue }
       // Finding the action took a while: it must still be the same app's card.
       if (!snapshot.refresh() || snapshot.appName() != name || !card.performAction(action)) continue
       closing = Closing(snapshot, name, now + GIVE_UP_MS)
+      report(name, "closing")
       return CHECK_MS
     }
     return if (found.isEmpty()) null else FAR_MS

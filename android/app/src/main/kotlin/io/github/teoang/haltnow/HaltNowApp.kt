@@ -27,6 +27,8 @@ import io.github.teoang.haltnow.guard.EdgeAlarm
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.Vocabulary
 import io.github.teoang.haltnow.stats.StatsRepository
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
+import io.github.teoang.haltnow.diagnostics.Diagnostics
 import io.github.teoang.haltnow.telemetry.Telemetry
 import io.github.teoang.haltnow.update.Updater
 import java.util.concurrent.Executors
@@ -47,7 +49,10 @@ class HaltNowApp : Application() {
    * thrown: it would kill the process, accessibility service included.
    */
   val scope = CoroutineScope(
-    SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("HaltNow", "Background work failed", e) },
+    SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+      Log.e("HaltNow", "Background work failed", e)
+      DiagnosticLog.error("background work", e)
+    },
   )
 
   private val stateDisk by lazy {
@@ -63,6 +68,7 @@ class HaltNowApp : Application() {
   val installedApps by lazy { InstalledApps(this) }
   val categories by lazy { AppCategoryCatalog(this) }
   val updater by lazy { Updater(this) }
+  val diagnostics by lazy { Diagnostics(this) }
   val places by lazy { PlaceTracker(this) }
   val blocking by lazy {
     // Without the accessibility service nothing is blocked by place: no reason to look for the phone.
@@ -101,6 +107,7 @@ class HaltNowApp : Application() {
     super.onCreate()
     instance = this
     CrashRestart.install(this)
+    diagnostics.start()
     // Firebase and Statistics backfill need credential-encrypted storage (and aren't needed on
     // the lock screen), so both wait for the first unlock after a reboot.
     UnlockGate({ getSystemService(UserManager::class.java).isUserUnlocked }, ::onUserUnlocked).run {

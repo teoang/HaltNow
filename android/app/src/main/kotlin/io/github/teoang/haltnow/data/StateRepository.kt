@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import android.util.Log
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Change
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.Settings
@@ -12,6 +13,7 @@ import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.UsageLedger
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
@@ -60,6 +62,7 @@ class StateRepository(
       val now = clock()
       val next = TimeDelay.nextDue(s) ?: return
       if (next > now) return
+      DiagnosticLog.log("change") { "applies now: " + s.pending.filter { it.appliesAt <= now }.joinToString("; ") { DiagnosticText.change(s, it.change) } }
       val stats = s.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }
         .mapNotNull { (it.change as? RestoreBackup)?.backup?.stats }.lastOrNull()
       write(TimeDelay.applyDue(s, now))
@@ -84,6 +87,10 @@ class StateRepository(
       val appliedNow = changes.filterNot { it in queuedChanges }
         .mapNotNull { (it as? RestoreBackup)?.backup?.stats }.lastOrNull()
       if (appliedNow != null) restoredStats = appliedNow
+      DiagnosticLog.log("change") {
+        val waiting = queued.associate { it.change to it.appliesAt }
+        changes.joinToString("; ") { c -> DiagnosticText.change(before, c) + (waiting[c]?.let { ", waits until ${DiagnosticText.time(it)}" } ?: ", now") }
+      }
       write(next)
       queued
     }
@@ -95,10 +102,12 @@ class StateRepository(
     TimeDelay.preview(_state.value, changes, clock())
 
   fun cancel(pendingId: String) = synchronized(lock) {
+    DiagnosticLog.log("change") { "cancelled a waiting change" }
     write(TimeDelay.cancel(_state.value, pendingId))
   }
 
   fun cancelAll() = synchronized(lock) {
+    DiagnosticLog.log("change") { "cancelled all waiting changes" }
     write(TimeDelay.cancelAll(_state.value))
   }
 
@@ -141,12 +150,14 @@ class StateRepository(
     } catch (e: Exception) {
       file.failWrite(out)
       Log.e("HaltNow", "Failed to save ${file.baseFile.name}", e)
+      DiagnosticLog.error("save ${file.baseFile.name}", e)
     }
   }
 
   private fun <T> load(file: AtomicFile, default: T, decode: (String) -> T): T = try {
     if (file.baseFile.exists()) decode(String(file.readFully())) else default
-  } catch (_: Exception) {
+  } catch (e: Exception) {
+    DiagnosticLog.error("${file.baseFile.name} can't be read, starting from nothing", e)
     // A corrupt file must never unlock anything silently; but we can't do better than the
     // last good write, which AtomicFile already guarantees. Fall back to defaults.
     default

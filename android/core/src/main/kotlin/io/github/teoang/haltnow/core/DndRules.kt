@@ -9,7 +9,7 @@ object DndRules {
   /** The rule a profile with the Do Not Disturb option should have, and whether it's on now. */
   data class Wanted(
     val profileId: String,
-    val name: String,
+    @property:UsersOwn val name: String,
     val active: Boolean,
     /** Every setting of the mode, defaults included (#64). */
     val settings: Map<DndKey, Int> = DndKey.entries.associateWith { it.default },

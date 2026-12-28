@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
@@ -102,6 +103,8 @@ import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.UsageFromEvents
+import io.github.teoang.haltnow.core.siteCount
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.guard.DumbphoneCountdown.Companion.COUNTDOWN_SECONDS
 import io.github.teoang.haltnow.guard.DumbphoneLiveUpdate
 import io.github.teoang.haltnow.guard.GuardService
@@ -115,6 +118,7 @@ import io.github.teoang.haltnow.ui.components.CardSwitch
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.DayStrip
+import io.github.teoang.haltnow.ui.components.DiagnosticCard
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.HeaderScrim
@@ -124,6 +128,7 @@ import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.MainFab
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.NameText
 import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.PauseSheet
 import io.github.teoang.haltnow.ui.components.ProgressLine
@@ -162,6 +167,8 @@ fun HomeScreen(
   val now by vm.now.collectAsStateWithLifecycle()
   val update by vm.updater.state.collectAsStateWithLifecycle()
   val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
+  val diagnostics = remember { HaltNowApp.instance.diagnostics }
+  val diagnosticSession by diagnostics.session.collectAsStateWithLifecycle()
   var notes by rememberSaveable { mutableStateOf(false) }
   val conditions = remember(state, now / 1000) { vm.conditions() }
   // Checked again when the user comes back from a Settings page, right when GuardService
@@ -232,6 +239,13 @@ fun HomeScreen(
   // The cards above the profiles, always in this order: see [NoticePanel].
   val u = update
   val notices = buildList<Pair<String, @Composable () -> Unit>> {
+    diagnosticSession?.let { session ->
+      add(
+        "diagnostics" to {
+          DiagnosticCard(session.isPaused, diagnostics::play, diagnostics::pause, diagnostics::stop, onClick = { navigate(Screen.Diagnostics) })
+        },
+      )
+    }
     if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
       add(
         "update" to {
@@ -275,10 +289,10 @@ fun HomeScreen(
   pausing?.let(state::profile)?.let { profile ->
     val lengths = profileLengths(now) { UsageFromEvents.nextDayStart(state, it, conditions.zone) }
     PauseSheet(
-      title = stringResource(R.string.profile_pause_title, profile.name),
+      title = stringResource(R.string.profile_pause_title, Shown.name(profile)),
       body = stringResource(R.string.profile_pause_body),
       lead = {
-        val emoji = profile.emoji?.takeIf { it.isNotEmpty() }
+        val emoji = Shown.emoji(profile)
         if (emoji != null) ProfileIconImage(emoji, 34.dp, filled = true, tint = MaterialTheme.colorScheme.primary)
         else LeadIcon(AppIcons.Pause)
       },
@@ -444,16 +458,16 @@ private fun ProfileCard(
   val content = if (blocking) halt.onBlocking else colors.onSurface
   val fade = Modifier.alpha(if (profile.enabled) 1f else DISABLED)
   val detail = if (blocking) halt.onBlocking else colors.onSurfaceVariant
-  val (what, whenText, place) = remember(profile, context) { summary(context, profile) }
+  val (what, whenText, place) = remember(profile, context, Shown.isOn) { summary(context, profile) }
   // The same pieces in both shapes of the card; only where they go changes.
   val emoji: @Composable () -> Unit = {
-    profile.emoji?.takeIf { it.isNotEmpty() }?.let {
+    Shown.emoji(profile)?.let {
       ProfileIconImage(it, 34.dp, fade, filled = blocking, tint = if (blocking) halt.onBlocking else colors.primary)
     }
   }
   val name: @Composable (Modifier) -> Unit = {
     Column(it.then(fade)) {
-      Text(profile.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      NameText(Shown.name(profile), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
       StatusLabel(status, paused, pausedUntil, Modifier.padding(top = 4.dp, bottom = 6.dp))
     }
   }
@@ -606,7 +620,7 @@ private fun ProfileCard(
 private fun Detail(icon: Int, text: String, color: Color) {
   Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     Icon(painterResource(icon), null, Modifier.padding(top = 2.dp).size(16.dp), tint = color)
-    Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color)
+    NameText(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = color)
   }
 }
 
@@ -626,8 +640,8 @@ private fun summary(context: Context, p: Profile): Triple<String, String, String
     }
     apps?.let(::add)
     val sites = when {
-      p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.sites.size)
-      p.sites.isNotEmpty() -> context.resources.getQuantityString(R.plurals.summary_sites, p.sites.size, p.sites.size)
+      p.siteMode == BlockMode.ALL_EXCEPT -> context.getString(R.string.summary_all_sites_except, p.siteCount)
+      p.siteCount > 0 -> context.resources.getQuantityString(R.plurals.summary_sites, p.siteCount, p.siteCount)
       else -> null
     }
     sites?.let(::add)

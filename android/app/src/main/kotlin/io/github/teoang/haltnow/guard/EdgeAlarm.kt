@@ -8,7 +8,10 @@ import android.content.Intent
 import android.util.Log
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.TimeEdges
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -17,6 +20,12 @@ import java.time.ZoneId
  * to the second instead of at the next screen on.
  */
 object EdgeAlarm {
+
+  /** The last alarm written in the Diagnostic log. */
+  @Volatile private var logged = 0L
+
+  /** For the Diagnostic log: how long after the time asked for it is now. */
+  internal fun lateMs(): Long? = logged.takeIf { it > 0 }?.let { System.currentTimeMillis() - it }
 
   internal const val ACTION_EDGE = "io.github.teoang.haltnow.action.TIME_EDGE"
 
@@ -30,6 +39,7 @@ object EdgeAlarm {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val at = TimeEdges.next(state, now, ZoneId.systemDefault())
+    DiagnosticLog.log("time") { at?.takeIf { it != logged }?.let { logged = it; "next change at ${DiagnosticText.time(it)}" } }
     if (at == null) {
       am.cancel(intent)
       return
@@ -53,6 +63,7 @@ object EdgeAlarm {
       app.blocking.refresh()
     } catch (e: Exception) {
       Log.e("HaltNow", "Time edge failed", e)
+      DiagnosticLog.error("time edge", e)
     } finally {
       // A schedule edge doesn't change the state, so nothing else would set the next alarm.
       runCatching { schedule(app, app.repository.state.value, app.repository.now()) }
@@ -62,6 +73,10 @@ object EdgeAlarm {
 
 class EdgeReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    DiagnosticLog.log("time") {
+      val late = if (intent.action == EdgeAlarm.ACTION_EDGE) EdgeAlarm.lateMs()?.let { ", $it ms late" }.orEmpty() else ""
+      "${intent.action?.substringAfterLast('.')}$late, UTC${ZoneId.systemDefault().rules.getOffset(Instant.now())}"
+    }
     when (intent.action) {
       EdgeAlarm.ACTION_EDGE, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
         EdgeAlarm.onEdge(context.applicationContext as HaltNowApp)

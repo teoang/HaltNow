@@ -78,6 +78,8 @@ import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.TimePill
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UpdateHandled
+import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.profile.title
 import io.github.teoang.haltnow.ui.sections.SectionTexts
 
@@ -96,6 +98,8 @@ data class ChangeLine(
 
 object ChangeText {
 
+  // Only to tell whether a place moved.
+  @OptIn(UsersOwn::class)
   fun describe(
     context: Context,
     change: Change,
@@ -105,7 +109,7 @@ object ChangeText {
     includeScope: Boolean = true,
   ): ChangeLine {
     fun s(id: Int, vararg args: Any) = context.getString(id, *args)
-    val profile = change.profileId?.let { state.profile(it)?.name } ?: ""
+    val profile = change.profileId?.let { state.profile(it)?.let(Shown::name) } ?: ""
     fun inProfile(item: String) =
       if (!includeScope || profile.isEmpty()) item else s(R.string.change_in_profile, profile, item)
     fun inDumbphone(item: String) =
@@ -126,12 +130,12 @@ object ChangeText {
       }
     }
     return when (change) {
-      is CreateProfile -> value(change.profile.name, s(R.string.value_created))
+      is CreateProfile -> value(Shown.name(change.profile), s(R.string.value_created))
       is DeleteProfile -> ChangeLine(
         if (includeScope) profile else s(R.string.delete_profile),
         countdownRes = R.string.change_deletes_in,
       )
-      is RenameProfile -> value(inProfile(s(R.string.field_name)), change.name)
+      is RenameProfile -> value(inProfile(s(R.string.field_name)), Shown.newName(change))
       is SetEnabled -> toggle(profile, change.enabled)
       is SetPause -> window(inProfile(s(R.string.profile_pause)), change.pause, R.string.change_pauses_in)
       is MoveProfile -> value(profile, s(R.string.value_position, change.index + 1))
@@ -189,7 +193,7 @@ object ChangeText {
         change.minutes?.let { s(R.string.limit_minutes_value, Format.duration(context, it * 60_000L)) } ?: s(R.string.screen_time_none),
       )
       is SetSiteMode -> value(inProfile(s(R.string.field_sites)), modeText(context, change.mode, apps = false))
-      is SetSite -> value(inProfile(change.domain), listedText(context, state, change.profileId, change.listed))
+      is SetSite -> value(inProfile(Shown.site(change.domain)), listedText(context, state, change.profileId, change.listed))
       is SetAlwaysOn -> value(inProfile(s(R.string.field_when)), s(if (change.alwaysOn) R.string.when_always else R.string.when_scheduled))
       is SetDay -> value(
         inProfile(context.resources.getStringArray(R.array.days_long)[change.day - 1]),
@@ -203,19 +207,19 @@ object ChangeText {
         },
       )
       is SetWindows -> value(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
-      is SetEmoji -> value(profile, change.emoji ?: "")
-      is SetPlace -> value(inProfile(change.place.label), s(if (change.on) R.string.value_added else R.string.value_removed))
+      is SetEmoji -> value(profile, state.profile(change.profileId)?.let { Shown.emoji(it, change.emoji) } ?: "")
+      is SetPlace -> value(inProfile(Shown.place(change.place)), s(if (change.on) R.string.value_added else R.string.value_removed))
       is SetPlaceMode -> value(
         inProfile(s(R.string.place_when_there)),
         s(if (change.mode == PlaceMode.BLOCK_HERE) R.string.place_mode_block else R.string.place_mode_allow),
       )
       is SetPlaces -> value(inProfile(s(R.string.field_place)), placesText(context, change.places, change.mode))
-      is RenamePlace -> value(s(R.string.place_title), change.label)
+      is RenamePlace -> value(s(R.string.place_title), Shown.newName(change))
       is EditPlace -> {
         val copies = state.profiles.flatMap { it.places }.filter { it.identity() == change.placeIdentity }
         val moved = copies.any { it.latitude != change.latitude || it.longitude != change.longitude }
         value(
-          copies.firstOrNull()?.label ?: s(R.string.place_title),
+          copies.firstOrNull()?.let(Shown::place) ?: s(R.string.place_title),
           s(if (moved) R.string.place_moved else R.string.place_radius, change.radiusMeters),
         )
       }
@@ -292,7 +296,7 @@ object ChangeText {
 
   /** The name of an [UnblockTarget]: "YouTube", "reddit.com", "YouTube Shorts". */
   fun unblockName(context: Context, target: String, appLabel: (String) -> String): String =
-    UnblockTarget.appOf(target)?.let(appLabel) ?: UnblockTarget.siteOf(target)
+    UnblockTarget.appOf(target)?.let(appLabel) ?: Shown.unblockedSite(target)
       ?: UnblockTarget.sectionOf(target)?.let { SectionTexts.label(context, it) } ?: target
 
   fun accessText(context: Context, a: AppAccess): String =
@@ -338,7 +342,7 @@ object ChangeText {
     if (places.isEmpty()) context.getString(R.string.place_anywhere)
     else context.getString(
       if (mode == PlaceMode.BLOCK_HERE) R.string.place_block_here_short else R.string.place_block_elsewhere_short,
-      Format.list(context, places.map { it.label }),
+      Format.list(context, places.map(Shown::place)),
     )
 
   fun mascotText(context: Context, mascot: Mascot): String = context.getString(

@@ -87,7 +87,7 @@ fun FieldStatus(
         else -> line.detail
       }
       if (header != null) {
-        Text(
+        NameText(
           header,
           style = MaterialTheme.typography.bodyMedium,
           color = color,

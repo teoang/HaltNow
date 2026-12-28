@@ -80,6 +80,7 @@ import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.UnblockTarget
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.components.AppIcon
@@ -92,6 +93,7 @@ import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.NameText
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.StatusCard
@@ -197,7 +199,7 @@ fun WaitingChangesScreen(
     ) {
       grouped.forEach { (group, items) ->
         val header = when (group) {
-          is WaitingGroup.Profile -> state.profile(group.id)?.name.orEmpty()
+          is WaitingGroup.Profile -> state.profile(group.id)?.let(Shown::name).orEmpty()
           WaitingGroup.Dumbphone -> stringResource(R.string.quick_block_title)
           WaitingGroup.Unblock -> stringResource(R.string.unblock)
           WaitingGroup.Settings -> stringResource(R.string.nav_settings)
@@ -218,9 +220,9 @@ fun WaitingChangesScreen(
             ) {
               ChangeIcon(p, state)
               Column(Modifier.weight(1f)) {
-                Text(line.item, style = MaterialTheme.typography.titleMedium)
+                NameText(line.item, style = MaterialTheme.typography.titleMedium)
                 if (line.detail != null) {
-                  Text(
+                  NameText(
                     line.detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -293,7 +295,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetPause -> LeadIcon(AppIcons.Pause, tone = tones.soft)
     is DeleteProfile -> LeadIcon(AppIcons.Delete, tone = tones.danger)
     is SetEnabled -> {
-      val emoji = state.profile(c.profileId)?.emoji?.takeIf { it.isNotEmpty() }
+      val emoji = state.profile(c.profileId)?.let(Shown::emoji)
       if (emoji != null) ProfileIconImage(emoji, 30.dp, Modifier.padding(6.dp), filled = true, tint = MaterialTheme.colorScheme.primary)
       else LeadIcon(AppIcons.PowerSettingsNew, tone = tones.soft)
     }

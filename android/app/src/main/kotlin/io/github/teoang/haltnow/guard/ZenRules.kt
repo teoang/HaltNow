@@ -7,13 +7,19 @@ import android.content.Context
 import android.net.Uri
 import android.service.notification.Condition
 import android.service.notification.ZenDeviceEffects
+import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.DndKey
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.DndRules
+import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
+import io.github.teoang.haltnow.diagnostics.DiagnosticPanel
 import io.github.teoang.haltnow.ui.profile.ProfileIcons
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Do Not Disturb through one AutomaticZenRule per profile (#52): Android's Do Not Disturb
@@ -26,7 +32,7 @@ object ZenRules {
   private const val AUTHORITY = "io.github.teoang.haltnow"
 
   /** Last state sent per rule, so Android is told only about changes. */
-  private val sent = HashMap<String, Boolean>()
+  private val sent = ConcurrentHashMap<String, Boolean>()
 
   /** The rules as the last [sync] left them, to tell its own changes from the user's. */
   private var left: Map<String, Pair<AutomaticZenRule, Int>>? = null
@@ -54,20 +60,28 @@ object ZenRules {
   fun available(context: Context): Boolean =
     context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
+  // The Modes keep their real names while Diagnostic mode is on: Android would make new ones.
+  @OptIn(UsersOwn::class)
   fun sync(context: Context, state: AppState, c: Conditions) {
     val nm = context.getSystemService(NotificationManager::class.java)
     val ours = nm.automaticZenRules
     val wanted = DndRules.wanted(state, c, context.getString(R.string.quick_block_title))
     for (id in DndRules.stale(ours.mapValues { profileOf(it.value) }, wanted)) {
+      DiagnosticLog.log("modes") { "remove the rule of ${ours[id]?.let(::profileOf)?.let { DiagnosticText.profile(state, it) }}, not needed anymore" }
       nm.removeAutomaticZenRule(id)
       sent.remove(id)
     }
     val byProfile = ours.entries.associateBy { profileOf(it.value) }
+    var asked = false
     for (w in wanted) {
       val existing = byProfile[w.profileId]
       val id = when {
-        existing == null -> nm.addAutomaticZenRule(build(context, w))
+        existing == null -> {
+          DiagnosticLog.log("modes") { "${DiagnosticText.profile(state, w.profileId)}: first rule, ${w.settings}" }
+          nm.addAutomaticZenRule(build(context, w))
+        }
         DndRules.needsNewRule(read(existing.value), w) -> {
+          DiagnosticLog.log("modes") { "${DiagnosticText.profile(state, w.profileId)}: new rule, ${read(existing.value)} to ${w.settings}" }
           nm.removeAutomaticZenRule(existing.key)
           sent.remove(existing.key)
           nm.addAutomaticZenRule(build(context, w))
@@ -92,13 +106,50 @@ object ZenRules {
             else -> R.string.dnd_rule_off
           },
         )
+        asked = true
+        DiagnosticLog.log("modes") {
+          "${DiagnosticText.profile(state, w.profileId)}: ask ${if (on) "on" else "off"} (it is ${if (ruleOn) "on" else "off"}, last asked ${sent[id]})"
+        }
         nm.setAutomaticZenRuleState(id, Condition(rule.conditionId, summary, if (on) Condition.STATE_TRUE else Condition.STATE_FALSE))
         sent[id] = on
       }
     }
     left = rules(nm)
+    if (asked) (context.applicationContext as? HaltNowApp)?.diagnostics?.checkModesSoon()
   }
 
+  /** For the Diagnostic log: every rule of HaltNow Android has, more than one for a profile too. */
+  fun states(context: Context, state: AppState): String =
+    each(context, state).joinToString { "${it.name} ${it.now}${it.asked} ${read(it.rule).filterValues { on -> on == 1 }.keys}" }
+
+  /** The same for the panel on the screen, in a few words. */
+  fun short(context: Context, state: AppState): String =
+    each(context, state).joinToString { "${it.name} ${it.now}" + if (it.isWrong) " ${DiagnosticPanel.ALERT}${it.asked}" else "" }.ifEmpty { "none" }
+
+  /** The Modes that aren't as HaltNow last asked: Android, the phone's maker or the user changed them. */
+  fun notObeying(context: Context, state: AppState): List<String> =
+    each(context, state).filter { it.isWrong }.map { "${it.name} is ${it.now}${it.asked}" }
+
+  /** The profile of the rule with this [id]. */
+  fun nameInLog(context: Context, state: AppState, id: String?): String =
+    context.getSystemService(NotificationManager::class.java).automaticZenRules[id]?.let(::profileOf)?.let { DiagnosticText.profile(state, it) } ?: "a rule"
+
+  private class Seen(val name: String, val rule: AutomaticZenRule, state: Int, sent: Boolean?) {
+    val isWrong = sent != null && sent != (state == Condition.STATE_TRUE)
+    val asked = if (sent == null) "" else " (asked ${if (sent) "ON" else "off"})"
+    val now = when (state) {
+      Condition.STATE_TRUE -> "ON"
+      Condition.STATE_FALSE -> "off"
+      else -> "state $state"
+    } + if (rule.isEnabled) "" else " and turned off in Settings"
+  }
+
+  private fun each(context: Context, state: AppState): List<Seen> =
+    rules(context.getSystemService(NotificationManager::class.java)).map { (id, r) ->
+      Seen(profileOf(r.first)?.let { DiagnosticText.profile(state, it) } ?: "another rule", r.first, r.second, sent[id])
+    }
+
+  @OptIn(UsersOwn::class)
   private fun build(context: Context, w: DndRules.Wanted) =
     AutomaticZenRule.Builder(w.name, conditionId(w.profileId, System.currentTimeMillis()))
       .setType(AutomaticZenRule.TYPE_OTHER)

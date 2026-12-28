@@ -277,7 +277,7 @@ fun MainFab(text: String, icon: Int, onClick: () -> Unit) {
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-  Text(
+  NameText(
     text,
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
@@ -313,6 +313,32 @@ fun CollapsibleHeader(text: String, isOpen: Boolean, onToggle: () -> Unit, modif
       tint = MaterialTheme.colorScheme.primary,
       modifier = Modifier.graphicsLayer { rotationZ = turn },
     )
+  }
+}
+
+/** A row of a [Group] that opens and closes what is under it, for texts most people don't need to read. */
+@Composable
+fun FoldingRow(
+  title: String,
+  icon: Int,
+  isOpen: Boolean,
+  onToggle: () -> Unit,
+  modifier: Modifier = Modifier,
+  iconTone: IconTone = LocalHaltColors.current.icons.soft,
+) {
+  val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "chevron")
+  Row(
+    modifier
+      .fillMaxWidth()
+      .clickable(role = Role.Button, onClick = onToggle)
+      .semantics { if (isOpen) collapse { onToggle(); true } else expand { onToggle(); true } }
+      .rowPadding(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    LeadIcon(icon, tone = iconTone)
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+    Icon(painterResource(R.drawable.ic_ui_expand_more), null, Modifier.graphicsLayer { rotationZ = turn })
   }
 }
 
@@ -421,13 +447,18 @@ private fun RowScope.RowText(
   footnote: Boolean = false,
 ) {
   Column(Modifier.weight(1f)) {
-    val name = if (!footnote) AnnotatedString(title) else buildAnnotatedString {
-      append(title)
-      withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(" *") }
+    val style = MaterialTheme.typography.titleMedium
+    if (footnote) {
+      val name = buildAnnotatedString {
+        append(title)
+        withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(" *") }
+      }
+      Text(name, style = style, color = titleColor.copy(alpha = alpha))
+    } else {
+      NameText(title, style = style, color = titleColor.copy(alpha = alpha))
     }
-    Text(name, style = MaterialTheme.typography.titleMedium, color = titleColor.copy(alpha = alpha))
     if (subtitle != null) {
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+      NameText(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     }
   }
 }

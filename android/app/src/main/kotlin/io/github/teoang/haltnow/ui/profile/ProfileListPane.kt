@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockEngine
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.ListPane
 import io.github.teoang.haltnow.ui.components.PaneItem
@@ -23,7 +24,7 @@ fun ProfileListPane(vm: MainViewModel, selectedId: String, onSelect: (String) ->
   val items = state.profiles.map { p ->
     PaneItem(
       key = p.id,
-      title = p.name,
+      title = Shown.name(p),
       subtitle = stringResource(
         when {
           !p.enabled -> R.string.value_off
@@ -33,7 +34,7 @@ fun ProfileListPane(vm: MainViewModel, selectedId: String, onSelect: (String) ->
         },
       ),
       selected = p.id == selectedId,
-      icon = p.emoji?.takeIf { it.isNotEmpty() }?.let { emoji ->
+      icon = Shown.emoji(p)?.let { emoji ->
         { ProfileIconImage(emoji, 28.dp, filled = p.id == selectedId, tint = MaterialTheme.colorScheme.primary) }
       },
       onClick = { onSelect(p.id) },

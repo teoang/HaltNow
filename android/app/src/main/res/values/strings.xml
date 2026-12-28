@@ -553,6 +553,313 @@
     <string name="mascot_hal">Hal</string>
     <string name="mascot_mochi">Mochi</string>
     <string name="general_summary">Theme, mascot, daily limits, Recents</string>
+    <!-- Diagnostic log -->
+    <string name="diagnostics_title">Diagnostic mode</string>
+    <string name="diagnostics_desc">Turn it on only if the HaltNow developers ask you to.</string>
+    <string name="troubleshooting_title">Troubleshooting</string>
+    <string name="troubleshooting_summary">Report a problem, logs</string>
+    <string name="report_desc">Tell the HaltNow developers what went wrong, on GitHub.</string>
+    <string name="log_what_full">What is Diagnostic mode?</string>
+    <string-array name="log_what_full_points">
+        <item>It writes down everything HaltNow sees, decides and does, moment by moment. All of this goes in a text file called a log.</item>
+        <item>The HaltNow developers may ask you to use it when HaltNow does something wrong. The log tells them what happened, so they can fix it.</item>
+        <item>While it\'s on, HaltNow hides the names of your profiles, places and websites. This way you can also record the screen.</item>
+        <item>It doesn\'t change what is blocked, and it can\'t be used to get around a block.</item>
+        <item>The log stays on your phone. You decide whether to share it, and with whom.</item>
+    </string-array>
+    <string name="log_warning">Diagnostic mode is an extreme measure</string>
+    <string name="log_warning_text">This is by design. It\'s made to solve a specific bug or problem, when everything else (simulations, emulators and so on) didn\'t help or wasn\'t enough. You should NEVER need to turn it on, unless the HaltNow developers ask you to.</string>
+    <string name="log_what_light">What is the light log?</string>
+    <string-array name="log_what_light_points">
+        <item>It\'s a smaller log that you can keep on all the time. It always has the last 48 hours.</item>
+        <item>Use it when a problem has already happened and Diagnostic mode was off.</item>
+        <item>It has the most important things, like what was blocked and why. It doesn\'t have every moment, as a Diagnostic mode log does.</item>
+        <item>You can share only a part of it, for example the last hour.</item>
+        <item>It\'s off until you turn it on. It stays on your phone, like the other logs.</item>
+    </string-array>
+    <string name="log_how_header">How to record a problem</string>
+    <string name="log_how_1">Tap `Play`. A red banner with the time and a red line around the screen tell you that Diagnostic mode is on.</string>
+    <string name="log_how_2">If you can, record the screen too, with Android\'s `Screen record`. A video helps a lot.</string>
+    <string name="log_how_3">Make the problem happen again. You can leave Diagnostic mode on for as long as you need: minutes, hours, even days. It survives restarts.</string>
+    <string name="log_how_4">If you need a break, tap `Pause` in the red banner. Then tap `Play` to continue or `Stop` to save it.</string>
+    <string name="log_how_5">Tap `Stop`. The log appears on this page: open it to read it, then share it with the HaltNow developers.</string>
+    <string name="record_off">Diagnostic mode is off</string>
+    <string name="record_off_desc">Tap Play to start a new log.</string>
+    <string name="recording_play">Play</string>
+    <string name="recording_pause">Pause</string>
+    <string name="recording_stop">Stop</string>
+    <!-- %1$s: for how long, "12 m" -->
+    <string name="recording_now">Diagnostic mode is on, %1$s</string>
+    <string name="recording_now_desc">Make the problem happen again, then tap Stop.</string>
+    <string name="recording_paused">Diagnostic mode is paused, %1$s saved so far</string>
+    <string name="diagnostic_mode_on">Diagnostic mode is on</string>
+    <string name="diagnostic_mode_on_text">Make the problem happen again, then tap Stop</string>
+    <string name="diagnostic_mode_paused">Diagnostic mode is paused</string>
+    <string name="diagnostic_mode_paused_text">Tap Play to continue or Stop to save it</string>
+    <string name="diagnostic_mode_pause">Pause Diagnostic mode</string>
+    <string name="diagnostic_mode_play">Continue Diagnostic mode</string>
+    <string name="diagnostic_mode_stop">Stop Diagnostic mode</string>
+    <string name="diagnostic_mode">Diagnostic mode</string>
+    <string name="diagnostic_mode_clock">DIAGNOSTIC MODE  %1$s</string>
+    <string name="diagnostic_mode_paused_banner">DIAGNOSTIC MODE PAUSED</string>
+    <string name="diagnostic_names_hidden">Names are hidden. If you tap the eye next to a name, you show it and save it in the log</string>
+    <string name="diagnostic_names_shown">All names are shown, and are saved in the log</string>
+    <string name="diagnostic_show_names">Show all names</string>
+    <string name="diagnostic_hide_names">Hide all names</string>
+    <string name="diagnostic_show_name">Show</string>
+    <string name="diagnostic_hide_name">Hide</string>
+    <string name="diagnostic_details">Show details on the screen</string>
+    <string name="diagnostic_details_desc">Under the red banner: the app in front, the rule that decides, and what HaltNow does. Useful in a video.</string>
+    <string name="logs_header">Diagnostic mode logs</string>
+    <!-- %1$s: how long it is, %2$s: its size, "12 m, 3 MB" -->
+    <string name="log_length">%1$s, %2$s</string>
+    <string name="log_open">Open</string>
+    <string name="log_share">Share</string>
+    <string name="log_delete">Delete</string>
+    <string name="log_no_app">No app on this phone can open a text file</string>
+    <string name="log_delete_title">Delete this log?</string>
+    <string name="log_delete_text">You can\'t get it back.</string>
+    <string name="light_log_header">Light log</string>
+    <string name="light_log">Keep a light log</string>
+    <string name="light_log_desc">A small log of the last 48 hours, to share if you run into a bug.</string>
+    <string name="light_log_part">When did the problem happen?</string>
+    <string name="light_log_part_desc">Choose a time that includes it, so you share only what is needed.</string>
+    <!-- %s: "45 m", "4 h 5 m" -->
+    <string name="light_log_last">Last %s</string>
+    <string name="light_log_empty">Nothing written</string>
+    <string name="light_log_delete_title">Delete the light log?</string>
+    <string name="light_log_delete_text">This deletes all the last 48 hours, not only the part you chose. You can\'t get them back.</string>
+    <string name="diagnostics_delete">Delete all logs</string>
+    <string name="diagnostics_delete_title">Delete all logs?</string>
+    <string name="diagnostics_delete_text">Both the Diagnostic mode logs and the light log. You can\'t get them back.</string>
+    <string name="diagnostics_deleted">Deleted</string>
+    <!-- What to do for each kind of problem -->
+    <string name="log_tips">Steps for common problems</string>
+    <string name="log_tip_block">Something is blocked and should not be, or the opposite</string>
+    <string-array name="log_tip_block_steps">
+        <item>Tap `Play`.</item>
+        <item>Open the app or the website that is wrong, and stay there for 5 seconds. If it\'s only wrong at a certain time or place, leave Diagnostic mode on until then.</item>
+        <item>Open HaltNow, then open the profile that should block it or leave it open.</item>
+        <item>Tap `Stop`.</item>
+    </string-array>
+    <string name="log_tip_update">App Sections stopped working after an app was updated</string>
+    <string-array name="log_tip_update_steps">
+        <item>Tap `Play`.</item>
+        <item>Open the app, for example Instagram. It works even if no profile blocks its sections.</item>
+        <item>Open the pages of the app one at a time: Home, Reels, Explore, Stories, messages. On each page wait 5 seconds, then scroll a little.</item>
+        <item>Tap `Stop`.</item>
+    </string-array>
+    <string name="log_tip_browser">HaltNow does not support your browser</string>
+    <string-array name="log_tip_browser_steps">
+        <item>In HaltNow, turn off the profiles that block websites. If you don\'t, HaltNow closes your browser.</item>
+        <item>Tap `Play`.</item>
+        <item>Open your browser and go to any website. Wait 5 seconds, scroll down, then scroll up.</item>
+        <item>Do the same in a new tab, then in a private tab.</item>
+        <item>Tap the address bar, then go back.</item>
+        <item>Tap `Stop`.</item>
+    </string-array>
+    <string name="log_tip_place">HaltNow is wrong about where you are</string>
+    <string-array name="log_tip_place_steps">
+        <item>Tap `Play` before you leave the place that HaltNow gets wrong.</item>
+        <item>If you can, keep Google Maps open while you are out. Your phone finds its location more often, and the log gets more to compare.</item>
+        <item>When you are back in that place, wait 5 minutes, then tap `Stop`.</item>
+        <item>When you share the log, also write what time you left and what time you came back.</item>
+    </string-array>
+    <string name="log_tip_modes">A Mode or Do Not Disturb stays on, or does not turn on</string>
+    <string-array name="log_tip_modes_steps">
+        <item>Tap `Play` before the profile starts or stops blocking.</item>
+        <item>Do what makes the problem appear. For example, wait for the profile to start, or use Emergency mode.</item>
+        <item>Wait 10 seconds. If you are recording the screen, open Quick Settings too, so the video shows which Modes are on.</item>
+        <item>Tap `Stop`.</item>
+    </string-array>
+    <!-- What logs have: every kind of line must be here, see DiagnosticLog. The same words for both kinds of log; log_full_ and log_light_ add what is only in one -->
+    <string name="log_about_full">More about Diagnostic mode</string>
+    <string name="log_about_light">More about the light log</string>
+    <string name="log_has">What the log contains</string>
+    <string name="log_never">What the log never contains</string>
+    <string name="log_know">Storage, battery and sharing</string>
+    <string name="log_apps">The apps you use</string>
+    <string-array name="log_apps_points">
+        <item>The name of every app you open, the time you open it and the time you leave it.</item>
+        <item>The version of the app, when it was last updated, where it was installed from (like Google Play), and its category in HaltNow.</item>
+        <item>Which apps are on the screen together, for example in split screen or in a small floating window.</item>
+        <item>When the screen turns on or off, and when you unlock the phone.</item>
+        <item>When an app is installed, updated or removed.</item>
+    </string-array>
+    <string name="log_blocks">What HaltNow does</string>
+    <string-array name="log_blocks_points">
+        <item>Every app that HaltNow blocks, the profile that blocks it, and until when.</item>
+        <item>Every app that HaltNow lets you open, and why. For example, because the profile is paused.</item>
+        <item>If a profile has a rule about an app, how many minutes you used that app today and how many times you opened it.</item>
+        <item>Whether HaltNow blocks or allows the page open in your browser. The log never says which page it is.</item>
+        <item>When the block screen appears, how long it takes to appear, and which button you tap on it.</item>
+        <item>If an app makes you wait or asks for how long you want to use it, what you choose.</item>
+        <item>When HaltNow covers a part of an app, like Reels, and which area of the screen it covers.</item>
+        <item>When Emergency mode and Dumbphone mode start and end.</item>
+        <item>When HaltNow hides a notification or pauses audio, and in which app.</item>
+        <item>Which page of HaltNow you open, like Home or Settings.</item>
+        <item>When HaltNow finds and installs an update.</item>
+    </string-array>
+    <string name="log_setup">Your profiles and settings</string>
+    <string-array name="log_setup_points">
+        <item>All your rules.</item>
+        <item>All your settings.</item>
+        <item>Every change you make: which setting you change, in which profile, and when it starts to count.</item>
+        <item>How many meters around each place count as that place.</item>
+        <item>Profiles, places and websites have generic names in the log, like “profile 1”, “place 1” and “website 1”.</item>
+    </string-array>
+    <string name="log_places">Your places</string>
+    <string-array name="log_places_points">
+        <item>If none of your profiles has a place, the log says nothing about where you are.</item>
+        <item>When HaltNow thinks that you enter or leave a place. For example: “place 1: outside to inside”.</item>
+        <item>How precise your location was in that moment. For example: “within 20 m”.</item>
+    </string-array>
+    <string-array name="log_full_places_points">
+        <item>Every time HaltNow gets your location, the log also says how many meters you are from each of your places, and whether that means inside or outside.</item>
+        <item>The log says the same for every location that your phone finds for other apps, like Google Maps. HaltNow only listens: it doesn\'t turn on GPS for the log.</item>
+        <item>How many meters you moved since the location before, and your speed.</item>
+    </string-array>
+    <string name="log_modes">Do Not Disturb and Modes</string>
+    <string-array name="log_modes_points">
+        <item>When HaltNow turns one of its Modes on or off, and whether Android really did it.</item>
+        <item>When you or Android change one of the Modes of HaltNow.</item>
+        <item>What Do Not Disturb lets through, like calls, messages and alarms.</item>
+        <item>Whether the phone rings, vibrates or is silent.</item>
+    </string-array>
+    <string name="log_recents">Recents and Strict mode</string>
+    <string-array name="log_recents_points">
+        <item>If HaltNow clears blocked apps from Recents, which apps are in Recents and which ones HaltNow closes.</item>
+        <item>When you open a page that Strict mode protects, like the one to uninstall HaltNow, and how HaltNow closes it.</item>
+    </string-array>
+    <string-array name="log_full_recents_points">
+        <item>When you open other pages of Android\'s settings, whether they have the words that Strict mode looks for, like “Force stop”. The log never has the other words on the page.</item>
+    </string-array>
+    <string name="log_phone">Your phone</string>
+    <string-array name="log_phone_points">
+        <item>The model, the version of Android, and the software of the maker, like One UI.</item>
+        <item>The version of HaltNow, when you installed it and from where, and the permissions it has.</item>
+        <item>The size and rotation of the screen, how many screens there are, the size of the text, dark theme, animations, and whether you use gestures or buttons.</item>
+        <item>The language, and the difference between your time and UTC.</item>
+        <item>Free memory and storage, battery saver, when you connect the charger, and for how long the phone has been on.</item>
+        <item>The versions of the parts of Android that HaltNow uses and that update by themselves, like Settings and Google Play services.</item>
+        <item>The default apps you chose: launcher, browser, phone, messages, assistant and keyboard.</item>
+        <item>The browsers you have, the apps with App Sections you have, and the other apps that use Accessibility or read notifications.</item>
+        <item>Whether these are on: location, airplane mode, Wi-Fi, automatic time, auto-rotate, developer options, USB debugging, color correction, extra dim.</item>
+        <item>Whether the phone is locked, and whether it has a PIN or another lock. The log never has the PIN.</item>
+        <item>How many users and profiles the phone has, like a work profile.</item>
+        <item>When one of these things changes while the log is on.</item>
+    </string-array>
+    <string name="log_errors">Crashes and slowdowns</string>
+    <string-array name="log_errors_points">
+        <item>When HaltNow crashes, freezes, or is closed or started by Android, and why.</item>
+        <item>When HaltNow is slow, or does the same thing again and again.</item>
+        <item>When something that HaltNow asks Android to do fails.</item>
+        <item>The point of the code of HaltNow where it happened.</item>
+    </string-array>
+    <string name="log_full_names">The names you show or hide</string>
+    <string-array name="log_full_names_points">
+        <item>While Diagnostic mode is on, HaltNow hides the names of your profiles, places and websites. Tap the eye next to a name to show it.</item>
+        <item>Every name that you show while Diagnostic mode is on is saved in the log.</item>
+        <item>Every name that you leave hidden, or that you hide again, is not saved in the log. The log has its generic name instead, like “profile 1”.</item>
+        <item>While Diagnostic mode is paused, HaltNow shows all names as usual. This doesn\'t save them in the log.</item>
+    </string-array>
+    <string name="log_full_screens">How the screens of apps are made</string>
+    <string-array name="log_full_screens_points">
+        <item>For every screen you open in any app: the type, internal name, size and position of its buttons, texts, images and lists.</item>
+        <item>Where there is a text, the log only says that there is one. It never says what is written.</item>
+        <item>Where there is the address of a website, the log only says that it\'s an address. It never says which one.</item>
+        <item>The log has nothing of what is inside a web page.</item>
+        <item>Which parts of apps like Instagram and YouTube HaltNow recognizes, and which ones it doesn\'t.</item>
+        <item>The HaltNow developers need all this to support a new browser, or an app that changed after an update.</item>
+    </string-array>
+    <string name="log_full_events">What happens on the phone, moment by moment</string>
+    <string-array name="log_full_events_points">
+        <item>Every time something opens, closes, scrolls or changes on the screen, the time and the app.</item>
+        <item>When you type in an app. The log never says what you type.</item>
+        <item>When an app plays, pauses or stops audio or video, if HaltNow can read notifications.</item>
+        <item>When HaltNow leaves the notification of a blocked app because it\'s ongoing, like a call.</item>
+        <item>Do Not Disturb and the Modes of HaltNow, checked every second.</item>
+        <item>Every minute, the battery level, the free memory, how hot the phone is, and how much memory and processor HaltNow uses.</item>
+    </string-array>
+    <string name="log_full_before">The 10 minutes before you tapped Play</string>
+    <string-array name="log_full_before_points">
+        <item>If the light log is on, its last 10 minutes are copied at the beginning of the Diagnostic mode log.</item>
+    </string-array>
+    <string name="log_never_screen">What you read, watch or type</string>
+    <string-array name="log_never_screen_points">
+        <item>None of the texts on the screen.</item>
+        <item>No photos, videos or screenshots.</item>
+        <item>Nothing you type: no words, passwords or codes.</item>
+    </string-array>
+    <string name="log_never_sites">The websites you visit</string>
+    <string-array name="log_never_sites_points">
+        <item>No addresses of the websites you visit, and nothing you search for.</item>
+        <item>If a website is in your rules, the log calls it “website 1”.</item>
+    </string-array>
+    <string name="log_never_messages">Messages, calls and notifications</string>
+    <string-array name="log_never_messages_points">
+        <item>Nothing of what messages, calls and notifications say.</item>
+        <item>Nothing about who they are from.</item>
+    </string-array>
+    <string name="log_never_where">Where you are on the map</string>
+    <string-array name="log_never_where_points">
+        <item>No coordinates, streets or cities.</item>
+        <item>No names of Wi-Fi networks.</item>
+        <item>Nothing of the map of a place, even if you open it in HaltNow.</item>
+    </string-array>
+    <string-array name="log_light_never_where_points">
+        <item>The light log never says how far you are from your places.</item>
+    </string-array>
+    <string name="log_never_names">The names of your profiles, places and websites</string>
+    <string-array name="log_never_names_points">
+        <item>The log has generic names instead, like “profile 1”, “place 1” and “website 1”.</item>
+        <item>The icons of your profiles are never in the log.</item>
+    </string-array>
+    <string-array name="log_full_never_names_points">
+        <item>The only exception is a name that you choose to show while Diagnostic mode is on.</item>
+    </string-array>
+    <string name="log_never_you">Who you are</string>
+    <string-array name="log_never_you_points">
+        <item>No name, email, phone number or accounts.</item>
+        <item>No serial number of the phone.</item>
+    </string-array>
+    <string name="log_keep">Where logs are kept</string>
+    <string-array name="log_keep_points">
+        <item>Logs are only on this phone. HaltNow never sends them by itself.</item>
+        <item>Logs are not in Android\'s backup. They don\'t go to Google, and they don\'t go to a new phone.</item>
+        <item>Logs are not in the backup that you export from HaltNow.</item>
+        <item>You can delete logs whenever you want. If you uninstall HaltNow, they are deleted too.</item>
+    </string-array>
+    <string-array name="log_full_keep_points">
+        <item>HaltNow keeps the last 10 Diagnostic mode logs, up to 100 MB in all. After that, it deletes the oldest one.</item>
+    </string-array>
+    <string-array name="log_light_keep_points">
+        <item>HaltNow deletes what is older than 48 hours, even after you turn the light log off.</item>
+    </string-array>
+    <string name="log_same">What is blocked does not change</string>
+    <string-array name="log_same_points">
+        <item>Blocks, limits and Strict mode work in the same way with a log on, paused or off.</item>
+    </string-array>
+    <string name="log_space">Storage and battery</string>
+    <string-array name="log_full_space_points">
+        <item>HaltNow compresses Diagnostic mode logs, so they take little space on your phone.</item>
+        <item>A Diagnostic mode log can hold up to 250 MB of text. When it is full, new lines replace the oldest ones. The beginning always stays.</item>
+        <item>Diagnostic mode uses more battery than usual. Tap Stop when you are done.</item>
+    </string-array>
+    <string-array name="log_light_space_points">
+        <item>The light log never takes more than 25 MB, and usually much less.</item>
+        <item>The light log uses very little battery.</item>
+    </string-array>
+    <string name="log_before_share">Before you share a log</string>
+    <string-array name="log_before_share_points">
+        <item>Open the log and read it. It\'s plain text.</item>
+        <item>When you tap `Share`, HaltNow sends the log as a .zip file, which is much smaller.</item>
+        <item>Even without names, a log says which apps you use and when.</item>
+    </string-array>
+    <string-array name="log_full_before_share_points">
+        <item>A Diagnostic mode log also says how far you are from your places. Someone who knows where one of them is could guess where you were.</item>
+        <item>If you recorded the screen, watch the video first. It shows other apps, notifications and Android\'s settings as they are.</item>
+    </string-array>
     <string name="privacy_summary">Location and crash reports</string>
     <string name="backup_summary">Save or load your profiles, settings and statistics</string>
     <string name="update_beta_suffix">%1$s · Beta</string>
@@ -746,4 +1053,11 @@
         <item quantity="one">unlocked %1$d time</item>
         <item quantity="other">unlocked %1$d times</item>
     </plurals>
+
+    <!-- Instead of names, websites and the map while Diagnostic mode is on -->
+    <string name="shown_profile">Profile %1$d</string>
+    <string name="shown_place">Place %1$d</string>
+    <string name="shown_website">Website %1$d</string>
+    <string name="shown_a_website">A website</string>
+    <string name="shown_map">Map hidden</string>
 </resources>

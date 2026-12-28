@@ -67,7 +67,7 @@ enum class ProfileHighlight { APPS, SITES, APP_SECTIONS, WHEN, PLACE, OPTIONS }
 
 /** A Settings row to scroll to and highlight when arriving from Home or Waiting changes. */
 @Serializable
-enum class SettingsHighlight { DELAY, PREVENT_BYPASSES, VACATION, EMERGENCY, GENERAL, PRIVACY, UPDATES, BACKUP }
+enum class SettingsHighlight { DELAY, PREVENT_BYPASSES, VACATION, EMERGENCY, GENERAL, PRIVACY, UPDATES, BACKUP, TROUBLESHOOTING }
 
 /** Which section of a profile explains [kind], or null when none applies. */
 fun highlightSectionFor(kind: BlockReason.Kind?): ProfileHighlight? = when (kind) {
@@ -136,6 +136,9 @@ sealed interface Screen : NavKey {
   @Serializable data object About : Screen
   /** A subpage of Settings, opened from its main list. */
   @Serializable data class SettingsSub(val page: SettingsPage) : Screen
+  /** Diagnostic mode, opened from Troubleshooting like the light log. */
+  @Serializable data object Diagnostics : Screen
+  @Serializable data object LightLog : Screen
   @Serializable data object NewProfile : Screen
   @Serializable data class Dumbphone(val openDnd: Boolean = false) : Screen
   @Serializable data class Profile(
@@ -149,4 +152,4 @@ sealed interface Screen : NavKey {
 
 /** The subpages of Settings, in the order they are listed. */
 @Serializable
-enum class SettingsPage { EMERGENCY, GENERAL, PRIVACY, UPDATES, BACKUP }
+enum class SettingsPage { EMERGENCY, GENERAL, PRIVACY, UPDATES, BACKUP, TROUBLESHOOTING }

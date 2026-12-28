@@ -73,11 +73,14 @@ import io.github.teoang.haltnow.core.BlockReason.Kind
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.core.ThemeMode
+import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.Breath
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
+import io.github.teoang.haltnow.ui.components.NameText
 import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.SheetShape
 import io.github.teoang.haltnow.ui.components.isSideways
@@ -115,8 +118,16 @@ data class UnblockBannerAction(
 
 /** What the overlay shows: a blocked app or website, or a protected system screen. */
 sealed interface Banner {
-  /** [pinned]: the app is pinned to the screen, so it stays behind the banner until unpinned. */
-  data class Blocked(val what: String, val reason: BlockReason, val pinned: Boolean = false) : Banner
+  /**
+   * [what]: always the real name, for a website too ([isSite]): only the screen hides it in Diagnostic mode.
+   * [pinned]: the app is pinned to the screen, so it stays behind the banner until unpinned.
+   */
+  data class Blocked(
+    @property:UsersOwn val what: String,
+    val reason: BlockReason,
+    val pinned: Boolean = false,
+    val isSite: Boolean = false,
+  ) : Banner
   data object Protected : Banner
 }
 
@@ -251,10 +262,10 @@ private fun Words(title: String, text: String, insets: WindowInsetsSides, onText
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     // A long app name gets smaller letters rather than half the screen.
-    val large = title.length <= 28
-    Text(title, style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall)
+    val large = Shown.plain(title).length <= 28
+    NameText(title, style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall)
     if (onText == null) {
-      Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+      NameText(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
     } else {
       Row(
         // The touch area is wider than the words, which stay in line with the title.
@@ -262,7 +273,7 @@ private fun Words(title: String, text: String, insets: WindowInsetsSides, onText
           .heightIn(min = 48.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+        NameText(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         Icon(painterResource(AppIcons.KeyboardArrowRight), null)
       }
     }
@@ -347,11 +358,11 @@ private fun Blocked(
   BannerLayout(
     mascot,
     Mood.GUARD,
-    stringResource(R.string.banner_blocked_title, b.what),
+    stringResource(R.string.banner_blocked_title, Shown.blocked(b)),
     reasonText(context, b.reason),
     // To the profile that blocks it, or to the app, where all of them are.
     onText = b.reason.profileId?.takeIf { !b.pinned }?.let { id ->
-      if (b.reason.profileNames.size > 1) onOpenApp else ({ onOpenProfile(id) })
+      if (b.reason.profileIds.size > 1) onOpenApp else ({ onOpenProfile(id) })
     },
     extra = {
       b.reason.until?.let {
@@ -462,11 +473,12 @@ private fun Protected(onClose: () -> Unit, autoConfirmSeconds: Int) {
 }
 
 fun reasonText(context: Context, r: BlockReason): String {
-  val p = r.profileName.orEmpty()
+  val profiles = Shown.names(r)
+  val p = profiles.firstOrNull().orEmpty()
   val amount = r.limit?.amount ?: 0
-  if (r.profileNames.size > 1 && r.kind != Kind.QUICK_BLOCK) {
+  if (profiles.size > 1 && r.kind != Kind.QUICK_BLOCK) {
     // Each profile may block it for its own reason: name them all, not the first one's.
-    val names = Format.list(context, r.profileNames)
+    val names = Format.list(context, profiles)
     return if (r.kind == Kind.UNSUPPORTED_BROWSER) context.getString(R.string.reason_unsupported_browser, names)
     else context.getString(R.string.reason_blocked_by, names)
   }

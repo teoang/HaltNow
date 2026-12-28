@@ -406,8 +406,8 @@ fun Notice(
       ) {
         LeadIcon(icon, tone = tone)
         Column(Modifier.weight(1f)) {
-          Text(title, style = MaterialTheme.typography.titleMedium)
-          if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium)
+          NameText(title, style = MaterialTheme.typography.titleMedium)
+          if (text != null) NameText(text, style = MaterialTheme.typography.bodyMedium)
         }
         if (trailing != null) trailing() else if (onClick != null) Icon(painterResource(AppIcons.KeyboardArrowRight), null)
       }

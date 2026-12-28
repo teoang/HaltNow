@@ -6,6 +6,7 @@ import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityWindowInfo
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -65,11 +66,14 @@ class SectionWatcher(
     val start = SystemClock.uptimeMillis()
     val changed = try {
       lookNow()
-    } catch (_: Exception) {
+    } catch (e: Exception) {
       // The app closed while it was read: the next event says what is there now.
+      DiagnosticLog.detail("sections") { "not read, ${e.javaClass.simpleName} at ${e.stackTrace.firstOrNull()}" }
       false
     }
-    val next = pace.onLooked(start, SystemClock.uptimeMillis(), changed)
+    val end = SystemClock.uptimeMillis()
+    if (end - start >= SLOW_MS) DiagnosticLog.detail("sections") { "${end - start} ms to look at the screen" }
+    val next = pace.onLooked(start, end, changed)
     if (next != null && watching) {
       schedule(next)
     } else {
@@ -137,7 +141,10 @@ class SectionWatcher(
     val windows = windows()
     val result = read(windows, rules, busy = SystemClock.uptimeMillis() - start >= ViewSearch.BUSY_MS)
     watching = result.watched
-    if (result.leave) onLeave()
+    if (result.leave) {
+      DiagnosticLog.detail("sections") { "one to leave is open" }
+      onLeave()
+    }
     val next = keep(windows, rules) + result.covers
     coversRules = rules
     val changed = show(next, round)
@@ -171,6 +178,7 @@ class SectionWatcher(
       if (cleared != round) return false
       overlay.apply(next, night)
     }
+    DiagnosticLog.log("sections") { "covers " + next.entries.joinToString { (window, c) -> "window $window ${c.areas.map { it.bounds.toShortString() }}" }.ifEmpty { "none" } }
     covers = next
     coversNight = night
     return true
@@ -185,6 +193,8 @@ class SectionWatcher(
     const val CONTENT = 1
     const val SCROLL = 2
     const val WINDOWS = 3
+    /** For the Diagnostic log. */
+    const val SLOW_MS = 200L
     /** Switching between two apps with covers. Each one keeps a picture as large as the screen in memory. */
     const val MAX_KEPT = 2
   }

@@ -16,6 +16,7 @@ import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.data.Blocking
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,11 +40,15 @@ class NotificationGuard : NotificationListenerService() {
   private var following: Job? = null
   private val zenObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
     override fun onChange(selfChange: Boolean) = safe {
-      if (ZenRules.available(this@NotificationGuard) && ZenRules.changedByOthers(this@NotificationGuard)) syncZenRules()
+      if (ZenRules.available(this@NotificationGuard) && ZenRules.changedByOthers(this@NotificationGuard)) {
+        DiagnosticLog.log("modes") { "changed by the user or by Android: ${ZenRules.states(this@NotificationGuard, app.repository.state.value)}" }
+        syncZenRules()
+      }
     }
   }
 
   override fun onListenerConnected() {
+    DiagnosticLog.log("modes") { "notification access connected" }
     disconnect()
     safe {
       playback = PlaybackGuard(this, component(this)) { pkg -> blockedBy(pkg, conditions(), ProfileOption.PAUSE_PLAYBACK) != null }
@@ -54,7 +59,10 @@ class NotificationGuard : NotificationListenerService() {
     following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { apply() } } }
   }
 
-  override fun onListenerDisconnected() = disconnect()
+  override fun onListenerDisconnected() {
+    DiagnosticLog.log("modes") { "notification access disconnected" }
+    disconnect()
+  }
 
   override fun onDestroy() {
     disconnect()
@@ -101,8 +109,12 @@ class NotificationGuard : NotificationListenerService() {
   }
 
   private fun hideIfBlocked(sbn: StatusBarNotification, c: Conditions) {
-    if (!sbn.isClearable && sbn.isOngoing) return // calls, navigation, media: leave them
+    if (!sbn.isClearable && sbn.isOngoing) { // calls, navigation, media: leave them
+      DiagnosticLog.detail("notif") { "stays, from ${sbn.packageName}: it is ongoing".takeIf { _ -> blockedBy(sbn.packageName, c, ProfileOption.HIDE_NOTIFICATIONS) != null } }
+      return
+    }
     val until = blockedBy(sbn.packageName, c, ProfileOption.HIDE_NOTIFICATIONS) ?: return
+    DiagnosticLog.log("notif") { "hidden, from ${sbn.packageName}" }
     snoozeNotification(sbn.key, (until - c.now).coerceIn(60_000L, 24 * 60 * 60_000L))
   }
 
@@ -118,7 +130,8 @@ class NotificationGuard : NotificationListenerService() {
 
   /** Do Not Disturb: one rule per profile (#52). Notification access grants managing them. */
   private fun syncZenRules() {
-    if (ZenRules.available(this)) ZenRules.sync(this, app.repository.state.value, conditions())
+    if (!ZenRules.available(this)) DiagnosticLog.log("modes") { "not allowed to change Modes" }
+    else ZenRules.sync(this, app.repository.state.value, conditions())
   }
 
   companion object {

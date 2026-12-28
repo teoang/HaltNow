@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 
 /**
@@ -29,7 +30,8 @@ class WaitingSilence(context: Context) {
     if (held) return
     held = true
     retakes = 0
-    audio.requestAudioFocus(request)
+    val result = audio.requestAudioFocus(request)
+    DiagnosticLog.detail("media") { "silence asked, result $result" }
   }
 
   fun stop() {
@@ -41,6 +43,7 @@ class WaitingSilence(context: Context) {
 
   /** The app underneath started a video. A call or an alarm only borrows the focus: it keeps it. */
   private fun onChange(change: Int) {
+    DiagnosticLog.detail("media") { "silence changed to $change" }
     if (held && change == AudioManager.AUDIOFOCUS_LOSS && retakes++ < MAX_RETAKES) handler.postDelayed(retake, RETAKE_MS)
   }
 

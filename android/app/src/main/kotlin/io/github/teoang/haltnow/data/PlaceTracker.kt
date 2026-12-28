@@ -35,6 +35,7 @@ import com.google.android.gms.location.LocationSettingsStatusCodes
 import com.google.android.gms.location.Priority
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.Fix
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceCheck
@@ -42,6 +43,8 @@ import io.github.teoang.haltnow.core.PlaceKnowledge
 import io.github.teoang.haltnow.core.PlaceStates
 import io.github.teoang.haltnow.core.PlaceStatus
 import io.github.teoang.haltnow.core.Reading
+import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.ProtectionService
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -167,6 +170,7 @@ class PlaceTracker(private val context: Context) {
       else -> Source.GOOGLE
     }
     if (wanted != running) {
+      DiagnosticLog.log("place") { "tracking ${wanted ?: "off"}, permission ${hasPermission()}, location on ${locationOn()}, places ${places.size}" }
       stop()
       running = wanted
       if (wanted == Source.SYSTEM) {
@@ -244,6 +248,7 @@ class PlaceTracker(private val context: Context) {
 
   internal fun onSettings(ok: Boolean) {
     if (ok == settingsOk) return
+    DiagnosticLog.log("place") { "location settings ${if (ok) "fine" else "not enough"} for geofences" }
     Log.d(TAG, "Location settings ${if (ok) "fine" else "not enough"} for geofences")
     settingsOk = ok
     // As with location off: turning it off while out and coming back must not leave apps open.
@@ -272,6 +277,7 @@ class PlaceTracker(private val context: Context) {
     lastRegister = now
     reports.clear()
     val client = LocationServices.getGeofencingClient(context)
+    @OptIn(UsersOwn::class)
     val fences = places.map { (id, p) ->
       Geofence.Builder()
         .setRequestId(id)
@@ -292,6 +298,7 @@ class PlaceTracker(private val context: Context) {
           .addOnSuccessListener {
             if (running != Source.GOOGLE) return@addOnSuccessListener
             Log.d(TAG, "Geofences registered: ${places.size}")
+            DiagnosticLog.log("place") { "geofences registered: ${places.size}" }
             stopSystemFallback()
             watched = places.keys
             lastRegister = 0L
@@ -299,6 +306,7 @@ class PlaceTracker(private val context: Context) {
           .addOnFailureListener {
             if (running != Source.GOOGLE) return@addOnFailureListener
             Log.w(TAG, "Geofences not available", it)
+            DiagnosticLog.log("place") { "geofences not available, code ${(it as? ApiException)?.statusCode ?: it.javaClass.simpleName}" }
             onGeofenceRegistrationFailed(allowFallback)
           }
       }
@@ -317,7 +325,8 @@ class PlaceTracker(private val context: Context) {
   /** A geofence report: the circles entered or left, and the location that caused it. */
   internal fun onTransition(ids: List<String>, entered: Boolean, location: Location? = null) {
     Log.d(TAG, "Geofence ${if (entered) "entered" else "left"}: ${ids.size}")
-    if (location?.isMock == true) return
+    DiagnosticLog.log("place") { "geofence ${if (entered) "entered" else "left"}: ${ids.map(::nameInLog)}" }
+    if (location?.isMock == true) return DiagnosticLog.warn { "geofence report with a made up location, not counted" }
     val reading = location?.let(::reading)
     val places = allPlaces()
     ids.forEach { id ->
@@ -338,7 +347,8 @@ class PlaceTracker(private val context: Context) {
   }
 
   /** Geofences failed: they are registered again, and meanwhile what was known is checked. */
-  internal fun onGeofenceError() {
+  internal fun onGeofenceError(code: Int = 0) {
+    DiagnosticLog.log("place") { "geofences stopped, code $code" }
     watched = emptySet()
     lastRegister = 0L
     reports.clear()
@@ -365,6 +375,9 @@ class PlaceTracker(private val context: Context) {
   /** Saves what is now known, and keeps checking while it's not proven or Google disagrees. */
   private fun learn(id: String, now: PlaceKnowledge, mayDoubt: Boolean = true) {
     val before = known.put(id, now)
+    if (now.inside != before?.inside || now.proven != before?.proven) {
+      DiagnosticLog.log("place") { "${nameInLog(id)}: ${nameInLog(before?.inside)} to ${nameInLog(now.inside)}${if (now.proven) "" else ", not sure"}" }
+    }
     if (now.proven) {
       unsure.remove(id)
       watchMotion()
@@ -386,6 +399,7 @@ class PlaceTracker(private val context: Context) {
 
   private fun forget() {
     if (known.isEmpty() && tracked.isEmpty()) return
+    DiagnosticLog.log("place") { "all forgotten" }
     known.clear()
     saved.edit().clear().apply()
     tracked = emptyMap()
@@ -402,6 +416,7 @@ class PlaceTracker(private val context: Context) {
     unsure.clear()
     if (lost.isEmpty()) return
     Log.d(TAG, "No longer sure to be outside: ${lost.size}")
+    DiagnosticLog.log("place") { "no longer sure to be outside: ${lost.map(::nameInLog)}" }
     saved.edit().apply { lost.forEach { known[it] = PlaceKnowledge(); remove(it) } }.apply()
     if (running == Source.GOOGLE) {
       doubts.addAll(lost)
@@ -443,6 +458,7 @@ class PlaceTracker(private val context: Context) {
   private fun startCheck() {
     if (running != Source.GOOGLE || !hasPermission() || !locationOn()) return
     checksStarted++
+    DiagnosticLog.log("place") { "check starts" }
     checkEndsAt = SystemClock.elapsedRealtime() + CHECK_MS
     setAlarm(checkEndsAt)
     val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, CHECK_INTERVAL_MS)
@@ -451,7 +467,10 @@ class PlaceTracker(private val context: Context) {
     runCatching {
       LocationServices.getFusedLocationProviderClient(context)
         .requestLocationUpdates(request, checkCallback, Looper.getMainLooper())
-    }.onFailure { Log.w(TAG, "Location check not started", it) }
+    }.onFailure {
+      Log.w(TAG, "Location check not started", it)
+      DiagnosticLog.error("location check", it)
+    }
   }
 
   private val checkCallback = object : LocationCallback() {
@@ -477,6 +496,7 @@ class PlaceTracker(private val context: Context) {
   }
 
   private fun finishCheck() {
+    if (isChecking) DiagnosticLog.log("place") { "check ends, still in doubt: ${doubts.map(::nameInLog)}" }
     endCheck()
     forgetUnsure()
     checksDone++
@@ -521,6 +541,7 @@ class PlaceTracker(private val context: Context) {
     if (!screenOn || !locationOn() || isChecking || now < nextAskAt || maybeNear().isEmpty()) return
     nextAskAt = now + ASK_MS
     asksMade++
+    DiagnosticLog.detail("place") { "asks for a network location, as it may be near a place" }
     // No GPS, almost no battery next to the screen.
     val request = CurrentLocationRequest.Builder()
       .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
@@ -540,6 +561,7 @@ class PlaceTracker(private val context: Context) {
    */
   internal fun onAsked(l: Location?) {
     if (running != Source.GOOGLE || isChecking) return
+    if (l == null) DiagnosticLog.log("place") { "no location came" }
     val reading = l?.let(::reading)
     // Without a location, only the places near enough to have been entered.
     val ids = if (reading == null) maybeNear() else tracked.keys
@@ -569,20 +591,50 @@ class PlaceTracker(private val context: Context) {
   }
 
   internal fun onMoved() {
+    DiagnosticLog.detail("place") { "the phone moved" }
     moved = true
   }
 
   /** Null when it's too old to tell where the phone is now, or made up by another app. */
   private fun reading(l: Location): Reading? {
-    if (l.isMock) return null
+    if (l.isMock) {
+      DiagnosticLog.warn { "a made up location, not counted" }
+      return null
+    }
     val time = l.elapsedRealtimeMillis
-    if (SystemClock.elapsedRealtime() - time > PlaceCheck.MAX_READING_AGE_MS) return null
+    val age = SystemClock.elapsedRealtime() - time
+    if (age > PlaceCheck.MAX_READING_AGE_MS) {
+      DiagnosticLog.log("place") { "location from ${l.provider} not counted, ${age / 1_000} s old" }
+      return null
+    }
     val accuracy = if (l.hasAccuracy() && l.accuracy > 0) l.accuracy.toDouble() else Double.POSITIVE_INFINITY
-    return Reading(l.latitude, l.longitude, accuracy, time).also { last = it }
+    // How good it is, never where.
+    DiagnosticLog.log("place") { "location from ${l.provider}, within $accuracy m" }
+    val before = last
+    return Reading(l.latitude, l.longitude, accuracy, time).also { r ->
+      last = r
+      DiagnosticLog.detail("place") { inLog(r, before) }
+    }
   }
 
   private fun fixOf(l: Location) =
     Fix(l.latitude, l.longitude, l.time.takeIf { it > 0 } ?: System.currentTimeMillis())
+
+  /** For the Diagnostic log: [r] against every place, and what is known about them. Any thread. */
+  internal fun inLog(r: Reading, before: Reading?): String? = (context.applicationContext as? HaltNowApp)?.repository?.state?.value?.let {
+    DiagnosticText.location(it, r, before, SystemClock.elapsedRealtime()) { id -> known[id]?.inside }
+  }
+
+  /** How it is following places now. Any thread. */
+  internal fun inLog(): String =
+    "${running ?: "off"}, settings fine for geofences $settingsOk, without geofences $systemFallback, motion sensor $hasMotionSensor, moved $moved, " +
+      known.entries.joinToString { (id, k) -> "${nameInLog(id)} ${nameInLog(k.inside)}${if (k.proven) "" else " not sure"}" }.ifEmpty { "nothing known" }
+
+  /** In the Diagnostic log a place is only a number. */
+  private fun nameInLog(id: String): String =
+    DiagnosticText.place(id)
+
+  private fun nameInLog(inside: Boolean?) = DiagnosticText.side(inside)
 
   /** What is blocked follows the new status now. */
   private fun changed() {
@@ -645,6 +697,7 @@ class PlaceTracker(private val context: Context) {
   private fun startSystemFallback() {
     if (systemFallback || running != Source.GOOGLE) return
     systemFallback = true
+    DiagnosticLog.log("place") { "without geofences: asks Android for locations" }
     startSystem()
   }
 
@@ -663,6 +716,7 @@ class PlaceTracker(private val context: Context) {
   @SuppressLint("MissingPermission")
   private fun startSystem(every: Long = INTERVAL_MS) {
     val starting = systemEvery == 0L
+    DiagnosticLog.detail("place") { "a location every ${every / 1_000} s" }
     if (starting) lastHeard = SystemClock.elapsedRealtime()
     systemEvery = every
     val lm = context.getSystemService(LocationManager::class.java)
@@ -710,7 +764,7 @@ class GeofenceReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val places = (context.applicationContext as HaltNowApp).places
     val event = GeofencingEvent.fromIntent(intent) ?: return
-    if (event.hasError()) return places.onGeofenceError()
+    if (event.hasError()) return places.onGeofenceError(event.errorCode)
     val ids = event.triggeringGeofences?.map { it.requestId } ?: return
     when (event.geofenceTransition) {
       Geofence.GEOFENCE_TRANSITION_ENTER -> places.onTransition(ids, entered = true, event.triggeringLocation)

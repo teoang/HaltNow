@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.ui.components.Format
 import kotlin.math.roundToInt
 
@@ -53,7 +54,10 @@ class ProtectionService : Service() {
   private fun enter(type: Int): Boolean = runCatching {
     startForeground(ID, notification(this, shown), type)
     foreground = true
-  }.onFailure { Log.w("HaltNow", "Protection service not started", it) }.isSuccess
+  }.onFailure {
+    Log.w("HaltNow", "Protection service not started", it)
+    DiagnosticLog.error("protection service, type $type", it)
+  }.isSuccess
 
   private fun stopNow() {
     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -97,7 +101,10 @@ class ProtectionService : Service() {
     fun start(context: Context) {
       stopWanted = false
       runCatching { context.startForegroundService(Intent(context, ProtectionService::class.java)) }
-        .onFailure { Log.w("HaltNow", "Protection service not started", it) }
+        .onFailure {
+          Log.w("HaltNow", "Protection service not started", it)
+          DiagnosticLog.error("start of the protection service", it)
+        }
     }
 
     /**

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -27,6 +28,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.LocalWindowType
 
@@ -82,8 +84,9 @@ class OverlayHost(private val service: AccessibilityService) {
     try {
       wm.addView(h, parked)
       host = h
-    } catch (_: Exception) {
+    } catch (e: Exception) {
       // The service is going away; the next show() will try again.
+      DiagnosticLog.error("block screen, window", e)
     }
   }
 
@@ -142,7 +145,8 @@ class OverlayHost(private val service: AccessibilityService) {
       compose = v
       owner = o
       o.resume()
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+      DiagnosticLog.error("block screen, content", e)
       o.destroy()
     }
   }
@@ -183,7 +187,9 @@ class OverlayHost(private val service: AccessibilityService) {
         ensureCompose(h)
         this.content = content
       }
-    } catch (_: Exception) {}
+    } catch (e: Exception) {
+      DiagnosticLog.error("block screen, show", e)
+    }
   }
 
   /**
@@ -192,7 +198,10 @@ class OverlayHost(private val service: AccessibilityService) {
    * cover has been drawn: the block never waits for it.
    */
   private fun turnWithPhone(h: FrameLayout) {
+    val asked = SystemClock.uptimeMillis()
     h.viewTreeObserver.registerFrameCommitCallback {
+      val drawn = SystemClock.uptimeMillis()
+      DiagnosticLog.log("banner") { "on the screen after ${drawn - asked} ms" }
       h.post {
         if (!isShown || opaque || h !== host) return@post
         try {
@@ -242,7 +251,9 @@ class OverlayHost(private val service: AccessibilityService) {
     try {
       h.setBackgroundColor(0)
       wm.updateViewLayout(h, parked)
-    } catch (_: Exception) {}
+    } catch (e: Exception) {
+      DiagnosticLog.error("block screen, hide", e)
+    }
   }
 
   /** Removes the window for good (service stopping). */

@@ -134,7 +134,7 @@ object PlaceCheck {
     return distance(place, last) - place.radiusMeters - last.accuracyMeters - closer < NEAR_METERS
   }
 
-  private fun distance(place: Place, r: Reading) =
+  internal fun distance(place: Place, r: Reading) =
     Geo.distanceMeters(place.latitude, place.longitude, r.latitude, r.longitude)
 
   private val INSIDE = PlaceKnowledge(inside = true, proven = true)

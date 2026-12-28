@@ -14,6 +14,7 @@ import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -143,10 +144,12 @@ class Updater(private val context: Context) {
         if (newest == null || current == null || newest.version <= current) UpdateState.UpToDate
         else UpdateState.Available(newest)
       } catch (e: Exception) {
+        DiagnosticLog.log("update") { "check failed, ${e.javaClass.simpleName}" }
         UpdateState.Failed(e.message ?: e.javaClass.simpleName)
       }
     }
     _state.value = result
+    DiagnosticLog.log("update") { if (result is UpdateState.Available) "found ${result.release.tag}" else null }
     if (result is UpdateState.Available) notifyOnce(result.release)
     return result
   }
@@ -187,6 +190,7 @@ class Updater(private val context: Context) {
       _state.value = UpdateState.Installing(release)
       withContext(Dispatchers.IO) { install(file) }
     } catch (e: Exception) {
+      DiagnosticLog.error("update to ${release.tag}", e)
       SelfUpdate.end(context)
       _state.value = UpdateState.Failed(e.message ?: e.javaClass.simpleName)
     } finally {

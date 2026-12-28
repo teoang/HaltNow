@@ -152,6 +152,11 @@ if (ciBuildNumber != null) {
   }
 }
 
+// Tests make profiles and places of their own.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().matching { "Test" in it.name }.configureEach {
+  compilerOptions.optIn.add("io.github.teoang.haltnow.core.UsersOwn")
+}
+
 androidComponents {
   onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(copyLicense, CopyLicense::outDir)

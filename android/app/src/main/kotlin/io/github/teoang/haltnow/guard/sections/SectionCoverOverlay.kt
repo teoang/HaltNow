@@ -22,6 +22,7 @@ import android.view.SurfaceControlViewHost
 import android.view.View
 import android.window.InputTransferToken
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 
 /** An opaque area that takes the touches. [profile] is who hides it, written on it if there is room. */
 data class CoverRect(val bounds: Rect, val profile: String? = null)
@@ -113,7 +114,7 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
   }
 
   private fun onThread(block: () -> Unit) {
-    handler.post { if (!closed) runCatching(block) }
+    handler.post { if (!closed) runCatching(block).onFailure { DiagnosticLog.error("cover", it) } }
   }
 
   /** The covers of one window: a view as large as it, that only takes touches where it covers. */
@@ -161,6 +162,12 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
 
   private class CoverView(context: Context) : View(context) {
     private val fill = Paint()
+    /** In Diagnostic mode: what was recognized, also where a cover looks like the app around it. */
+    private val border = Paint().apply {
+      style = Paint.Style.STROKE
+      strokeWidth = px(TypedValue.COMPLEX_UNIT_DIP, 3f)
+      color = DIAGNOSTIC_BORDER
+    }
     private val title = text(TITLE_SP)
     private val subtitle = text(SUBTITLE_SP)
     private val hiddenBy = context.getString(R.string.section_hidden)
@@ -199,6 +206,7 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
     override fun onDraw(canvas: Canvas) {
       for (c in covers) {
         canvas.drawRect(c.bounds, fill)
+        if (DiagnosticLog.isRecording) canvas.drawRect(c.bounds, border)
         c.profile?.let { drawLabel(canvas, c.bounds, it) }
       }
     }
@@ -226,6 +234,7 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
     const val RETURNING_MS = 600L
     const val DARK_COVER = 0xFF0F0F0F.toInt()
     const val LIGHT_COVER = Color.WHITE
+    const val DIAGNOSTIC_BORDER = 0xFFE53935.toInt()
     const val DARK_TEXT = 0xFF9E9E9E.toInt()
     const val LIGHT_TEXT = 0xFF6B6B6B.toInt()
     const val TITLE_SP = 14f

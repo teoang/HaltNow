@@ -127,8 +127,8 @@ fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit, close: Bo
         ) {
           item.icon?.invoke()
           Column(Modifier.weight(1f)) {
-            Text(item.title, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
+            NameText(item.title, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(
               item.subtitle,
               style = MaterialTheme.typography.bodySmall,
               color = if (item.selected) content else colors.onSurfaceVariant,

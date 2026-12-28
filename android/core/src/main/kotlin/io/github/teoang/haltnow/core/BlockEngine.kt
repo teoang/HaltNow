@@ -5,19 +5,20 @@ import io.github.teoang.haltnow.core.sections.SectionException
 
 /**
  * Why something is blocked. [kind], [profileId] and [limit] come from the first profile that
- * blocks it; [profileNames] lists every profile blocking it right now. [until] is when nothing
+ * blocks it; [profileNames] and [profileIds] list every profile blocking it right now. [until] is when nothing
  * blocks it any more, all profiles together: null when that has no planned end.
  */
 data class BlockReason(
   val kind: Kind,
   val profileId: String? = null,
-  val profileName: String? = null,
+  @property:UsersOwn val profileName: String? = null,
   val until: Long? = null,
   /** The limit that ran out, for limit kinds. */
   val limit: Limit? = null,
   /** For a site blocked by a link entry, that entry ("reddit.com/r/popular"), to name it (#62). */
-  val link: String? = null,
-  val profileNames: List<String> = listOfNotNull(profileName),
+  @property:UsersOwn val link: String? = null,
+  @property:UsersOwn val profileNames: List<String> = listOfNotNull(profileName),
+  val profileIds: List<String> = listOfNotNull(profileId),
   /** The [UnblockTarget] that would lift this block, or null when it can't be lifted on its own. */
   val target: String? = null,
   /** The [AppSection.id], for [Kind.APP_SECTION]. */
@@ -122,7 +123,11 @@ object BlockEngine {
         break
       }
     }
-    return first.copy(profileNames = now.mapNotNull { it.profileName }.distinct(), until = until)
+    return first.copy(
+      profileNames = now.mapNotNull { it.profileName }.distinct(),
+      profileIds = now.mapNotNull { it.profileId }.distinct(),
+      until = until,
+    )
   }
 
   private fun appReason(p: Profile, state: AppState, pkg: String, c: Conditions): BlockReason? {

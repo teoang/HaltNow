@@ -33,6 +33,7 @@ import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.BlockingNow
 import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Conditions
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.core.NewApps
@@ -43,9 +44,14 @@ import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
+import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.Wait
 import io.github.teoang.haltnow.core.WindowChange
 import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
+import io.github.teoang.haltnow.diagnostics.DiagnosticPanel
+import io.github.teoang.haltnow.diagnostics.PanelRow
+import io.github.teoang.haltnow.diagnostics.PhoneInfo
 import io.github.teoang.haltnow.guard.sections.Screen
 import io.github.teoang.haltnow.guard.sections.SectionRules
 import io.github.teoang.haltnow.guard.sections.SectionWatcher
@@ -57,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Blocking. Runs on the main thread of the accessibility service:
@@ -155,6 +162,9 @@ class Guard(private val service: GuardService) {
 
   private val receiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+      if (intent.action != Intent.ACTION_TIME_TICK) {
+        DiagnosticLog.log("phone") { listOfNotNull(intent.action?.substringAfterLast('.'), intent.data?.schemeSpecificPart).joinToString(" ") }
+      }
       safe {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
@@ -174,6 +184,7 @@ class Guard(private val service: GuardService) {
             app.places.sync(repo.state.value, repo.now(), screenOn = true)
             // Asleep, Android can deliver a time edge late.
             EdgeAlarm.onEdge(app)
+            app.diagnostics.onScreenOn()
             onScreenOn()
             countUsage()
             recheck()
@@ -231,7 +242,12 @@ class Guard(private val service: GuardService) {
     repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = it.start) else it }) }
     onScreenOn()
     // Also applies what is blocked right away.
-    following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { onBlockingChanged() } } }
+    following = app.scope.launch(Dispatchers.Main) {
+      app.blocking.now.collect {
+        safe { onBlockingChanged() }
+        app.diagnostics.onBlocking()
+      }
+    }
     handler.postDelayed(
       {
         safe {
@@ -276,7 +292,42 @@ class Guard(private val service: GuardService) {
     app.places.stop()
   }
 
-  fun onEvent(e: AccessibilityEvent) = safe {
+  fun onEvent(e: AccessibilityEvent) {
+    val start = SystemClock.uptimeMillis()
+    val at = System.currentTimeMillis()
+    handle(e)
+    val took = SystemClock.uptimeMillis() - start
+    // Only now: what is being written never comes before a block.
+    logEvent(e, at)
+    if (took >= SLOW_MS) DiagnosticLog.log("slow") { "$took ms for ${AccessibilityEvent.eventTypeToString(e.eventType)} of ${e.packageName ?: "Android"}" }
+    if (took >= VERY_SLOW_MS) DiagnosticLog.warn { "HaltNow was busy for $took ms with ${AccessibilityEvent.eventTypeToString(e.eventType)} of ${e.packageName ?: "Android"}" }
+  }
+
+  /** Events that come by the dozen are written a few times a second, with how many there were. */
+  private val busyEvents = HashMap<String, Int>()
+  private var busyWritten = 0L
+
+  private fun logEvent(e: AccessibilityEvent, at: Long) {
+    if (!DiagnosticLog.isRecording) return
+    val type = AccessibilityEvent.eventTypeToString(e.eventType).removePrefix("TYPE_")
+    when (e.eventType) {
+      AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> DiagnosticLog.detail("event", at) { "$type ${e.packageName} ${e.className} window ${e.windowId} changes ${e.contentChangeTypes}" }
+      AccessibilityEvent.TYPE_WINDOWS_CHANGED -> DiagnosticLog.detail("event", at) { "$type window ${e.windowId} changes ${e.windowChanges}" }
+      else -> {
+        busyEvents.merge("$type ${e.packageName}", 1, Int::plus)
+        app.diagnostics.onContentChanged()
+        val now = SystemClock.uptimeMillis()
+        if (now - busyWritten < BUSY_EVENTS_MS) return
+        busyWritten = now
+        DiagnosticLog.detail("event") { busyEvents.entries.joinToString { "${it.key} x${it.value}" } }
+        busyEvents.clear()
+        return
+      }
+    }
+    app.diagnostics.onWindowsChanged()
+  }
+
+  private fun handle(e: AccessibilityEvent) = safe {
     if (anti.onEvent(e)) return@safe
     when (e.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
@@ -368,11 +419,14 @@ class Guard(private val service: GuardService) {
       handler.postDelayed(retryEvaluate, 16)
     } else if (!unreadWindows) {
       evaluateRetries = 0
+    } else {
+      DiagnosticLog.detail("app") { "a window can't be read yet, after ${evaluateRetries + 1} looks" }
     }
     val top = topWindow(visible)
     onScreen(visible, top)
     checkWaiting(visible, top)
     if (top != null) {
+      if (top.pkg in alwaysAllowed && !overlay.isShown) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(top.pkg)}: never blocked" }
       checkApp(top.pkg, top.root, isFocused = true)
     }
     // A blocked app, unsupported browser, or blocked site/section stays blocked while any of its
@@ -395,11 +449,18 @@ class Guard(private val service: GuardService) {
       for (pkg in packages - windowed) windowChanges += WindowChange(now, pkg, shown = true)
       windowed = packages
     }
+    if (!unreadWindows) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
+    if (packages != visiblePackages) DiagnosticLog.log("app") { "on screen: ${visible.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (unreadWindows) " and some not known yet" else ""}" }
     followPassed(packages)
     val switched = top != null && top.pkg != foreground
     if (!switched && packages == visiblePackages) return
     visiblePackages = packages
     if (switched) {
+      DiagnosticLog.log("app") { "in front: ${top.pkg}" }
+      if (DiagnosticLog.isOn && versionsLogged.add(top.pkg)) {
+        app.scope.launch(Dispatchers.IO) { DiagnosticLog.log("app") { "about ${PhoneInfo.about(app, top.pkg)}" } }
+      }
+      DiagnosticLog.panel(PanelRow.APP) { "${installed.label(top.pkg)}, ${top.pkg}" + if (top.pip) " (picture in picture)" else "" }
       foreground = top.pkg
       foregroundSince = repo.now()
       siteBacks = 0
@@ -414,14 +475,32 @@ class Guard(private val service: GuardService) {
     val c = conditions()
     val reason = BlockEngine.decideApp(state, pkg, c, alwaysAllowed)
       ?: BlockEngine.decideBrowser(state, pkg, browsers, c)
+    val at = System.currentTimeMillis()
     if (reason != null) {
       closeSmallWindow(pkg)
       blockedApp = pkg
-      block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
+      block(pkg, Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
+      logDecision(state, pkg, reason, c, at)
       return
     }
+    logDecision(state, pkg, null, c, at)
     if (askFirst(pkg, state, c, isFocused)) return
     if (watchesContent(pkg)) checkSite(pkg, root, isFocused)
+  }
+
+  /** The last decision written for each app: the light log has only the ones that change. */
+  private val decided = HashMap<String, String>()
+
+  /** Apps whose version is in the log already. */
+  private val versionsLogged = HashSet<String>()
+
+  private fun logDecision(state: AppState, pkg: String, reason: BlockReason?, c: Conditions, at: Long) {
+    if (!DiagnosticLog.isOn) return
+    val text = if (reason == null) DiagnosticText.allowed(state, pkg, c) else "BLOCKED, ${DiagnosticText.reason(state, reason)}"
+    // The time used goes on by itself: not another decision.
+    val kind = text.replace(USED, "")
+    if (decided.put(pkg, kind) != kind) DiagnosticLog.log("decide", at) { "$pkg: $text" } else DiagnosticLog.detail("decide", at) { "$pkg: $text (again)" }
+    if (pkg == foreground || reason != null) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(pkg)}: $text" }
   }
 
   // ---- Before opening ----
@@ -453,6 +532,7 @@ class Guard(private val service: GuardService) {
   private fun startWaiting(pkg: String, opening: Opening, split: Boolean) {
     if (waiting != null) recordWait(opened = false)
     val w = Waiting(pkg, split)
+    DiagnosticLog.log("wait") { "covers $pkg before opening, split screen $split" }
     waiting = w
     banner = null
     bannerReopen = null
@@ -483,6 +563,7 @@ class Guard(private val service: GuardService) {
 
   private fun open(w: Waiting, minutes: Int?) {
     if (waiting !== w) return
+    DiagnosticLog.log("wait") { "opened ${w.pkg}, for ${minutes ?: "no"} minutes" }
     passed += w.pkg
     passedLeftAt -= w.pkg
     endWaiting(opened = true)
@@ -496,6 +577,7 @@ class Guard(private val service: GuardService) {
   private fun refuse(w: Waiting) {
     if (waiting !== w) return
     w.refused = true
+    DiagnosticLog.log("wait") { "given up ${w.pkg}" }
     recordWait(opened = false)
     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     handler.postDelayed(
@@ -515,6 +597,7 @@ class Guard(private val service: GuardService) {
   }
 
   private fun endWaiting(opened: Boolean) {
+    DiagnosticLog.log("wait") { "cover off ${waiting?.pkg}, opened $opened" }
     recordWait(opened)
     waiting = null
     overlay.hide()
@@ -606,12 +689,16 @@ class Guard(private val service: GuardService) {
     val window = root ?: rootOf(pkg) ?: return
     val bar = readBar(pkg, window)
     val page = bar?.let { siteBanner(it.address, it.node.isFocused) }
+    logSite(pkg, bar, page)
     if (page != null) {
       val address = bar.address?.toString()
       // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
       // left the tab in place, and reopening the browser blocked it again (#58).
-      block(page, GlobalAction.NONE) { openUrl(pkg, address) }
-      if (!replaceWithNeutralPage(pkg, bar.node)) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      block(pkg, page, GlobalAction.NONE) { openUrl(pkg, address) }
+      if (!replaceWithNeutralPage(pkg, bar.node)) {
+        DiagnosticLog.log("site") { "$pkg: another page can't be opened, ask HOME" }
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      }
       handler.postDelayed(siteCheck, 700)
       return
     }
@@ -625,18 +712,37 @@ class Guard(private val service: GuardService) {
       return
     }
     siteBacks++
-    block(preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME) { openUrl(pkg, previewAddress) }
+    block(pkg, preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME) { openUrl(pkg, previewAddress) }
     handler.postDelayed(siteCheck, 700)
   }
 
+  private var siteLogged = ""
+
+  /** Whether the address could be read, never which one it is. */
+  private fun logSite(pkg: String, bar: AddressBar?, page: Banner.Blocked?) {
+    if (!DiagnosticLog.isOn) return
+    val text = "$pkg: " + when {
+      bar == null -> "address bar not found"
+      page != null -> "website BLOCKED, ${DiagnosticText.reason(repo.state.value, page.reason)}"
+      bar.address.isNullOrEmpty() -> "address bar without an address"
+      bar.node.isFocused -> "address being typed"
+      Browsers.hostFromBar(bar.address, false) == null -> "address bar not understood"
+      else -> "website allowed"
+    }
+    if (text != siteLogged) DiagnosticLog.log("site") { text }
+    siteLogged = text
+    DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(pkg)}: ${text.substringAfter(": ")}" }
+  }
+
   /** What to show if the website at [address] is blocked now, or null if it isn't. */
+  @OptIn(UsersOwn::class)
   private fun siteBanner(address: CharSequence?, focused: Boolean): Banner.Blocked? {
     val host = Browsers.hostFromBar(address, focused) ?: return null
     val state = repo.state.value
     val c = conditions()
     val reason = SectionCatalog.atAddress(address)?.let { BlockEngine.decideSection(state, c, it) } ?: BlockEngine.decideSite(state, address.toString(), c) ?: return null
-    val what = reason.section?.let { SectionTexts.label(service, it) } ?: reason.link ?: host.removePrefix("www.")
-    return Banner.Blocked(what, reason)
+    val section = reason.section?.let { SectionTexts.label(service, it) }
+    return Banner.Blocked(section ?: reason.link ?: host.removePrefix("www."), reason, isSite = section == null)
   }
 
   private class AddressBar(val node: AccessibilityNodeInfo, val address: CharSequence?)
@@ -690,6 +796,7 @@ class Guard(private val service: GuardService) {
     siteBacks++
     val action = if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
     block(
+      pkg,
       Banner.Blocked(SectionTexts.label(service, reason.section.orEmpty()), reason),
       action,
       reopen = if (action == GlobalAction.HOME) ({ openPackage(pkg) }) else null,
@@ -703,7 +810,7 @@ class Guard(private val service: GuardService) {
 
   // ---- Windows ----
 
-  private class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean, val root: AccessibilityNodeInfo)
+  private class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean, val pip: Boolean, val root: AccessibilityNodeInfo)
 
   private var unreadWindows = false
   private var evaluateRetries = 0
@@ -720,7 +827,7 @@ class Guard(private val service: GuardService) {
         unreadWindows = true
         return@mapNotNull null
       }
-      AppWindow(pkg, w.isFocused, w.isActive, root)
+      AppWindow(pkg, w.isFocused, w.isActive, w.isInPictureInPictureMode, root)
     }
   }
 
@@ -728,7 +835,9 @@ class Guard(private val service: GuardService) {
   private fun closeSmallWindow(pkg: String) {
     for (w in service.windows) {
       if (!w.isInPictureInPictureMode) continue
-      w.root?.takeIf { it.packageName?.toString() == pkg }?.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+      val root = w.root?.takeIf { it.packageName?.toString() == pkg } ?: continue
+      val done = root.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+      DiagnosticLog.log("block") { "picture in picture of $pkg closed: $done" }
     }
   }
 
@@ -747,7 +856,9 @@ class Guard(private val service: GuardService) {
     // second window late, and would put the banner back on top. If it really returns, [evaluate]
     // sees its window.
     val w = service.windows.firstOrNull { it.id == e.windowId } ?: return !keyguard.isKeyguardLocked && !isLate(pkg)
-    return w.type == AccessibilityWindowInfo.TYPE_APPLICATION
+    val isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION
+    if (!isApp) DiagnosticLog.detail("app") { "event of $pkg not counted: its window is of type ${w.type}" }
+    return isApp
   }
 
   /** The app behind the last banner, and when that was closed. */
@@ -761,7 +872,9 @@ class Guard(private val service: GuardService) {
     val closedFor = now - bannerClosedAt
     // Opened again, it takes the place of what was in front before its window is listed.
     val otherInFront = visiblePackages.isNotEmpty() && pkg !in visiblePackages
-    return closedFor <= JUST_CLOSED_MS || closedFor <= LATE_EVENTS_MS && otherInFront
+    val late = closedFor <= JUST_CLOSED_MS || closedFor <= LATE_EVENTS_MS && otherInFront
+    if (late) DiagnosticLog.log("app") { "late event of $pkg, already sent away" }
+    return late
   }
 
   private fun rootOf(pkg: String): AccessibilityNodeInfo? =
@@ -796,8 +909,14 @@ class Guard(private val service: GuardService) {
     }
     // The focused bar can be a new node: look it up again.
     val edit = readBar(pkg)?.node?.takeIf { it.isFocused } ?: bar
-    if (!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
-    if (!edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) return false
+    if (!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+      DiagnosticLog.log("site") { "$pkg: the address bar can't be written in" }
+      return false
+    }
+    if (!edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+      DiagnosticLog.log("site") { "$pkg: the address bar can't be confirmed" }
+      return false
+    }
     lastNeutralPage = now
     return true
   }
@@ -811,9 +930,10 @@ class Guard(private val service: GuardService) {
     )
   }.isSuccess
 
-  private fun block(b: Banner, action: GlobalAction, reopen: (() -> Unit)? = null) {
+  private fun block(pkg: String, b: Banner, action: GlobalAction, reopen: (() -> Unit)? = null) {
     // A pinned app can't be left with Home or Back: cover it for good and unpin it.
     if (isPinned()) {
+      DiagnosticLog.log("block") { "the app is pinned" }
       showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b, reopen)
       unpin()
       recordBlockedAsync(b)
@@ -823,24 +943,73 @@ class Guard(private val service: GuardService) {
     val now = SystemClock.elapsedRealtime()
     if (now - lastGlobalAction >= 400) {
       lastGlobalAction = now
+      DiagnosticLog.log("block") { "ask $action" }
+      leftLogged = false
+      DiagnosticLog.panel(PanelRow.DID) { if (action == GlobalAction.NONE) "open another page" else action.name.lowercase() }
+      if (action == GlobalAction.HOME && DiagnosticLog.isOn) logAfterHome(pkg)
       val leave = if (action == GlobalAction.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) GlobalAction.BACK else action
-      when (leave) {
+      val done = when (leave) {
         GlobalAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        GlobalAction.NONE -> {}
+        GlobalAction.NONE -> true
       }
+      if (!done) DiagnosticLog.warn { "Android refused $leave" }
       countUsage()
+    } else {
+      // Every event asks again: the light log has only the first.
+      val text = "$action not asked, ${now - lastGlobalAction} ms after the last one"
+      if (leftLogged) DiagnosticLog.detail("block") { text } else DiagnosticLog.log("block") { text }
+      leftLogged = true
     }
     recordBlockedAsync(b)
   }
 
+  private var leftLogged = false
+
+  private class HomeAsked(val pkg: String, val at: Long)
+
+  /** For the Diagnostic log: the last Home, until its app is gone. */
+  private var homeAsked: HomeAsked? = null
+  private var afterHome: Job? = null
+
+  /** Whether Home worked, behind the banner. Not on this thread: an app that is starting answers late. */
+  private fun logAfterHome(pkg: String) {
+    afterHome?.cancel()
+    val asked = HomeAsked(pkg, SystemClock.uptimeMillis())
+    homeAsked = asked
+    afterHome = app.scope.launch(Dispatchers.Main) {
+      delay(AFTER_HOME_MS)
+      val apps = withContext(Dispatchers.IO) {
+        service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }
+          .mapNotNull { it.root?.packageName?.toString() }
+      }
+      if (homeAsked !== asked) return@launch
+      if (pkg !in apps) return@launch logHomeWorked(asked)
+      homeAsked = null
+      val took = SystemClock.uptimeMillis() - asked.at
+      DiagnosticLog.warn { "Home did not work: $took ms later $pkg is still on the screen" }
+      DiagnosticLog.panel(PanelRow.DID) { "home ${DiagnosticPanel.ALERT} did not work" }
+    }
+  }
+
+  private fun logHomeWorked(asked: HomeAsked) {
+    homeAsked = null
+    val took = SystemClock.uptimeMillis() - asked.at
+    DiagnosticLog.log("block") { "$took ms after Home, ${asked.pkg} is gone" }
+    DiagnosticLog.panel(PanelRow.DID) { "home, worked in $took ms" }
+  }
+
+  @OptIn(UsersOwn::class)
   private fun recordBlockedAsync(b: Banner) {
     if (b !is Banner.Blocked) return
-    app.scope.launch(Dispatchers.IO) { safe { app.stats.recordBlocked(b.what, b.reason.kind) } }
+    app.scope.launch(Dispatchers.IO) { safe { app.stats.recordBlocked(b.reason.target ?: b.what, b.reason.kind) } }
   }
 
   fun showBanner(b: Banner, reopen: (() -> Unit)? = null) {
     if (banner == b && overlay.isShown) return
+    DiagnosticLog.log("banner") {
+      (if (overlay.isShown) "changes to " else "shown, ") + if (b is Banner.Blocked) DiagnosticText.reason(repo.state.value, b.reason) else "protected screen"
+    }
     if (waiting != null) recordWait(opened = false)
     waiting = null
     val fresh = !overlay.isShown
@@ -855,6 +1024,7 @@ class Guard(private val service: GuardService) {
         cooldownLeftMs = state.emergencyCooldownLeft(now),
         onActivate = {
           safe {
+            DiagnosticLog.log("banner") { "Emergency mode tapped" }
             val changes = listOf(ActivateEmergencyMode(repo.now()))
             val queued = repo.submit(changes)
             // Felt like the other changes that matter, before the cover goes away.
@@ -884,8 +1054,8 @@ class Guard(private val service: GuardService) {
       }
       BannerScreen(
         b,
-        onClose = { safe { closeBanner() } },
-        onOpenProfile = { id -> safe { closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason) } },
+        onClose = { safe { DiagnosticLog.log("banner") { "OK tapped" }; closeBanner() } },
+        onOpenProfile = { id -> safe { DiagnosticLog.log("banner") { "profile tapped" }; closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason) } },
         onOpenApp = { safe { closeBanner(); openApp() } },
         emergency = emergency,
         unblock = target?.let { t ->
@@ -902,6 +1072,7 @@ class Guard(private val service: GuardService) {
             },
             onUnblocked = {
               safe {
+                DiagnosticLog.log("banner") { "unblocked" }
                 val action = bannerReopen
                 closeBanner()
                 action?.invoke()
@@ -937,7 +1108,10 @@ class Guard(private val service: GuardService) {
 
   fun closeBanner() {
     // A protected screen's banner stays until the screen is verified closed.
-    if (banner == Banner.Protected && anti.isOpen) return
+    if (banner == Banner.Protected && anti.isOpen) {
+      DiagnosticLog.log("banner") { "stays: the protected screen isn't closed yet" }
+      return
+    }
     // A pinned blocked app is still right behind the banner.
     if ((banner as? Banner.Blocked)?.pinned == true && isPinned()) return
     banner = null
@@ -946,6 +1120,7 @@ class Guard(private val service: GuardService) {
     overlay.hide()
     showCountdown()
     // If something blocked is still in front (Home didn't work), block it again.
+    DiagnosticLog.log("banner") { "closed" }
     handler.postDelayed({ safe { anti.recheck(); evaluate() } }, 150)
   }
 
@@ -966,7 +1141,7 @@ class Guard(private val service: GuardService) {
       handler.postDelayed(pinWatch, PIN_WATCH_MS)
       return
     }
-    block(b.copy(pinned = false), GlobalAction.HOME, bannerReopen)
+    block(blockedApp.orEmpty(), b.copy(pinned = false), GlobalAction.HOME, bannerReopen)
   }
 
   private fun isPinned() =
@@ -1024,8 +1199,8 @@ class Guard(private val service: GuardService) {
   }
 
   private fun openPackage(pkg: String) {
-    val intent = service.packageManager.getLaunchIntentForPackage(pkg) ?: return
-    runCatching { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val intent = service.packageManager.getLaunchIntentForPackage(pkg) ?: return DiagnosticLog.log("app") { "$pkg can't be opened again" }
+    runCatching { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { DiagnosticLog.error("open again", it) }
   }
 
   private fun openUrl(browserPkg: String, address: CharSequence?) {
@@ -1091,6 +1266,12 @@ class Guard(private val service: GuardService) {
       val counted = it.copy(byProfile = byProfile, active = log, waits = waits)
       counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
     }
+    DiagnosticLog.detail("usage") {
+      val inUse = visiblePackages + listOfNotNull(foreground)
+      byProfile.entries.joinToString { (id, u) ->
+        "${DiagnosticText.profile(state, id)}: ${u.totalMs / 1000} s in all, " + inUse.joinToString { "$it ${(u.msByApp[it] ?: 0) / 1000} s ${u.opensByApp[it] ?: 0} opens" }
+      }.takeIf { it.isNotEmpty() && it != usageLogged }?.also { usageLogged = it }
+    }
     repo.usage.value.sessions.values.mapNotNull { it.blockedUntil }.minOrNull()
       ?.let { handler.postDelayed(breakEnd, (it - c.now).coerceAtLeast(0) + 1) }
     val now = SystemClock.elapsedRealtime()
@@ -1111,6 +1292,8 @@ class Guard(private val service: GuardService) {
     val checkIn = next?.let { if (pillLeft != null) it else it - MINUTE_MS }
     checkIn?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
   }
+
+  private var usageLogged = ""
 
   fun label(pkg: String) = installed.label(pkg)
 
@@ -1153,12 +1336,19 @@ class Guard(private val service: GuardService) {
     /** Far more than a browser's own controls. */
     private const val MAX_TAG_NODES = 500
     private const val NEW_TAB_MS = 10_000L
+    /** For the Diagnostic log. */
+    private const val SLOW_MS = 100L
+    private const val VERY_SLOW_MS = 500L
+    private const val BUSY_EVENTS_MS = 250L
+    private const val AFTER_HOME_MS = 700L
+    private val USED = Regex("""used \d+ min and \d+ opens, \d+ min in all""")
 
     inline fun safe(block: () -> Unit) {
       try {
         block()
       } catch (t: Throwable) {
         android.util.Log.w("HaltNow", "guard", t)
+        DiagnosticLog.error("guard", t)
       }
     }
   }

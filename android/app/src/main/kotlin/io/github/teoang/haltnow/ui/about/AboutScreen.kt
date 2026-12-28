@@ -86,7 +86,6 @@ fun AboutScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
       }
       Group {
         SettingRow(stringResource(R.string.about_source), icon = AppIcons.Code, onClick = { open(repo) })
-        SettingRow(stringResource(R.string.about_report), icon = AppIcons.BugReport, onClick = { open("$repo/issues/new") })
         SettingRow(stringResource(R.string.about_whats_new), icon = AppIcons.NewReleases, onClick = { sheet = Sheet.NOTES })
       }
       Spacer(Modifier.height(12.dp))

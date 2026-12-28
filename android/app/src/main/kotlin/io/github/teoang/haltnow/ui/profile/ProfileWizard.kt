@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +59,11 @@ import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
+import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.get
+import io.github.teoang.haltnow.core.isNamed
+import io.github.teoang.haltnow.core.siteCount
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.MainViewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -128,7 +133,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
       WizardStep.APPS -> profile.appRules.isEmpty() && profile.categoryRules.isEmpty() &&
         profile.otherApps == AppAccess.ALLOWED && profile.screenTimeMinutes == null &&
         !profile.options.blockNewApps
-      WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
+      WizardStep.SITES -> profile.siteCount == 0 && profile.siteMode == BlockMode.ONLY_THESE
       WizardStep.APP_SECTIONS -> profile.sections.isEmpty()
       WizardStep.PLACES -> profile.places.isEmpty()
       else -> false
@@ -138,9 +143,10 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
     } else if (step == WizardStep.OPTIONS) {
       BigButton(
         stringResource(R.string.create_profile),
-        enabled = profile.name.isNotBlank(),
+        enabled = profile.isNamed,
         modifier = modifier,
         onClick = {
+          @OptIn(UsersOwn::class)
           vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim()), state.savedPlaces()))
           onDone(profile.id)
         },
@@ -150,26 +156,27 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         stringResource(R.string.next),
         { index++ },
         modifier,
-        enabled = step != WizardStep.NAME || profile.name.isNotBlank(),
+        enabled = step != WizardStep.NAME || profile.isNamed,
       )
     }
   }
 
+  LaunchedEffect(profile) { Shown.update(profile) }
   Row(Modifier.fillMaxSize()) {
     if (pane) {
       val items = WizardStep.entries.mapIndexed { i, s ->
         val section = s.section
         PaneItem(
           key = s.name,
-          title = if (section == null) profile.name.ifBlank { stringResource(R.string.field_name) } else stringResource(s.title),
+          title = if (section == null) stringResource(R.string.field_name).takeUnless { profile.isNamed } ?: Shown.name(profile) else stringResource(s.title),
           subtitle = if (section == null) stringResource(s.title) else sectionSummary(context, section, profile, vm::label),
           selected = i == index,
           icon = {
-            if (section == null) ProfileIconImage(profile.emoji, 30.dp, filled = true, tint = MaterialTheme.colorScheme.primary)
+            if (section == null) ProfileIconImage(Shown.emoji(profile), 30.dp, filled = true, tint = MaterialTheme.colorScheme.primary)
             else LeadIcon(section.icon, tone = section.tone())
           },
           // As with Next: the name comes first.
-          enabled = section == null || profile.name.isNotBlank(),
+          enabled = section == null || profile.isNamed,
           onClick = { index = i },
         )
       }
@@ -257,7 +264,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             WizardStep.NAME -> if (low) {
               Row(scrolling().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(0.9f)) { NameEditor(profile, { profile = it }) }
-                Column(Modifier.weight(1.1f)) { ProfileIconPicker(profile.emoji, { profile = profile.copy(emoji = it) }) }
+                Column(Modifier.weight(1.1f)) { ProfileIconPicker(Shown.emoji(profile), { profile = profile.copy(emoji = it) }) }
               }
             } else {
               Column(scrolling().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,7 +276,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                   modifier = Modifier.padding(horizontal = 6.dp),
                 )
                 NameEditor(profile, { profile = it })
-                ProfileIconPicker(profile.emoji, { profile = profile.copy(emoji = it) })
+                ProfileIconPicker(Shown.emoji(profile), { profile = profile.copy(emoji = it) })
               }
             }
             WizardStep.APPS -> Box(belowBar) { AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed) }

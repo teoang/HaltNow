@@ -18,10 +18,13 @@ import io.github.teoang.haltnow.core.TamperDetector
 import io.github.teoang.haltnow.core.TamperHit
 import io.github.teoang.haltnow.core.TamperVocab
 import io.github.teoang.haltnow.core.WindowSnap
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 import io.github.teoang.haltnow.update.SelfUpdate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * "Strict mode" (local-only/ANTI-TAMPERING.md).
@@ -52,6 +55,10 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
    * throw the user out mid-flow: the exception holds until that page leaves the screen.
    */
   private val grace = HashSet<CriticalPoint>()
+
+  /** For the Diagnostic log: the last ones written. */
+  private var freeBefore = emptySet<CriticalPoint>()
+  private var wordsBefore = ""
 
   val isOpen get() = threat != null
 
@@ -155,7 +162,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
         }
         queueScan(350)
       }
-      open != null -> {
+      open == null -> logWords(windows)
+      else -> {
         // The page is gone from the screen. Back destroyed it, unless the user left it in
         // Recents meanwhile: resetting the Settings tasks destroys hidden pages too.
         if (TamperDetector.isSettingsHosted(open) && resets == 0) {
@@ -165,6 +173,18 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
         }
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         close()
+      }
+    }
+  }
+
+  /** Which of the words it looks for are on the page, never the page's own: a phone's maker can write them another way. */
+  private fun logWords(windows: List<WindowSnap>) {
+    if (!DiagnosticLog.isRecording) return
+    val vocab = vocab
+    app.scope.launch(Dispatchers.Default) {
+      DiagnosticLog.detail("strict") {
+        val found = windows.filter { it.pkg != TamperDetector.SYSTEM_UI }.joinToString("; ") { "${it.pkg}: ${vocab.found(it.texts)}" }
+        found.takeIf { it.isNotEmpty() && it != wordsBefore }?.also { wordsBefore = it }?.let { "nothing to protect, words found in $it" }
       }
     }
   }
@@ -182,6 +202,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       val x = cardX(r, a.target) ?: continue
       lastAction = now
       dismissTries++
+      DiagnosticLog.log("strict") { "close only the card, ${hit.point.name}" }
       return x.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
     return false
@@ -220,6 +241,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       }?.let(::clickable) ?: continue
       lastAction = now
       resets = 0
+      DiagnosticLog.log("strict") { "tap Cancel, ${hit.point.name}" }
       btn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
       return
     }
@@ -231,6 +253,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     if (now - lastAction < 300) return
     lastAction = now
     resets = 0
+    DiagnosticLog.log("strict") { "go back, ${threat?.point?.name}" }
     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
   }
 
@@ -241,6 +264,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
    */
   private fun resetSettings() {
     resets++
+    DiagnosticLog.log("strict") { "restart Settings" }
     for (action in listOf(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)) {
       try {
         service.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -249,6 +273,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   }
 
   private fun close() {
+    DiagnosticLog.log("strict") { "closed ${threat?.point?.name}" }
     threat = null
     resets = 0
     disk.execute { store.edit().clear().commit() }
@@ -257,6 +282,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   /** Written at once, but off the main thread: the cover never waits for the disk. */
   private fun persist(hit: TamperHit) {
+    DiagnosticLog.log("strict") { "protected screen ${hit.point.name} in ${hit.pkg}" }
     disk.execute { store.edit().putString(KEY_POINT, hit.point.name).putString(KEY_PKG, hit.pkg).commit() }
   }
 
@@ -274,6 +300,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     )
     // Granting it on the page itself must not throw the user out mid-flow.
     grace += free.intersect(Permissions.GRANT_PAGES)
+    if (free != freeBefore) DiagnosticLog.log("strict") { "pages left open, as something is missing: ${free.map { it.name }}" }
+    freeBefore = free
     return if (SelfUpdate.active(service)) free + CriticalPoint.CP18_PACKAGE_INSTALLER else free
   }
 

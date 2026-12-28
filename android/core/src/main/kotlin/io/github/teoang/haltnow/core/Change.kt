@@ -161,7 +161,7 @@ data class DeleteProfile(override val profileId: String) : Change {
 
 @Serializable
 @SerialName("rename")
-data class RenameProfile(override val profileId: String, val name: String) : Change {
+data class RenameProfile(override val profileId: String, @property:UsersOwn val name: String) : Change {
   override val field get() = FieldKeys.name(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
@@ -618,7 +618,7 @@ object AppRules {
  */
 @Serializable
 @SerialName("site_mode")
-data class SetSiteMode(override val profileId: String, val mode: BlockMode, val sites: Set<String>? = null) : Change {
+data class SetSiteMode(override val profileId: String, val mode: BlockMode, @property:UsersOwn val sites: Set<String>? = null) : Change {
   override val field get() = FieldKeys.siteMode(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -653,7 +653,7 @@ private inline fun AppState.updatePending(f: (Change) -> Change): AppState =
 /** Adds a website to the list or removes it: the list that waits, while its mode does ([SetSiteMode]). */
 @Serializable
 @SerialName("site")
-data class SetSite(override val profileId: String, val domain: String, val listed: Boolean) : Change {
+data class SetSite(override val profileId: String, @property:UsersOwn val domain: String, val listed: Boolean) : Change {
   override val field get() = FieldKeys.site(profileId, domain)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -741,7 +741,7 @@ data class SetWindows(override val profileId: String, val windows: List<TimeWind
 /** The profile's emoji. Never weakens protection: immediate. */
 @Serializable
 @SerialName("emoji")
-data class SetEmoji(override val profileId: String, val emoji: String?) : Change {
+data class SetEmoji(override val profileId: String, @property:UsersOwn val emoji: String?) : Change {
   override val field get() = FieldKeys.emoji(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(emoji = emoji) }
@@ -873,7 +873,7 @@ internal fun AppState.withSplitLists(): AppState {
  */
 @Serializable
 @SerialName("rename_place")
-data class RenamePlace(val placeIdentity: String, val label: String) : Change {
+data class RenamePlace(val placeIdentity: String, @property:UsersOwn val label: String) : Change {
   override val field get() = FieldKeys.renamePlace(placeIdentity)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {

@@ -92,9 +92,9 @@ enum class PlaceMode {
  */
 @Serializable
 data class Place(
-  val label: String,
-  val latitude: Double,
-  val longitude: Double,
+  @property:UsersOwn val label: String,
+  @property:UsersOwn val latitude: Double,
+  @property:UsersOwn val longitude: Double,
   val radiusMeters: Int,
   val id: String = "",
 ) {
@@ -183,7 +183,7 @@ data class TimeWindow(val startMinute: Int, val endMinute: Int)
 @Serializable
 data class Profile(
   val id: String,
-  val name: String,
+  @property:UsersOwn val name: String,
   val enabled: Boolean = false,
   val otherApps: AppAccess = AppAccess.ALLOWED,
   val appRules: Map<String, AppRule> = emptyMap(),
@@ -192,13 +192,13 @@ data class Profile(
   /** Minutes a day in all apps together, null for no limit. */
   val screenTimeMinutes: Int? = null,
   val siteMode: BlockMode = BlockMode.ONLY_THESE,
-  val sites: Set<String> = emptySet(),
+  @property:UsersOwn val sites: Set<String> = emptySet(),
   val alwaysOn: Boolean = false,
   val days: Set<Int> = (1..5).toSet(),
   /** At least one; they may overlap. */
   val windows: List<TimeWindow> = listOf(TimeWindow(9 * 60, 18 * 60)),
   /** An emoji chosen for the profile, shown next to its name. */
-  val emoji: String? = null,
+  @property:UsersOwn val emoji: String? = null,
   /** No places: the profile isn't tied to a place. */
   val places: List<Place> = emptyList(),
   val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
@@ -350,6 +350,10 @@ data class Pause(val startsAt: Long, val endsAt: Long) {
  * covers what [Sites.covers] says) or a section inside an app. Written as one key, so it is also
  * the field of its waiting change.
  */
+/** What the screens need to know about the user's own words without reading them. */
+val Profile.isNamed: Boolean get() = name.isNotBlank()
+val Profile.siteCount: Int get() = sites.size
+
 object UnblockTarget {
   private const val APP = "app/"
   private const val SITE = "site/"
@@ -361,7 +365,7 @@ object UnblockTarget {
   fun section(id: String) = SECTION + id
 
   fun appOf(target: String): String? = target.takeIf { it.startsWith(APP) }?.removePrefix(APP)
-  fun siteOf(target: String): String? = target.takeIf { it.startsWith(SITE) }?.removePrefix(SITE)
+  @UsersOwn fun siteOf(target: String): String? = target.takeIf { it.startsWith(SITE) }?.removePrefix(SITE)
   fun sectionOf(target: String): String? = target.takeIf { it.startsWith(SECTION) }?.removePrefix(SECTION)
 }
 

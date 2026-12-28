@@ -15,6 +15,7 @@ import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.StateRepository
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.UsageSource
 import java.io.File
@@ -221,12 +222,14 @@ class StatsRepository(
       file.finishWrite(out)
     } catch (e: Exception) {
       file.failWrite(out)
+      DiagnosticLog.error("save statistics", e)
     }
   }
 
   private fun load(): StatsLog = try {
     if (file.baseFile.exists()) StateCodec.decodeStats(String(file.readFully())) else StatsLog()
-  } catch (_: Exception) {
+  } catch (e: Exception) {
+    DiagnosticLog.error("statistics can't be read, starting from nothing", e)
     StatsLog()
   }
 

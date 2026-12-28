@@ -40,7 +40,9 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.serialization.NavBackStackSerializer
 import kotlinx.serialization.serializer
 import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.DndRules
+import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.GuardService
 import io.github.teoang.haltnow.guard.ZenRules
 import io.github.teoang.haltnow.telemetry.Telemetry
@@ -67,6 +69,8 @@ import io.github.teoang.haltnow.ui.profile.ProfileListPane
 import io.github.teoang.haltnow.ui.profile.ProfileScreen
 import io.github.teoang.haltnow.ui.profile.ProfileWizard
 import io.github.teoang.haltnow.ui.settings.SettingsListPane
+import io.github.teoang.haltnow.ui.settings.DiagnosticsScreen
+import io.github.teoang.haltnow.ui.settings.LightLogScreen
 import io.github.teoang.haltnow.ui.settings.SettingsPageScreen
 import io.github.teoang.haltnow.ui.settings.SettingsScreen
 import io.github.teoang.haltnow.ui.settings.rememberLeaveActions
@@ -140,7 +144,12 @@ class MainActivity : ComponentActivity() {
             }
           }
           val top = stack.last()
-          LaunchedEffect(top) { Telemetry.screen(screenName(top)) }
+          LaunchedEffect(top) {
+            Telemetry.screen(screenName(top))
+            DiagnosticLog.log("page") {
+              "HaltNow shows ${screenName(top)}" + if (top is Screen.Profile) ", ${DiagnosticText.profile(vm.state.value, top.id)}" else ""
+            }
+          }
           val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
           val navigate: (Screen) -> Unit = { stack.add(it) }
           val update by vm.updater.state.collectAsStateWithLifecycle()
@@ -154,8 +163,8 @@ class MainActivity : ComponentActivity() {
           val leaveSettings: () -> Unit = {
             while (stack.size > 1 && isSettings(stack.last())) stack.removeAt(stack.lastIndex)
           }
-          // Next to their list the pages are all at the same level; only Emergency mode opens from one of them.
-          val paneBack = if (settingsPane && top != Screen.SettingsSub(SettingsPage.EMERGENCY)) leaveSettings else back
+          // Next to their list the pages are all at the same level; only Emergency mode and the logs open from one of them.
+          val paneBack = if (settingsPane && top != Screen.SettingsSub(SettingsPage.EMERGENCY) && !isLog(top)) leaveSettings else back
           var settingsPulse by remember { mutableIntStateOf(0) }
           val openSettings: (Screen) -> Unit = { target ->
             settingsPulse++
@@ -223,7 +232,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.Settings -> {
                           val page = if (panes) settingsPageOf(screen) else null
                           if (page != null) {
-                            SettingsPageScreen(vm, page, onBack = null)
+                            SettingsPageScreen(vm, page, onBack = null, navigate)
                           } else {
                             SettingsScreen(
                               vm,
@@ -238,7 +247,14 @@ class MainActivity : ComponentActivity() {
                         }
                         Screen.About -> AboutScreen(vm, if (panes) null else back)
                         is Screen.SettingsSub ->
-                          SettingsPageScreen(vm, screen.page, if (panes && screen.page != SettingsPage.EMERGENCY) null else back)
+                          SettingsPageScreen(
+                            vm,
+                            screen.page,
+                            if (panes && screen.page != SettingsPage.EMERGENCY) null else back,
+                            navigate,
+                          )
+                        Screen.Diagnostics -> DiagnosticsScreen(back)
+                        Screen.LightLog -> LightLogScreen(back)
                         Screen.NewProfile -> ProfileWizard(
                           vm,
                           onDone = { id ->
@@ -290,6 +306,8 @@ class MainActivity : ComponentActivity() {
     is Screen.Settings -> "Settings"
     Screen.About -> "About"
     is Screen.SettingsSub -> "Settings/" + s.page.name
+    Screen.Diagnostics -> "Diagnostics"
+    Screen.LightLog -> "LightLog"
     Screen.NewProfile -> "NewProfile"
     is Screen.Dumbphone -> "Dumbphone"
     is Screen.Profile -> "Profile"
@@ -305,7 +323,9 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private fun isSettings(s: Screen) = s is Screen.Settings || s is Screen.SettingsSub || s == Screen.About
+  private fun isSettings(s: Screen) = s is Screen.Settings || s is Screen.SettingsSub || s == Screen.About || isLog(s)
+
+  private fun isLog(s: Screen) = s == Screen.Diagnostics || s == Screen.LightLog
 
   private fun sameTab(a: Screen, b: Screen) = a == b || (a is Screen.Settings && b is Screen.Settings)
 
@@ -378,6 +398,10 @@ class MainActivity : ComponentActivity() {
   private fun screenFor(intent: Intent?): Screen? = ruleScreen(intent) ?: when (intent?.getStringExtra(EXTRA_OPEN)) {
     // Home shows the update card with its Update button.
     OPEN_UPDATE -> Screen.Home
+    OPEN_DIAGNOSTICS -> {
+      if (intent.getBooleanExtra(EXTRA_STOP_RECORDING, false)) (application as HaltNowApp).diagnostics.stop()
+      Screen.Diagnostics
+    }
     OPEN_PROFILE -> intent.getStringExtra(EXTRA_PROFILE_ID)?.let { id ->
       val reason = intent.getStringExtra(EXTRA_BLOCK_REASON)?.let { name ->
         BlockReason.Kind.entries.find { it.name == name }
@@ -395,6 +419,8 @@ class MainActivity : ComponentActivity() {
     const val EXTRA_APP_SECTION = "app_section"
     const val OPEN_UPDATE = "update"
     const val OPEN_PROFILE = "profile"
+    const val OPEN_DIAGNOSTICS = "diagnostics"
+    const val EXTRA_STOP_RECORDING = "stop_recording"
     // AOSP EdgeToEdge default 3-button navigation bar scrims.
     private const val NAV_BAR_LIGHT_SCRIM = 0xE6FFFFFF.toInt()
     private const val NAV_BAR_DARK_SCRIM = 0x801B1B1B.toInt()

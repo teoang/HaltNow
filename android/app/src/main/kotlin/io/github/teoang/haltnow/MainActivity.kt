@@ -254,6 +254,7 @@ class MainActivity : ComponentActivity() {
                           back,
                           highlight = screen.highlight,
                           highlightReason = screen.highlightReason,
+                          appSection = screen.appSection,
                           pane = panes,
                           onCopied = { copiedId ->
                             highlightProfileId = copiedId
@@ -381,7 +382,7 @@ class MainActivity : ComponentActivity() {
       val reason = intent.getStringExtra(EXTRA_BLOCK_REASON)?.let { name ->
         BlockReason.Kind.entries.find { it.name == name }
       }
-      Screen.Profile(id, highlightReason = reason)
+      Screen.Profile(id, highlightReason = reason, appSection = intent.getStringExtra(EXTRA_APP_SECTION))
     }
     else -> if (intent?.hasExtra(EXTRA_DUMBPHONE_MINUTES) == true) Screen.Home else null
   }
@@ -391,6 +392,7 @@ class MainActivity : ComponentActivity() {
     const val EXTRA_DUMBPHONE_MINUTES = "dumbphone_minutes"
     const val EXTRA_PROFILE_ID = "profile_id"
     const val EXTRA_BLOCK_REASON = "block_reason"
+    const val EXTRA_APP_SECTION = "app_section"
     const val OPEN_UPDATE = "update"
     const val OPEN_PROFILE = "profile"
     // AOSP EdgeToEdge default 3-button navigation bar scrims.

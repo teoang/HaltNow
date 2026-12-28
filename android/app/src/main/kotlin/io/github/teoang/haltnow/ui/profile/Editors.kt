@@ -2,8 +2,13 @@ package io.github.teoang.haltnow.ui.profile
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.with
+import io.github.teoang.haltnow.core.sections.withException
+import io.github.teoang.haltnow.ui.sections.SectionTexts
 import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
@@ -76,6 +86,7 @@ import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.ChangeText
+import io.github.teoang.haltnow.ui.components.CollapsibleHeader
 import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.FieldShape
 import io.github.teoang.haltnow.ui.components.Format
@@ -508,7 +519,29 @@ fun OptionsEditor(
   }
 }
 
-/** The parts of apps a profile blocks: YouTube Shorts and Subscriptions, Instagram Reels, WhatsApp's Updates and Communities (#27). */
+/** The apps closed in App sections, by name: kept on this phone, for every profile. All open at first. */
+private class ClosedSectionApps(context: Context) {
+  private val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences("app_sections", Context.MODE_PRIVATE)
+  var names by mutableStateOf(prefs.getStringSet(KEY, null).orEmpty().toSet())
+    private set
+
+  /** Opens the app of [section] (`AppSection.id`). */
+  fun open(section: String?) {
+    val name = SectionCatalog.byId(section ?: return)?.app?.name
+    if (name != null && name in names) set(name, isClosed = false)
+  }
+
+  fun set(name: String, isClosed: Boolean) {
+    names = if (isClosed) names + name else names - name
+    prefs.edit { putStringSet(KEY, names) }
+  }
+
+  private companion object {
+    const val KEY = "closed"
+  }
+}
+
+/** The parts of apps a profile blocks, from [SectionCatalog] (#27). */
 @Composable
 fun AppSectionsEditor(
   profile: Profile,
@@ -516,53 +549,70 @@ fun AppSectionsEditor(
   status: StatusSlot = NoStatus,
   modifier: Modifier = Modifier,
   isPending: (field: String) -> Boolean = { false },
-  highlightOption: ProfileOption? = null,
+  /** The section to scroll to and highlight (`AppSection.id`). */
+  highlight: String? = null,
   onHighlightConsumed: () -> Unit = {},
 ) {
   val context = LocalContext.current
+  // What the page was opened for is in sight from the start.
+  val closed = remember { ClosedSectionApps(context).apply { open(highlight) } }
   val highlightBringIntoView = remember { BringIntoViewRequester() }
-  val highlight = remember { Animatable(0f) }
-  LaunchedEffect(highlightOption) {
-    if (highlightOption == null) return@LaunchedEffect
+  val highlightAlpha = remember { Animatable(0f) }
+  LaunchedEffect(highlight) {
+    if (highlight == null) return@LaunchedEffect
+    closed.open(highlight)
     delay(250)
     highlightBringIntoView.bringIntoView()
     repeat(2) {
-      highlight.animateTo(1f, tween(300))
+      highlightAlpha.animateTo(1f, tween(300))
       delay(300)
-      highlight.animateTo(0f, tween(450))
+      highlightAlpha.animateTo(0f, tween(450))
     }
     onHighlightConsumed()
   }
   Column(modifier) {
+    Text(
+      stringResource(R.string.app_section_not_on_website),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.error,
+      modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp),
+    )
     // One group per app, under its name, like the sections of Settings.
-    ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS }.groupBy(::appOf).forEach { (app, options) ->
-      SectionHeader(app)
-      Group {
-        options.forEach { o ->
-          val field = FieldKeys.option(profile.id, o)
-          SwitchSettingRow(
-            title = ChangeText.optionTitle(context, o),
-            subtitle = stringResource(
-              when (o) {
-                ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts_desc
-                ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> R.string.option_block_youtube_subscriptions_desc
-                ProfileOption.BLOCK_REELS -> R.string.option_block_reels_desc
-                ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.option_block_whatsapp_updates_desc
-                else -> R.string.option_block_whatsapp_communities_desc
-              },
-            ),
-            checked = profile.options.get(o),
-            enabled = !isPending(field),
-            onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
-            modifier = if (o == highlightOption) {
-              Modifier
+    SectionCatalog.all.groupBy { it.app }.forEach { (app, sections) ->
+      val isOpen = app.name !in closed.names
+      CollapsibleHeader(app.name, isOpen, onToggle = { closed.set(app.name, isOpen) })
+      AnimatedVisibility(isOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        Group {
+          for (s in sections) {
+            val rule = profile.sections[s.id]
+            val field = FieldKeys.section(profile.id, s.id)
+            SectionSwitch(
+              SectionTexts.option(s),
+              checked = rule != null,
+              enabled = !isPending(field),
+              onWebsite = s.website != null,
+              onChange = { onChange(profile.copy(sections = profile.sections.with(s.id, it))) },
+              modifier = if (s.id != highlight) Modifier
+              else Modifier
                 .bringIntoViewRequester(highlightBringIntoView)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
-            } else {
-              Modifier
-            },
-          )
-          GroupStatus { status(field) }
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlightAlpha.value)),
+            )
+            GroupStatus { status(field) }
+            if (rule == null) continue
+            for (e in s.exceptions) {
+              val exceptionField = FieldKeys.sectionException(profile.id, s.id, e.id)
+              SectionSwitch(
+                SectionTexts.option(s, e),
+                checked = e.id in rule.exceptions,
+                enabled = !isPending(exceptionField),
+                // What can stay available is only told apart in the app.
+                onWebsite = false,
+                onChange = { onChange(profile.copy(sections = profile.sections.withException(s.id, e.id, it))) },
+                modifier = Modifier.padding(start = 16.dp),
+              )
+              GroupStatus { status(exceptionField) }
+            }
+          }
         }
       }
     }
@@ -575,9 +625,20 @@ fun AppSectionsEditor(
   }
 }
 
-/** The app an App section belongs to, as its title. Brand names: not translated. */
-private fun appOf(o: ProfileOption): String = when (o) {
-  ProfileOption.BLOCK_SHORTS, ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> "YouTube"
-  ProfileOption.BLOCK_REELS -> "Instagram"
-  else -> "WhatsApp"
-}
+@Composable
+private fun SectionSwitch(
+  option: SectionTexts.Option,
+  checked: Boolean,
+  enabled: Boolean,
+  onWebsite: Boolean,
+  onChange: (Boolean) -> Unit,
+  modifier: Modifier,
+) = SwitchSettingRow(
+  title = stringResource(option.title),
+  subtitle = stringResource(option.description),
+  checked = checked,
+  enabled = enabled,
+  footnote = !onWebsite,
+  onCheckedChange = onChange,
+  modifier = modifier,
+)

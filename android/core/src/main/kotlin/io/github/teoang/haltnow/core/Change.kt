@@ -1,5 +1,9 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.AppSection
+import io.github.teoang.haltnow.core.sections.SectionException
+import io.github.teoang.haltnow.core.sections.with
+import io.github.teoang.haltnow.core.sections.withException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -39,6 +43,10 @@ object FieldKeys {
   fun editPlace(identity: String) = "place/$identity/shape"
   fun option(id: String, option: ProfileOption) = "p/$id/option/${option.name}"
   fun dnd(id: String, key: DndKey) = "p/$id/dnd/${key.name}"
+  /** Starts the field of every section of the profile. */
+  fun sections(id: String) = "p/$id/section"
+  fun section(id: String, section: String) = "${sections(id)}/$section"
+  fun sectionException(id: String, section: String, exception: String) = "${section(id, section)}/$exception"
 
   fun unblock(target: String) = "unblock/$target"
 
@@ -945,28 +953,47 @@ enum class ProfileOption(val group: Group) {
   PAUSE_PLAYBACK(Group.WHILE_BLOCKING),
   HIDE_NOTIFICATIONS(Group.WHILE_BLOCKING),
   DO_NOT_DISTURB(Group.WHILE_BLOCKING),
-  BLOCK_SHORTS(Group.APP_SECTIONS),
-  BLOCK_YOUTUBE_SUBSCRIPTIONS(Group.APP_SECTIONS),
-  BLOCK_REELS(Group.APP_SECTIONS),
-  BLOCK_WHATSAPP_UPDATES(Group.APP_SECTIONS),
-  BLOCK_WHATSAPP_COMMUNITIES(Group.APP_SECTIONS),
   ;
 
-  /** Where the option is set in a profile: its Apps page, Options, or App sections. */
-  enum class Group { APPS, WHILE_BLOCKING, APP_SECTIONS }
+  /** Where the option is set in a profile: its Apps page or Options. */
+  enum class Group { APPS, WHILE_BLOCKING }
 }
 
 @Serializable
 @SerialName("option")
 data class SetOption(override val profileId: String, val option: ProfileOption, val on: Boolean) : Change {
   override val field get() = FieldKeys.option(profileId, option)
+  override fun loosens(state: AppState, now: Long): Boolean =
+    !on && state.profile(profileId)?.options?.get(option) == true
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(options = it.options.with(option, on)) }
+}
+
+/** Blocks a section of an app ([AppSection.id]) or stops blocking it. Its exceptions go with it. */
+@Serializable
+@SerialName("section")
+data class SetSection(override val profileId: String, val section: String, val on: Boolean) : Change {
+  override val field get() = FieldKeys.section(profileId, section)
+  override fun loosens(state: AppState, now: Long): Boolean =
+    !on && state.profile(profileId)?.sections?.containsKey(section) == true
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(sections = it.sections.with(section, on)) }
+}
+
+/** Leaves a part of a blocked section available ([SectionException.id]), or blocks that too. */
+@Serializable
+@SerialName("section_exception")
+data class SetSectionException(
+  override val profileId: String,
+  val section: String,
+  val exception: String,
+  val on: Boolean,
+) : Change {
+  override val field get() = FieldKeys.sectionException(profileId, section, exception)
   override fun loosens(state: AppState, now: Long): Boolean {
-    val o = state.profile(profileId)?.options ?: return false
-    return !on && o.get(option)
+    val rule = state.profile(profileId)?.sections?.get(section) ?: return false
+    return on && exception !in rule.exceptions
   }
-  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
-    p.copy(options = p.options.with(option, on))
-  }
+  override fun apply(state: AppState) =
+    state.updateProfile(profileId) { it.copy(sections = it.sections.withException(section, exception, on)) }
 }
 
 /** One setting of a profile's Do Not Disturb mode (#64). Loosens when it lets more through. */

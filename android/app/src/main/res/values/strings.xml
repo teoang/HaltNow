@@ -365,21 +365,61 @@
     <string name="dnd_dark_theme">Enable dark theme</string>
     <string name="dnd_dark_theme_desc">Switch the device theme to use a dark background, which is easier on the eyes</string>
     <string name="option_pause_playback">Pause playback</string>
+    <string name="option_block_youtube_home">Block YouTube Home</string>
+    <string name="option_block_youtube_home_desc">Hides the Home feed. Search, tabs and the mini-player stay</string>
+    <string name="youtube_home_label">YouTube Home</string>
     <string name="option_block_shorts">Block YouTube Shorts</string>
-    <string name="option_block_shorts_desc">Short videos, in the app and on the website</string>
+    <string name="option_block_shorts_desc">Short videos</string>
     <string name="shorts_label">YouTube Shorts</string>
     <string name="option_block_youtube_subscriptions">Block YouTube Subscriptions</string>
-    <string name="option_block_youtube_subscriptions_desc">The Subscriptions tab, in the app and on the website</string>
+    <string name="option_block_youtube_subscriptions_desc">Hides the Subscriptions feed</string>
     <string name="youtube_subscriptions_label">YouTube Subscriptions</string>
+    <string name="option_block_youtube_comments">Block YouTube comments</string>
+    <string name="option_block_youtube_comments_desc">Hides the comments panel under videos</string>
+    <string name="youtube_comments_label">YouTube comments</string>
+    <string name="option_block_youtube_watch_feed">Hide everything under YouTube videos</string>
+    <string name="option_block_youtube_watch_feed_desc">Hides related videos and comments below the player</string>
+    <string name="youtube_watch_feed_label">YouTube video feed</string>
+    <string name="option_block_instagram_home">Block Instagram Home feed</string>
+    <string name="option_block_instagram_home_desc">Hides posts on Home. Stories and messages stay</string>
+    <string name="instagram_home_label">Instagram Home</string>
+    <string name="option_allow_instagram_following">Allow Following tab</string>
+    <string name="option_allow_instagram_following_desc">Keep posts from accounts you follow on Instagram Home</string>
+    <string name="option_block_instagram_stories">Block Instagram Stories</string>
+    <string name="option_block_instagram_stories_desc">Hides the Stories bar on Home</string>
+    <string name="instagram_stories_label">Instagram Stories</string>
+    <string name="option_block_instagram_explore">Block Instagram Explore</string>
+    <string name="option_block_instagram_explore_desc">Hides the Explore grid. Search stays</string>
+    <string name="instagram_explore_label">Instagram Explore</string>
     <string name="option_block_reels">Block Instagram Reels</string>
-    <string name="option_block_reels_desc">Short videos, in the app and on the website</string>
+    <string name="option_block_reels_desc">Short videos</string>
     <string name="reels_label">Instagram Reels</string>
+    <string name="option_allow_reels_in_messages">Allow Reels sent in messages</string>
+    <string name="option_allow_reels_in_messages_desc">Watch Reels opened from Instagram Direct messages</string>
     <string name="option_block_whatsapp_updates">Block WhatsApp Updates</string>
     <string name="option_block_whatsapp_updates_desc">The Updates tab: status and channels</string>
     <string name="whatsapp_updates_label">WhatsApp Updates</string>
     <string name="option_block_whatsapp_communities">Block WhatsApp Communities</string>
     <string name="option_block_whatsapp_communities_desc">The Communities tab</string>
     <string name="whatsapp_communities_label">WhatsApp Communities</string>
+    <string name="option_block_facebook_reels">Block Facebook Reels</string>
+    <string name="option_block_facebook_reels_desc">Short videos</string>
+    <string name="facebook_reels_label">Facebook Reels</string>
+    <string name="option_block_tiktok_videos">Block TikTok videos</string>
+    <string name="option_block_tiktok_videos_desc">Hides full-screen videos. Messages and profiles stay</string>
+    <string name="tiktok_videos_label">TikTok videos</string>
+    <string name="option_block_snapchat_stories">Block Snapchat Stories</string>
+    <string name="option_block_snapchat_stories_desc">The Stories tab</string>
+    <string name="snapchat_stories_label">Snapchat Stories</string>
+    <string name="option_block_snapchat_spotlight">Block Snapchat Spotlight</string>
+    <string name="option_block_snapchat_spotlight_desc">Short videos</string>
+    <string name="snapchat_spotlight_label">Snapchat Spotlight</string>
+    <string name="option_block_x_for_you">Block X For you</string>
+    <string name="option_block_x_for_you_desc">Hides the For you feed. Following stays</string>
+    <string name="x_for_you_label">X For you</string>
+    <string name="option_block_pinterest_home">Block Pinterest Home feed</string>
+    <string name="option_block_pinterest_home_desc">Hides the Home feed. Search and boards stay</string>
+    <string name="pinterest_home_label">Pinterest Home</string>
     <string name="option_pause_playback_desc">Stops background audio and video from blocked apps</string>
 
     <!-- Wizard -->
@@ -387,9 +427,11 @@
     <string name="wizard_name_hint">Pick something that tells you what it\'s for.</string>
     <string name="wizard_options">Options</string>
     <string name="section_app_sections">App sections</string>
+    <!-- Once above the options, for the ones with an asterisk after their name. -->
+    <string name="app_section_not_on_website">* Not available on website</string>
+    <!-- Written where a section of an app is hidden, above the profile's name. -->
+    <string name="section_hidden">Hidden by HaltNow</string>
     <string name="app_sections_footer">The rest of each app stays usable.</string>
-    <string name="short_youtube">YouTube Shorts</string>
-    <string name="short_instagram">Instagram Reels</string>
     <string name="dnd_footer">Unless all notifications are allowed, notifications follow Android\'s Do Not Disturb defaults.</string>
     <string name="create_profile">Create profile</string>
 
@@ -659,11 +701,7 @@
     <string name="reason_limit_total">You\'ve used your %1$s of screen time for today in %2$s.</string>
     <string name="reason_listed_site">It\'s on the website block list of %1$s.</string>
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
-    <string name="reason_shorts">%1$s blocks YouTube Shorts.</string>
-    <string name="reason_youtube_subscriptions">%1$s blocks YouTube Subscriptions.</string>
-    <string name="reason_reels">%1$s blocks Instagram Reels.</string>
-    <string name="reason_whatsapp_updates">%1$s blocks WhatsApp Updates.</string>
-    <string name="reason_whatsapp_communities">%1$s blocks WhatsApp Communities.</string>
+    <string name="reason_app_section">%1$s blocks %2$s.</string>
     <string name="reason_unsupported_browser">Blocked by %1$s. HaltNow can\'t see websites in this browser.</string>
 
     <!-- Navigation bar -->

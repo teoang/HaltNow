@@ -72,7 +72,7 @@ class StatsTest {
   @Test
   fun blockedAttemptsAreGrouped() {
     assertEquals(BlockGroup.SITE, BlockGroup.of(BlockReason.Kind.UNSUPPORTED_BROWSER))
-    assertEquals(BlockGroup.SHORT_VIDEO, BlockGroup.of(BlockReason.Kind.REELS))
+    assertEquals(BlockGroup.SHORT_VIDEO, BlockGroup.of(BlockReason.Kind.APP_SECTION))
     assertEquals(BlockGroup.APP, BlockGroup.of(BlockReason.Kind.QUICK_BLOCK))
     var log = Stats.addBlocked(StatsLog(), "2026-12-17", BlockGroup.APP, 5)
     log = Stats.addBlocked(log, "2026-12-17", BlockGroup.APP, 5)

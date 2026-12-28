@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionRule
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -99,7 +100,21 @@ object ProfileDiff {
           if (old.options.dnd(k) != now) add(SetDnd(id, k, now))
         }
       }
+      addAll(sections(id, old.sections, new.sections))
       if (old.enabled != new.enabled) add(SetEnabled(id, new.enabled))
+    }
+  }
+
+  private fun sections(id: String, old: Map<String, SectionRule>, new: Map<String, SectionRule>): List<Change> = buildList {
+    for (section in (old.keys + new.keys).sorted()) {
+      val was = old[section]
+      val now = new[section]
+      if ((was == null) != (now == null)) add(SetSection(id, section, now != null))
+      // Turned off, its exceptions go with it.
+      if (now == null) continue
+      val before = was?.exceptions.orEmpty()
+      for (e in (now.exceptions - before).sorted()) add(SetSectionException(id, section, e, true))
+      for (e in (before - now.exceptions).sorted()) add(SetSectionException(id, section, e, false))
     }
   }
 
@@ -161,11 +176,6 @@ fun ProfileOptions.get(o: ProfileOption): Boolean = when (o) {
   ProfileOption.HIDE_NOTIFICATIONS -> hideNotifications
   ProfileOption.DO_NOT_DISTURB -> doNotDisturb
   ProfileOption.PAUSE_PLAYBACK -> pausePlayback
-  ProfileOption.BLOCK_SHORTS -> blockShorts
-  ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> blockYouTubeSubscriptions
-  ProfileOption.BLOCK_REELS -> blockReels
-  ProfileOption.BLOCK_WHATSAPP_UPDATES -> blockWhatsAppUpdates
-  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> blockWhatsAppCommunities
 }
 
 fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o) {
@@ -174,11 +184,6 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
   // Its settings go with it: turned back on, it starts from Android's defaults (#64).
   ProfileOption.DO_NOT_DISTURB -> copy(doNotDisturb = on, dndSettings = if (on) dndSettings else emptyMap())
   ProfileOption.PAUSE_PLAYBACK -> copy(pausePlayback = on)
-  ProfileOption.BLOCK_SHORTS -> copy(blockShorts = on)
-  ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> copy(blockYouTubeSubscriptions = on)
-  ProfileOption.BLOCK_REELS -> copy(blockReels = on)
-  ProfileOption.BLOCK_WHATSAPP_UPDATES -> copy(blockWhatsAppUpdates = on)
-  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> copy(blockWhatsAppCommunities = on)
 }
 
 /**

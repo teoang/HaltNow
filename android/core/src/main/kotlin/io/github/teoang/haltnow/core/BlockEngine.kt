@@ -1,5 +1,8 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.AppSection
+import io.github.teoang.haltnow.core.sections.SectionException
+
 /**
  * Why something is blocked. [kind], [profileId] and [limit] come from the first profile that
  * blocks it; [profileNames] lists every profile blocking it right now. [until] is when nothing
@@ -17,6 +20,8 @@ data class BlockReason(
   val profileNames: List<String> = listOfNotNull(profileName),
   /** The [UnblockTarget] that would lift this block, or null when it can't be lifted on its own. */
   val target: String? = null,
+  /** The [AppSection.id], for [Kind.APP_SECTION]. */
+  val section: String? = null,
 ) {
   enum class Kind {
     QUICK_BLOCK,
@@ -30,11 +35,8 @@ data class BlockReason(
     LISTED_SITE,
     NOT_IN_ALLOWED_SITES,
     UNSUPPORTED_BROWSER,
-    SHORTS,
-    YOUTUBE_SUBSCRIPTIONS,
-    REELS,
-    WHATSAPP_UPDATES,
-    WHATSAPP_COMMUNITIES,
+    /** A part of an app: [BlockReason.section]. */
+    APP_SECTION,
   }
 }
 
@@ -194,34 +196,39 @@ object BlockEngine {
 
   private fun windowEnd(p: Profile, c: Conditions): Long? = Schedule.windowEnd(p, c.time)?.toInstant()?.toEpochMilli()
 
-  /** YouTube Shorts, while an active profile blocks them (#27). */
-  fun decideShorts(state: AppState, c: Conditions): BlockReason? =
-    decideOption(state, c, ProfileOption.BLOCK_SHORTS, BlockReason.Kind.SHORTS)
+  /**
+   * Whether [p] blocks [section] when active. [open] are the exceptions on screen right now: one
+   * the profile leaves available is enough. Another profile that doesn't still blocks it.
+   */
+  private fun blocks(p: Profile, section: AppSection, open: Set<SectionException>): Boolean {
+    val rule = p.sections[section.id] ?: return false
+    return open.none { it.id in rule.exceptions }
+  }
 
-  /** YouTube Subscriptions, while an active profile blocks them. */
-  fun decideYouTubeSubscriptions(state: AppState, c: Conditions): BlockReason? =
-    decideOption(state, c, ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS, BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS)
-
-  /** Instagram Reels, while an active profile blocks them. */
-  fun decideReels(state: AppState, c: Conditions): BlockReason? =
-    decideOption(state, c, ProfileOption.BLOCK_REELS, BlockReason.Kind.REELS)
-
-  /** WhatsApp's Updates tab, statuses and channels, while an active profile blocks them. */
-  fun decideWhatsAppUpdates(state: AppState, c: Conditions): BlockReason? =
-    decideOption(state, c, ProfileOption.BLOCK_WHATSAPP_UPDATES, BlockReason.Kind.WHATSAPP_UPDATES)
-
-  /** WhatsApp's Communities tab, while an active profile blocks it. */
-  fun decideWhatsAppCommunities(state: AppState, c: Conditions): BlockReason? =
-    decideOption(state, c, ProfileOption.BLOCK_WHATSAPP_COMMUNITIES, BlockReason.Kind.WHATSAPP_COMMUNITIES)
-
-  private fun decideOption(state: AppState, c: Conditions, o: ProfileOption, kind: BlockReason.Kind): BlockReason? {
-    val target = UnblockTarget.section(kind)
+  fun decideSection(
+    state: AppState,
+    c: Conditions,
+    section: AppSection,
+    open: Set<SectionException> = emptySet(),
+  ): BlockReason? {
+    val target = UnblockTarget.section(section.id)
     return combined(c) { at ->
       if (state.isUnblocked(target, at.now)) emptyList()
-      else state.profiles.filter { isActive(it, state, at) && it.options.get(o) }
-        .map { BlockReason(kind, it.id, it.name, windowEnd(it, at), target = target) }
+      else state.profiles.filter { blocks(it, section, open) && isActive(it, state, at) }.map {
+        BlockReason(BlockReason.Kind.APP_SECTION, it.id, it.name, windowEnd(it, at), target = target, section = section.id)
+      }
     }
   }
+
+  /** The first profile blocking [section] right now: [decideSection] without working out when it ends. */
+  fun sectionBlocker(
+    state: AppState,
+    c: Conditions,
+    section: AppSection,
+    open: Set<SectionException> = emptySet(),
+  ): Profile? =
+    if (state.isUnblocked(UnblockTarget.section(section.id), c.now)) null
+    else state.profiles.firstOrNull { blocks(it, section, open) && isActive(it, state, c) }
 
   /** [address] is what the address bar shows: a host, or a full link (#62). */
   fun decideSite(state: AppState, address: String, c: Conditions): BlockReason? {

@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.AppSection
+import io.github.teoang.haltnow.core.sections.SectionRule
 import kotlinx.serialization.Serializable
 
 const val MINUTES_PER_DAY = 24 * 60
@@ -117,16 +119,6 @@ data class ProfileOptions(
   val hideNotifications: Boolean = false,
   val doNotDisturb: Boolean = false,
   val pausePlayback: Boolean = false,
-  /** Blocks YouTube Shorts, in the app and on youtube.com (#27). */
-  val blockShorts: Boolean = false,
-  /** Blocks YouTube Subscriptions: the tab in the app and the page on youtube.com. */
-  val blockYouTubeSubscriptions: Boolean = false,
-  /** Blocks Instagram Reels, in the app and on instagram.com. */
-  val blockReels: Boolean = false,
-  /** Blocks WhatsApp's Updates tab, statuses wherever they open, and channels. */
-  val blockWhatsAppUpdates: Boolean = false,
-  /** Blocks WhatsApp's Communities tab. */
-  val blockWhatsAppCommunities: Boolean = false,
   /** The Do Not Disturb mode's display settings that differ from Android's defaults (#64, #66). */
   @Serializable(with = DndSettingsSerializer::class)
   val dndSettings: Map<DndKey, Int> = emptyMap(),
@@ -211,6 +203,8 @@ data class Profile(
   val places: List<Place> = emptyList(),
   val placeMode: PlaceMode = PlaceMode.BLOCK_HERE,
   val options: ProfileOptions = ProfileOptions(),
+  /** The parts of apps to block, by [AppSection.id]. Ids this version does not know are kept. */
+  val sections: Map<String, SectionRule> = emptyMap(),
   /** This profile alone stops blocking for a while; the switch stays on. Cleared when it is turned off. */
   val pause: Pause? = null,
 ) {
@@ -363,12 +357,12 @@ object UnblockTarget {
 
   fun app(packageName: String) = APP + packageName
   fun site(entry: String) = SITE + entry
-  fun section(kind: BlockReason.Kind) = SECTION + kind.name
+  /** [id]: see [AppSection.id]. */
+  fun section(id: String) = SECTION + id
 
   fun appOf(target: String): String? = target.takeIf { it.startsWith(APP) }?.removePrefix(APP)
   fun siteOf(target: String): String? = target.takeIf { it.startsWith(SITE) }?.removePrefix(SITE)
-  fun sectionOf(target: String): BlockReason.Kind? =
-    target.takeIf { it.startsWith(SECTION) }?.removePrefix(SECTION)?.let { name -> BlockReason.Kind.entries.find { it.name == name } }
+  fun sectionOf(target: String): String? = target.takeIf { it.startsWith(SECTION) }?.removePrefix(SECTION)
 }
 
 /**

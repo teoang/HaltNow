@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -81,8 +82,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -101,7 +107,6 @@ import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.res.painterResource
 
 /** Every screen's frame: the tinted background is drawn once behind them all, by the activity. */
 @Composable
@@ -280,6 +285,37 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
   )
 }
 
+/** A [SectionHeader] that opens and closes what is under it. */
+@Composable
+fun CollapsibleHeader(text: String, isOpen: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+  val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "chevron")
+  Row(
+    modifier
+      .fillMaxWidth()
+      .clickable(role = Role.Button, onClick = onToggle)
+      .semantics {
+        heading()
+        if (isOpen) collapse { onToggle(); true } else expand { onToggle(); true }
+      }
+      .heightIn(min = 48.dp)
+      .padding(start = 22.dp, end = 30.dp, top = 12.dp, bottom = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text,
+      style = MaterialTheme.typography.titleSmall,
+      color = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.weight(1f),
+    )
+    Icon(
+      painterResource(R.drawable.ic_ui_expand_more),
+      contentDescription = null,
+      tint = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.graphicsLayer { rotationZ = turn },
+    )
+  }
+}
+
 private val GROUP_GAP = 2.dp
 private val GROUP_OUTER = 28.dp
 private val GROUP_INNER = 8.dp
@@ -377,9 +413,19 @@ fun Chevron() = Icon(painterResource(AppIcons.KeyboardArrowRight),
 )
 
 @Composable
-private fun RowScope.RowText(title: String, subtitle: String?, alpha: Float = 1f, titleColor: Color = MaterialTheme.colorScheme.onSurface) {
+private fun RowScope.RowText(
+  title: String,
+  subtitle: String?,
+  alpha: Float = 1f,
+  titleColor: Color = MaterialTheme.colorScheme.onSurface,
+  footnote: Boolean = false,
+) {
   Column(Modifier.weight(1f)) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor.copy(alpha = alpha))
+    val name = if (!footnote) AnnotatedString(title) else buildAnnotatedString {
+      append(title)
+      withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(" *") }
+    }
+    Text(name, style = MaterialTheme.typography.titleMedium, color = titleColor.copy(alpha = alpha))
     if (subtitle != null) {
       Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     }
@@ -446,6 +492,8 @@ fun SwitchSettingRow(
   icon: Int? = null,
   iconTone: IconTone = LocalHaltColors.current.icons.soft,
   enabled: Boolean = true,
+  /** Adds a red asterisk after [title], for a note written once on the page. */
+  footnote: Boolean = false,
 ) {
   val toggle = rememberToggleWithHaptic(onCheckedChange)
   Row(
@@ -462,7 +510,7 @@ fun SwitchSettingRow(
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     if (icon != null) LeadIcon(icon, tone = iconTone)
-    RowText(title, subtitle)
+    RowText(title, subtitle, footnote = footnote)
     Switch(checked = checked, onCheckedChange = null, enabled = enabled)
   }
 }

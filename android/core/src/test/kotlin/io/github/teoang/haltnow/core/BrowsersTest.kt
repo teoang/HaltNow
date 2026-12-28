@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -33,7 +34,7 @@ class BrowsersTest {
   @Test fun `trailing accessibility status in address bar is stripped for path and Shorts rules`() {
     assertEquals("en.wikipedia.org/wiki/Android", Browsers.addressFromBar("en.wikipedia.org/wiki/Android. Connection is not secure"))
     assertEquals("youtube.com/shorts/abc", Browsers.addressFromBar("youtube.com/shorts/abc. Connessione sicura"))
-    assertTrue(Shorts.isShortsUrl(Browsers.addressFromBar("youtube.com/shorts/abc. Connection is not secure")))
+    assertEquals(SectionCatalog.YOUTUBE_SHORTS, SectionCatalog.atAddress(Browsers.addressFromBar("youtube.com/shorts/abc. Connection is not secure")))
     val s = strict(sites(BlockMode.ONLY_THESE, "wikipedia.org/wiki/android"))
     val c = cond("2026-12-09T10:00")
     assertNotNull(BlockEngine.decideSite(s, Browsers.addressFromBar("en.wikipedia.org/wiki/Android. Connection is not secure")!!, c))

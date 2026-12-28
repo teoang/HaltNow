@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.blocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -55,7 +57,7 @@ class PlaceStatesTest {
     // Once a new app is caught, or any rule/option is added, places are watched.
     val caught = newAppsOnly.copy(appRules = blocked("com.example.game"))
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(caught), now, ROME).keys)
-    val withShorts = empty.copy(options = ProfileOptions(blockShorts = true))
+    val withShorts = empty.copy(sections = blocking(SectionCatalog.YOUTUBE_SHORTS))
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(withShorts), now, ROME).keys)
     val allowlistApps = empty.copy(otherApps = AppAccess.BLOCKED)
     assertEquals(setOf(PlaceStates.key(duomo)), PlaceStates.wanted(state(allowlistApps), now, ROME).keys)

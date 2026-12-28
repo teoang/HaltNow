@@ -69,6 +69,8 @@ import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetScreenTime
+import io.github.teoang.haltnow.core.SetSection
+import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
@@ -86,6 +88,7 @@ import io.github.teoang.haltnow.core.TimeWindow
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UpdateHandled
 import io.github.teoang.haltnow.core.UseSession
+import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.screenForChange
 import java.io.File
@@ -239,7 +242,8 @@ class AppIntegrationSimulationTest {
       EditPlace(home.identity(), 45.4700, 9.1900, 250),
       EditPlace(home.identity(), 45.4642, 9.1900, 250),
       SetOption("work", ProfileOption.DO_NOT_DISTURB, false),
-      SetOption("work", ProfileOption.BLOCK_SHORTS, false),
+      SetSection("work", SectionCatalog.YOUTUBE_SHORTS.id, false),
+      SetSectionException("work", SectionCatalog.INSTAGRAM_REELS.id, SectionCatalog.IN_MESSAGES.id, true),
       SetDnd("work", DndKey.GRAYSCALE, 0),
       SetQuickBlockEnd(now + 10 * MINUTE_MS),
       SetQuickBlockEnd(now + 2 * HOUR_MS),
@@ -261,11 +265,11 @@ class AppIntegrationSimulationTest {
       SetVacation(null),
       SetUnblock(UnblockTarget.app(ig), pause),
       SetUnblock(UnblockTarget.site("reddit.com/r/popular"), pause),
-      SetUnblock(UnblockTarget.section(BlockReason.Kind.SHORTS), pause),
-      SetUnblock(UnblockTarget.section(BlockReason.Kind.REELS), pause),
-      SetUnblock(UnblockTarget.section(BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS), pause),
-      SetUnblock(UnblockTarget.section(BlockReason.Kind.WHATSAPP_UPDATES), pause),
-      SetUnblock(UnblockTarget.section(BlockReason.Kind.WHATSAPP_COMMUNITIES), pause),
+      SetUnblock(UnblockTarget.section(SectionCatalog.YOUTUBE_SHORTS.id), pause),
+      SetUnblock(UnblockTarget.section(SectionCatalog.INSTAGRAM_REELS.id), pause),
+      SetUnblock(UnblockTarget.section(SectionCatalog.YOUTUBE_SUBSCRIPTIONS.id), pause),
+      SetUnblock(UnblockTarget.section(SectionCatalog.WHATSAPP_UPDATES.id), pause),
+      SetUnblock(UnblockTarget.section(SectionCatalog.WHATSAPP_COMMUNITIES.id), pause),
       SetAnalytics(true),
       SetUpdatesWait(false),
       ApproveUpdate,

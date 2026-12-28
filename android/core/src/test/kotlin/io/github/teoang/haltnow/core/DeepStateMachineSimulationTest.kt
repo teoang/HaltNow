@@ -1,5 +1,8 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.AppSection
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.SectionRule
 import java.time.Instant
 import kotlin.random.Random
 import org.junit.After
@@ -71,6 +74,7 @@ class DeepStateMachineSimulationTest {
       val initial = randomProfile(rng, "p0", "Main", enabled = true).copy(
         // Keep options & DND fixed because projectedProfile intentionally leaves toggle switches out.
         options = ProfileOptions(),
+        sections = emptyMap(),
       )
       var state = AppState(
         settings = Settings(delaySeconds = 3600, onboardingDone = true),
@@ -217,8 +221,8 @@ class DeepStateMachineSimulationTest {
       val blockedAppsBefore = allApps.filter { BlockEngine.decideApp(state, it, c, emptySet()) != null }.toSet()
       val openingsBefore = allApps.associateWith { Openings.of(state, it, c) }
       val blockedSitesBefore = allSites.filter { BlockEngine.decideSite(state, it, c) != null }.toSet()
-      val shortsBefore = BlockEngine.decideShorts(state, c) != null
-      val reelsBefore = BlockEngine.decideReels(state, c) != null
+      val shortsBefore = BlockEngine.decideSection(state, c, SectionCatalog.YOUTUBE_SHORTS) != null
+      val reelsBefore = BlockEngine.decideSection(state, c, SectionCatalog.INSTAGRAM_REELS) != null
       val delayBefore = state.settings.delaySeconds
       val strictBefore = state.settings.preventBypasses
       val qbBefore = state.activeQuickBlock(now)
@@ -254,7 +258,7 @@ class DeepStateMachineSimulationTest {
             0 -> SetVacation(if (rng.nextBoolean()) randomPause(rng, now) else null)
             1 -> SetUnblock(UnblockTarget.app(allApps.random(rng)), if (rng.nextInt(3) == 0) null else randomPause(rng, now))
             2 -> SetUnblock(UnblockTarget.site(allSites.random(rng)), if (rng.nextInt(3) == 0) null else randomPause(rng, now))
-            3 -> SetUnblock(UnblockTarget.section(BlockReason.Kind.SHORTS), if (rng.nextInt(3) == 0) null else randomPause(rng, now))
+            3 -> SetUnblock(UnblockTarget.section(SectionCatalog.YOUTUBE_SHORTS.id), if (rng.nextInt(3) == 0) null else randomPause(rng, now))
             4 -> SetQuickBlockEnd(now + listOf(-MINUTE_MS, 15 * MINUTE_MS, 60 * MINUTE_MS).random(rng), setOf(maps))
             5 -> SetDumbphoneApp(allApps.random(rng), rng.nextBoolean(), setOf(maps))
             6 -> SetDelay(listOf(0L, 60L, 600L, 3600L, 7200L).random(rng))
@@ -342,10 +346,10 @@ class DeepStateMachineSimulationTest {
           blockedSitesAfter.containsAll(blockedSitesBefore),
         )
         if (shortsBefore) {
-          assertNotNull("$ctx: Time Delay bypassed for Shorts!", BlockEngine.decideShorts(state, cAfter))
+          assertNotNull("$ctx: Time Delay bypassed for Shorts!", BlockEngine.decideSection(state, cAfter, SectionCatalog.YOUTUBE_SHORTS))
         }
         if (reelsBefore) {
-          assertNotNull("$ctx: Time Delay bypassed for Reels!", BlockEngine.decideReels(state, cAfter))
+          assertNotNull("$ctx: Time Delay bypassed for Reels!", BlockEngine.decideSection(state, cAfter, SectionCatalog.INSTAGRAM_REELS))
         }
         assertTrue(
           "$ctx: Delay decreased immediately from $delayBefore to ${state.settings.delaySeconds}",
@@ -512,20 +516,19 @@ class DeepStateMachineSimulationTest {
         hideNotifications = rng.nextBoolean(),
         doNotDisturb = dndOn,
         pausePlayback = rng.nextBoolean(),
-        blockShorts = rng.nextBoolean(),
-        blockYouTubeSubscriptions = rng.nextBoolean(),
-        blockReels = rng.nextBoolean(),
-        blockWhatsAppUpdates = rng.nextBoolean(),
-        blockWhatsAppCommunities = rng.nextBoolean(),
         dndSettings = dnd,
       ),
+      sections = SectionCatalog.all.filter { rng.nextBoolean() }.associate { it.id to randomSectionRule(rng, it) },
     )
   }
+
+  private fun randomSectionRule(rng: Random, s: AppSection) =
+    SectionRule(s.exceptions.filter { rng.nextBoolean() }.map { it.id }.toSet())
 
   private fun mutateProfile(rng: Random, p: Profile): Profile {
     var out = p
     repeat(rng.nextInt(1, 4)) {
-      out = when (rng.nextInt(11)) {
+      out = when (rng.nextInt(12)) {
         0 -> out.copy(otherApps = if (out.otherApps == AppAccess.ALLOWED) AppAccess.BLOCKED else AppAccess.ALLOWED)
         1 -> {
           val app = allApps.random(rng)
@@ -569,6 +572,10 @@ class DeepStateMachineSimulationTest {
         9 -> {
           val opt = ProfileOption.entries.random(rng)
           out.copy(options = out.options.with(opt, !out.options.get(opt)))
+        }
+        10 -> {
+          val s = SectionCatalog.all.random(rng)
+          out.copy(sections = if (rng.nextBoolean()) out.sections - s.id else out.sections + (s.id to randomSectionRule(rng, s)))
         }
         else -> {
           if (out.options.doNotDisturb) {

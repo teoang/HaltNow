@@ -129,7 +129,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         profile.otherApps == AppAccess.ALLOWED && profile.screenTimeMinutes == null &&
         !profile.options.blockNewApps
       WizardStep.SITES -> profile.sites.isEmpty() && profile.siteMode == BlockMode.ONLY_THESE
-      WizardStep.APP_SECTIONS -> ProfileOption.entries.none { it.group == ProfileOption.Group.APP_SECTIONS && profile.options.get(it) }
+      WizardStep.APP_SECTIONS -> profile.sections.isEmpty()
       WizardStep.PLACES -> profile.places.isEmpty()
       else -> false
     }

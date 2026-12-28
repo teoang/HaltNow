@@ -52,6 +52,8 @@ class OverlayHost(private val service: AccessibilityService) {
   /** The banner to put in once the cover is on screen; the latest request wins. */
   private var next: (@Composable () -> Unit)? = null
 
+  /** Also read by the thread of [io.github.teoang.haltnow.guard.sections.SectionWatcher]. */
+  @Volatile
   var isShown = false
     private set
 

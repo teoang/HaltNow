@@ -1,0 +1,138 @@
+{
+    "version": 2,
+    "profiles": [
+        {
+            "id": "work",
+            "name": "Work",
+            "enabled": false,
+            "otherApps": "ALLOWED",
+            "appRules": {},
+            "categoryRules": {},
+            "screenTimeMinutes": null,
+            "siteMode": "ONLY_THESE",
+            "sites": [],
+            "alwaysOn": false,
+            "days": [
+                1,
+                2,
+                3,
+                4,
+                5
+            ],
+            "windows": [
+                {
+                    "startMinute": 540,
+                    "endMinute": 1080
+                }
+            ],
+            "emoji": null,
+            "places": [],
+            "placeMode": "BLOCK_HERE",
+            "options": {
+                "blockNewApps": false,
+                "hideNotifications": true,
+                "doNotDisturb": false,
+                "pausePlayback": false,
+                "blockYouTubeHome": true,
+                "blockShorts": true,
+                "blockYouTubeSubscriptions": true,
+                "blockYouTubeComments": false,
+                "blockYouTubeWatchFeed": false,
+                "blockInstagramHome": true,
+                "allowInstagramFollowing": true,
+                "blockInstagramStories": false,
+                "blockInstagramExplore": false,
+                "blockReels": true,
+                "allowReelsInMessages": true,
+                "blockWhatsAppUpdates": true,
+                "blockWhatsAppCommunities": true,
+                "dndSettings": {}
+            },
+            "pause": null
+        },
+        {
+            "id": "free",
+            "name": "Free",
+            "enabled": false,
+            "otherApps": "ALLOWED",
+            "appRules": {},
+            "categoryRules": {},
+            "screenTimeMinutes": null,
+            "siteMode": "ONLY_THESE",
+            "sites": [],
+            "alwaysOn": false,
+            "days": [
+                1,
+                2,
+                3,
+                4,
+                5
+            ],
+            "windows": [
+                {
+                    "startMinute": 540,
+                    "endMinute": 1080
+                }
+            ],
+            "emoji": null,
+            "places": [],
+            "placeMode": "BLOCK_HERE",
+            "options": {
+                "blockNewApps": false,
+                "hideNotifications": false,
+                "doNotDisturb": false,
+                "pausePlayback": false,
+                "blockYouTubeHome": false,
+                "blockShorts": false,
+                "blockYouTubeSubscriptions": false,
+                "blockYouTubeComments": false,
+                "blockYouTubeWatchFeed": false,
+                "blockInstagramHome": false,
+                "allowInstagramFollowing": false,
+                "blockInstagramStories": false,
+                "blockInstagramExplore": false,
+                "blockReels": false,
+                "allowReelsInMessages": false,
+                "blockWhatsAppUpdates": false,
+                "blockWhatsAppCommunities": false,
+                "dndSettings": {}
+            },
+            "pause": null
+        }
+    ],
+    "delaySeconds": 30,
+    "preventBypasses": false,
+    "theme": "SYSTEM",
+    "mascot": "BLOB",
+    "dayStartMinute": 240,
+    "excludedFromScreenTime": [],
+    "persistentPill": [],
+    "lessPreciseLocation": false,
+    "vacation": null,
+    "analytics": false,
+    "updatesWaitForDelay": false,
+    "skipDumbphoneCountdown": false,
+    "dumbphone": {
+        "allowedApps": null,
+        "durations": [
+            15,
+            30,
+            60,
+            180
+        ],
+        "hideNotifications": true,
+        "doNotDisturb": true,
+        "pausePlayback": true,
+        "dndSettings": {
+            "GRAYSCALE": 1,
+            "KEEP_SCREEN_DARK": 1,
+            "DIM_WALLPAPER": 1,
+            "DARK_THEME": 1
+        }
+    },
+    "emergencyModeEnabled": false,
+    "emergencyDurationSeconds": 30,
+    "emergencyCooldownHours": 12,
+    "clearFromRecents": false,
+    "stats": null
+}

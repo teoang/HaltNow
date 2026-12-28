@@ -22,8 +22,8 @@ import io.github.teoang.haltnow.core.SetDelay
 import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
 import io.github.teoang.haltnow.core.SetDumbphoneDnd
 import io.github.teoang.haltnow.core.SetDumbphoneOption
-import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetVacation
 import kotlinx.serialization.json.Json
@@ -85,16 +85,10 @@ class ScreenStackTest {
     assertEquals(ProfileHighlight.APPS, highlightSectionFor(BlockReason.Kind.LIMIT_APP_TIME))
     assertEquals(ProfileHighlight.SITES, highlightSectionFor(BlockReason.Kind.LISTED_SITE))
     assertEquals(ProfileHighlight.SITES, highlightSectionFor(BlockReason.Kind.UNSUPPORTED_BROWSER))
-    assertEquals(ProfileHighlight.APP_SECTIONS, highlightSectionFor(BlockReason.Kind.SHORTS))
-    assertEquals(ProfileHighlight.APP_SECTIONS, highlightSectionFor(BlockReason.Kind.WHATSAPP_UPDATES))
+    assertEquals(ProfileHighlight.APP_SECTIONS, highlightSectionFor(BlockReason.Kind.APP_SECTION))
     assertNull(highlightSectionFor(BlockReason.Kind.QUICK_BLOCK))
 
-    assertEquals(ProfileOption.BLOCK_SHORTS, highlightOptionFor(BlockReason.Kind.SHORTS))
-    assertEquals(ProfileOption.BLOCK_REELS, highlightOptionFor(BlockReason.Kind.REELS))
-    assertEquals(ProfileOption.BLOCK_WHATSAPP_UPDATES, highlightOptionFor(BlockReason.Kind.WHATSAPP_UPDATES))
-    assertNull(highlightOptionFor(BlockReason.Kind.LISTED_APP))
-
-    val profileWithReason = Screen.Profile("work", ProfileHighlight.APP_SECTIONS, BlockReason.Kind.SHORTS)
+    val profileWithReason = Screen.Profile("work", ProfileHighlight.APP_SECTIONS, BlockReason.Kind.APP_SECTION, "youtube.shorts")
     assertEquals(profileWithReason, roundTrip(profileWithReason))
     val profileWithSection = Screen.Profile("work", ProfileHighlight.WHEN)
     assertEquals(profileWithSection, roundTrip(profileWithSection))
@@ -105,8 +99,8 @@ class ScreenStackTest {
     val state = AppState(profiles = listOf(Profile(id = "work", name = "Work")))
     assertEquals(Screen.Profile("work", ProfileHighlight.WHEN), screenForChange(SetDay("work", 1, false), state))
     assertEquals(
-      Screen.Profile("work", ProfileHighlight.APP_SECTIONS, BlockReason.Kind.SHORTS),
-      screenForChange(SetOption("work", ProfileOption.BLOCK_SHORTS, false), state),
+      Screen.Profile("work", ProfileHighlight.APP_SECTIONS, appSection = "instagram.reels"),
+      screenForChange(SetSectionException("work", "instagram.reels", "messages", true), state),
     )
     assertNull(screenForChange(SetDay("missing", 1, false), state))
     assertEquals(Screen.Settings(SettingsHighlight.DELAY), screenForChange(SetDelay(60), state))

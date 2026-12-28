@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.blocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -300,7 +302,8 @@ class EditsTest {
       sites = setOf("reddit.com"),
       places = listOf(Place("Office", 45.0, 9.0, 150, id = "place-office")),
       placeMode = PlaceMode.BLOCK_EVERYWHERE_BUT_HERE,
-      options = ProfileOptions(doNotDisturb = true, blockShorts = true, dndSettings = mapOf(DndKey.GRAYSCALE to 1)),
+      options = ProfileOptions(doNotDisturb = true, dndSettings = mapOf(DndKey.GRAYSCALE to 1)),
+      sections = blocking(SectionCatalog.YOUTUBE_SHORTS),
       pause = Pause(now, now + hour),
     )
     val start = strict(original)

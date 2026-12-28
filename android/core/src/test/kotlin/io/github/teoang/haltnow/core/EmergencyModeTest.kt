@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.blocking
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -76,7 +78,7 @@ class EmergencyModeTest {
       alwaysOn = true,
       appRules = blocked("com.instagram.android"),
       sites = setOf("reddit.com"),
-      options = ProfileOptions(blockShorts = true, blockReels = true),
+      sections = blocking(SectionCatalog.YOUTUBE_SHORTS, SectionCatalog.INSTAGRAM_REELS),
     )
     val base = strict(durationSec = 30, cooldownHours = 12).copy(
       profiles = listOf(profile),
@@ -87,8 +89,8 @@ class EmergencyModeTest {
     assertNotNull(BlockEngine.decideApp(base, "com.instagram.android", cond(start), emptySet()))
     assertNotNull(BlockEngine.decideApp(base, "com.other.app", cond(start), emptySet()))
     assertNotNull(BlockEngine.decideSite(base, "reddit.com", cond(start)))
-    assertNotNull(BlockEngine.decideShorts(base, cond(start)))
-    assertNotNull(BlockEngine.decideReels(base, cond(start)))
+    assertNotNull(BlockEngine.decideSection(base, cond(start), SectionCatalog.YOUTUBE_SHORTS))
+    assertNotNull(BlockEngine.decideSection(base, cond(start), SectionCatalog.INSTAGRAM_REELS))
 
     val active = ActivateEmergencyMode(start).apply(base)
     assertTrue(active.inEmergency(start))
@@ -100,8 +102,8 @@ class EmergencyModeTest {
     assertNull(BlockEngine.decideApp(active, "com.instagram.android", cond(during), emptySet()))
     assertNull(BlockEngine.decideApp(active, "com.other.app", cond(during), emptySet()))
     assertNull(BlockEngine.decideSite(active, "reddit.com", cond(during)))
-    assertNull(BlockEngine.decideShorts(active, cond(during)))
-    assertNull(BlockEngine.decideReels(active, cond(during)))
+    assertNull(BlockEngine.decideSection(active, cond(during), SectionCatalog.YOUTUBE_SHORTS))
+    assertNull(BlockEngine.decideSection(active, cond(during), SectionCatalog.INSTAGRAM_REELS))
     assertFalse(BlockEngine.isActive(profile, active, cond(during)))
 
     // Anti-tampering protections are NOT suspended.

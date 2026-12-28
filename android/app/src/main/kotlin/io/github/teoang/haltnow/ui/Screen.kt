@@ -20,6 +20,8 @@ import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetSection
+import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
@@ -78,22 +80,8 @@ fun highlightSectionFor(kind: BlockReason.Kind?): ProfileHighlight? = when (kind
   BlockReason.Kind.LISTED_SITE,
   BlockReason.Kind.NOT_IN_ALLOWED_SITES,
   BlockReason.Kind.UNSUPPORTED_BROWSER -> ProfileHighlight.SITES
-  BlockReason.Kind.SHORTS,
-  BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS,
-  BlockReason.Kind.REELS,
-  BlockReason.Kind.WHATSAPP_UPDATES,
-  BlockReason.Kind.WHATSAPP_COMMUNITIES -> ProfileHighlight.APP_SECTIONS
+  BlockReason.Kind.APP_SECTION -> ProfileHighlight.APP_SECTIONS
   BlockReason.Kind.QUICK_BLOCK, null -> null
-}
-
-/** Which App section option explains [kind], or null when [kind] isn't an App section block. */
-fun highlightOptionFor(kind: BlockReason.Kind?): ProfileOption? = when (kind) {
-  BlockReason.Kind.SHORTS -> ProfileOption.BLOCK_SHORTS
-  BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS -> ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS
-  BlockReason.Kind.REELS -> ProfileOption.BLOCK_REELS
-  BlockReason.Kind.WHATSAPP_UPDATES -> ProfileOption.BLOCK_WHATSAPP_UPDATES
-  BlockReason.Kind.WHATSAPP_COMMUNITIES -> ProfileOption.BLOCK_WHATSAPP_COMMUNITIES
-  else -> null
 }
 
 /** Where tapping a waiting [change] navigates, with highlight on the relevant section or row. */
@@ -111,15 +99,12 @@ fun screenForChange(change: Change, state: AppState): Screen? {
       is SetDnd -> Screen.Profile(pid, ProfileHighlight.OPTIONS)
       is SetOption -> when (change.option) {
         ProfileOption.BLOCK_NEW_APPS -> Screen.Profile(pid, ProfileHighlight.APPS)
-        ProfileOption.BLOCK_SHORTS -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, BlockReason.Kind.SHORTS)
-        ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS)
-        ProfileOption.BLOCK_REELS -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, BlockReason.Kind.REELS)
-        ProfileOption.BLOCK_WHATSAPP_UPDATES -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, BlockReason.Kind.WHATSAPP_UPDATES)
-        ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, BlockReason.Kind.WHATSAPP_COMMUNITIES)
         ProfileOption.HIDE_NOTIFICATIONS,
         ProfileOption.PAUSE_PLAYBACK,
         ProfileOption.DO_NOT_DISTURB -> Screen.Profile(pid, ProfileHighlight.OPTIONS)
       }
+      is SetSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
+      is SetSectionException -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
       is DeleteProfile, is RenameProfile, is SetEmoji, is SetEnabled, is SetPause, is MoveProfile -> Screen.Profile(pid)
       else -> Screen.Profile(pid)
     }
@@ -157,6 +142,8 @@ sealed interface Screen : NavKey {
     val id: String,
     val highlight: ProfileHighlight? = null,
     val highlightReason: BlockReason.Kind? = null,
+    /** The App section to highlight (`AppSection.id`). */
+    val appSection: String? = null,
   ) : Screen
 }
 

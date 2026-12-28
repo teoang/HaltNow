@@ -10,7 +10,6 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.BlockMode
-import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.CreateProfile
 import io.github.teoang.haltnow.core.DeleteProfile
@@ -61,6 +60,8 @@ import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetScreenTime
+import io.github.teoang.haltnow.core.SetSection
+import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetSite
 import io.github.teoang.haltnow.core.SetSiteMode
 import io.github.teoang.haltnow.core.SetStay
@@ -78,6 +79,7 @@ import io.github.teoang.haltnow.core.TimePill
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UpdateHandled
 import io.github.teoang.haltnow.ui.profile.title
+import io.github.teoang.haltnow.ui.sections.SectionTexts
 
 /**
  * A waiting change as the user reads it:
@@ -218,6 +220,8 @@ object ChangeText {
         )
       }
       is SetOption -> toggle(inProfile(optionTitle(context, change.option)), change.on)
+      is SetSection -> toggle(inProfile(SectionTexts.optionTitle(context, change.section)), change.on)
+      is SetSectionException -> toggle(inProfile(SectionTexts.optionTitle(context, change.section, change.exception)), change.on)
       is SetDnd -> toggle(inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))), change.value == 1)
       is SetQuickBlockEnd ->
         if (appliesAt == null || change.endsAt <= appliesAt) {
@@ -288,14 +292,8 @@ object ChangeText {
 
   /** The name of an [UnblockTarget]: "YouTube", "reddit.com", "YouTube Shorts". */
   fun unblockName(context: Context, target: String, appLabel: (String) -> String): String =
-    UnblockTarget.appOf(target)?.let(appLabel) ?: UnblockTarget.siteOf(target) ?: when (UnblockTarget.sectionOf(target)) {
-      BlockReason.Kind.SHORTS -> context.getString(R.string.shorts_label)
-      BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS -> context.getString(R.string.youtube_subscriptions_label)
-      BlockReason.Kind.REELS -> context.getString(R.string.reels_label)
-      BlockReason.Kind.WHATSAPP_UPDATES -> context.getString(R.string.whatsapp_updates_label)
-      BlockReason.Kind.WHATSAPP_COMMUNITIES -> context.getString(R.string.whatsapp_communities_label)
-      else -> target
-    }
+    UnblockTarget.appOf(target)?.let(appLabel) ?: UnblockTarget.siteOf(target)
+      ?: UnblockTarget.sectionOf(target)?.let { SectionTexts.label(context, it) } ?: target
 
   fun accessText(context: Context, a: AppAccess): String =
     context.getString(if (a == AppAccess.BLOCKED) R.string.rule_blocked else R.string.rule_allowed)
@@ -366,11 +364,6 @@ object ChangeText {
       ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications
       ProfileOption.DO_NOT_DISTURB -> R.string.option_dnd
       ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback
-      ProfileOption.BLOCK_SHORTS -> R.string.option_block_shorts
-      ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> R.string.option_block_youtube_subscriptions
-      ProfileOption.BLOCK_REELS -> R.string.option_block_reels
-      ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.option_block_whatsapp_updates
-      ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> R.string.option_block_whatsapp_communities
     },
   )
 

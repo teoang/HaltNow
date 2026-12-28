@@ -43,6 +43,8 @@ import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetSection
+import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetStay
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
@@ -295,10 +297,8 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
       if (emoji != null) ProfileIconImage(emoji, 30.dp, Modifier.padding(6.dp), filled = true, tint = MaterialTheme.colorScheme.primary)
       else LeadIcon(AppIcons.PowerSettingsNew, tone = tones.soft)
     }
-    is SetOption -> LeadIcon(
-      optionIcon(c.option),
-      tone = if (c.option.group == ProfileOption.Group.APP_SECTIONS) tones.strong else tones.soft,
-    )
+    is SetOption -> LeadIcon(optionIcon(c.option), tone = tones.soft)
+    is SetSection, is SetSectionException -> LeadIcon(AppIcons.SmartDisplay, tone = tones.strong)
     is SetDnd -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
     is SetDelay -> LeadIcon(AppIcons.HourglassTop, tone = tones.waiting)
     is SetPreventBypasses -> LeadIcon(AppIcons.Security, tone = tones.soft)
@@ -326,9 +326,4 @@ private fun optionIcon(o: ProfileOption) = when (o) {
   ProfileOption.HIDE_NOTIFICATIONS -> AppIcons.NotificationsOff
   ProfileOption.DO_NOT_DISTURB -> AppIcons.DoNotDisturbOn
   ProfileOption.PAUSE_PLAYBACK -> AppIcons.Pause
-  ProfileOption.BLOCK_SHORTS,
-  ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS,
-  ProfileOption.BLOCK_REELS,
-  ProfileOption.BLOCK_WHATSAPP_UPDATES,
-  ProfileOption.BLOCK_WHATSAPP_COMMUNITIES -> AppIcons.SmartDisplay
 }

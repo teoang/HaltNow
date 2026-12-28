@@ -39,17 +39,20 @@ import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.Opening
 import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.PlaceStatus
-import io.github.teoang.haltnow.core.Reels
 import io.github.teoang.haltnow.core.SetUnblock
-import io.github.teoang.haltnow.core.Shorts
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.core.Wait
-import io.github.teoang.haltnow.core.WhatsApp
 import io.github.teoang.haltnow.core.WindowChange
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.guard.sections.Screen
+import io.github.teoang.haltnow.guard.sections.SectionRules
+import io.github.teoang.haltnow.guard.sections.SectionWatcher
 import io.github.teoang.haltnow.ui.components.UnblockSheet
 import io.github.teoang.haltnow.ui.hapticForChanges
+import io.github.teoang.haltnow.ui.sections.SectionTexts
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -73,6 +76,13 @@ class Guard(private val service: GuardService) {
   private val installed = app.installedApps
   private val handler = Handler(Looper.getMainLooper())
   private val overlay = OverlayHost(service)
+  private val leavePosted = AtomicBoolean()
+  private val sections = SectionWatcher(
+    service,
+    isAllowed = { !overlay.isShown && isScreenOn() && !keyguard.isKeyguardLocked },
+    onLeave = { if (leavePosted.compareAndSet(false, true)) handler.post(leaveSection) },
+  )
+  private val leaveSection = Runnable { leavePosted.set(false); safe { checkVisibleSites() } }
   private val recents = RecentsDismiss(service, handler, installed::defaultLauncher, ::blockedRecentsLabels)
   private val countdown = CountdownOverlay(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
@@ -162,6 +172,7 @@ class Guard(private val service: GuardService) {
             handler.removeCallbacks(dumbphoneMinute)
             limitEndsAt = null
             countdown.hide()
+            sections.clear()
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
@@ -264,6 +275,7 @@ class Guard(private val service: GuardService) {
     waiting = null
     limitEndsAt = null
     recents.stop()
+    sections.destroy()
     overlay.destroy()
     countdown.hide()
     anti.stop()
@@ -282,7 +294,13 @@ class Guard(private val service: GuardService) {
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val pkg = e.packageName?.toString() ?: return@safe
-        if (watchesContent(pkg) && (pkg == foreground || pkg in visiblePackages)) checkSiteSoon()
+        if (pkg == foreground || pkg in visiblePackages) {
+          if (Browsers.isSupported(pkg)) checkSiteSoon() else sections.onEvent(pkg, contentOnly = true)
+        }
+      }
+      AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+        val pkg = e.packageName?.toString() ?: return@safe
+        if (pkg == foreground || pkg in visiblePackages) sections.onEvent(pkg, contentOnly = false)
       }
     }
     if (repo.state.value.settings.clearFromRecents && !overlay.isShown) recents.onEvent(e)
@@ -370,12 +388,19 @@ class Guard(private val service: GuardService) {
     }
     // A blocked app, unsupported browser, or blocked site/section stays blocked while any of its
     // windows is on screen, also behind a dialog of another app or in split screen.
-    if (overlay.isShown) return
+    if (overlay.isShown) {
+      sections.clear()
+      return
+    }
     for (w in visible) {
       if (w === top || w.pkg in alwaysAllowed) continue
       checkApp(w.pkg, w.root, isFocused = false)
-      if (overlay.isShown) return
+      if (overlay.isShown) {
+        sections.clear()
+        return
+      }
     }
+    followSections(visible)
   }
 
   /** Counts usage when the apps on screen change, so the next check for a limit fits them. */
@@ -442,6 +467,7 @@ class Guard(private val service: GuardService) {
   }
 
   private fun startWaiting(pkg: String, opening: Opening, split: Boolean) {
+    sections.clear()
     if (waiting != null) recordWait(opened = false)
     val w = Waiting(pkg, split)
     waiting = w
@@ -511,6 +537,8 @@ class Guard(private val service: GuardService) {
     overlay.hide()
     showCountdown()
     countUsage()
+    // The app is in front already: its sections are covered without waiting for its next event.
+    handler.post { safe { followSections(visibleApps()) } }
   }
 
   private fun recordWait(opened: Boolean) {
@@ -549,11 +577,10 @@ class Guard(private val service: GuardService) {
   }
 
   /**
-   * Apps whose content is read: browsers for the address, YouTube and Instagram for their players,
-   * YouTube also for its Subscriptions tab, WhatsApp for its Updates and Communities.
+   * Apps whose content is read: browsers for the address, and the apps with sections
+   * ([SectionCatalog]). Here only what must be left is looked for; [sections] follows the rest.
    */
-  private fun watchesContent(pkg: String) =
-    Browsers.isSupported(pkg) || pkg == Shorts.YOUTUBE || pkg == Reels.INSTAGRAM || pkg == WhatsApp.PACKAGE
+  private fun watchesContent(pkg: String) = Browsers.isSupported(pkg) || SectionCatalog.inApp(pkg).isNotEmpty()
 
   private fun checkSiteSoon() {
     val now = SystemClock.elapsedRealtime()
@@ -578,32 +605,25 @@ class Guard(private val service: GuardService) {
     }
     if (top != null && watchesContent(top.pkg)) {
       checkSite(top.pkg, top.root, isFocused = true)
-      if (overlay.isShown) return
+      if (overlay.isShown) {
+        sections.clear()
+        return
+      }
     }
     for (w in visible) {
       if (w === top || !watchesContent(w.pkg)) continue
       checkSite(w.pkg, w.root, isFocused = false)
-      if (overlay.isShown) return
+      if (overlay.isShown) {
+        sections.clear()
+        return
+      }
     }
+    followSections(visible)
   }
 
   private fun checkSite(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
-    if (pkg == Shorts.YOUTUBE) {
-      checkSections(
-        { checkPlayerApp(pkg, root, Shorts.playerIds, R.string.shorts_label, BlockEngine::decideShorts, isFocused) },
-        { checkPlayerApp(pkg, root, ::onSubscriptionsTab, R.string.youtube_subscriptions_label, BlockEngine::decideYouTubeSubscriptions, isFocused) },
-      )
-      return
-    }
-    if (pkg == Reels.INSTAGRAM) {
-      checkSections({ checkPlayerApp(pkg, root, Reels.viewerIds, R.string.reels_label, BlockEngine::decideReels, isFocused) })
-      return
-    }
-    if (pkg == WhatsApp.PACKAGE) {
-      checkSections(
-        { checkPlayerApp(pkg, root, WhatsApp.updatesIds, R.string.whatsapp_updates_label, BlockEngine::decideWhatsAppUpdates, isFocused) },
-        { checkPlayerApp(pkg, root, WhatsApp.communitiesIds, R.string.whatsapp_communities_label, BlockEngine::decideWhatsAppCommunities, isFocused) },
-      )
+    if (!Browsers.isSupported(pkg)) {
+      checkSections(pkg, root, isFocused)
       return
     }
     val window = root ?: rootOf(pkg) ?: return
@@ -637,18 +657,8 @@ class Guard(private val service: GuardService) {
     val host = Browsers.hostFromBar(address, focused) ?: return null
     val state = repo.state.value
     val c = conditions()
-    val reason = when {
-      Shorts.isShortsUrl(address) -> BlockEngine.decideShorts(state, c)
-      Shorts.isSubscriptionsUrl(address) -> BlockEngine.decideYouTubeSubscriptions(state, c)
-      Reels.isReelsUrl(address) -> BlockEngine.decideReels(state, c)
-      else -> null
-    } ?: BlockEngine.decideSite(state, address.toString(), c) ?: return null
-    val what = when (reason.kind) {
-      BlockReason.Kind.SHORTS -> service.getString(R.string.shorts_label)
-      BlockReason.Kind.YOUTUBE_SUBSCRIPTIONS -> service.getString(R.string.youtube_subscriptions_label)
-      BlockReason.Kind.REELS -> service.getString(R.string.reels_label)
-      else -> reason.link ?: host.removePrefix("www.")
-    }
+    val reason = SectionCatalog.atAddress(address)?.let { BlockEngine.decideSection(state, c, it) } ?: BlockEngine.decideSite(state, address.toString(), c) ?: return null
+    val what = reason.section?.let { SectionTexts.label(service, it) } ?: reason.link ?: host.removePrefix("www.")
     return Banner.Blocked(what, reason)
   }
 
@@ -679,62 +689,40 @@ class Guard(private val service: GuardService) {
   }
 
   /**
-   * The sections of one app, checked in turn until one blocks. Back is counted across them, so
-   * after a few tries in any of them the app is left: it is reset only when none is shown.
+   * The sections of [pkg] that can only be left: Back leaves one, the rest of the app stays usable.
+   * Back is counted across them, so after a few tries in any of them the app is left. When the
+   * window is not focused (e.g. split screen), Back would go to the other window, so Home is used
+   * instead.
    */
-  private fun checkSections(vararg checks: () -> Boolean) {
-    if (checks.none { it() }) siteBacks = 0
-  }
-
-  private fun checkPlayerApp(
-    pkg: String,
-    root: AccessibilityNodeInfo?,
-    ids: List<String>,
-    label: Int,
-    decide: (AppState, Conditions) -> BlockReason?,
-    isFocused: Boolean,
-  ): Boolean =
-    checkPlayerApp(pkg, root, { r -> ids.any { id -> r.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser } } }, label, decide, isFocused)
-
-  /** YouTube's Subscriptions tab is open: the selected button of the bottom bar is named so. */
-  private fun onSubscriptionsTab(root: AccessibilityNodeInfo): Boolean {
-    val bar = root.findAccessibilityNodeInfosByViewId(Shorts.tabBarId).firstOrNull { it.isVisibleToUser } ?: return false
-    val selected = ArrayList<String>()
-    fun visit(n: AccessibilityNodeInfo, depth: Int) {
-      if (n.isSelected) n.contentDescription?.let { selected += it.toString() }
-      if (depth < 4) for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, depth + 1) }
+  private fun checkSections(pkg: String, root: AccessibilityNodeInfo?, isFocused: Boolean) {
+    val state = repo.state.value
+    val c = conditions()
+    val blocked = SectionRules(state, c).inApp(pkg).filter { it.leaves != null }
+    if (blocked.isEmpty()) {
+      siteBacks = 0
+      return
     }
-    visit(bar, 0)
-    return Shorts.isSubscriptionsTab(selected)
-  }
-
-  /**
-   * A section inside an app (YouTube Shorts #27 and Subscriptions, Instagram Reels, WhatsApp's
-   * Updates and Communities), told by [shown]: Back leaves it, the rest of the app stays usable.
-   * When the window is not focused (e.g. split screen), Back would go to the other window, so
-   * Home is used instead. Returns whether it blocked.
-   */
-  private fun checkPlayerApp(
-    pkg: String,
-    root: AccessibilityNodeInfo?,
-    shown: (AccessibilityNodeInfo) -> Boolean,
-    label: Int,
-    decide: (AppState, Conditions) -> BlockReason?,
-    isFocused: Boolean,
-  ): Boolean {
-    val reason = decide(repo.state.value, conditions()) ?: return false
-    val node = root ?: rootOf(pkg) ?: return false
-    if (!shown(node)) return false
+    val screen = Screen(root ?: rootOf(pkg) ?: return)
+    val reason = blocked.firstNotNullOfOrNull { d ->
+      if (d.leaves?.invoke(screen) == true) BlockEngine.decideSection(state, c, d.section, d.open(screen)) else null
+    }
+    if (reason == null) {
+      siteBacks = 0
+      return
+    }
     siteBacks++
     val action = if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
     block(
-      Banner.Blocked(service.getString(label), reason),
+      Banner.Blocked(SectionTexts.label(service, reason.section.orEmpty()), reason),
       action,
       reopen = if (action == GlobalAction.HOME) ({ openPackage(pkg) }) else null,
     )
     handler.postDelayed(siteCheck, 700)
-    return true
   }
+
+  /** From here on [sections] follows the apps on screen by itself. */
+  private fun followSections(visible: List<AppWindow>) =
+    sections.onWindows(SectionRules(repo.state.value, conditions()), visible.map { it.pkg }, unreadWindows)
 
   // ---- Windows ----
 
@@ -861,6 +849,7 @@ class Guard(private val service: GuardService) {
   }
 
   fun showBanner(b: Banner, reopen: (() -> Unit)? = null) {
+    sections.clear()
     if (banner == b && overlay.isShown) return
     if (waiting != null) recordWait(opened = false)
     waiting = null
@@ -906,7 +895,7 @@ class Guard(private val service: GuardService) {
       BannerScreen(
         b,
         onClose = { safe { closeBanner() } },
-        onOpenProfile = { id -> safe { closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason?.kind) } },
+        onOpenProfile = { id -> safe { closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason) } },
         onOpenApp = { safe { closeBanner(); openApp() } },
         emergency = emergency,
         unblock = target?.let { t ->
@@ -1031,14 +1020,15 @@ class Guard(private val service: GuardService) {
     )
   }
 
-  private fun openProfile(id: String, reason: BlockReason.Kind? = null) {
+  private fun openProfile(id: String, reason: BlockReason? = null) {
     leftForHaltNow = SystemClock.elapsedRealtime()
     service.startActivity(
       Intent(service, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         .putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_PROFILE)
         .putExtra(MainActivity.EXTRA_PROFILE_ID, id)
-        .apply { reason?.let { putExtra(MainActivity.EXTRA_BLOCK_REASON, it.name) } },
+        .putExtra(MainActivity.EXTRA_BLOCK_REASON, reason?.kind?.name)
+        .putExtra(MainActivity.EXTRA_APP_SECTION, reason?.section),
     )
   }
 

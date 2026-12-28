@@ -1,10 +1,13 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.blocking
 import java.time.Instant
 import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -367,7 +370,8 @@ class ComplexProfileSimulationTest {
         "social" to CategoryRule(AppRule.limited(25, 5).copy(pauseSeconds = 10, breakMinutes = 60, stayMinutes = listOf(5, 10, 15))),
       ),
       sites = setOf("reddit.com/r/popular"),
-      options = ProfileOptions(doNotDisturb = true, blockShorts = true, dndSettings = mapOf(DndKey.GRAYSCALE to 1)),
+      options = ProfileOptions(doNotDisturb = true, dndSettings = mapOf(DndKey.GRAYSCALE to 1)),
+      sections = blocking(SectionCatalog.YOUTUBE_SHORTS),
     )
     val detox = Profile(
       id = "detox",
@@ -376,7 +380,7 @@ class ComplexProfileSimulationTest {
       alwaysOn = true,
       screenTimeMinutes = 40,
       sites = setOf("twitter.com"),
-      options = ProfileOptions(blockReels = true, blockWhatsAppUpdates = true, blockWhatsAppCommunities = true, blockYouTubeSubscriptions = true),
+      sections = blocking(SectionCatalog.INSTAGRAM_REELS, SectionCatalog.WHATSAPP_UPDATES, SectionCatalog.WHATSAPP_COMMUNITIES, SectionCatalog.YOUTUBE_SUBSCRIPTIONS),
     )
     val night = Profile(
       id = "night",
@@ -489,7 +493,7 @@ class ComplexProfileSimulationTest {
     // Handover at 18:00: Work blocks reddit.com/r/popular until 18:00; Night blocks ig from 18:00 to 07:00!
     val c1750 = Conditions(at("2026-12-09T17:50"), ROME, places = atOffice)
     // ig isn't blocked at 17:50 (break ended at 10:15), but Shorts IS blocked by Work until 18:00:
-    assertEquals(at("2026-12-09T18:00"), BlockEngine.decideShorts(state, c1750)?.until)
+    assertEquals(at("2026-12-09T18:00"), BlockEngine.decideSection(state, c1750, SectionCatalog.YOUTUBE_SHORTS)?.until)
     // Unsupported browser blocked by Detox (alwaysOn) -> until = null!
     assertNull(BlockEngine.decideBrowser(state, unknownBrowser, setOf(chrome, opera, unknownBrowser), c1750)!!.until)
     // Supported browsers allowed as apps (only pages blocked):
@@ -587,11 +591,11 @@ class ComplexProfileSimulationTest {
     assertNull(Browsers.addressInDescription(" how to cook pasta. Search or enter address"))
 
     // Shorts, Subscriptions, Reels URL edge cases
-    assertTrue(Shorts.isShortsUrl("https://m.youtube.com/shorts/abc123?feature=share"))
-    assertFalse(Shorts.isShortsUrl("https://m.youtube.com/shorts_info"))
-    assertTrue(Shorts.isSubscriptionsUrl("https://youtube.com/feed/subscriptions/"))
-    assertTrue(Reels.isReelsUrl("https://www.instagram.com/reel/XYZ/"))
-    assertTrue(Reels.isReelsUrl("https://instagram.com/reels/"))
-    assertFalse(Reels.isReelsUrl("https://instagram.com/reeltalk/"))
+    assertEquals(SectionCatalog.YOUTUBE_SHORTS, SectionCatalog.atAddress("https://m.youtube.com/shorts/abc123?feature=share"))
+    assertNotEquals(SectionCatalog.YOUTUBE_SHORTS, SectionCatalog.atAddress("https://m.youtube.com/shorts_info"))
+    assertEquals(SectionCatalog.YOUTUBE_SUBSCRIPTIONS, SectionCatalog.atAddress("https://youtube.com/feed/subscriptions/"))
+    assertEquals(SectionCatalog.INSTAGRAM_REELS, SectionCatalog.atAddress("https://www.instagram.com/reel/XYZ/"))
+    assertEquals(SectionCatalog.INSTAGRAM_REELS, SectionCatalog.atAddress("https://instagram.com/reels/"))
+    assertNotEquals(SectionCatalog.INSTAGRAM_REELS, SectionCatalog.atAddress("https://instagram.com/reeltalk/"))
   }
 }

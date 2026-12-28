@@ -82,6 +82,7 @@ import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.SheetShape
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.scallop
+import io.github.teoang.haltnow.ui.sections.SectionTexts
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -480,10 +481,6 @@ fun reasonText(context: Context, r: BlockReason): String {
     Kind.LISTED_SITE -> context.getString(R.string.reason_listed_site, p)
     Kind.NOT_IN_ALLOWED_SITES -> context.getString(R.string.reason_not_allowed_site, p)
     Kind.UNSUPPORTED_BROWSER -> context.getString(R.string.reason_unsupported_browser, p)
-    Kind.SHORTS -> context.getString(R.string.reason_shorts, p)
-    Kind.YOUTUBE_SUBSCRIPTIONS -> context.getString(R.string.reason_youtube_subscriptions, p)
-    Kind.REELS -> context.getString(R.string.reason_reels, p)
-    Kind.WHATSAPP_UPDATES -> context.getString(R.string.reason_whatsapp_updates, p)
-    Kind.WHATSAPP_COMMUNITIES -> context.getString(R.string.reason_whatsapp_communities, p)
+    Kind.APP_SECTION -> context.getString(R.string.reason_app_section, p, SectionTexts.label(context, r.section.orEmpty()))
   }
 }

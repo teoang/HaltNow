@@ -67,9 +67,11 @@ import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.get
+import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.ProfileHighlight
 import io.github.teoang.haltnow.ui.SubpageStack
+import io.github.teoang.haltnow.ui.sections.SectionTexts
 import io.github.teoang.haltnow.ui.settings.ScreenTimeExcludedSheet
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.CardSwitch
@@ -92,7 +94,6 @@ import io.github.teoang.haltnow.ui.components.backBarScroll
 import io.github.teoang.haltnow.ui.components.headerAndSheet
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
-import io.github.teoang.haltnow.ui.highlightOptionFor
 import io.github.teoang.haltnow.ui.highlightSectionFor
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
@@ -130,7 +131,7 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.SITES -> rest.startsWith("site")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest.startsWith("windows")
     Section.PLACE -> rest.startsWith("place")
-    Section.APP_SECTIONS -> ProfileOption.entries.any { it.group == ProfileOption.Group.APP_SECTIONS && rest == optionField(it) }
+    Section.APP_SECTIONS -> field.startsWith(FieldKeys.sections(id) + "/")
     Section.OPTIONS -> rest.startsWith("dnd/") ||
       ProfileOption.entries.any { it.group == ProfileOption.Group.WHILE_BLOCKING && rest == optionField(it) }
   }
@@ -164,6 +165,8 @@ fun ProfileScreen(
   onBack: () -> Unit,
   highlight: ProfileHighlight? = null,
   highlightReason: BlockReason.Kind? = null,
+  /** The App section to highlight (`AppSection.id`). */
+  appSection: String? = null,
   onCopied: (String) -> Unit = {},
   /** Next to [ProfileListPane], which has the way back: no Back arrow here. */
   pane: Boolean = false,
@@ -194,6 +197,7 @@ fun ProfileScreen(
   val defaultCopyName = stringResource(R.string.copy_profile_default_name, draft.name)
   val sectionTarget = highlight ?: highlightSectionFor(highlightReason)
   var pendingInnerReason by remember(highlightReason) { mutableStateOf(highlightReason) }
+  var pendingAppSection by remember(appSection) { mutableStateOf(appSection) }
   val sectionBringIntoView = remember { BringIntoViewRequester() }
   val sectionHighlight = remember { Animatable(0f) }
   // Android Settings-style scroll and highlight pulse when arriving from a block banner or waiting change.
@@ -316,8 +320,8 @@ fun ProfileScreen(
             status,
             Modifier.padding(top = 8.dp),
             isPending = isPending,
-            highlightOption = highlightOptionFor(pendingInnerReason),
-            onHighlightConsumed = { pendingInnerReason = null },
+            highlight = pendingAppSection,
+            onHighlightConsumed = { pendingAppSection = null },
           )
         }
         else -> {
@@ -533,8 +537,8 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
     Format.windows(context, p.windows),
   )
   Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
-  Section.APP_SECTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.APP_SECTIONS && p.options.get(it) }
-    .let { on -> Format.list(context, on.map { context.getString(appSectionShort(it)) }) }
+  Section.APP_SECTIONS -> SectionCatalog.all.filter { it.id in p.sections }
+    .let { on -> Format.list(context, on.map { SectionTexts.label(context, it.id) }) }
     .ifEmpty { context.getString(R.string.none) }
   Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
     .let { on -> Format.list(context, on.map { ChangeText.optionTitle(context, it) }) }
@@ -558,13 +562,4 @@ fun appsSummary(context: Context, p: Profile, label: (String) -> String): String
     p.screenTimeMinutes?.let { add(context.getString(R.string.summary_screen_time, Format.duration(context, it * 60_000L))) }
   }
   return parts.joinToString(" · ").ifEmpty { context.getString(R.string.none) }
-}
-
-/** The short name of an App section, for the profile's summary. */
-private fun appSectionShort(o: ProfileOption): Int = when (o) {
-  ProfileOption.BLOCK_SHORTS -> R.string.short_youtube
-  ProfileOption.BLOCK_YOUTUBE_SUBSCRIPTIONS -> R.string.youtube_subscriptions_label
-  ProfileOption.BLOCK_REELS -> R.string.short_instagram
-  ProfileOption.BLOCK_WHATSAPP_UPDATES -> R.string.whatsapp_updates_label
-  else -> R.string.whatsapp_communities_label
 }

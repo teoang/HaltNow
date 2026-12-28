@@ -556,6 +556,10 @@ Without it, you have to update by hand.
 
 </details>
 
+## Thanks
+
+[Curbox](https://github.com/curbox-app/curbox-android) by Nethical, an open source app blocker (GPL-3.0-or-later). HaltNow's `App sections` build on its work.
+
 ## License
 
 HaltNow is open source under the [GNU GPL 3.0](LICENSE.md), with a few [additional terms](LICENSE-EXCEPTIONS.md): you can use, change and share it. If you share your own version, share its code under the same license and give it another name and icon. Fonts and emoji are listed in the [third-party notices](THIRD_PARTY_NOTICES.md).

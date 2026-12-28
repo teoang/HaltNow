@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.blocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -123,12 +125,12 @@ class PauseTest {
   }
 
   @Test fun `a section stays blocked when its app is unblocked, and the other way round`() {
-    val s = strict(work().copy(options = ProfileOptions(blockShorts = true)))
+    val s = strict(work().copy(sections = blocking(SectionCatalog.YOUTUBE_SHORTS)))
     val app = s.unblock(UnblockTarget.app(youtube))
     assertNull(BlockEngine.decideApp(app, youtube, c, allowed))
-    val shorts = BlockEngine.decideShorts(app, c)!!
+    val shorts = BlockEngine.decideSection(app, c, SectionCatalog.YOUTUBE_SHORTS)!!
     val section = s.unblock(shorts.target!!)
-    assertNull(BlockEngine.decideShorts(section, c))
+    assertNull(BlockEngine.decideSection(section, c, SectionCatalog.YOUTUBE_SHORTS))
     assertNotNull(BlockEngine.decideApp(section, youtube, c, allowed))
   }
 

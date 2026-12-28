@@ -432,6 +432,57 @@
     <!-- Written where a section of an app is hidden, above the profile's name. -->
     <string name="section_hidden">Hidden by HaltNow</string>
     <string name="app_sections_footer">The rest of each app stays usable.</string>
+
+    <!-- Parts of apps the user chooses by themselves, in App sections -->
+    <string name="beta">BETA</string>
+    <string name="custom_sections_header">Added by you</string>
+    <string name="custom_sections_footer">Choose what to hide in any app. It can stop working when the app is updated.</string>
+    <string name="custom_sections_guard_off">Turn on HaltNow in Accessibility to add a section.</string>
+    <string name="custom_section">Part of an app</string>
+    <string name="custom_section_in">%1$s in %2$s</string>
+    <string name="custom_section_add">Add a section</string>
+    <string name="custom_section_test">Test</string>
+    <string name="custom_section_test_desc">You are testing it: you can remove it right away.</string>
+    <string name="custom_section_open">Open the app</string>
+    <string name="custom_which_app">In which app?</string>
+    <string name="custom_search">Search apps</string>
+    <string name="custom_how">What do you want to hide?</string>
+    <string name="custom_kind_view">Element</string>
+    <string name="custom_kind_page">Page</string>
+    <string name="custom_kind_word">By word</string>
+    <string name="custom_kind_word_page">Pages with a word</string>
+    <string name="custom_how_view">A button, an image, a post: tap it in the app</string>
+    <string name="custom_how_page">A tab or a screen, leaving its bars usable</string>
+    <string name="custom_how_word">Everything that shows a word you choose</string>
+    <string name="custom_word_hint">Words, separated by commas</string>
+    <string name="custom_word_items">Item</string>
+    <string name="custom_word_page">Whole page</string>
+    <string name="custom_word_items_desc">Hides each button or post with one of the words.</string>
+    <string name="custom_word_page_desc">Hides the page as long as one of the words is on it.</string>
+    <string name="picker_move_up">Move up</string>
+    <string name="picker_move_down">Move down</string>
+    <string name="picker_open_view">Go to the screen with what you want to hide.</string>
+    <string name="picker_open_page">Go to the page you want to hide.</string>
+    <string name="picker_open_keep">Now go to a page that should stay, so HaltNow can tell them apart.</string>
+    <string name="picker_choose">Choose on this screen</string>
+    <string name="picker_hide_page">Hide this page</string>
+    <string name="picker_keep_page">Keep this page</string>
+    <string name="picker_tap">Tap what you want to hide.</string>
+    <string name="picker_red">What is in red will be hidden.</string>
+    <string name="picker_smaller">Smaller</string>
+    <string name="picker_larger">Larger</string>
+    <string name="picker_all">All like this</string>
+    <string name="picker_by_selected">The page is recognized when “%1$s” is selected.</string>
+    <string name="picker_by_text">The page is recognized by the text “%1$s”.</string>
+    <string name="picker_by_id">The page is recognized by its part “%1$s”.</string>
+    <string name="picker_change">Use something else (%1$d of %2$d)</string>
+    <string name="picker_test">Test it</string>
+    <string name="picker_hide">Hide it</string>
+    <string name="picker_testing">You are testing it. Use the app and see if the right thing is hidden.</string>
+    <string name="picker_keep">Keep it</string>
+    <string name="picker_added">Added to App sections</string>
+    <string name="picker_cant_read">HaltNow can\'t read this screen.</string>
+    <string name="picker_page_unknown">This screen can\'t be told apart from the other one.</string>
     <string name="dnd_footer">Unless all notifications are allowed, notifications follow Android\'s Do Not Disturb defaults.</string>
     <string name="create_profile">Create profile</string>
 
@@ -695,6 +746,7 @@
         <item>When the block screen appears, how long it takes to appear, and which button you tap on it.</item>
         <item>If an app makes you wait or asks for how long you want to use it, what you choose.</item>
         <item>When HaltNow covers a part of an app, like Reels, and which area of the screen it covers.</item>
+        <item>When you choose by yourself what to hide in an app: which app, and how HaltNow recognizes it (by its position, a text, a word). Never which text or word.</item>
         <item>When Emergency mode and Dumbphone mode start and end.</item>
         <item>When HaltNow hides a notification or pauses audio, and in which app.</item>
         <item>Which page of HaltNow you open, like Home or Settings.</item>

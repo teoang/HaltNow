@@ -53,6 +53,7 @@ import io.github.teoang.haltnow.diagnostics.DiagnosticPanel
 import io.github.teoang.haltnow.diagnostics.PanelRow
 import io.github.teoang.haltnow.diagnostics.PhoneInfo
 import io.github.teoang.haltnow.guard.sections.Screen
+import io.github.teoang.haltnow.guard.sections.SectionPicker
 import io.github.teoang.haltnow.guard.sections.SectionRules
 import io.github.teoang.haltnow.guard.sections.SectionWatcher
 import io.github.teoang.haltnow.ui.components.UnblockSheet
@@ -89,6 +90,7 @@ class Guard(private val service: GuardService) {
     isAllowed = { !overlay.isShown && isScreenOn() && !keyguard.isKeyguardLocked },
     onLeave = { if (leavePosted.compareAndSet(false, true)) handler.post(leaveSection) },
   )
+  private val picker = SectionPicker(service, repo, app.scope, isAllowed = { !overlay.isShown && it !in alwaysAllowed }, open = ::openPackage)
   private val leaveSection = Runnable { leavePosted.set(false); safe { checkVisibleSites() } }
   private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable, installed::labels)
   private val countdown = CountdownOverlay(service, repo::now)
@@ -285,6 +287,7 @@ class Guard(private val service: GuardService) {
     waiting = null
     limitEndsAt = null
     recents.stop()
+    picker.close()
     sections.destroy()
     overlay.destroy()
     countdown.hide()
@@ -340,7 +343,8 @@ class Guard(private val service: GuardService) {
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val pkg = e.packageName?.toString() ?: return@safe
         if (pkg == foreground || pkg in visiblePackages) {
-          if (Browsers.isSupported(pkg)) checkSiteSoon() else sections.onEvent(pkg, contentOnly = true)
+          if (Browsers.isSupported(pkg)) checkSiteSoon()
+          sections.onEvent(pkg, contentOnly = true)
         }
       }
       AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
@@ -403,6 +407,7 @@ class Guard(private val service: GuardService) {
 
   /** Never over a banner: a protected screen is covered during Emergency mode too. */
   private fun showCountdown() {
+    if (overlay.isShown || !isScreenOn()) picker.close()
     if (overlay.isShown || !isScreenOn()) countdown.hide() else countdown.sync(repo.state.value, limitEndsAt)
   }
 
@@ -452,6 +457,7 @@ class Guard(private val service: GuardService) {
     if (!unreadWindows) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
     if (packages != visiblePackages) DiagnosticLog.log("app") { "on screen: ${visible.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (unreadWindows) " and some not known yet" else ""}" }
     followPassed(packages)
+    if (!unreadWindows) picker.onScreen(packages)
     val switched = top != null && top.pkg != foreground
     if (!switched && packages == visiblePackages) return
     visiblePackages = packages
@@ -806,7 +812,7 @@ class Guard(private val service: GuardService) {
 
   /** From here on [sections] follows the apps on screen by itself. */
   private fun followSections(visible: List<AppWindow>) =
-    sections.onWindows(SectionRules(repo.state.value, conditions()), visible.map { it.pkg }, unreadWindows)
+    sections.onWindows(SectionRules(repo.state.value, conditions(), alwaysAllowed), visible.map { it.pkg }, unreadWindows)
 
   // ---- Windows ----
 
@@ -1197,6 +1203,11 @@ class Guard(private val service: GuardService) {
         .putExtra(MainActivity.EXTRA_APP_SECTION, reason?.section),
     )
   }
+
+  /** See [SectionPicker]. */
+  fun pickSection(profileId: String, pkg: String, page: Boolean) = safe { picker.pick(profileId, pkg, page) }
+
+  fun trySection(profileId: String, sectionId: String) = safe { picker.test(profileId, sectionId) }
 
   private fun openPackage(pkg: String) {
     val intent = service.packageManager.getLaunchIntentForPackage(pkg) ?: return DiagnosticLog.log("app") { "$pkg can't be opened again" }

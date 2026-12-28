@@ -6,7 +6,9 @@ import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityWindowInfo
+import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
+import io.github.teoang.haltnow.ui.theme.isDarkTheme
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -86,7 +88,7 @@ class SectionWatcher(
   fun onWindows(rules: SectionRules, packages: Collection<String>, unread: Boolean) {
     val changed = !rules.sameAs(this.rules)
     this.rules = rules
-    val follow = !rules.isEmpty && (unread || packages.any { rules.inApp(it).isNotEmpty() })
+    val follow = !rules.isEmpty && (unread || packages.any(rules::has))
     if (follow && packages.any { it !in onScreen }) overlay.attachReturning()
     onScreen = packages.toSet()
     if (follow) wake(WINDOWS) else if (changed) clear()
@@ -94,7 +96,7 @@ class SectionWatcher(
 
   /** Something moved in [pkg]. [contentOnly]: its content changed, maybe by itself. */
   fun onEvent(pkg: String, contentOnly: Boolean) {
-    if (rules.inApp(pkg).isNotEmpty()) wake(if (contentOnly) CONTENT else SCROLL)
+    if (rules.has(pkg)) wake(if (contentOnly) CONTENT else SCROLL)
   }
 
   /** Takes all covers off at once. */
@@ -147,7 +149,7 @@ class SectionWatcher(
     }
     val next = keep(windows, rules) + result.covers
     coversRules = rules
-    val changed = show(next, round)
+    val changed = show(next, round, rules.theme)
     if (changed || windowsMoved) overlay.attach()
     return changed
   }
@@ -171,8 +173,8 @@ class SectionWatcher(
     return covers.entries.filter { it.key !in shown && it.value.areas.isNotEmpty() }.takeLast(MAX_KEPT).associate { it.toPair() }
   }
 
-  private fun show(next: Map<Int, WindowCovers>, round: Int): Boolean {
-    val night = service.resources.configuration.isNightModeActive
+  private fun show(next: Map<Int, WindowCovers>, round: Int, theme: ThemeMode): Boolean {
+    val night = isDarkTheme(service, theme)
     if (next == covers && night == coversNight) return false
     synchronized(lock) {
       if (cleared != round) return false

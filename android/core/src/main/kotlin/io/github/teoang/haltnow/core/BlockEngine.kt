@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.core
 
 import io.github.teoang.haltnow.core.sections.AppSection
+import io.github.teoang.haltnow.core.sections.CustomSection
 import io.github.teoang.haltnow.core.sections.SectionException
 
 /**
@@ -234,6 +235,16 @@ object BlockEngine {
   ): Profile? =
     if (state.isUnblocked(UnblockTarget.section(section.id), c.now)) null
     else state.profiles.firstOrNull { blocks(it, section, open) && isActive(it, state, c) }
+
+  /**
+   * The custom sections to hide right now, each with its profile. One being tried is hidden also
+   * outside the hours and places of the profile, or there would be nothing to see.
+   */
+  fun customSections(state: AppState, c: Conditions): List<Pair<CustomSection, Profile>> = state.profiles.flatMap { p ->
+    if (p.customSections.isEmpty()) return@flatMap emptyList()
+    val active = isActive(p, state, c)
+    p.customSections.filter { active || it.isTest && !state.inEmergency(c.now) }.map { it to p }
+  }
 
   /** [address] is what the address bar shows: a host, or a full link (#62). */
   fun decideSite(state: AppState, address: String, c: Conditions): BlockReason? {

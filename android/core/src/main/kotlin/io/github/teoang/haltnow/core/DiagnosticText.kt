@@ -1,5 +1,7 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.sections.CustomSection
+import io.github.teoang.haltnow.core.sections.SectionTarget
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -176,7 +178,18 @@ object DiagnosticText {
           p.categoryRules.entries.map { "category ${it.key} ${rule(it.value.rule)}" }).joinToString(", "),
     )
     if (p.sections.isNotEmpty()) add("$name sections: ${p.sections.entries.joinToString { "${it.key} except ${it.value.exceptions}" }}")
+    if (p.customSections.isNotEmpty()) add("$name own sections: ${p.customSections.joinToString(transform = ::customSection)}")
     if (p.sites.isNotEmpty() || p.siteMode != BlockMode.ONLY_THESE) add("$name websites: ${p.siteMode} ${p.sites.map { site(state, it) + if ('/' in it) " (a link)" else "" }}")
+  }
+
+  /** The app and the way it is found, never the words: they come from the screen, or from the user. */
+  fun customSection(s: CustomSection): String {
+    val how = when (val t = s.target) {
+      is SectionTarget.OneView -> "one view by " + listOfNotNull(t.mark.id?.let { "id" }, t.mark.label?.let { "label" }, t.mark.path?.let { "path of ${it.size}" }).joinToString("+")
+      is SectionTarget.Page -> "page by ${t.signs.map { it.kind }}"
+      is SectionTarget.Words -> "${t.words.size} words, whole page ${onOff(t.wholePage)}"
+    }
+    return "${s.packageName} $how" + if (s.isTest) " (test)" else ""
   }
 
   private fun rule(r: AppRule): String = when (r.access) {

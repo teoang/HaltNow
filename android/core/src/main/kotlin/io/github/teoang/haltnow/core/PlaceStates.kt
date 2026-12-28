@@ -22,6 +22,7 @@ object PlaceStates {
       p.sites.isNotEmpty() ||
       p.hasLimits() ||
       p.sections.isNotEmpty() ||
+      p.customSections.isNotEmpty() ||
       ProfileOption.entries.any { it != ProfileOption.BLOCK_NEW_APPS && p.options.get(it) }
 
   /** Whether [p] has an effect that still runs while the screen is off. */

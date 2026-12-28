@@ -102,7 +102,8 @@ object TimeDelay {
           it.change !is SetOption &&
           it.change !is SetDnd &&
           it.change !is SetSection &&
-          it.change !is SetSectionException
+          it.change !is SetSectionException &&
+          it.change !is SetCustomSection
       }
       .sortedBy { it.appliesAt }
       .fold(state) { s, p -> p.change.apply(s.copy(pending = s.pending - p)) }

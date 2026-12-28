@@ -21,6 +21,7 @@ import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.Schedule
+import io.github.teoang.haltnow.core.SetCustomSection
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
@@ -284,7 +285,7 @@ internal fun hapticForChanges(
     (it is SetPreventBypasses && it.on) ||
       (it is SetVacation && it.vacation != null) || it is SetPause || it is SetUnblock || (it is SetEnabled && it.enabled) ||
       it is CreateProfile || it is DeleteProfile || it is RestoreBackup || it is ActivateEmergencyMode ||
-      it is SetQuickBlockEnd
+      it is SetQuickBlockEnd || (it is SetCustomSection && it.section != null)
   }
   return if (important) HapticFeedbackConstants.CONFIRM else null
 }

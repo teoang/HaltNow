@@ -49,7 +49,7 @@ class OverlayHost(private val service: AccessibilityService) {
   private val wm = service.getSystemService(WindowManager::class.java)
   private var host: FrameLayout? = null
   private var compose: ComposeView? = null
-  private var owner: Owner? = null
+  private var owner: OverlayOwner? = null
   private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
   /** The banner to put in once the cover is on screen; the latest request wins. */
   private var next: (@Composable () -> Unit)? = null
@@ -122,7 +122,7 @@ class OverlayHost(private val service: AccessibilityService) {
 
   private fun ensureCompose(h: FrameLayout) {
     if (compose != null) return
-    val o = Owner()
+    val o = OverlayOwner()
     h.setViewTreeLifecycleOwner(o)
     h.setViewTreeSavedStateRegistryOwner(o)
     val v = ComposeView(service).apply {
@@ -294,21 +294,22 @@ class OverlayHost(private val service: AccessibilityService) {
   private companion object {
     const val OPAQUE = 0xFF000000.toInt()
   }
+}
 
-  private class Owner : LifecycleOwner, SavedStateRegistryOwner {
-    private val registry = LifecycleRegistry(this)
-    private val saved = SavedStateRegistryController.create(this)
-    override val lifecycle: Lifecycle get() = registry
-    override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+/** What Compose needs from an Activity, for the windows of the service. */
+internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
+  private val registry = LifecycleRegistry(this)
+  private val saved = SavedStateRegistryController.create(this)
+  override val lifecycle: Lifecycle get() = registry
+  override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
 
-    init {
-      saved.performRestore(Bundle())
-      registry.currentState = Lifecycle.State.CREATED
-    }
-
-    fun resume() { registry.currentState = Lifecycle.State.RESUMED }
-    fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
+  init {
+    saved.performRestore(Bundle())
+    registry.currentState = Lifecycle.State.CREATED
   }
+
+  fun resume() { registry.currentState = Lifecycle.State.RESUMED }
+  fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
 }
 
 /** Full-amplitude double buzz ("no-no") for Strict mode attempts. */

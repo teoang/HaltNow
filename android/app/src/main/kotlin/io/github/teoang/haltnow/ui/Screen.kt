@@ -23,6 +23,7 @@ import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetSection
 import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetStay
+import io.github.teoang.haltnow.core.SetCustomSection
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -104,6 +105,7 @@ fun screenForChange(change: Change, state: AppState): Screen? {
         ProfileOption.DO_NOT_DISTURB -> Screen.Profile(pid, ProfileHighlight.OPTIONS)
       }
       is SetSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
+      is SetCustomSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS)
       is SetSectionException -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
       is DeleteProfile, is RenameProfile, is SetEmoji, is SetEnabled, is SetPause, is MoveProfile -> Screen.Profile(pid)
       else -> Screen.Profile(pid)

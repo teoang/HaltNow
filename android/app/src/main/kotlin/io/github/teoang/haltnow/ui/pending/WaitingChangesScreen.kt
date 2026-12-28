@@ -46,6 +46,7 @@ import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetSection
 import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetStay
+import io.github.teoang.haltnow.core.SetCustomSection
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -300,7 +301,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
       else LeadIcon(AppIcons.PowerSettingsNew, tone = tones.soft)
     }
     is SetOption -> LeadIcon(optionIcon(c.option), tone = tones.soft)
-    is SetSection, is SetSectionException -> LeadIcon(AppIcons.SmartDisplay, tone = tones.strong)
+    is SetSection, is SetSectionException, is SetCustomSection -> LeadIcon(AppIcons.VisibilityOff, tone = tones.strong)
     is SetDnd -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
     is SetDelay -> LeadIcon(AppIcons.HourglassTop, tone = tones.waiting)
     is SetPreventBypasses -> LeadIcon(AppIcons.Security, tone = tones.soft)

@@ -20,6 +20,7 @@ import io.github.teoang.haltnow.core.RenamePlace
 import io.github.teoang.haltnow.core.RenameProfile
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.core.sections.CustomSection
 import io.github.teoang.haltnow.guard.Banner
 import java.util.concurrent.ConcurrentHashMap
 
@@ -146,6 +147,11 @@ object Shown {
     if (isOn && b.isSite) visited(b.reason.target?.let(UnblockTarget::siteOf) ?: b.what) else b.what
 
   fun unblockedSite(target: String): String? = UnblockTarget.siteOf(target)?.let { if (isOn) visited(it) else it }
+
+  /** Its labels come from the screen or the user: in Diagnostic mode, never shown. */
+  fun section(s: CustomSection): String = if (isOn) DOTS else s.labels.joinToString(", ")
+
+  fun sectionLabels(s: CustomSection): List<String> = if (isOn) listOf(DOTS) else s.labels
 
   private fun visited(site: String): String = mark(if (Aliases.siteOrNull(site) != null) ofSite(site) else Name(Kind.WEBSITE, 0))
 

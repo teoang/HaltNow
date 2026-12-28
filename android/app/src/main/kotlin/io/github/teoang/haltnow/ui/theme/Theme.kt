@@ -213,13 +213,16 @@ fun liveColors(context: Context): LiveColors {
   else LiveColors(t.c600, Color.White, mascotsOnLight(t))
 }
 
+/** Whether [mode] is dark on [context], for views outside Compose. */
+fun isDarkTheme(context: Context, mode: ThemeMode): Boolean = when (mode) {
+  ThemeMode.DARK -> true
+  ThemeMode.LIGHT -> false
+  ThemeMode.SYSTEM -> context.resources.configuration.isNightModeActive
+}
+
 /** Fill and text colors of the last-minute countdown pill, matching an active blocking card. */
 fun limitPillColors(context: Context, theme: ThemeMode): Pair<Int, Int> {
-  val dark = when (theme) {
-    ThemeMode.DARK -> true
-    ThemeMode.LIGHT -> false
-    ThemeMode.SYSTEM -> context.resources.configuration.isNightModeActive
-  }
+  val dark = isDarkTheme(context, theme)
   val t = Tones { Color(context.getColor(it)) }
   return (if (dark) t.a700 else t.a600).toArgb() to (if (dark) t.a100 else t.a10).toArgb()
 }

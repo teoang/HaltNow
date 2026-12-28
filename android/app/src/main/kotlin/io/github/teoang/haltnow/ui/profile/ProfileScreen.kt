@@ -99,7 +99,7 @@ import io.github.teoang.haltnow.ui.components.AppIcons
 internal enum class Section(val title: Int, val prefix: String, val icon: Int) {
   APPS(R.string.field_apps, "app", AppIcons.Apps),
   SITES(R.string.field_sites, "site", AppIcons.Language),
-  APP_SECTIONS(R.string.section_app_sections, "shorts", AppIcons.SmartDisplay),
+  APP_SECTIONS(R.string.section_app_sections, "shorts", AppIcons.VisibilityOff),
   WHEN(R.string.field_when, "when", AppIcons.Schedule),
   PLACE(R.string.field_place, "place", AppIcons.Place),
   OPTIONS(R.string.wizard_options, "option", AppIcons.Tune),
@@ -296,6 +296,7 @@ fun ProfileScreen(
             isPending = isPending,
             highlight = pendingAppSection,
             onHighlightConsumed = { pendingAppSection = null },
+            custom = { CustomSectionsGroup(vm, saved, status, isPending) },
           )
         }
         else -> {
@@ -507,7 +508,9 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
   )
   Section.PLACE -> ChangeText.placesText(context, p.places, p.placeMode)
   Section.APP_SECTIONS -> SectionCatalog.all.filter { it.id in p.sections }
-    .let { on -> Format.list(context, on.map { SectionTexts.label(context, it.id) }) }
+    .map { SectionTexts.label(context, it.id) }
+    .plus(p.customSections.map { Shown.section(it).ifEmpty { context.getString(R.string.custom_section) } })
+    .let { Format.list(context, it) }
     .ifEmpty { context.getString(R.string.none) }
   Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
     .let { on -> Format.list(context, on.map { ChangeText.optionTitle(context, it) }) }

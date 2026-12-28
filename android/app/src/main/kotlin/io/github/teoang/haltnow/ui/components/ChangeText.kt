@@ -34,6 +34,7 @@ import io.github.teoang.haltnow.core.SetCategoryApp
 import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetClearFromRecents
+import io.github.teoang.haltnow.core.SetCustomSection
 import io.github.teoang.haltnow.core.SetDay
 import io.github.teoang.haltnow.core.SetDayStart
 import io.github.teoang.haltnow.core.SetDelay
@@ -225,6 +226,11 @@ object ChangeText {
       }
       is SetOption -> toggle(inProfile(optionTitle(context, change.option)), change.on)
       is SetSection -> toggle(inProfile(SectionTexts.optionTitle(context, change.section)), change.on)
+      is SetCustomSection -> {
+        val section = change.section ?: state.profile(change.profileId)?.customSections?.find { it.id == change.sectionId }
+        val name = section?.let { s(R.string.custom_section_in, Shown.section(it).ifEmpty { s(R.string.custom_section) }, appLabel(it.packageName)) }
+        value(inProfile(name ?: s(R.string.custom_section)), s(if (change.section == null) R.string.value_removed else R.string.value_added))
+      }
       is SetSectionException -> toggle(inProfile(SectionTexts.optionTitle(context, change.section, change.exception)), change.on)
       is SetDnd -> toggle(inProfile(s(R.string.change_in_dnd, dndTitle(context, change.key))), change.value == 1)
       is SetQuickBlockEnd ->

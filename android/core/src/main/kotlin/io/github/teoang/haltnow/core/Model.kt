@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.core
 
 import io.github.teoang.haltnow.core.sections.AppSection
+import io.github.teoang.haltnow.core.sections.CustomSection
 import io.github.teoang.haltnow.core.sections.SectionRule
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -223,6 +224,8 @@ data class Profile(
   val options: ProfileOptions = ProfileOptions(),
   /** The parts of apps to block, by [AppSection.id]. Ids this version does not know are kept. */
   val sections: Map<String, SectionRule> = emptyMap(),
+  /** The parts of apps the user chose by themselves (BETA). */
+  val customSections: List<CustomSection> = emptyList(),
   /** This profile alone stops blocking for a while; the switch stays on. Cleared when it is turned off. */
   val pause: Pause? = null,
 ) {
@@ -275,7 +278,7 @@ data class Profile(
 
   /** A new disabled copy of this profile (all rules, schedule, places and options kept; pause cleared). */
   fun duplicate(newId: String, newName: String, newEmoji: String? = emoji): Profile =
-    copy(id = newId, name = newName.trim(), emoji = newEmoji, enabled = false, pause = null)
+    copy(id = newId, name = newName.trim(), emoji = newEmoji, enabled = false, pause = null, customSections = customSections.filterNot { it.isTest })
 
   companion object {
     const val SCREEN_TIME_LIMIT_ID = "screen_time"

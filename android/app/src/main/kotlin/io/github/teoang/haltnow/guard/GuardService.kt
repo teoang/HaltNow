@@ -33,6 +33,16 @@ class GuardService : AccessibilityService() {
 
   override fun onInterrupt() {}
 
+  /** Opens [pkg] to choose what to hide in it. Main thread. */
+  fun pickSection(profileId: String, pkg: String, page: Boolean) {
+    guard?.pickSection(profileId, pkg, page)
+  }
+
+  /** Opens the app of a section that is being tried. Main thread. */
+  fun trySection(profileId: String, sectionId: String) {
+    guard?.trySection(profileId, sectionId)
+  }
+
   override fun onUnbind(intent: android.content.Intent?): Boolean {
     guard?.stop()
     guard = null

@@ -568,6 +568,8 @@ fun AppSectionsEditor(
   /** The section to scroll to and highlight (`AppSection.id`). */
   highlight: String? = null,
   onHighlightConsumed: () -> Unit = {},
+  /** What the user adds by themselves. Not while a profile is being made: it's chosen in the app, for a saved one. */
+  custom: (@Composable () -> Unit)? = null,
 ) {
   val context = LocalContext.current
   // What the page was opened for is in sight from the start.
@@ -593,6 +595,7 @@ fun AppSectionsEditor(
       color = MaterialTheme.colorScheme.error,
       modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp),
     )
+    custom?.invoke()
     // One group per app, under its name, like the sections of Settings.
     SectionCatalog.all.groupBy { it.app }.forEach { (app, sections) ->
       val isOpen = app.name !in closed.names

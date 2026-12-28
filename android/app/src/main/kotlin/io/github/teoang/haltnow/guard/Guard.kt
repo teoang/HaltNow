@@ -31,7 +31,6 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
-import io.github.teoang.haltnow.core.BlockingNow
 import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.Cover
@@ -41,19 +40,18 @@ import io.github.teoang.haltnow.core.Covers
 import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.Leave
 import io.github.teoang.haltnow.core.LockScreen
-import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.core.NewApps
+import io.github.teoang.haltnow.core.NextLimit
 import io.github.teoang.haltnow.core.Opening
 import io.github.teoang.haltnow.core.Openings
-import io.github.teoang.haltnow.core.PlaceStatus
 import io.github.teoang.haltnow.core.Reopen
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
+import io.github.teoang.haltnow.core.UsageTracker
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.Wait
-import io.github.teoang.haltnow.core.WindowChange
 import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.diagnostics.DiagnosticPanel
@@ -112,9 +110,7 @@ class Guard(private val service: GuardService) {
   /** Packages currently visible in any application window (split screen, behind dialogs). */
   private var visiblePackages: Set<String> = emptySet()
   private val usageSource = UsageSource(service)
-  /** Apps with a window on screen, and today's changes: time in a small window counts until it's gone. */
-  private var windowed: Set<String> = emptySet()
-  private val windowChanges = ArrayList<WindowChange>()
+  private var tracker = UsageTracker()
 
   /** What covers the screen, and what did just before. It decides, [run] does. */
   private var covers = Covers()
@@ -122,9 +118,6 @@ class Guard(private val service: GuardService) {
   private var siteBacks = 0
   private var lastFlush = 0L
   @Volatile private var statsDay: String? = null
-  /** The rules and places in force since usage was last counted: the time up to now is theirs. */
-  private var countedState: AppState? = null
-  private var countedPlaces: Map<String, PlaceStatus> = emptyMap()
   private var following: Job? = null
 
   private val silence = WaitingSilence(service)
@@ -443,12 +436,7 @@ class Guard(private val service: GuardService) {
   /** Counts usage when the apps on screen change, so the next check for a limit fits them. */
   private fun onScreen(visible: List<AppWindow>, top: AppWindow?) {
     val packages = visible.mapTo(HashSet()) { it.pkg }
-    if (!unreadWindows && packages != windowed) {
-      val now = repo.now()
-      for (pkg in windowed - packages) windowChanges += WindowChange(now, pkg, shown = false)
-      for (pkg in packages - windowed) windowChanges += WindowChange(now, pkg, shown = true)
-      windowed = packages
-    }
+    if (!unreadWindows) tracker = tracker.onWindows(packages, repo.now())
     if (!unreadWindows) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
     if (packages != visiblePackages) DiagnosticLog.log("app") { "on screen: ${visible.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (unreadWindows) " and some not known yet" else ""}" }
     if (covers.passed.isNotEmpty() && !unreadWindows && isScreenOn() && !keyguard.isKeyguardLocked) {
@@ -1162,37 +1150,28 @@ class Guard(private val service: GuardService) {
     limitEndsAt = null
     val state = repo.state.value
     val c = conditions()
-    // Until this moment the rules and places of the last count held, not the ones of now.
-    val before = countedState ?: state
-    val then = c.copy(places = if (countedState == null) c.places else countedPlaces)
-    countedState = state
-    countedPlaces = c.places
-    if (!PermissionCheck.usageAccess(service) ||
-      (before.profiles.none { it.enabled && it.hasLimits() } && state.profiles.none { it.enabled && it.hasLimits() })
-    ) {
+    val last = tracker
+    tracker = last.countedAt(state, c)
+    if (!PermissionCheck.usageAccess(service) || !last.hasLimits(state)) {
       showCountdown()
       return
     }
-    val log = UsageFromEvents.record(repo.usage.value.active, before, then)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
     val events = usageSource.events(dayStart, c.now)
-    val waits = repo.usage.value.waits.filter { (it.end ?: c.now) >= dayStart }
-    val sessions = UsageFromEvents.withoutWaits(UsageFromEvents.sessions(events, dayStart, c.now), waits, c.now)
-    windowChanges.removeAll { it.time < dayStart || it.time > c.now }
-    val behind = UsageFromEvents.withoutWaits(UsageFromEvents.behind(events, windowChanges, dayStart, c.now), waits, c.now)
-    val byProfile = UsageFromEvents.usage(state, log, sessions, alwaysAllowed, c, visiblePackages + listOfNotNull(foreground), foregroundSince, behind)
+    val today = last.since(dayStart, c.now)
+    tracker = today.countedAt(state, c)
+    val inUse = visiblePackages + listOfNotNull(foreground)
+    val count = today.count(repo.usage.value, state, c, events, inUse, foregroundSince, alwaysAllowed)
     repo.updateUsage(persist = false) {
-      val counted = it.copy(byProfile = byProfile, active = log, waits = waits)
+      val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits)
       counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
     }
     DiagnosticLog.detail("usage") {
-      val inUse = visiblePackages + listOfNotNull(foreground)
-      byProfile.entries.joinToString { (id, u) ->
+      count.byProfile.entries.joinToString { (id, u) ->
         "${DiagnosticText.profile(state, id)}: ${u.totalMs / 1000} s in all, " + inUse.joinToString { "$it ${(u.msByApp[it] ?: 0) / 1000} s ${u.opensByApp[it] ?: 0} opens" }
       }.takeIf { it.isNotEmpty() && it != usageLogged }?.also { usageLogged = it }
     }
-    repo.usage.value.sessions.values.mapNotNull { it.blockedUntil }.minOrNull()
-      ?.let { handler.postDelayed(breakEnd, (it - c.now).coerceAtLeast(0) + 1) }
+    NextLimit.breakEndIn(repo.usage.value, c.now)?.let { handler.postDelayed(breakEnd, it) }
     val now = SystemClock.elapsedRealtime()
     if (now - lastFlush > FLUSH_MS) {
       lastFlush = now
@@ -1202,14 +1181,10 @@ class Guard(private val service: GuardService) {
       showCountdown()
       return
     }
-    val inUse = (visiblePackages + listOfNotNull(foreground)) - alwaysAllowed
-    val cNow = conditions()
-    val next = if (!covers.isWaiting) BlockingNow.nextLimitIn(state, cNow, inUse) else null
-    val pillLeft = if (!covers.isWaiting) BlockingNow.pillLeftIn(state, cNow, inUse) else null
-    limitEndsAt = pillLeft?.let { repo.now() + it }
+    val next = if (covers.isWaiting) NextLimit.NONE else NextLimit.of(state, conditions(), inUse - alwaysAllowed)
+    limitEndsAt = next.pillLeft?.let { repo.now() + it }
     showCountdown()
-    val checkIn = next?.let { if (pillLeft != null) it else it - MINUTE_MS }
-    checkIn?.let { handler.postDelayed(limitCheck, it.coerceAtLeast(MIN_LIMIT_CHECK_MS)) }
+    next.checkIn?.let { handler.postDelayed(limitCheck, it) }
   }
 
   private var usageLogged = ""
@@ -1241,8 +1216,6 @@ class Guard(private val service: GuardService) {
     private const val UNPIN_GESTURE_MS = 2500L
     private const val PLACES_MS = 2_000L
     private const val FLUSH_MS = 30_000L
-    /** Android's events can come a moment late: a limit almost reached is counted again. */
-    private const val MIN_LIMIT_CHECK_MS = 1_000L
     private const val NAV_MODE_GESTURAL = 2
     /** Far more than a browser's own controls. */
     private const val MAX_TAG_NODES = 500

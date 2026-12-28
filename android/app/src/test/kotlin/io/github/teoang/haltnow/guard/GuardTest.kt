@@ -343,9 +343,12 @@ class GuardTest {
 
   // ---- Time ----
 
-  private fun used(pkg: String, resumed: Boolean) {
+  private fun used(pkg: String, resumed: Boolean) =
+    used(pkg, if (resumed) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.ACTIVITY_STOPPED)
+
+  private fun used(pkg: String, event: Int) {
     val e = ShadowUsageStatsManager.EventBuilder.buildEvent().setPackage(pkg).setClass("$pkg.Main").setTimeStamp(app.repository.now())
-      .setEventType(if (resumed) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.ACTIVITY_STOPPED).build()
+      .setEventType(event).build()
     shadowOf(app.getSystemService(UsageStatsManager::class.java)).addEvent(e)
   }
 
@@ -358,6 +361,33 @@ class GuardTest {
     idle(10_000)
     assertEquals(BlockReason.Kind.LIMIT_APP_TIME, blocked?.reason?.kind)
     assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+  }
+
+  @Test fun `a new limit doesn't count the time used before it`() {
+    rules(ALLOWED to AppRule.ALLOWED)
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    idle(300_000)
+    rules(ALLOWED to AppRule.limited(2, null))
+    idle(100_000)
+    assertFalse(guard.isCovered)
+    idle(30_000)
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, blocked?.reason?.kind)
+  }
+
+  @Test fun `a small window counts until it's gone, even if Android never says so`() {
+    rules(ALLOWED to AppRule.limited(30, null))
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    idle(60_000)
+    used(ALLOWED, UsageEvents.Event.ACTIVITY_PAUSED)
+    screen(Win(HOME), Win(ALLOWED, focused = false, pip = true))
+    windowsChanged()
+    idle(60_000)
+    show(HOME)
+    idle(60_000)
+    show(OTHER)
+    assertEquals(120L, app.repository.usage.value.byProfile["p"]?.msByApp?.get(ALLOWED)?.div(1000))
   }
 
   @Test fun `the time chosen starts a break when it is over, and after it the app asks again`() {

@@ -4,6 +4,16 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.23 — 2026-12-28
+
+### New features
+
+### Improvements
+
+### Bug fixes
+- Fixed "Clear blocked apps from Recents" being jumpy and sometimes closing allowed apps
+- Fixed apps staying in Recents when their block started while it was open
+
 ## 0.2.22 — 2026-12-28
 
 ### New features

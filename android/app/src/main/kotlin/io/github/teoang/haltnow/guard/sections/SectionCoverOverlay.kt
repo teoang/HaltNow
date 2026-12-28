@@ -30,6 +30,24 @@ data class CoverRect(val bounds: Rect, val profile: String? = null)
 data class WindowCovers(val width: Int, val height: Int, val areas: List<CoverRect>)
 
 /**
+ * Where covers of [areas] take the touches: everywhere but in a few single pixels, from corner to
+ * corner. Android takes a cover for a window above the app, and says that a view isn't visible when
+ * it's outside the rectangle around what is left of the app. Without them a list that is covered up
+ * to the edge would look closed: its cover would go away, so the list would be visible again, and so on.
+ */
+internal fun touchableRegion(areas: List<CoverRect>): Region = Region().apply {
+  areas.forEach { union(it.bounds) }
+  for ((r) in areas) for (i in 0..GAPS) {
+    val x = r.left + (r.width() - 1) * i / GAPS
+    val y = r.top + (r.height() - 1) * i / GAPS
+    op(x, y, x + 1, y + 1, Region.Op.DIFFERENCE)
+  }
+}
+
+/** More than the two corners, because the status bar can be over the first one. */
+private const val GAPS = 24
+
+/**
  * Draws covers over parts of an app, and leaves the rest usable.
  *
  * They are attached to the app's window, not put on the screen. So Android moves, shrinks and hides
@@ -126,7 +144,7 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
       // Going away doesn't wait for a frame to be drawn. Appearing does, or the old covers would show.
       if (!visible) SurfaceControl.Transaction().use { it.setVisibility(surface, false).apply() }
       view.onNextFrame { root ->
-        if (visible) root.setTouchableRegion(Region().apply { covers.areas.forEach { union(it.bounds) } })
+        if (visible) root.setTouchableRegion(touchableRegion(covers.areas))
         root.applyTransactionOnDraw(SurfaceControl.Transaction().setVisibility(surface, visible))
       }
     }

@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.guard.sections
 
 import android.content.Context
 import android.graphics.Rect
+import android.graphics.Region
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.core.AppState
@@ -22,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /** Fake screens, laid out as seen in the apps: they can't tell when an update of an app renames a view. */
 @RunWith(RobolectricTestRunner::class)
@@ -281,6 +283,19 @@ class SectionDetectorTest {
     assertEquals(before, after(inView = false))
     assertTrue(after(inView = true)[1]!!.areas.isEmpty())
     assertTrue(SectionReader.read(emptyList(), rules(home), before).covers.isEmpty())
+  }
+
+  @GraphicsMode(GraphicsMode.Mode.NATIVE) // The usual fake Region can't have holes.
+  @Test fun `a cover up to the edge doesn't make Android say that what is under it isn't visible`() {
+    // WhatsApp's Updates: only the bottom bar is left, and the status bar is above both.
+    val list = Rect(0, 0, 1080, 2174)
+    val left = Region(SCREEN).apply {
+      op(touchableRegion(listOf(CoverRect(list))), Region.Op.DIFFERENCE)
+      op(Rect(0, 0, 1080, 142), Region.Op.DIFFERENCE)
+    }
+    assertFalse(left.quickReject(list))
+    assertFalse(left.quickReject(Rect(0, 142, 1080, 300)))
+    assertFalse(left.contains(540, 1000))
   }
 
   @Test fun `a hole leaves what is around it`() {

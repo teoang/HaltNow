@@ -903,6 +903,7 @@
     <string name="restore_confirm">Restore</string>
     <string name="change_restore">Backup restore</string>
     <string name="replaced_by_restore">Will be replaced by the backup restore</string>
+    <string name="danger_zone">Danger zone</string>
     <string name="setting_reset">Reset HaltNow</string>
     <string name="reset_desc">Erase all profiles, settings and statistics</string>
     <string name="reset">Reset</string>

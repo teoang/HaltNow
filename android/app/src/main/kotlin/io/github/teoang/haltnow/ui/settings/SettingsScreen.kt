@@ -97,6 +97,7 @@ import io.github.teoang.haltnow.ui.SettingsPage
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
+import io.github.teoang.haltnow.ui.components.DangerHeader
 import io.github.teoang.haltnow.ui.components.DelayPicker
 import io.github.teoang.haltnow.ui.components.FieldShape
 import io.github.teoang.haltnow.ui.components.FieldStatus
@@ -259,10 +260,6 @@ fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
         Group {
           SettingsPage.entries.filter { it != SettingsPage.EMERGENCY }.forEach { PageRow(it) }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Group {
           SettingRow(
             title = stringResource(R.string.about_title),
             subtitle = stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
@@ -270,18 +267,23 @@ fun SettingsScreen(
             iconTone = tones.quiet,
             onClick = { navigate(Screen.About) },
           )
+        }
+
+        DangerHeader()
+        Group(card = LocalHaltColors.current.dangerCard) {
+          val red = LocalHaltColors.current.run { IconTone(outside, onOutside) }
           SettingRow(
             title = stringResource(R.string.setting_reset),
             subtitle = stringResource(R.string.reset_desc),
             icon = AppIcons.CleaningServices,
-            iconTone = tones.waiting,
+            iconTone = red,
             onClick = leave.reset,
           )
           SettingRow(
             title = stringResource(R.string.setting_uninstall),
             subtitle = stringResource(R.string.uninstall_desc),
             icon = AppIcons.Delete,
-            iconTone = tones.danger,
+            iconTone = red,
             onClick = leave.uninstall,
           )
         }

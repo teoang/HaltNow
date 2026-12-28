@@ -23,6 +23,7 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.SettingsHighlight
 import io.github.teoang.haltnow.ui.SettingsPage
+import io.github.teoang.haltnow.ui.components.DangerHeader
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.LeadIcon
@@ -31,6 +32,7 @@ import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.NumberedSteps
 import io.github.teoang.haltnow.ui.components.PaneItem
 import io.github.teoang.haltnow.ui.startActivitySafely
+import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.components.AppIcons
@@ -47,7 +49,9 @@ fun SettingsListPane(
 ) {
   val state by vm.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  val tones = LocalHaltColors.current.icons
+  val halt = LocalHaltColors.current
+  val tones = halt.icons
+  val red = IconTone(halt.outside, halt.onOutside)
   val page = settingsPageOf(open)
   val waiting = { fields: Set<String> -> state.pending.count { it.change.field in fields } }
   val items = listOf(
@@ -84,7 +88,9 @@ fun SettingsListPane(
       key = "reset",
       title = stringResource(R.string.setting_reset),
       subtitle = stringResource(R.string.reset_desc),
-      icon = { LeadIcon(AppIcons.CleaningServices, tone = tones.waiting) },
+      icon = { LeadIcon(AppIcons.CleaningServices, tone = red) },
+      card = halt.dangerCard,
+      above = { DangerHeader() },
       tick = false,
       onClick = leave.reset,
     ),
@@ -92,7 +98,8 @@ fun SettingsListPane(
       key = "uninstall",
       title = stringResource(R.string.setting_uninstall),
       subtitle = stringResource(R.string.uninstall_desc),
-      icon = { LeadIcon(AppIcons.Delete, tone = tones.danger) },
+      icon = { LeadIcon(AppIcons.Delete, tone = red) },
+      card = halt.dangerCard,
       tick = false,
       onClick = leave.uninstall,
     ),

@@ -48,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -140,7 +139,7 @@ import io.github.teoang.haltnow.ui.components.TimeRing
 import io.github.teoang.haltnow.ui.components.WeekStrip
 import io.github.teoang.haltnow.ui.components.WhatsNewBanner
 import io.github.teoang.haltnow.ui.components.WhatsNewSheet
-import io.github.teoang.haltnow.ui.components.headerAndSheet
+import io.github.teoang.haltnow.ui.components.headerFade
 import io.github.teoang.haltnow.ui.components.profileLengths
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.navOnSide
@@ -272,17 +271,12 @@ fun HomeScreen(
 
   val halt = LocalHaltColors.current
   val header = halt.scenePrimary
-  val sheet = MaterialTheme.colorScheme.surface
   val headerHeight = if (state.profiles.isEmpty()) 88.dp else 114.dp
-  val headerPx = with(LocalDensity.current) { headerHeight.toPx() }
-  // How far the sheet's edge is below the status bar: 0 or less once the header has scrolled away.
-  val headerLeft = { if (listState.firstVisibleItemIndex > 0) 0f else headerPx - listState.firstVisibleItemScrollOffset }
-  val onHeader by remember(headerPx) { derivedStateOf { headerLeft() > 0f } }
   val side = navOnSide()
   val insets = WindowInsets.safeDrawing
   val direction = LocalLayoutDirection.current
   val cutout: Density.() -> Int = { if (side) insets.getRight(this, direction) else 0 }
-  LightStatusBar(onHeader && !side)
+  LightStatusBar(!side)
 
   var pausing by rememberSaveable { mutableStateOf<String?>(null) }
   // Here and not in its card, which can end up off the screen when the phone is turned.
@@ -307,9 +301,10 @@ fun HomeScreen(
   val wholeRow: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
   val bar = insets.asPaddingValues().calculateTopPadding()
+  val headerEnd: Density.() -> Float = { (bar + headerHeight).toPx() }
   ScreenScaffold(
     // On the page and not on the list, which would be cut beside the camera.
-    modifier = Modifier.headerAndSheet(header, sheet, bar, cutout) { bar.toPx() + headerLeft() },
+    modifier = Modifier.headerFade(cutout, end = headerEnd),
     // With the floating bar, New profile is the button next to it.
     floatingActionButton = { if (side) MainFab(stringResource(R.string.new_profile), AppIcons.Add) { navigate(Screen.NewProfile) } },
   ) { padding ->
@@ -328,8 +323,8 @@ fun HomeScreen(
     ) {
       item("header", span = wholeRow) {
         Row(
-          // Cut at the bottom, where the sheet starts: the mascot stands behind it.
-          Modifier.padding(bottom = 16.dp).fillMaxWidth().height(headerHeight).clipToBounds().padding(horizontal = 6.dp),
+          // Cut at the bottom, where the first card starts: the mascot stands behind it.
+          Modifier.fillMaxWidth().height(headerHeight).clipToBounds().padding(horizontal = 6.dp),
           verticalAlignment = Alignment.Bottom,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -340,7 +335,7 @@ fun HomeScreen(
             modifier = Modifier.padding(bottom = 20.dp).semantics { heading() },
           )
           if (state.profiles.isNotEmpty()) {
-            // Taller than the header: it peeks from behind the sheet.
+            // Taller than the header: it peeks from behind the first card.
             MascotImage(
               state.settings.mascot,
               mood,
@@ -398,7 +393,7 @@ fun HomeScreen(
     if (side) {
       StatusBarStrip(padding.calculateTopPadding())
     } else {
-      HeaderScrim(padding.calculateTopPadding(), header, sheet, { onHeader }) { listState.canScrollBackward }
+      HeaderScrim(padding.calculateTopPadding(), { listState.canScrollBackward }, headerEnd)
     }
   }
   if (notes) WhatsNewSheet(vm, onDismiss = { notes = false })

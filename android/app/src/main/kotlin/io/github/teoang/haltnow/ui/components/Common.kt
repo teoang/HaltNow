@@ -128,7 +128,7 @@ fun ScreenScaffold(
       modifier = modifier.then(if (typing) Modifier.imePadding() else Modifier).then(if (showBar) Modifier.barIntoCutout(edge) else Modifier),
       topBar = {
         // Without its bar the page would scroll behind the clock.
-        if (showBar) topBar() else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(LocalHaltColors.current.navBar))
+        if (showBar) topBar() else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(LocalHaltColors.current.topBar))
       },
       bottomBar = bottomBar,
       floatingActionButton = floatingActionButton,
@@ -142,18 +142,21 @@ fun ScreenScaffold(
   }
 }
 
-/** See-through at rest, so the background shape shows; solid once the content scrolls under it. */
+/** See-through at rest, so the color behind shows; solid once the content scrolls under it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun barColors() = TopAppBarDefaults.topAppBarColors(
-  containerColor = LocalHaltColors.current.navBar.copy(alpha = 0f),
-  scrolledContainerColor = LocalHaltColors.current.navBar,
+  containerColor = LocalHaltColors.current.topBar.copy(alpha = 0f),
+  scrolledContainerColor = LocalHaltColors.current.topBar,
 )
 
 /** The bar on top of a page, as seen by what draws it beside the camera: how tall, and how solid from 0 to 1. */
 internal class BarEdge {
   var height by mutableIntStateOf(0)
   var solid by mutableFloatStateOf(0f)
+
+  /** Null for the color of a top bar. */
+  var color by mutableStateOf<Color?>(null)
 }
 
 internal val LocalBarEdge = staticCompositionLocalOf { BarEdge() }
@@ -164,7 +167,7 @@ internal val LocalBarEdge = staticCompositionLocalOf { BarEdge() }
  */
 @Composable
 private fun Modifier.barIntoCutout(edge: BarEdge): Modifier {
-  val color = LocalHaltColors.current.navBar
+  val color = edge.color ?: LocalHaltColors.current.topBar
   val insets = WindowInsets.safeDrawing
   val alpha by animateFloatAsState(edge.solid, label = "bar")
   // On the left only when the page starts right after the camera: not next to the menu or the list of profiles.
@@ -285,6 +288,20 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
   )
 }
 
+/** The [SectionHeader] of what can't be undone. */
+@Composable
+fun DangerHeader(modifier: Modifier = Modifier) {
+  val color = LocalHaltColors.current.dangerText
+  Row(
+    modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Icon(painterResource(AppIcons.Warning), null, Modifier.size(18.dp), tint = color)
+    Text(stringResource(R.string.danger_zone), style = MaterialTheme.typography.titleSmall, color = color)
+  }
+}
+
 /** A [SectionHeader] that opens and closes what is under it. */
 @Composable
 fun CollapsibleHeader(text: String, isOpen: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
@@ -369,8 +386,7 @@ fun GroupStatus(content: @Composable () -> Unit) {
  * each row is clipped to its card.
  */
 @Composable
-fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  val card = LocalHaltColors.current.card
+fun Group(modifier: Modifier = Modifier, card: Color = LocalHaltColors.current.card, content: @Composable () -> Unit) {
   // Top and bottom of every card, filled while placing and read while drawing.
   val cards = remember { mutableStateOf(IntArray(0), neverEqualPolicy()) }
   Layout(

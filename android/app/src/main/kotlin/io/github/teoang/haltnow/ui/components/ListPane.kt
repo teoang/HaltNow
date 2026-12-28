@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -50,6 +51,10 @@ class PaneItem(
   val icon: (@Composable () -> Unit)? = null,
   val enabled: Boolean = true,
   val tick: Boolean = true,
+  /** Null for the color of every other card. */
+  val card: Color? = null,
+  /** The title of the items from this one on. */
+  val above: (@Composable () -> Unit)? = null,
   val onClick: () -> Unit,
 )
 
@@ -102,12 +107,13 @@ fun ListPane(title: String, items: List<PaneItem>, onBack: () -> Unit, close: Bo
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       items(items, key = { it.key }) { item ->
+        item.above?.invoke()
         val content = if (item.selected) colors.onPrimary else colors.onSurface
         Row(
           Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(if (item.selected) colors.primary else halt.card)
+            .background(if (item.selected) colors.primary else item.card ?: halt.card)
             .alpha(if (item.enabled) 1f else DISABLED)
             .selectable(
               selected = item.selected,

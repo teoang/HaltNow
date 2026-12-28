@@ -88,6 +88,9 @@ data class HaltColors(
   /** The red label and the red cards. */
   val outside: Color,
   val onOutside: Color,
+  /** What can't be undone, in Settings: its cards, and the title above them. */
+  val dangerCard: Color,
+  val dangerText: Color,
   /** A card that blocks right now, and what sits on it. */
   val blocking: Color,
   val onBlocking: Color,
@@ -108,7 +111,7 @@ data class HaltColors(
   /** Inputs, and rows inside a card, a dialog or a sheet. */
   val field: Color,
   val neutral: Color,
-  /** The side bar, and a top bar once the page scrolls under it. */
+  /** The side bar, the lists beside a page and the bars at the bottom. */
   val navBar: Color,
   /** The floating bar: it passes over every card, so it is darker than all of them. */
   val floatingBar: Color,
@@ -117,8 +120,12 @@ data class HaltColors(
   val floatingBarLine: Color,
   val floatingBarSelected: Color,
   val onFloatingBarSelected: Color,
-  /** The scalloped shape behind the top right corner. */
-  val scallop: Color,
+  /** The color at the top of every page, which fades into the screen. */
+  val fade: Color,
+  /** The same at the top of Home and of a profile, above [scenePrimary]. */
+  val headerFade: Color,
+  /** A top bar once the page scrolls under it: one color, close to the [fade] it covers. */
+  val topBar: Color,
   val banner: Color,
   val bannerShape: Color,
   val onBanner: Color,
@@ -224,10 +231,13 @@ private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors
   val onDark = mascotsOnDark(t)
   val screen = scheme.surface
   return if (dark) {
+    val fade = lerp(screen, t.a700, 0.75f)
+    val header = lerp(t.a800, t.b800, 0.3f)
     HaltColors(
       dark = true,
       waiting = Orange, onWaiting = OnOrange,
       outside = Red, onOutside = Color.White,
+      dangerCard = lerp(scheme.surfaceContainer, Red, 0.28f), dangerText = Color(0xFFFFB4AB),
       blocking = t.a700, onBlocking = t.a100,
       blockingTrack = t.a200, blockingThumb = t.a800,
       blockingButton = t.a100, onBlockingButton = t.a800, blockingLine = t.a500,
@@ -243,11 +253,11 @@ private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors
       navBar = lerp(scheme.surfaceContainerLow, t.b800, 0.25f),
       floatingBar = t.a800, onFloatingBar = t.a100, floatingBarLine = t.a600,
       floatingBarSelected = t.a200, onFloatingBarSelected = t.a900,
-      scallop = lerp(scheme.surfaceContainerLow, t.b800, 0.25f),
+      fade = fade, headerFade = lerp(header, t.a500, 0.35f), topBar = lerp(fade, screen, 0.3f),
       banner = lerp(t.a700, t.a800, 0.35f), bannerShape = t.a700, onBanner = t.a100,
       bannerMascot = MascotTone(lerp(t.a200, t.a100, 0.2f), t.a500, t.a10),
       mascots = onDark, mascotsOnDark = onDark,
-      scenePrimary = SceneColors(lerp(t.a800, t.b800, 0.3f), lerp(t.a700, t.b700, 0.4f), t.a100),
+      scenePrimary = SceneColors(header, lerp(t.a700, t.b700, 0.4f), t.a100),
       sceneTertiary = SceneColors(t.c800, t.c700, t.c100),
       sceneWarm = SceneColors(Color(0xFF452500), Color(0xFF5F3508), Color(0xFFFFE3D0)),
       sceneNeutral = SceneColors(lerp(screen, t.b700, 0.45f), lerp(screen, t.b700, 0.8f), t.b100),
@@ -261,10 +271,12 @@ private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors
       ),
     )
   } else {
+    val fade = lerp(screen, t.a600, 0.5f)
     HaltColors(
       dark = false,
       waiting = Orange, onWaiting = OnOrange,
       outside = Red, onOutside = Color.White,
+      dangerCard = Color(0xFFFFDAD6), dangerText = Red,
       blocking = t.a600, onBlocking = t.a10,
       blockingTrack = t.a100, blockingThumb = t.a700,
       blockingButton = t.a50, onBlockingButton = t.a800, blockingLine = t.a500,
@@ -282,7 +294,7 @@ private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors
       navBar = lerp(screen, scheme.surfaceContainerHighest, 0.75f),
       floatingBar = t.a900, onFloatingBar = t.a100, floatingBarLine = Color.Transparent,
       floatingBarSelected = t.a200, onFloatingBarSelected = t.a900,
-      scallop = lerp(screen, scheme.surfaceContainerHighest, 0.65f),
+      fade = fade, headerFade = lerp(t.a600, Color.Black, 0.25f), topBar = lerp(fade, screen, 0.3f),
       banner = t.a200, bannerShape = lerp(t.a200, t.a300, 0.5f), onBanner = t.a900,
       bannerMascot = MascotTone(t.a600, t.a800, t.a50),
       mascots = onLight, mascotsOnDark = onDark,

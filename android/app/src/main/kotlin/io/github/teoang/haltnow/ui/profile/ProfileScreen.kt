@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +94,7 @@ import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.StatusBarStrip
 import io.github.teoang.haltnow.ui.components.StatusLabel
 import io.github.teoang.haltnow.ui.components.backBarScroll
-import io.github.teoang.haltnow.ui.components.headerAndSheet
+import io.github.teoang.haltnow.ui.components.headerFade
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.highlightSectionFor
@@ -234,27 +233,19 @@ fun ProfileScreen(
     val scroll = backBarScroll()
     val halt = LocalHaltColors.current
     val header = halt.scenePrimary
-    val sheet = MaterialTheme.colorScheme.surface
     val rootScroll = rememberScrollState()
     // Measured: the name can take more than one line.
     var headerHeight by remember { mutableIntStateOf(0) }
-    val headerLeft = { headerHeight - rootScroll.value }
-    val onHeader by remember { derivedStateOf { headerHeight == 0 || headerLeft() > 0 } }
     val insets = WindowInsets.safeDrawing
     val direction = LocalLayoutDirection.current
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // Next to the list the clock is on the list's light color, so the strip on top is light here too.
     val cutout: Density.() -> Int = { insets.getRight(this, direction) }
-    if (page == PAGE_ROOT) LightStatusBar(onHeader && !pane)
+    val headerEnd: Density.() -> Float = { bar.toPx() + headerHeight }
+    if (page == PAGE_ROOT) LightStatusBar(!pane)
     ScreenScaffold(
       modifier = if (page == PAGE_ROOT) {
-        Modifier.headerAndSheet(
-          header,
-          sheet,
-          bar,
-          cutout = cutout,
-          cutoutLeft = { if (pane) 0 else insets.getLeft(this, direction) },
-        ) { bar.toPx() + headerLeft() }
+        Modifier.headerFade(cutout, cutoutLeft = { if (pane) 0 else insets.getLeft(this, direction) }, end = headerEnd)
       } else {
         Modifier.nestedScroll(scroll.nestedScrollConnection)
       },
@@ -379,7 +370,7 @@ fun ProfileScreen(
               }
             }
           }
-          if (pane) StatusBarStrip(bar) else HeaderScrim(bar, header, sheet, { onHeader }) { rootScroll.canScrollBackward }
+          if (pane) StatusBarStrip(bar) else HeaderScrim(bar, { rootScroll.canScrollBackward }, headerEnd)
         }
       }
     }

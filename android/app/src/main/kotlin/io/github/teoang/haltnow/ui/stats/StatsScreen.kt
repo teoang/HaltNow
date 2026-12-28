@@ -140,6 +140,7 @@ fun StatsScreen(vm: MainViewModel) {
   val tick = segmentTick()
   val picker: @Composable (Modifier) -> Unit = { modifier ->
     Segments(
+      container = LocalHaltColors.current.card,
       labels = periods.map {
         stringResource(
           when (it) {

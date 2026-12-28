@@ -282,7 +282,7 @@ class Guard(private val service: GuardService) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
         // The event names the app before the window list catches up with it: check it first,
         // so the banner covers a blocked app on its very first frame.
-        e.packageName?.toString()?.let { if (isAppEvent(e)) checkApp(it) }
+        e.packageName?.toString()?.let { if (isAppEvent(e, it)) checkApp(it) }
         evaluate()
       }
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
@@ -416,6 +416,7 @@ class Guard(private val service: GuardService) {
       ?: BlockEngine.decideBrowser(state, pkg, browsers, c)
     if (reason != null) {
       closeSmallWindow(pkg)
+      blockedApp = pkg
       block(Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
       return
     }
@@ -740,13 +741,27 @@ class Guard(private val service: GuardService) {
    * their type; a brand-new window isn't listed yet, and only activities are that fast.
    * Overlays of other kinds (chat heads, floating widgets) are listed and skipped.
    */
-  private fun isAppEvent(e: AccessibilityEvent): Boolean {
+  private fun isAppEvent(e: AccessibilityEvent, pkg: String): Boolean {
     // Locked, an app in the background can still send events: only a window on screen counts.
-    // Neither does the app just sent away, when the banner opens HaltNow: its last events come
-    // late and would put the banner back on top. If it really returns, [evaluate] sees its window.
-    val w = service.windows.firstOrNull { it.id == e.windowId }
-      ?: return !keyguard.isKeyguardLocked && SystemClock.elapsedRealtime() - leftForHaltNow > LATE_EVENTS_MS
+    // Neither does the app just sent away, once its banner is closed: an app slow to start names its
+    // second window late, and would put the banner back on top. If it really returns, [evaluate]
+    // sees its window.
+    val w = service.windows.firstOrNull { it.id == e.windowId } ?: return !keyguard.isKeyguardLocked && !isLate(pkg)
     return w.type == AccessibilityWindowInfo.TYPE_APPLICATION
+  }
+
+  /** The app behind the last banner, and when that was closed. */
+  private var blockedApp: String? = null
+  private var bannerClosedAt = -LATE_EVENTS_MS
+
+  private fun isLate(pkg: String): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (now - leftForHaltNow <= LATE_EVENTS_MS) return true
+    if (overlay.isShown || pkg != blockedApp) return false
+    val closedFor = now - bannerClosedAt
+    // Opened again, it takes the place of what was in front before its window is listed.
+    val otherInFront = visiblePackages.isNotEmpty() && pkg !in visiblePackages
+    return closedFor <= JUST_CLOSED_MS || closedFor <= LATE_EVENTS_MS && otherInFront
   }
 
   private fun rootOf(pkg: String): AccessibilityNodeInfo? =
@@ -927,6 +942,7 @@ class Guard(private val service: GuardService) {
     if ((banner as? Banner.Blocked)?.pinned == true && isPinned()) return
     banner = null
     bannerReopen = null
+    bannerClosedAt = SystemClock.elapsedRealtime()
     overlay.hide()
     showCountdown()
     // If something blocked is still in front (Home didn't work), block it again.
@@ -1123,6 +1139,7 @@ class Guard(private val service: GuardService) {
     private const val UNPIN_GESTURE_MS = 2500L
     private const val PIN_WATCH_MS = 500L
     private const val LATE_EVENTS_MS = 3_000L
+    private const val JUST_CLOSED_MS = 700L
     private const val PLACES_MS = 2_000L
     private const val FLUSH_MS = 30_000L
     /** How long an app can take to show its window after the event that names it. */

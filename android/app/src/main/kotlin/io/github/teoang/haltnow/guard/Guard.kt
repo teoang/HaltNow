@@ -83,7 +83,7 @@ class Guard(private val service: GuardService) {
     onLeave = { if (leavePosted.compareAndSet(false, true)) handler.post(leaveSection) },
   )
   private val leaveSection = Runnable { leavePosted.set(false); safe { checkVisibleSites() } }
-  private val recents = RecentsDismiss(service, handler, installed::defaultLauncher, ::blockedRecentsLabels)
+  private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable)
   private val countdown = CountdownOverlay(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
@@ -131,10 +131,6 @@ class Guard(private val service: GuardService) {
   private val passedLeftAt = HashMap<String, Long>()
   /** When the current app's active time limit runs out, while it is in its last minute. */
   private var limitEndsAt: Long? = null
-
-  /** Cached blocked app labels for fast Recents sweeping; invalidated on any blocking change. */
-  private var cachedBlockedLabels: Set<String>? = null
-  private var cachedBlockedLabelsAt = 0L
 
   val anti = AntiTamper(service, this)
 
@@ -185,7 +181,6 @@ class Guard(private val service: GuardService) {
           Intent.ACTION_TIME_TICK -> refreshStats()
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
             installed.invalidate()
-            cachedBlockedLabels = null
             val added = intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
             val pkg = if (added) intent.data?.schemeSpecificPart else null
             app.scope.launch(Dispatchers.IO) {
@@ -302,23 +297,17 @@ class Guard(private val service: GuardService) {
         if (pkg == foreground || pkg in visiblePackages) sections.onEvent(pkg, contentOnly = false)
       }
     }
-    if (repo.state.value.settings.clearFromRecents && !overlay.isShown) recents.onEvent(e)
+    if (recents.isAbout(e, foreground)) checkRecents()
   }
 
-  private fun blockedRecentsLabels(): Set<String> {
-    val now = SystemClock.uptimeMillis()
-    val cached = cachedBlockedLabels
-    if (cached != null && now - cachedBlockedLabelsAt < 1_000L) return cached
+  private fun checkRecents() {
     val state = repo.state.value
+    if (!state.settings.clearFromRecents || overlay.isShown) return
     val c = conditions()
     val allowed = alwaysAllowed
     val browserPkgs = browsers
-    return RecentsDismiss.unambiguousBlockedLabels(installed.launchable()) { pkg ->
-      BlockEngine.decideApp(state, pkg, c, allowed) != null ||
-        BlockEngine.decideBrowser(state, pkg, browserPkgs, c) != null
-    }.also {
-      cachedBlockedLabels = it
-      cachedBlockedLabelsAt = now
+    recents.check { pkg ->
+      BlockEngine.decideApp(state, pkg, c, allowed) != null || BlockEngine.decideBrowser(state, pkg, browserPkgs, c) != null
     }
   }
 
@@ -328,9 +317,10 @@ class Guard(private val service: GuardService) {
 
   /** Rules, time, place or limits changed what is blocked: the app in use may be blocked now. */
   private fun onBlockingChanged() {
-    cachedBlockedLabels = null
     countUsage()
     recheck()
+    // Maybe Recents is open with a card of what was just blocked.
+    checkRecents()
     handler.post(placesTick)
     showDumbphoneTime()
     showCountdown()

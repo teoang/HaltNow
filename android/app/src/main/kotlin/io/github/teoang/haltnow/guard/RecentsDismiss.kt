@@ -2,7 +2,10 @@ package io.github.teoang.haltnow.guard
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.graphics.Rect
 import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -11,134 +14,132 @@ import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
 
 /**
- * Removes currently blocked apps' cards from the Recents (multitasking) screen whenever the user
- * opens or scrolls through Recents. Runs only when the optional `Clear blocked apps from Recents`
- * setting is enabled, and never interferes with normal app blocking.
+ * Closes the cards of blocked apps while Recents is open: `Clear blocked apps from Recents`.
  *
- * Targets launchers that expose AOSP/Launcher3 Recents task snapshots (`:id/snapshot`) and a native
- * accessibility Close/Clear action (the same one TalkBack uses). On unsupported launchers the single
- * view-ID lookup returns empty immediately with zero tree traversal.
+ * Works with launchers made from Android's own (Launcher3), whose cards have an `:id/snapshot` view
+ * and a close action for screen readers. With any other launcher it finds no card and does nothing.
+ *
+ * It asks the launcher on its own thread: while it animates it can take long to answer, and the main
+ * thread has to block apps at once.
  */
 class RecentsDismiss(
   private val service: AccessibilityService,
-  private val handler: Handler,
   private val launcherPackage: () -> String?,
-  private val blockedLabels: () -> Set<String>,
+  /** The apps that can be opened, with their names. Called on its thread. */
+  private val apps: () -> List<AppEntry>,
 ) {
+  private val thread = HandlerThread("RecentsDismiss", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+  private val handler = Handler(thread.looper)
 
-  internal data class CloseMatcher(val labels: Set<String>, val ids: Set<Int>)
+  /** What is blocked, as of the last event. */
+  @Volatile private var isBlocked: (packageName: String) -> Boolean = { false }
 
-  private var lastSweepAt = 0L
-  private var trailingScheduled = false
-  private var cachedLauncherPkg: String? = null
-  private var cachedMatcher = CloseMatcher(DEFAULT_CLOSE_LABELS, emptySet())
+  // Only on [thread].
+  private val cards = RecentsCards()
+  private var nextLook: Long? = null
+  private var restUntil = 0L
+  private var matcherOf: String? = null
+  private var matcher = CloseMatcher(DEFAULT_CLOSE_LABELS, emptySet())
 
-  private val trailingSweep = Runnable {
-    safe {
-      trailingScheduled = false
-      lastSweepAt = SystemClock.uptimeMillis()
-      sweepNow()
-    }
-  }
-
-  private val followUpSweep = Runnable {
-    safe { sweepNow() }
-  }
-
-  /** Stops any scheduled sweeps. */
-  fun stop() {
-    trailingScheduled = false
-    handler.removeCallbacks(trailingSweep)
-    handler.removeCallbacks(followUpSweep)
+  private val look = Runnable {
+    nextLook = null
+    val start = SystemClock.uptimeMillis()
+    var again: Long? = null
+    safe { again = lookNow() }
+    val end = SystemClock.uptimeMillis()
+    // A launcher that is slow to answer is busy animating: it gets as long to go on with it.
+    restUntil = end + (end - start).coerceIn(MIN_REST_MS, MAX_REST_MS)
+    again?.let { schedule(end + it) }
   }
 
   /**
-   * Called on accessibility events when `Clear blocked apps from Recents` is enabled and no block
-   * banner is shown. Does nothing unless the event belongs to the launcher (or windows changed
-   * while the launcher is in front).
+   * Whether [e] can change what Recents shows: then call [check]. Also when what was above it goes
+   * away, like the banner of a block, as the launcher itself says nothing then.
    */
-  fun onEvent(e: AccessibilityEvent) {
-    val type = e.eventType
-    if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-      type != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
-      type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-      type != AccessibilityEvent.TYPE_VIEW_SCROLLED
-    ) return
-
-    val launcher = launcherPackage() ?: return
-    if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED && e.packageName?.toString() != launcher) return
-
-    val now = SystemClock.uptimeMillis()
-    val elapsed = now - lastSweepAt
-    if (elapsed < SWEEP_MIN_INTERVAL_MS) {
-      if (!trailingScheduled) {
-        trailingScheduled = true
-        handler.postDelayed(trailingSweep, SWEEP_MIN_INTERVAL_MS - elapsed)
-      }
-      return
-    }
-    trailingScheduled = false
-    handler.removeCallbacks(trailingSweep)
-    lastSweepAt = now
-    sweepNow()
+  fun isAbout(e: AccessibilityEvent, foreground: String?): Boolean = when (e.eventType) {
+    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+    AccessibilityEvent.TYPE_VIEW_SCROLLED -> e.packageName?.toString() == launcherPackage()
+    AccessibilityEvent.TYPE_WINDOWS_CHANGED -> foreground == launcherPackage()
+    else -> false
   }
 
-  private fun sweepNow() {
-    val launcher = launcherPackage() ?: return
-    val root = findLauncherRoot(launcher) ?: return
-    val labels = blockedLabels()
-    if (labels.isEmpty()) return
-
-    // Single-IPC lookup: returns all Recents snapshot nodes on Launcher3-based launchers, and
-    // returns empty on the Home screen or unsupported launchers (no tree walk).
-    val snapshots = root.findAccessibilityNodeInfosByViewId("$launcher:id/snapshot")
-    if (snapshots.isEmpty()) return
-
-    val matcher = closeMatcherFor(launcher)
-    val match = findBlockedCardFromHits(snapshots, labels, matcher) ?: return
-    if (match.first.performAction(match.second)) {
-      // If another blocked card is right next to the one we just cleared, sweep again once the
-      // launcher updates its layout.
-      handler.removeCallbacks(followUpSweep)
-      handler.postDelayed(followUpSweep, FOLLOW_UP_MS)
-    }
+  /** Closes the cards of the apps that are blocked now, if Recents is open. [isBlocked] is called on another thread. */
+  fun check(isBlocked: (packageName: String) -> Boolean) {
+    this.isBlocked = isBlocked
+    handler.post { schedule(SystemClock.uptimeMillis()) }
   }
 
-  private fun findLauncherRoot(launcher: String): AccessibilityNodeInfo? {
-    val active = service.rootInActiveWindow
-    if (active != null && active.packageName?.toString() == launcher) return active
-    for (w in service.windows) {
-      if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
-      val root = w.root ?: continue
-      if (root.packageName?.toString() == launcher) return root
-    }
-    return null
+  fun stop() {
+    handler.removeCallbacksAndMessages(null)
+    thread.quitSafely()
+  }
+
+  /** Any number of events make one look, and an earlier one isn't put off. */
+  private fun schedule(at: Long) {
+    val time = maxOf(at, restUntil)
+    if (nextLook?.let { it <= time } == true) return
+    handler.removeCallbacks(look)
+    handler.postAtTime(look, time)
+    nextLook = time
+  }
+
+  /** Returns how long to wait before looking again, null to wait for an event. */
+  private fun lookNow(): Long? {
+    val launcher = launcherPackage() ?: return null
+    val isBlocked = isBlocked
+    val metrics = service.resources.displayMetrics
+    return cards.look(
+      SystemClock.uptimeMillis(),
+      reach = minOf(metrics.widthPixels, metrics.heightPixels),
+      matcherFor(launcher),
+      isBlocked = { isBlockedName(it, apps(), isBlocked) },
+      // One question for all cards. None on the Home screen.
+      snapshots = { rootOf(launcher)?.findAccessibilityNodeInfosByViewId("$launcher:id/snapshot").orEmpty() },
+    )
+  }
+
+  /** Kept while its window is there, because each question waits for the launcher to end a frame. */
+  private var root: AccessibilityNodeInfo? = null
+
+  private fun rootOf(launcher: String): AccessibilityNodeInfo? {
+    val windows = service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+    root?.takeIf { r -> r.packageName?.toString() == launcher && windows.any { it.id == r.windowId } }?.let { return it }
+    // 0: nothing else. By default Android also makes the launcher describe the views inside.
+    root = windows.firstNotNullOfOrNull { w -> w.getRoot(0)?.takeIf { it.packageName?.toString() == launcher } }
+    return root
   }
 
   @SuppressLint("DiscouragedApi")
-  private fun closeMatcherFor(launcherPkg: String): CloseMatcher {
-    if (cachedLauncherPkg == launcherPkg) return cachedMatcher
+  private fun matcherFor(launcher: String): CloseMatcher {
+    if (matcherOf == launcher) return matcher
     val labels = LinkedHashSet(DEFAULT_CLOSE_LABELS)
     val ids = LinkedHashSet<Int>()
-    try {
-      val res = service.packageManager.getResourcesForApplication(launcherPkg)
+    safe {
+      val res = service.packageManager.getResourcesForApplication(launcher)
       for (name in CLOSE_STRING_NAMES) {
-        val id = res.getIdentifier(name, "string", launcherPkg)
-        if (id != 0) {
-          ids.add(id)
-          res.getString(id).trim().takeIf { it.isNotEmpty() }?.let(labels::add)
-        }
+        val id = res.getIdentifier(name, "string", launcher)
+        if (id == 0) continue
+        ids += id
+        res.getString(id).trim().takeIf { it.isNotEmpty() }?.let(labels::add)
       }
-    } catch (_: Exception) {}
-    cachedLauncherPkg = launcherPkg
-    cachedMatcher = CloseMatcher(labels, ids)
-    return cachedMatcher
+    }
+    matcherOf = launcher
+    return CloseMatcher(labels, ids).also { matcher = it }
+  }
+
+  /** How to tell a card's close action: by its id in the launcher, or by its name. */
+  internal class CloseMatcher(private val labels: Set<String>, private val ids: Set<Int>) {
+    fun matches(a: AccessibilityNodeInfo.AccessibilityAction): Boolean {
+      if (a.id == AccessibilityNodeInfo.ACTION_DISMISS || a.id in ids) return true
+      val name = a.label?.toString()?.trim() ?: return false
+      return labels.any { it.equals(name, ignoreCase = true) }
+    }
   }
 
   internal companion object {
-    private const val SWEEP_MIN_INTERVAL_MS = 32L
-    private const val FOLLOW_UP_MS = 120L
-    private const val MAX_PARENT_HOPS = 5
+    private const val MIN_REST_MS = 16L
+    private const val MAX_REST_MS = 48L
 
     val DEFAULT_CLOSE_LABELS = setOf("Clear", "Close", "Dismiss")
     val CLOSE_STRING_NAMES = listOf(
@@ -149,61 +150,73 @@ class RecentsDismiss(
       "dismiss",
     )
 
-    /**
-     * Given snapshot nodes returned in a single IPC, filters in-memory against [blockedLabels]
-     * (newest/rightmost first) and only walks up [AccessibilityNodeInfo.getParent] for a matching
-     * blocked card to find its close/dismiss accessibility action.
-     */
-    fun findBlockedCardFromHits(
-      hits: List<AccessibilityNodeInfo>,
-      blockedLabels: Set<String>,
-      matcher: CloseMatcher,
-    ): Pair<AccessibilityNodeInfo, Int>? {
-      if (blockedLabels.isEmpty()) return null
-      for (i in hits.size - 1 downTo 0) {
-        val hit = hits[i]
-        val desc = hit.contentDescription?.toString()?.trim()
-        val text = hit.text?.toString()?.trim()
-        val matched = (desc != null && desc in blockedLabels) || (text != null && text in blockedLabels)
-        if (!matched) continue
-        var cur: AccessibilityNodeInfo? = hit
-        var depth = 0
-        while (cur != null && depth <= MAX_PARENT_HOPS) {
-          val actionId = closeActionId(cur, matcher)
-          if (actionId != null) return cur to actionId
-          cur = cur.parent
-          depth++
-        }
-      }
-      return null
-    }
-
-    private fun closeActionId(node: AccessibilityNodeInfo, matcher: CloseMatcher): Int? {
-      for (action in node.actionList) {
-        if (action.id == AccessibilityNodeInfo.ACTION_DISMISS || action.id in matcher.ids) return action.id
-        val text = action.label?.toString()?.trim() ?: continue
-        if (text.isNotEmpty() && matcher.labels.any { it.equals(text, ignoreCase = true) }) return action.id
-      }
-      return null
-    }
-
-    /**
-     * Computes labels of apps that are currently blocked and do NOT share a label with any
-     * currently allowed app (preventing false positives when two installed apps share a name).
-     */
-    fun unambiguousBlockedLabels(
-      entries: List<AppEntry>,
-      isBlocked: (packageName: String) -> Boolean,
-    ): Set<String> {
-      val blocked = HashSet<String>()
-      val allowed = HashSet<String>()
-      for (entry in entries) {
-        val label = entry.label.trim()
-        if (label.isEmpty()) continue
-        if (isBlocked(entry.packageName)) blocked += label else allowed += label
-      }
-      blocked.removeAll(allowed)
-      return blocked
+    /** Cards only tell their app by its [name]: when an allowed app has the same one, they stay. */
+    fun isBlockedName(name: String, apps: List<AppEntry>, isBlocked: (packageName: String) -> Boolean): Boolean {
+      val same = apps.filter { it.label.trim() == name }
+      return same.isNotEmpty() && same.all { isBlocked(it.packageName) }
     }
   }
 }
+
+/**
+ * Closes one card at a time, and asks for it only once: the launcher ends an animation at once when
+ * another card is closed, so the cards would jump.
+ */
+internal class RecentsCards(
+  private val parentOf: (AccessibilityNodeInfo) -> AccessibilityNodeInfo? = { it.getParent(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS) },
+) {
+  /** A card on its way out. It stays in the list, with its name, until its animation ends. */
+  private class Closing(val snapshot: AccessibilityNodeInfo, val name: String, val giveUpAt: Long) {
+    fun isOver(now: Long) = now >= giveUpAt || !snapshot.refresh() || snapshot.appName() != name
+  }
+
+  private var closing: Closing? = null
+
+  /**
+   * Closes the blocked card that shows the most among [snapshots], or the next to come on screen,
+   * unless one is closing already. Returns how long to wait before calling it again, null when
+   * nothing is left to do.
+   *
+   * Cards farther than [reach] pixels are left for later: while Recents opens, the launcher still
+   * has the cards of the last time there, and gives them to other apps.
+   */
+  fun look(
+    now: Long,
+    reach: Int,
+    matcher: RecentsDismiss.CloseMatcher,
+    isBlocked: (name: String) -> Boolean,
+    snapshots: () -> List<AccessibilityNodeInfo>,
+  ): Long? {
+    if (closing?.isOver(now) == false) return CHECK_MS
+    closing = null
+    val found = snapshots().filter { card -> card.appName()?.let(isBlocked) == true }.sortedByDescending { it.shown() }
+    for (snapshot in found) {
+      if (snapshot.shown() < -reach) break
+      val name = snapshot.appName() ?: continue
+      val (card, action) = closeAction(snapshot, matcher) ?: continue
+      // Finding the action took a while: it must still be the same app's card.
+      if (!snapshot.refresh() || snapshot.appName() != name || !card.performAction(action)) continue
+      closing = Closing(snapshot, name, now + GIVE_UP_MS)
+      return CHECK_MS
+    }
+    return if (found.isEmpty()) null else FAR_MS
+  }
+
+  /** How much of a card is on screen, whichever way they scroll. Android cuts its bounds there: below 0 is the distance to it. */
+  private fun AccessibilityNodeInfo.shown(): Int = Rect().also(::getBoundsInScreen).let { minOf(it.width(), it.height()) }
+
+  private fun closeAction(snapshot: AccessibilityNodeInfo, matcher: RecentsDismiss.CloseMatcher): Pair<AccessibilityNodeInfo, Int>? =
+    generateSequence(snapshot, parentOf).take(MAX_LEVELS).firstNotNullOfOrNull { node ->
+      node.actionList.firstOrNull(matcher::matches)?.let { node to it.id }
+    }
+
+  private companion object {
+    const val CHECK_MS = 64L
+    /** For cards still to come: scrolling to them sends events anyway. */
+    const val FAR_MS = 300L
+    const val GIVE_UP_MS = 1_500L
+    const val MAX_LEVELS = 6
+  }
+}
+
+private fun AccessibilityNodeInfo.appName(): String? = (contentDescription ?: text)?.toString()?.trim()?.ifEmpty { null }

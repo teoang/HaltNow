@@ -1,116 +1,121 @@
 package io.github.teoang.haltnow.guard
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import io.github.teoang.haltnow.data.AppEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** Verifies Recents snapshot matching targets only unambiguously blocked apps. */
+/** Only the cards of blocked apps are closed, one at a time and each only once. */
 @RunWith(RobolectricTestRunner::class)
 class RecentsDismissTest {
+  private val matcher = RecentsDismiss.CloseMatcher(RecentsDismiss.DEFAULT_CLOSE_LABELS, setOf(REMOVE_TASK_ID))
+  private val cards = RecentsCards(parentOf = { it.parent })
+  private val snapshots = mutableListOf<AccessibilityNodeInfo>()
 
-  private val matcher = RecentsDismiss.CloseMatcher(
-    labels = RecentsDismiss.DEFAULT_CLOSE_LABELS,
-    ids = setOf(REMOVE_TASK_ID),
-  )
+  /** The names on the cards the launcher was asked to close. */
+  private val closed = mutableListOf<String>()
 
-  private fun node(
-    text: String? = null,
-    contentDescription: String? = null,
-    viewId: String? = null,
-    actions: List<AccessibilityAction> = emptyList(),
-    children: List<AccessibilityNodeInfo> = emptyList(),
+  /** Adds a card like the launcher's: the view with the app's name is inside the one that can be closed. */
+  private fun card(
+    name: String?,
+    left: Int = 0,
+    right: Int = 700,
+    close: AccessibilityAction? = AccessibilityAction(REMOVE_TASK_ID, "Clear"),
   ): AccessibilityNodeInfo {
-    val n = AccessibilityNodeInfo()
-    n.text = text
-    n.contentDescription = contentDescription
-    if (viewId != null) n.viewIdResourceName = viewId
-    for (a in actions) n.addAction(a)
-    val shadow = shadowOf(n)
-    for (c in children) shadow.addChild(c)
-    return n
+    val snapshot = AccessibilityNodeInfo().apply {
+      contentDescription = name
+      setBoundsInScreen(Rect(left, 0, right, 1500))
+    }
+    val content = AccessibilityNodeInfo().also { shadowOf(it).addChild(snapshot) }
+    val card = AccessibilityNodeInfo().apply {
+      addAction(AccessibilityAction(101, "App info"))
+      close?.let(::addAction)
+    }
+    shadowOf(card).addChild(content)
+    shadowOf(card).setOnPerformActionListener { action, _ ->
+      assertEquals(close?.id, action)
+      closed += snapshot.contentDescription.toString()
+      true
+    }
+    snapshots += snapshot
+    return snapshot
   }
 
-  private fun snapshotInCard(
-    cardId: String,
-    label: String?,
-    action: AccessibilityAction? = AccessibilityAction(REMOVE_TASK_ID, "Clear"),
-  ): AccessibilityNodeInfo {
-    val snap = node(contentDescription = label, viewId = "snapshot")
-    node(
-      viewId = cardId,
-      actions = listOfNotNull(
-        AccessibilityAction(101, "App info"),
-        AccessibilityAction(102, "Split screen"),
-        action,
-      ),
-      children = listOf(node(viewId = "task_content_view", children = listOf(snap))),
-    )
-    return snap
+  private fun look(now: Long = 0, vararg blocked: String = arrayOf("Clock", "Photos")): Long? =
+    cards.look(now, reach = 1000, matcher, isBlocked = { it in blocked }, snapshots = { snapshots })
+
+  @Test fun `allowed apps, partial names and cards without a name or a close action stay`() {
+    card(null)
+    card("Settings")
+    card("Clock Widget")
+    card("Photos", close = null)
+    look()
+    assertEquals(emptyList<String>(), closed)
   }
 
-  @Test fun `finds the newest blocked card from snapshot hits and ignores allowed or partial names`() {
-    val snaps = listOf(
-      snapshotInCard("card_placeholder", null, action = null),
-      snapshotInCard("card_clock", "Clock"),
-      snapshotInCard("card_clock_widget", "Clock Widget"),
-      snapshotInCard("card_youtube", "YouTube"),
-      snapshotInCard("card_settings", "Settings"),
-    )
-
-    val match = RecentsDismiss.findBlockedCardFromHits(snaps, setOf("Clock", "YouTube"), matcher)
-    assertEquals("card_youtube", match?.first?.viewIdResourceName)
-    assertEquals(REMOVE_TASK_ID, match?.second)
+  @Test fun `finds the close action by its id in any language, or the standard one`() {
+    card("Clock", close = AccessibilityAction(REMOVE_TASK_ID, "Cancella"))
+    look()
+    snapshots.clear()
+    card("Photos", close = AccessibilityAction.ACTION_DISMISS)
+    look(now = 10_000)
+    assertEquals(listOf("Clock", "Photos"), closed)
   }
 
-  @Test fun `matches localized action by resource id even when label differs`() {
-    val localized = AccessibilityAction(REMOVE_TASK_ID, "Cancella")
-    val snap = snapshotInCard("card_instagram", "Instagram", action = localized)
+  @Test fun `closes the card that shows the most, and the next only when the first is gone`() {
+    card("Photos", left = 0, right = 130)
+    val clock = card("Clock")
+    look(now = 0)
+    look(now = 100)
+    look(now = 200)
+    assertEquals("the launcher is still moving it away", listOf("Clock"), closed)
 
-    val match = RecentsDismiss.findBlockedCardFromHits(listOf(snap), setOf("Instagram"), matcher)
-    assertEquals("card_instagram", match?.first?.viewIdResourceName)
-    assertEquals(REMOVE_TASK_ID, match?.second)
+    snapshots.removeAll { it === clock }
+    shadowOf(clock).setRefreshReturnValue(false)
+    look(now = 300)
+    assertEquals(listOf("Clock", "Photos"), closed)
   }
 
-  @Test fun `matches standard ACTION_DISMISS`() {
-    val snap = snapshotInCard("card_instagram", "Instagram", action = AccessibilityAction.ACTION_DISMISS)
-
-    val match = RecentsDismiss.findBlockedCardFromHits(listOf(snap), setOf("Instagram"), matcher)
-    assertEquals("card_instagram", match?.first?.viewIdResourceName)
-    assertEquals(AccessibilityNodeInfo.ACTION_DISMISS, match?.second)
+  @Test fun `tries again when a card doesn't leave`() {
+    card("Clock")
+    look(now = 0)
+    look(now = 5_000)
+    assertEquals(listOf("Clock", "Clock"), closed)
   }
 
-  @Test fun `returns null when matching card has no close action`() {
-    val snap = snapshotInCard("card_clock", "Clock", action = null)
+  @Test fun `a card far from the screen waits, as it may be of the last time in Recents`() {
+    val far = card("Clock", left = 0, right = -3000)
+    assertTrue("looks again later", look()!! > 0)
+    assertEquals(emptyList<String>(), closed)
 
-    assertNull(RecentsDismiss.findBlockedCardFromHits(listOf(snap), setOf("Clock"), matcher))
+    far.setBoundsInScreen(Rect(0, 0, -600, 1500))
+    look(now = 1000)
+    assertEquals("closed before it is on screen", listOf("Clock"), closed)
+
+    snapshots.clear()
+    shadowOf(far).setRefreshReturnValue(false)
+    assertNull("nothing left to do", look(now = 2000))
   }
 
-  @Test fun `returns null when only allowed apps are in Recents`() {
-    val snaps = listOf(
-      snapshotInCard("card_settings", "Settings"),
-      snapshotInCard("card_maps", "Maps"),
-    )
-
-    assertNull(RecentsDismiss.findBlockedCardFromHits(snaps, setOf("Instagram"), matcher))
-  }
-
-  @Test fun `unambiguousBlockedLabels excludes labels shared with an allowed app`() {
-    val entries = listOf(
+  @Test fun `a name shared with an allowed app isn't blocked`() {
+    val apps = listOf(
       AppEntry("com.blocked.notes", "Notes"),
       AppEntry("com.allowed.notes", "Notes"),
       AppEntry("com.instagram.android", "Instagram"),
-      AppEntry("com.google.android.youtube", "YouTube"),
     )
     val blocked = setOf("com.blocked.notes", "com.instagram.android")
-
-    val labels = RecentsDismiss.unambiguousBlockedLabels(entries) { it in blocked }
-    assertEquals(setOf("Instagram"), labels)
+    fun isBlocked(name: String) = RecentsDismiss.isBlockedName(name, apps) { it in blocked }
+    assertTrue(isBlocked("Instagram"))
+    assertFalse(isBlocked("Notes"))
+    assertFalse(isBlocked("Unknown"))
   }
 
   private companion object {

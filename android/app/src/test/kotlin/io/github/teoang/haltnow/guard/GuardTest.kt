@@ -1,0 +1,480 @@
+package io.github.teoang.haltnow.guard
+
+import android.accessibilityservice.AccessibilityService
+import android.app.ActivityManager
+import android.app.KeyguardManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Intent
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.test.core.app.ApplicationProvider
+import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.BlockReason
+import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.Settings
+import io.github.teoang.haltnow.core.UsageLedger
+import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.core.sections.SectionRule
+import io.github.teoang.haltnow.guard.sections.YouTubeSections
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAccessibilityNodeInfo
+import org.robolectric.shadows.ShadowAccessibilityRecord
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowUsageStatsManager
+
+/** [Guard] from outside: windows and events go in, covers and Home or Back come out. */
+@RunWith(RobolectricTestRunner::class)
+@Config(shadows = [NodesById::class])
+class GuardTest {
+
+  private lateinit var app: HaltNowApp
+  private lateinit var service: GuardService
+  private lateinit var guard: Guard
+  private var nextWindow = 1
+
+  @Before fun setUp() {
+    // Frames follow the clock of the test: a cover that is animated would never let it be idle.
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    app = ApplicationProvider.getApplicationContext()
+    // Not just turned on: some waits are counted from the last time something was done.
+    SystemClock.setCurrentTimeMillis(60_000)
+    app.clock = { NOON + SystemClock.elapsedRealtime() }
+    shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+    service = Robolectric.setupService(GuardService::class.java)
+    guard = Guard(service)
+    app.repository.updateUsage { UsageLedger() }
+    rules()
+    guard.start()
+    idle(3_000)
+  }
+
+  @After fun tearDown() {
+    guard.stop()
+    app.repository.replace(AppState())
+    idle(0)
+  }
+
+  private fun rules(vararg apps: Pair<String, AppRule> = arrayOf(BLOCKED to AppRule.BLOCKED), edit: (Profile) -> Profile = { it }) {
+    val p = Profile(id = "p", name = "Work", enabled = true, alwaysOn = true, appRules = mapOf(*apps))
+    app.repository.replace(AppState(settings = Settings(onboardingDone = true), profiles = listOf(edit(p))))
+    idle(0)
+  }
+
+  private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+  private class Win(val pkg: String, val focused: Boolean = true, val pip: Boolean = false, val onDismiss: () -> Unit = {}, val views: List<AccessibilityNodeInfo> = emptyList())
+
+  /** Puts these windows on screen, topmost first, without any event. */
+  private fun screen(vararg wins: Win, divider: Boolean = false) {
+    val all = wins.map { w ->
+      val root = AccessibilityNodeInfo().apply { packageName = w.pkg }
+      shadowOf(root).setOnPerformActionListener { action, _ ->
+        if (action == AccessibilityNodeInfo.ACTION_DISMISS) w.onDismiss()
+        true
+      }
+      w.views.forEach(shadowOf(root)::addChild)
+      AccessibilityWindowInfo().also {
+        shadowOf(it).apply {
+          setId(nextWindow++)
+          setType(AccessibilityWindowInfo.TYPE_APPLICATION)
+          setRoot(root)
+          setFocused(w.focused)
+          setPictureInPicture(w.pip)
+        }
+      }
+    } + if (divider) listOf(AccessibilityWindowInfo().also { shadowOf(it).setType(AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) }) else emptyList()
+    shadowOf(service).setWindows(all)
+  }
+
+  private fun screen(pkg: String) = screen(Win(pkg))
+
+  /** An activity of [pkg] comes up: by default its window isn't listed yet. */
+  private fun named(pkg: String, windowId: Int = 9_999) {
+    val e = AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply { packageName = pkg }
+    Shadow.extract<ShadowAccessibilityRecord>(e).setWindowId(windowId)
+    guard.onEvent(e)
+  }
+
+  private fun windowsChanged() = guard.onEvent(AccessibilityEvent(AccessibilityEvent.TYPE_WINDOWS_CHANGED))
+
+  private fun show(pkg: String) { screen(pkg); windowsChanged() }
+
+  private val actions: List<Int> get() = shadowOf(service).globalActionsPerformed
+  private val blocked get() = guard.shownBanner as? Banner.Blocked
+  private fun locked(on: Boolean) = shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(on)
+  private fun pinned(on: Boolean) = shadowOf(app.getSystemService(ActivityManager::class.java))
+    .setLockTaskModeState(if (on) ActivityManager.LOCK_TASK_MODE_PINNED else ActivityManager.LOCK_TASK_MODE_NONE)
+
+  // ---- Blocked apps ----
+
+  @Test fun `a blocked app is covered on the event that names it, before its window is listed`() {
+    screen(HOME)
+    named(BLOCKED)
+    assertEquals(BlockReason.Kind.LISTED_APP, blocked?.reason?.kind)
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+  }
+
+  @Test fun `an allowed app is left alone`() {
+    show(ALLOWED)
+    named(ALLOWED)
+    assertFalse(guard.isCovered)
+    assertEquals(emptyList<Int>(), actions)
+  }
+
+  @Test fun `Home is asked once in 400 ms, however many events come`() {
+    show(BLOCKED)
+    repeat(5) { windowsChanged() }
+    assertEquals(1, actions.size)
+    idle(400)
+    windowsChanged()
+    assertEquals(2, actions.size)
+  }
+
+  @Test fun `a rule that starts blocks the app in use`() {
+    show(ALLOWED)
+    rules(ALLOWED to AppRule.BLOCKED)
+    assertEquals(ALLOWED, blocked?.what)
+  }
+
+  @Test fun `an unfocused blocked app in split screen is covered too`() {
+    screen(Win(ALLOWED), Win(BLOCKED, focused = false), divider = true)
+    windowsChanged()
+    assertEquals(BLOCKED, blocked?.what)
+  }
+
+  @Test fun `a blocked picture in picture window is dismissed, as Home leaves it there`() {
+    var dismissed = 0
+    screen(Win(ALLOWED), Win(BLOCKED, focused = false, pip = true, onDismiss = { dismissed++ }))
+    windowsChanged()
+    assertEquals(1, dismissed)
+    assertEquals(BLOCKED, blocked?.what)
+  }
+
+  // ---- Lock screen ----
+
+  @Test fun `locked, an app that only sends events isn't in use`() {
+    locked(true)
+    screen()
+    named(BLOCKED)
+    assertFalse(guard.isCovered)
+  }
+
+  @Test fun `locked, an app on top is closed with Back`() {
+    locked(true)
+    show(BLOCKED)
+    assertEquals(BLOCKED, blocked?.what)
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_BACK), actions)
+  }
+
+  // ---- Closing the banner ----
+
+  @Test fun `the banner goes away once closed, and comes back if the app is still there`() {
+    show(BLOCKED)
+    screen(HOME)
+    guard.closeBanner()
+    assertFalse(guard.isCovered)
+    idle(150)
+    assertFalse(guard.isCovered)
+
+    idle(5_000)
+    show(BLOCKED)
+    guard.closeBanner()
+    assertFalse(guard.isCovered)
+    idle(150)
+    assertEquals(BLOCKED, blocked?.what)
+  }
+
+  @Test fun `a late event of the app sent away doesn't bring the banner back`() {
+    show(BLOCKED)
+    screen(HOME)
+    windowsChanged()
+    guard.closeBanner()
+    idle(2_000)
+    named(BLOCKED)
+    assertFalse("another app is in front", guard.isCovered)
+    idle(1_500)
+    named(BLOCKED)
+    assertTrue("opened again", guard.isCovered)
+  }
+
+  // ---- Pinned apps ----
+
+  @Test fun `a pinned app stays covered until the pin ends, then goes Home`() {
+    pinned(true)
+    show(BLOCKED)
+    assertEquals(true, blocked?.pinned)
+    assertEquals("Home can't work", emptyList<Int>(), actions)
+    guard.closeBanner()
+    assertTrue(guard.isCovered)
+    idle(500)
+    assertEquals(true, blocked?.pinned)
+    pinned(false)
+    idle(500)
+    assertEquals(false, blocked?.pinned)
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+  }
+
+  // ---- Protected screens ----
+
+  @Test fun `a protected screen takes the place of a block, and closes when nothing is open behind it`() {
+    show(BLOCKED)
+    guard.showBanner(Banner.Protected)
+    assertEquals(Banner.Protected, guard.shownBanner)
+    screen(HOME)
+    guard.closeBanner()
+    assertFalse(guard.isCovered)
+  }
+
+  // ---- Before opening ----
+
+  private val asks = AppRule.limited(30, null).copy(pauseSeconds = 10)
+  private val waits get() = app.repository.usage.value.waits
+
+  @Test fun `an app with a pause is covered, and used once opened`() {
+    rules(ALLOWED to asks)
+    show(ALLOWED)
+    assertEquals(ALLOWED, guard.shownWait)
+    assertNull(guard.shownBanner)
+    assertEquals(null, waits.single().end)
+    guard.chooseOpen(null)
+    assertFalse(guard.isCovered)
+    assertTrue(waits.single().opened)
+    idle(1_000)
+    windowsChanged()
+    assertFalse("it was opened already", guard.isCovered)
+    assertEquals(emptyList<Int>(), actions)
+  }
+
+  @Test fun `coming back within a minute is the same use, later it asks again`() {
+    rules(ALLOWED to asks)
+    show(ALLOWED)
+    guard.chooseOpen(null)
+    idle(1_000)
+    show(HOME)
+    idle(59_000)
+    show(ALLOWED)
+    assertFalse(guard.isCovered)
+    show(HOME)
+    idle(61_000)
+    show(ALLOWED)
+    assertEquals(ALLOWED, guard.shownWait)
+  }
+
+  @Test fun `giving up goes Home behind a goodbye`() {
+    rules(ALLOWED to asks)
+    show(ALLOWED)
+    guard.chooseRefuse()
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+    assertFalse(waits.single().opened)
+    assertTrue(waits.single().end != null)
+    screen(HOME)
+    idle(1_100)
+    windowsChanged()
+    assertTrue("the goodbye stays", guard.isCovered)
+    idle(400)
+    assertFalse(guard.isCovered)
+  }
+
+  @Test fun `leaving the app ends the wait, but not before its window had time to come up`() {
+    rules(ALLOWED to asks)
+    screen(HOME)
+    named(ALLOWED)
+    assertEquals(ALLOWED, guard.shownWait)
+    windowsChanged()
+    assertTrue(guard.isCovered)
+    idle(1_000)
+    assertFalse(guard.isCovered)
+    assertFalse(waits.single().opened)
+  }
+
+  @Test fun `turning the screen off ends the wait`() {
+    rules(ALLOWED to asks)
+    show(ALLOWED)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    idle(0)
+    assertFalse(guard.isCovered)
+    assertTrue(waits.all { it.end != null && !it.opened })
+  }
+
+  @Test fun `a block that starts during the wait takes its place`() {
+    rules(ALLOWED to asks)
+    show(ALLOWED)
+    rules(ALLOWED to AppRule.BLOCKED)
+    assertNull(guard.shownWait)
+    assertEquals(ALLOWED, blocked?.what)
+    assertTrue(waits.single().end != null)
+  }
+
+  @Test fun `behind a dialog of another app nothing is asked, in split screen it is`() {
+    rules(ALLOWED to asks)
+    screen(Win(OTHER), Win(ALLOWED, focused = false))
+    windowsChanged()
+    assertFalse(guard.isCovered)
+    screen(Win(OTHER), Win(ALLOWED, focused = false), divider = true)
+    windowsChanged()
+    assertEquals(ALLOWED, guard.shownWait)
+  }
+
+  // ---- Time ----
+
+  private fun used(pkg: String, resumed: Boolean) {
+    val e = ShadowUsageStatsManager.EventBuilder.buildEvent().setPackage(pkg).setClass("$pkg.Main").setTimeStamp(app.repository.now())
+      .setEventType(if (resumed) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.ACTIVITY_STOPPED).build()
+    shadowOf(app.getSystemService(UsageStatsManager::class.java)).addEvent(e)
+  }
+
+  @Test fun `an app in use is blocked when its time runs out, without any event`() {
+    rules(ALLOWED to AppRule.limited(2, null))
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    idle(115_000)
+    assertFalse(guard.isCovered)
+    idle(10_000)
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, blocked?.reason?.kind)
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+  }
+
+  @Test fun `the time chosen starts a break when it is over, and after it the app asks again`() {
+    startBreak()
+    assertEquals(BlockReason.Kind.BREAK, blocked?.reason?.kind)
+    used(ALLOWED, resumed = false)
+    screen(HOME)
+    guard.closeBanner()
+    assertFalse(app.repository.usage.value.sessions.isEmpty())
+    idle(61_000)
+    assertTrue("the break ends on time, with nothing happening", app.repository.usage.value.sessions.isEmpty())
+    show(ALLOWED)
+    assertEquals(ALLOWED, guard.shownWait)
+  }
+
+  /** One minute chosen and used up, with a break of a minute after it. */
+  private fun startBreak() {
+    rules(ALLOWED to AppRule.limited(30, null).copy(breakMinutes = 1, stayMinutes = listOf(1, 2, 3)))
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    guard.chooseOpen(1)
+    assertFalse(guard.isCovered)
+    idle(65_000)
+  }
+
+  // ---- Websites ----
+
+  private fun view(id: String, text: String? = null, description: String? = null, focused: Boolean = false, onAction: (Int) -> Unit = {}) =
+    AccessibilityNodeInfo().apply {
+      viewIdResourceName = id
+      this.text = text
+      contentDescription = description
+      isFocused = focused
+      isVisibleToUser = true
+    }.also { n -> shadowOf(n).setOnPerformActionListener { action, _ -> onAction(action); true } }
+
+  private fun sites() = rules { it.copy(sites = setOf("reddit.com")) }
+
+  private fun browse(pkg: String, vararg views: AccessibilityNodeInfo) {
+    screen(Win(pkg, views = views.toList()))
+    windowsChanged()
+  }
+
+  @Test fun `Chrome leaves a blocked website for a new tab, without going Home`() {
+    sites()
+    val done = mutableListOf<Int>()
+    browse(CHROME, view("$CHROME:id/url_bar", "reddit.com/r/all", onAction = done::add))
+    assertEquals(BlockReason.Kind.LISTED_SITE, blocked?.reason?.kind)
+    assertEquals(true, blocked?.isSite)
+    assertTrue(AccessibilityNodeInfo.ACTION_SET_TEXT in done)
+    assertEquals(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id, done.last())
+    assertEquals(emptyList<Int>(), actions)
+  }
+
+  @Test fun `an address being typed and an allowed website are left alone`() {
+    sites()
+    browse(CHROME, view("$CHROME:id/url_bar", "reddit.com", focused = true))
+    assertFalse(guard.isCovered)
+    browse(CHROME, view("$CHROME:id/url_bar", "wikipedia.org"))
+    assertFalse(guard.isCovered)
+  }
+
+  @Test fun `Firefox opens a new tab, and is left when the page is still there`() {
+    sites()
+    val page = view("ADDRESSBAR_URL_BOX", description = " reddit.com. Search or enter address")
+    browse(FIREFOX, page)
+    assertTrue(guard.isCovered)
+    assertEquals("org.mozilla.fenix.OPEN_TAB", shadowOf(app).nextStartedActivity?.action)
+    assertEquals(emptyList<Int>(), actions)
+    idle(2_100)
+    windowsChanged()
+    assertTrue(AccessibilityService.GLOBAL_ACTION_HOME in actions)
+  }
+
+  @Test fun `a preview of a blocked website is closed with Back, and after three tries the browser is left`() {
+    sites()
+    screen(Win(CHROME, views = listOf(view("$CHROME:id/url_bar", "wikipedia.org"), view("$CHROME:id/origin", "reddit.com"))))
+    windowsChanged()
+    assertTrue(guard.isCovered)
+    idle(4_000)
+    assertEquals(List(3) { AccessibilityService.GLOBAL_ACTION_BACK } + AccessibilityService.GLOBAL_ACTION_HOME, actions.take(4))
+  }
+
+  // ---- Sections ----
+
+  @Test fun `a section that fills the screen is left with Back, then Home`() {
+    val yt = SectionCatalog.YOUTUBE_SHORTS
+    rules { it.copy(sections = mapOf(yt.id to SectionRule())) }
+    val shorts = Win("com.google.android.youtube", views = listOf(view("com.google.android.youtube:id/${YouTubeSections.shortsPlayer.first()}")))
+    screen(shorts)
+    windowsChanged()
+    assertEquals(BlockReason.Kind.APP_SECTION, blocked?.reason?.kind)
+    idle(4_000)
+    assertEquals(List(3) { AccessibilityService.GLOBAL_ACTION_BACK } + AccessibilityService.GLOBAL_ACTION_HOME, actions.take(4))
+  }
+
+  private companion object {
+    const val NOON = 1_796_810_400_000L // 2026-12-09T10:00Z
+    const val CHROME = "com.android.chrome"
+    const val FIREFOX = "org.mozilla.firefox"
+    const val HOME = "com.android.systemui"
+    const val BLOCKED = "com.example.blocked"
+    const val ALLOWED = "com.example.allowed"
+    const val OTHER = "com.example.other"
+  }
+}
+
+/** Android looks views up in the other app; here in the fake window. */
+@Implements(AccessibilityNodeInfo::class)
+class NodesById : ShadowAccessibilityNodeInfo() {
+  @RealObject private lateinit var root: AccessibilityNodeInfo
+
+  @Implementation fun findAccessibilityNodeInfosByViewId(id: String): List<AccessibilityNodeInfo> = buildList {
+    val queue = ArrayDeque(listOf(root))
+    while (queue.isNotEmpty()) {
+      val node = queue.removeFirst()
+      if (node.viewIdResourceName == id) add(node)
+      for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+    }
+  }
+}

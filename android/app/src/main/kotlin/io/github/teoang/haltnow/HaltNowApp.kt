@@ -58,11 +58,14 @@ class HaltNowApp : Application() {
   private val stateDisk by lazy {
     Executors.newSingleThreadExecutor { r -> Thread(r, "haltnow-state-io").apply { isDaemon = true } }
   }
+  /** The time rules and limits go by: tests move it. */
+  @Volatile internal var clock: () -> Long = System::currentTimeMillis
   val repository: StateRepository by lazy {
     StateRepository(
       this,
       disk = stateDisk,
       onRestoreStats = { restored -> scope.launch(Dispatchers.IO) { stats.restore(restored) } },
+      clock = { clock() },
     )
   }
   val installedApps by lazy { InstalledApps(this) }

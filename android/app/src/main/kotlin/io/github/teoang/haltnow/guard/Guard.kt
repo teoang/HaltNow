@@ -210,6 +210,13 @@ class Guard(private val service: GuardService) {
     }
   }
 
+  /** What covers the screen now, for tests: they check [Guard] from outside. */
+  internal val shownBanner: Banner? get() = banner.takeIf { overlay.isShown }
+  internal val shownWait: String? get() = waiting?.pkg?.takeIf { overlay.isShown }
+  internal val isCovered: Boolean get() = overlay.isShown
+  internal fun chooseOpen(minutes: Int?) { waiting?.let { open(it, minutes) } }
+  internal fun chooseRefuse() { waiting?.let(::refuse) }
+
   fun start() = safe {
     overlay.prepare()
     service.registerReceiver(

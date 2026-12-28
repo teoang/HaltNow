@@ -2,7 +2,12 @@ package io.github.teoang.haltnow.core
 
 import io.github.teoang.haltnow.core.sections.AppSection
 import io.github.teoang.haltnow.core.sections.SectionRule
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 const val MINUTES_PER_DAY = 24 * 60
 const val SECOND_MS = 1_000L
@@ -56,8 +61,21 @@ enum class BlockMode {
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** The character that keeps the user company, chosen in Settings. */
-@Serializable
-enum class Mascot { BLOB, FUZZY, HAL, MOCHI }
+@Serializable(with = MascotSerializer::class)
+enum class Mascot { HAL, PIP, VOLT, NOVA }
+
+/** Maps older mascot names (`BLOB`, `FUZZY`, `MOCHI`) and unknown values cleanly on decode. */
+object MascotSerializer : KSerializer<Mascot> {
+  override val descriptor = PrimitiveSerialDescriptor("Mascot", PrimitiveKind.STRING)
+  override fun serialize(encoder: Encoder, value: Mascot) = encoder.encodeString(value.name)
+  override fun deserialize(decoder: Decoder): Mascot = when (decoder.decodeString()) {
+    "HAL", "BLOB" -> Mascot.HAL
+    "PIP" -> Mascot.PIP
+    "VOLT", "FUZZY" -> Mascot.VOLT
+    "NOVA", "MOCHI" -> Mascot.NOVA
+    else -> Mascot.HAL
+  }
+}
 
 /** Daily limit kinds, derived from a profile's rules. Counters only count use while the profile is on. */
 @Serializable
@@ -391,7 +409,7 @@ data class Settings(
   val onboardingDone: Boolean = false,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
-  val mascot: Mascot = Mascot.BLOB,
+  val mascot: Mascot = Mascot.HAL,
   /** Daily counters reset at this minute of the day (default 04:00). */
   val dayStartMinute: Int = 4 * 60,
   /** Apps left out of Statistics and daily Screen time limits (and not blocked when Screen time runs out). */

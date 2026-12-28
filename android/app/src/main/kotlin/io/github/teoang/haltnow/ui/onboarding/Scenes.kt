@@ -110,11 +110,11 @@ private val Tertiary: (HaltColors) -> SceneColors = { it.sceneTertiary }
 private val Warm: (HaltColors) -> SceneColors = { it.sceneWarm }
 private val Neutral: (HaltColors) -> SceneColors = { it.sceneNeutral }
 
-/** A giant hourglass between Blob and Fuzzy: time you keep. */
+/** A giant hourglass between Pip and Volt: time you keep. */
 internal val FeaturesScene = Scene(566, Tertiary) { halt, c ->
   Hourglass(131, 128, 150, -8f, c.content, halt.card)
-  Placed(Mascot.FUZZY, Mood.HAPPY, 196, 320, 236)
-  Placed(Mascot.BLOB, Mood.HAPPY, -22, 298, 262)
+  Placed(Mascot.VOLT, Mood.HAPPY, 196, 320, 236)
+  Placed(Mascot.PIP, Mood.HAPPY, -22, 298, 262)
 }
 
 internal val LanguageScene = Scene(446, Warm) { halt, _ ->
@@ -125,17 +125,17 @@ internal val LanguageScene = Scene(446, Warm) { halt, _ ->
   Box(Modifier.offset(128.dp, 102.dp).size(252.dp, 110.dp), contentAlignment = Alignment.Center) {
     Text("Hello!", style = MaterialTheme.typography.displayMedium, fontSize = 46.sp, color = halt.onBlocking)
   }
-  Placed(Mascot.MOCHI, Mood.HAPPY, 26, 222, 250)
+  Placed(Mascot.NOVA, Mood.HAPPY, 26, 222, 250)
 }
 
 internal val PermissionsScene = Scene(580, Warm) { _, _ ->
   Placed(Mascot.HAL, Mood.CALM, 206, 146, 208, -0.3, 0.5)
-  Placed(Mascot.FUZZY, Mood.CALM, 4, 160, 212, 0.4, 0.5)
-  Placed(Mascot.BLOB, Mood.CALM, 2, 342, 236, 0.3)
-  Placed(Mascot.MOCHI, Mood.CALM, 194, 346, 222, -0.4)
+  Placed(Mascot.VOLT, Mood.CALM, 4, 160, 212, 0.4, 0.5)
+  Placed(Mascot.PIP, Mood.CALM, 2, 342, 236, 0.3)
+  Placed(Mascot.NOVA, Mood.CALM, 194, 346, 222, -0.4)
 }
 
-/** Blob leans over a phone and looks at what is open. */
+/** Pip leans over a phone and looks at what is open. */
 internal val AccessibilityScene = Scene(296, Primary) { halt, c ->
   val screen = lerp(c.background, Color.Black, 0.3f)
   Picture(
@@ -146,11 +146,11 @@ internal val AccessibilityScene = Scene(296, Primary) { halt, c ->
     Shape("M35 153H113M35 177H155", null, c.shape, 14f),
     Shape("M48 200H142A20 20 0 0 1 162 220V264A20 20 0 0 1 142 284H48A20 20 0 0 1 28 264V220A20 20 0 0 1 48 200Z", c.shape),
   )
-  Placed(Mascot.BLOB, Mood.CALM, 16, 96, 226, 1.0, 0.7, halt.mascotsOnDark.getValue(Mascot.BLOB))
+  Placed(Mascot.PIP, Mood.CALM, 16, 96, 226, 1.0, 0.7, halt.mascotsOnDark.getValue(Mascot.PIP))
 }
 
 internal val AccessibilityOnScene = Scene(330, Primary) { halt, _ ->
-  Placed(Mascot.BLOB, Mood.HAPPY, 92, 76, 236, tone = halt.mascotsOnDark.getValue(Mascot.BLOB))
+  Placed(Mascot.PIP, Mood.HAPPY, 92, 76, 236, tone = halt.mascotsOnDark.getValue(Mascot.PIP))
 }
 
 internal val RestrictedScene = Scene(316, Neutral) { _, c ->
@@ -170,7 +170,7 @@ private fun bell(mood: Mood) = Scene(560, Tertiary) { _, c ->
     Shape("M100 14V26M36 150C52 130 44 84 58 58A46 46 0 0 1 142 58C156 84 148 130 164 150Q170 164 154 164H46Q30 164 36 150Z", c.content, c.content, 16f),
     Shape("M76 184A26 26 0 0 0 124 184Z", c.content),
   )
-  Placed(Mascot.FUZZY, mood, 24, 300, 270, 0.5, -0.8)
+  Placed(Mascot.VOLT, mood, 24, 300, 270, 0.5, -0.8)
 }
 
 internal val NotificationsScene = bell(Mood.CALM)
@@ -178,7 +178,7 @@ internal val NotificationsOnScene = bell(Mood.HAPPY)
 
 internal val BatteryScene = Scene(530, Warm) { halt, c ->
   val charge = MaterialTheme.colorScheme.primary
-  Placed(Mascot.MOCHI, Mood.HAPPY, 86, 142, 232)
+  Placed(Mascot.NOVA, Mood.HAPPY, 86, 142, 232)
   Picture(
     50, 340, 316, 300f, 170f, 0f,
     Shape("M52 6H222A46 46 0 0 1 268 52V118A46 46 0 0 1 222 164H52A46 46 0 0 1 6 118V52A46 46 0 0 1 52 6Z", halt.card, c.content, 12f),
@@ -187,14 +187,16 @@ internal val BatteryScene = Scene(530, Warm) { halt, c ->
   )
 }
 
-/** Fuzzy climbs the bars of a chart. */
+/** Volt climbs the bars of a chart. */
 private fun usage(mood: Mood) = Scene(556, Primary) { halt, _ ->
-  val tones = Mascot.entries.map { halt.mascotsOnDark.getValue(it) }
-  val bars = listOf(150 to tones[0].body, 248 to tones[3].body, 110 to tones[0].dark, 130 to tones[2].body, 360 to tones[3].accent, 200 to tones[0].body)
+  val pip = halt.mascotsOnDark.getValue(Mascot.PIP)
+  val hal = halt.mascotsOnDark.getValue(Mascot.HAL)
+  val nova = halt.mascotsOnDark.getValue(Mascot.NOVA)
+  val bars = listOf(150 to pip.body, 248 to nova.body, 110 to pip.dark, 130 to hal.body, 360 to nova.accent, 200 to pip.body)
   bars.forEachIndexed { i, (h, color) ->
     Spacer(Modifier.offset((20 + i * 63).dp, (610 - h).dp).size(54.dp, h.dp).background(color, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
   }
-  Placed(Mascot.FUZZY, mood, 96, 300, 186, 0.6, -0.7, halt.mascotsOnDark.getValue(Mascot.FUZZY))
+  Placed(Mascot.VOLT, mood, 96, 300, 186, 0.6, -0.7, halt.mascotsOnDark.getValue(Mascot.VOLT))
 }
 
 internal val UsageScene = usage(Mood.CALM)
@@ -202,28 +204,28 @@ internal val UsageOnScene = usage(Mood.HAPPY)
 
 internal val DelayScene = Scene(236, Warm) { halt, c ->
   Hourglass(222, 92, 129, 8f, c.content, if (halt.dark) Color(0xFF7A4A1C) else halt.waiting)
-  Placed(Mascot.BLOB, Mood.GUARD, 26, 92, 176, 0.6, 0.3)
+  Placed(Mascot.HAL, Mood.GUARD, 26, 92, 176, 0.6, 0.3)
 }
 
-internal val RecapScene = Scene(260, Tertiary) { _, _ -> Placed(Mascot.BLOB, Mood.GUARD, 112, 92, 190) }
+internal val RecapScene = Scene(260, Tertiary) { _, _ -> Placed(Mascot.HAL, Mood.GUARD, 112, 92, 190) }
 
 internal val RecapDoneScene = Scene(260, Tertiary) { _, _ ->
-  Placed(Mascot.FUZZY, Mood.HAPPY, 4, 98, 138)
+  Placed(Mascot.VOLT, Mood.HAPPY, 4, 98, 138)
   Placed(Mascot.HAL, Mood.HAPPY, 272, 94, 136)
-  Placed(Mascot.MOCHI, Mood.HAPPY, 112, 72, 188)
+  Placed(Mascot.NOVA, Mood.HAPPY, 112, 72, 188)
 }
 
 internal val BypassesScene = Scene(500, Primary) { halt, c ->
   Picture(
     61, 112, 290, 232f, 256f, 0f,
-    lerp(c.content, halt.mascotsOnDark.getValue(Mascot.MOCHI).body, 0.35f).let {
+    lerp(c.content, halt.mascotsOnDark.getValue(Mascot.NOVA).body, 0.35f).let {
       Shape("M116 8L216 44V126C216 190 172 232 116 250C60 232 16 190 16 126V44Z", it, it, 16f)
     },
   )
-  Placed(Mascot.BLOB, Mood.GUARD, 96, 158, 220)
+  Placed(Mascot.HAL, Mood.GUARD, 96, 158, 220)
 }
 
-internal val OffScene = Scene(440, Neutral) { _, _ -> Placed(Mascot.BLOB, Mood.SLEEP, 82, 156, 248) }
+internal val OffScene = Scene(440, Neutral) { _, _ -> Placed(Mascot.HAL, Mood.SLEEP, 82, 156, 248) }
 
 internal val WelcomeScene = Scene(656, Primary) { halt, c ->
   Text(
@@ -235,7 +237,7 @@ internal val WelcomeScene = Scene(656, Primary) { halt, c ->
   )
   val on = halt.mascotsOnDark
   Placed(Mascot.HAL, Mood.CALM, 196, 206, 214, -0.4, 0.6, on.getValue(Mascot.HAL))
-  Placed(Mascot.FUZZY, Mood.CALM, -22, 236, 236, 0.6, 0.4, on.getValue(Mascot.FUZZY))
-  Placed(Mascot.BLOB, Mood.CALM, -6, 408, 262, 0.3, -0.2, on.getValue(Mascot.BLOB))
-  Placed(Mascot.MOCHI, Mood.CALM, 196, 432, 236, -0.6, 0.1, on.getValue(Mascot.MOCHI))
+  Placed(Mascot.VOLT, Mood.CALM, -22, 236, 236, 0.6, 0.4, on.getValue(Mascot.VOLT))
+  Placed(Mascot.PIP, Mood.CALM, -6, 408, 262, 0.3, -0.2, on.getValue(Mascot.PIP))
+  Placed(Mascot.NOVA, Mood.CALM, 196, 432, 236, -0.6, 0.1, on.getValue(Mascot.NOVA))
 }

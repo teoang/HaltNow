@@ -193,17 +193,17 @@ private fun near(a: Color, b: Color): Boolean {
 }
 
 private fun mascotsOnLight(t: Tones) = mapOf(
-  Mascot.BLOB to MascotTone(t.a400, t.a600, t.a50),
-  Mascot.FUZZY to MascotTone(t.a500, t.a700, t.a50),
   Mascot.HAL to MascotTone(lerp(t.b300, t.b400, 0.5f), t.b600, t.a50),
-  Mascot.MOCHI to MascotTone(lerp(t.a200, t.a300, 0.5f), t.a500, t.a10),
+  Mascot.PIP to MascotTone(t.a400, t.a600, t.a50),
+  Mascot.VOLT to MascotTone(t.a500, t.a700, t.a50),
+  Mascot.NOVA to MascotTone(lerp(t.a200, t.a300, 0.5f), t.a500, t.a10),
 )
 
 private fun mascotsOnDark(t: Tones) = mapOf(
-  Mascot.BLOB to MascotTone(t.a300, lerp(t.a500, t.a600, 0.4f), t.a50),
-  Mascot.FUZZY to MascotTone(t.a400, t.a600, t.a50),
   Mascot.HAL to MascotTone(lerp(t.b200, t.b300, 0.4f), t.b600, t.a50),
-  Mascot.MOCHI to MascotTone(lerp(t.a100, t.a200, 0.4f), t.a400, t.a10),
+  Mascot.PIP to MascotTone(t.a300, lerp(t.a500, t.a600, 0.4f), t.a50),
+  Mascot.VOLT to MascotTone(t.a400, t.a600, t.a50),
+  Mascot.NOVA to MascotTone(lerp(t.a100, t.a200, 0.4f), t.a400, t.a10),
 )
 
 /** The colors of the Dumbphone notification, which follows the phone's theme and not the app's. */

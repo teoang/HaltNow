@@ -258,7 +258,7 @@ class AppIntegrationSimulationTest {
       FinishOnboarding,
       SetPreventBypasses(false),
       SetTheme(ThemeMode.DARK),
-      SetMascot(Mascot.MOCHI),
+      SetMascot(Mascot.NOVA),
       SetDayStart(5 * 60),
       SetLessPreciseLocation(true),
       SetVacation(pause),

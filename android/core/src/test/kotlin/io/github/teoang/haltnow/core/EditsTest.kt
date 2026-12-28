@@ -64,7 +64,7 @@ class EditsTest {
         onboardingDone = true,
         preventBypasses = true,
         theme = ThemeMode.DARK,
-        mascot = Mascot.HAL,
+        mascot = Mascot.PIP,
         dayStartMinute = 5 * 60,
         persistentPill = setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS),
         lessPreciseLocation = true,
@@ -337,7 +337,7 @@ class EditsTest {
         onboardingDone = true,
         preventBypasses = true,
         theme = ThemeMode.DARK,
-        mascot = Mascot.HAL,
+        mascot = Mascot.PIP,
         dayStartMinute = 5 * 60,
         excludedFromScreenTime = setOf("com.yazio.android", "com.google.android.apps.maps"),
         persistentPill = setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS),
@@ -364,7 +364,7 @@ class EditsTest {
     assertFalse(sanitized.settings.updateApproved)
     assertTrue(sanitized.settings.onboardingDone)
     assertEquals(ThemeMode.DARK, sanitized.settings.theme)
-    assertEquals(Mascot.HAL, sanitized.settings.mascot)
+    assertEquals(Mascot.PIP, sanitized.settings.mascot)
     assertEquals(5 * 60, sanitized.settings.dayStartMinute)
     assertEquals(setOf("com.yazio.android", "com.google.android.apps.maps"), sanitized.settings.excludedFromScreenTime)
     assertEquals(setOf(TimePill.CHOSEN_STAYS, TimePill.DAILY_LIMITS), sanitized.settings.persistentPill)
@@ -433,5 +433,14 @@ class EditsTest {
     val applied = TimeDelay.applyDue(off.state, now + 301_000L)
     assertFalse(applied.settings.clearFromRecents)
     assertTrue(applied.pending.isEmpty())
+  }
+
+  @Test fun `older and unknown mascot names decode cleanly in state and backups`() {
+    assertEquals(Mascot.HAL, StateCodec.decode("""{"settings":{"mascot":"BLOB"}}""").settings.mascot)
+    assertEquals(Mascot.VOLT, StateCodec.decode("""{"settings":{"mascot":"FUZZY"}}""").settings.mascot)
+    assertEquals(Mascot.NOVA, StateCodec.decode("""{"settings":{"mascot":"MOCHI"}}""").settings.mascot)
+    assertEquals(Mascot.HAL, StateCodec.decode("""{"settings":{"mascot":"UNKNOWN"}}""").settings.mascot)
+    assertEquals(Mascot.VOLT, StateCodec.decodeBackup("""{"profiles":[],"mascot":"FUZZY"}""").mascot)
+    assertEquals(Mascot.PIP, StateCodec.decode(StateCodec.encode(AppState(settings = Settings(mascot = Mascot.PIP)))).settings.mascot)
   }
 }

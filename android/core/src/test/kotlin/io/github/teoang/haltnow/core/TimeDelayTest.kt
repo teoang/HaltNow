@@ -604,7 +604,7 @@ class TimeDelayTest {
     assertNull(TimeDelay.submit(s, SetDayStart(s.settings.dayStartMinute), now, newId()).queued)
     assertNotNull(TimeDelay.submit(s, SetLessPreciseLocation(true), now, newId()).queued)
     assertNull(TimeDelay.submit(s, SetTheme(ThemeMode.DARK), now, newId()).queued)
-    assertNull(TimeDelay.submit(s, SetMascot(Mascot.MOCHI), now, newId()).queued)
+    assertNull(TimeDelay.submit(s, SetMascot(Mascot.NOVA), now, newId()).queued)
     // Time left pill: turning on is immediate, turning off waits per kind.
     val pillOn = TimeDelay.submit(s, SetTimePill(TimePill.CHOSEN_STAYS, true), now, newId())
     assertNull(pillOn.queued)

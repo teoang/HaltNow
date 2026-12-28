@@ -89,7 +89,7 @@ fun OpeningScreen(
   onRefuse: () -> Unit,
   splitScreen: Boolean = false,
   theme: ThemeMode = ThemeMode.SYSTEM,
-  mascot: Mascot = Mascot.BLOB,
+  mascot: Mascot = Mascot.HAL,
   onColor: (Int) -> Unit = {},
 ) {
   HaltNowTheme(theme) {

@@ -147,7 +147,7 @@ fun BannerScreen(
   unblock: UnblockBannerAction? = null,
   onOpenApp: () -> Unit = {},
   theme: ThemeMode = ThemeMode.SYSTEM,
-  mascot: Mascot = Mascot.BLOB,
+  mascot: Mascot = Mascot.HAL,
   onColor: (Int) -> Unit = {},
 ) {
   HaltNowTheme(theme) {

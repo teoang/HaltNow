@@ -199,7 +199,7 @@ data class Backup(
   val delaySeconds: Long = Settings().delaySeconds,
   val preventBypasses: Boolean = false,
   val theme: ThemeMode = ThemeMode.SYSTEM,
-  val mascot: Mascot = Mascot.BLOB,
+  val mascot: Mascot = Mascot.HAL,
   val dayStartMinute: Int = Settings().dayStartMinute,
   val excludedFromScreenTime: Set<String> = emptySet(),
   val persistentPill: Set<TimePill> = emptySet(),

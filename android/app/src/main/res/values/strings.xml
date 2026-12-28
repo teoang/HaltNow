@@ -548,10 +548,10 @@
     <string name="emergency_summary">%1$d s pause, %2$d h cooldown</string>
     <string name="setting_mascot">Mascot</string>
     <string name="mascot_desc">Shown on Home and when something is blocked</string>
-    <string name="mascot_blob">Blob</string>
-    <string name="mascot_fuzzy">Fuzzy</string>
     <string name="mascot_hal">Hal</string>
-    <string name="mascot_mochi">Mochi</string>
+    <string name="mascot_pip">Pip</string>
+    <string name="mascot_volt">Volt</string>
+    <string name="mascot_nova">Nova</string>
     <string name="general_summary">Theme, mascot, daily limits, Recents</string>
     <!-- Diagnostic log -->
     <string name="diagnostics_title">Diagnostic mode</string>

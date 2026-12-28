@@ -347,10 +347,10 @@ object ChangeText {
 
   fun mascotText(context: Context, mascot: Mascot): String = context.getString(
     when (mascot) {
-      Mascot.BLOB -> R.string.mascot_blob
-      Mascot.FUZZY -> R.string.mascot_fuzzy
       Mascot.HAL -> R.string.mascot_hal
-      Mascot.MOCHI -> R.string.mascot_mochi
+      Mascot.PIP -> R.string.mascot_pip
+      Mascot.VOLT -> R.string.mascot_volt
+      Mascot.NOVA -> R.string.mascot_nova
     },
   )
 

@@ -66,7 +66,8 @@ object ProfileDiff {
       }
       for (pkg in (old.appRules.keys + new.appRules.keys).sorted()) {
         val r = new.appRules[pkg]
-        if (r == old.appRules[pkg] || r == left.appRules[pkg]) continue
+        // One that its category blocks from now on doesn't go on its own: it would stay allowed.
+        if (r == old.appRules[pkg] || r == left.appRules[pkg] && new.ruleFor(pkg).access == AppRule.Access.ALLOWED) continue
         if (!blocksOthers || r?.access != AppRule.Access.ALLOWED) add(SetAppRule(id, pkg, r))
       }
       if (state != null) addAll(exceptionsBlocked(state, old, new))

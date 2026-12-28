@@ -66,6 +66,17 @@ class CategoriesTest {
     assertNotNull(decide(allowedCategory, maps))
   }
 
+  /** The category is blocked at once, other apps are only allowed when the delay is over. */
+  @Test fun `an app that loses its own rule follows its newly blocked category, also when other apps are allowed again`() {
+    val old = profile(emptyMap(), mapOf(instagram to AppRule.ALLOWED), otherApps = AppAccess.BLOCKED)
+    val new = profile()
+    val start = strict(old)
+    val (submitted, _) = TimeDelay.submitAll(start, ProfileDiff.changes(old, new, state = start), cond(now).now, newId())
+    val after = TimeDelay.applyDue(submitted, TimeDelay.nextDue(submitted)!!)
+    assertEquals(new, after.profile("work"))
+    assertNotNull(decide(after, instagram))
+  }
+
   @Test fun `a limited category shares its minutes among its apps`() {
     val s = strict(profile(mapOf(games to CategoryRule(AppRule.limited(minutes = 30, opens = null)))))
     fun usage(vararg ms: Pair<String, Long>) =

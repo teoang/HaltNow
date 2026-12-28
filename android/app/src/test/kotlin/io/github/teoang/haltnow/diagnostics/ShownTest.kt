@@ -5,7 +5,7 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.UsersOwn
-import io.github.teoang.haltnow.guard.Banner
+import io.github.teoang.haltnow.core.Banner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

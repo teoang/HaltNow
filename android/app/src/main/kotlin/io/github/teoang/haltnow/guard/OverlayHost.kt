@@ -28,6 +28,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.LocalWindowType

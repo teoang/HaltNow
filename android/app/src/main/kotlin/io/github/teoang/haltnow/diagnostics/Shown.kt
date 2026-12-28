@@ -21,7 +21,7 @@ import io.github.teoang.haltnow.core.RenameProfile
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.sections.CustomSection
-import io.github.teoang.haltnow.guard.Banner
+import io.github.teoang.haltnow.core.Banner
 import java.util.concurrent.ConcurrentHashMap
 
 /**

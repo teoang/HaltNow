@@ -28,18 +28,25 @@ import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.BlockingNow
 import io.github.teoang.haltnow.core.Browsers
 import io.github.teoang.haltnow.core.Conditions
+import io.github.teoang.haltnow.core.Cover
+import io.github.teoang.haltnow.core.CoverEffect
+import io.github.teoang.haltnow.core.CoverStep
+import io.github.teoang.haltnow.core.Covers
 import io.github.teoang.haltnow.core.DiagnosticText
+import io.github.teoang.haltnow.core.Leave
 import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.Opening
 import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.PlaceStatus
+import io.github.teoang.haltnow.core.Reopen
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
@@ -109,10 +116,8 @@ class Guard(private val service: GuardService) {
   private var windowed: Set<String> = emptySet()
   private val windowChanges = ArrayList<WindowChange>()
 
-  private var banner: Banner? = null
-  /** Brings back what was just blocked if the user lifts the block while the banner is still up. */
-  private var bannerReopen: (() -> Unit)? = null
-  private var lastGlobalAction = 0L
+  /** What covers the screen, and what did just before. It decides, [run] does. */
+  private var covers = Covers()
   private var lastSiteCheck = 0L
   private var siteBacks = 0
   private var lastFlush = 0L
@@ -122,22 +127,7 @@ class Guard(private val service: GuardService) {
   private var countedPlaces: Map<String, PlaceStatus> = emptyMap()
   private var following: Job? = null
 
-  /** The screen covering an app about to be opened (`Pause before opening`, `Ask how long`). */
-  private class Waiting(val pkg: String, val splitScreen: Boolean) {
-    val since = SystemClock.elapsedRealtime()
-    /** Given up: the screen says goodbye while the app is sent away. */
-    var refused = false
-  }
-
   private val silence = WaitingSilence(service)
-  private var waiting: Waiting? = null
-    set(value) {
-      field = value
-      if (value != null) silence.start() else silence.stop()
-    }
-  /** Apps that went through it and are still in use, and when they left the screen. */
-  private val passed = HashSet<String>()
-  private val passedLeftAt = HashMap<String, Long>()
   /** When the current app's active time limit runs out, while it is in its last minute. */
   private var limitEndsAt: Long? = null
 
@@ -170,9 +160,7 @@ class Guard(private val service: GuardService) {
       safe {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
-            // The seconds don't go by with the screen off, and an app left on it is opened again.
-            if (waiting != null) endWaiting(opened = false)
-            for (pkg in passed) passedLeftAt.putIfAbsent(pkg, SystemClock.elapsedRealtime())
+            go(covers.screenOff(SystemClock.elapsedRealtime()))
             countUsage()
             app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
             refreshStats(save = true)
@@ -211,11 +199,12 @@ class Guard(private val service: GuardService) {
   }
 
   /** What covers the screen now, for tests: they check [Guard] from outside. */
-  internal val shownBanner: Banner? get() = banner.takeIf { overlay.isShown }
-  internal val shownWait: String? get() = waiting?.pkg?.takeIf { overlay.isShown }
+  internal val shownBanner: Banner? get() = (covers.cover as? Banner)?.takeIf { overlay.isShown }
+  internal val shownWait: String? get() = covers.waitingFor?.takeIf { overlay.isShown }
   internal val isCovered: Boolean get() = overlay.isShown
-  internal fun chooseOpen(minutes: Int?) { waiting?.let { open(it, minutes) } }
-  internal fun chooseRefuse() { waiting?.let(::refuse) }
+  internal fun chooseOpen(minutes: Int?) { waitId()?.let { open(it, minutes) } }
+  internal fun chooseRefuse() { waitId()?.let(::refuse) }
+  private fun waitId() = (covers.cover as? Cover.Waiting)?.id ?: (covers.cover as? Cover.Goodbye)?.id
 
   fun start() = safe {
     overlay.prepare()
@@ -289,9 +278,8 @@ class Guard(private val service: GuardService) {
     // After the last count, which plans the next ones.
     handler.removeCallbacksAndMessages(null)
     repo.flushUsage()
-    banner = null
-    bannerReopen = null
-    waiting = null
+    covers = Covers()
+    silence.stop()
     limitEndsAt = null
     recents.stop()
     picker.close()
@@ -436,7 +424,7 @@ class Guard(private val service: GuardService) {
     }
     val top = topWindow(visible)
     onScreen(visible, top)
-    checkWaiting(visible, top)
+    if (!unreadWindows) go(covers.onApps(visible.mapTo(HashSet()) { it.pkg }, top?.pkg, SystemClock.elapsedRealtime()))
     if (top != null) {
       if (top.pkg in alwaysAllowed && !overlay.isShown) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(top.pkg)}: never blocked" }
       checkApp(top.pkg, top.root, isFocused = true)
@@ -463,7 +451,9 @@ class Guard(private val service: GuardService) {
     }
     if (!unreadWindows) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
     if (packages != visiblePackages) DiagnosticLog.log("app") { "on screen: ${visible.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (unreadWindows) " and some not known yet" else ""}" }
-    followPassed(packages)
+    if (covers.passed.isNotEmpty() && !unreadWindows && isScreenOn() && !keyguard.isKeyguardLocked) {
+      covers = covers.followPassed(packages, SystemClock.elapsedRealtime())
+    }
     if (!unreadWindows) picker.onScreen(packages)
     val switched = top != null && top.pkg != foreground
     if (!switched && packages == visiblePackages) return
@@ -491,8 +481,8 @@ class Guard(private val service: GuardService) {
     val at = System.currentTimeMillis()
     if (reason != null) {
       closeSmallWindow(pkg)
-      blockedApp = pkg
-      block(pkg, Banner.Blocked(installed.label(pkg), reason), GlobalAction.HOME) { openPackage(pkg) }
+      covers = covers.copy(blockedApp = pkg)
+      block(pkg, Banner.Blocked(installed.label(pkg), reason), Leave.HOME, Reopen.App(pkg))
       logDecision(state, pkg, reason, c, at)
       return
     }
@@ -524,10 +514,10 @@ class Guard(private val service: GuardService) {
    */
   private fun askFirst(pkg: String, state: AppState, c: Conditions, isFocused: Boolean): Boolean {
     if (keyguard.isKeyguardLocked || !isScreenOn()) return false
-    val w = waiting
-    if (w?.refused == true) return w.pkg == pkg
+    (covers.cover as? Cover.Goodbye)?.let { return it.pkg == pkg }
     val opening = Openings.of(state, pkg, c) ?: return false
-    if (opening.choices.isEmpty() && hasPassed(pkg)) return false
+    val at = SystemClock.elapsedRealtime()
+    if (!covers.asks(pkg, opening, at)) return false
     val windows = service.windows
     val own = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName?.toString() == pkg }
     if (own.isNotEmpty() && own.all { it.isInPictureInPictureMode }) {
@@ -535,35 +525,70 @@ class Guard(private val service: GuardService) {
       return true
     }
     val split = windows.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
-    if (w?.pkg == pkg && w.splitScreen == split) return true
-    // Behind a dialog of another app: when it is back in front.
-    if (!isFocused && !split) return false
-    startWaiting(pkg, opening, split)
+    go(covers.ask(pkg, opening, split, isFocused, at) ?: return false)
     return true
   }
 
-  private fun startWaiting(pkg: String, opening: Opening, split: Boolean) {
-    if (waiting != null) recordWait(opened = false)
-    val w = Waiting(pkg, split)
-    DiagnosticLog.log("wait") { "covers $pkg before opening, split screen $split" }
-    waiting = w
-    banner = null
-    bannerReopen = null
-    passed -= pkg
+  /** Does what [step] says, in its order. */
+  private fun go(step: CoverStep) {
+    covers = step.state
+    if (covers.isWaiting) silence.start() else silence.stop()
+    step.effects.forEach(::run)
+  }
+
+  private fun run(e: CoverEffect) {
+    when (e) {
+      is CoverEffect.ShowBanner -> showBanner(e.banner, e.fresh)
+      is CoverEffect.ShowWaiting -> showWaiting(e.waiting, e.opening)
+      CoverEffect.Uncover -> {
+        overlay.hide()
+        showCountdown()
+      }
+      is CoverEffect.EndWait -> {
+        DiagnosticLog.log("wait") { "over for ${e.pkg}, opened ${e.opened}" }
+        val now = repo.now()
+        repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = now, opened = e.opened) else it }) }
+      }
+      is CoverEffect.GoAway -> goAway(e.pkg, e.leave)
+      is CoverEffect.AlreadyAsked -> {
+        // Every event asks again: the light log has only the first.
+        val text = "${e.leave} not asked, ${e.agoMs} ms after the last one"
+        if (leftLogged) DiagnosticLog.detail("block") { text } else DiagnosticLog.log("block") { text }
+        leftLogged = true
+      }
+      is CoverEffect.SayGoodbye -> {
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        handler.postDelayed({ safe { go(covers.goodbyeOver(e.id)) } }, e.ms)
+      }
+      CoverEffect.Unpin -> unpin()
+      is CoverEffect.WatchPin -> handler.postDelayed(pinWatch, e.ms)
+      is CoverEffect.StartUse -> repo.updateUsage { Openings.start(repo.state.value, e.pkg, e.minutes, conditions()) }
+      CoverEffect.CountUsage -> countUsage()
+      CoverEffect.FollowSections -> handler.post { safe { followSections(visibleApps()) } }
+      is CoverEffect.LookAgain -> if (e.ms == 0L) evaluate() else handler.postDelayed({ safe { if (e.settings) anti.recheck(); evaluate() } }, e.ms)
+      is CoverEffect.AwaitWindow -> {
+        handler.removeCallbacks(retryEvaluate)
+        handler.postDelayed(retryEvaluate, e.ms)
+      }
+    }
+  }
+
+  private fun showWaiting(w: Cover.Waiting, opening: Opening) {
+    DiagnosticLog.log("wait") { "covers ${w.pkg} before opening, split screen ${w.splitScreen}" }
     val state = repo.state.value
-    repo.updateUsage(persist = false) { it.copy(waits = it.waits + Wait(pkg, repo.now())) }
+    repo.updateUsage(persist = false) { it.copy(waits = it.waits + Wait(w.pkg, repo.now())) }
     // Counted without this open, if it already was.
     countUsage()
-    val before = repo.usage.value.byProfile.values.maxOfOrNull { it.opensByApp[pkg] ?: 0 } ?: 0
+    val before = repo.usage.value.byProfile.values.maxOfOrNull { it.opensByApp[w.pkg] ?: 0 } ?: 0
     overlay.show {
-      key(w) {
+      key(w.id) {
         OpeningScreen(
-          app = installed.label(pkg),
+          app = installed.label(w.pkg),
           opening = opening,
           times = before + 1,
-          splitScreen = split,
-          onOpen = { minutes -> safe { open(w, minutes) } },
-          onRefuse = { safe { refuse(w) } },
+          splitScreen = w.splitScreen,
+          onOpen = { minutes -> safe { open(w.id, minutes) } },
+          onRefuse = { safe { refuse(w.id) } },
           theme = state.settings.theme,
           mascot = state.settings.mascot,
           onColor = { overlay.coverColor = it },
@@ -574,85 +599,14 @@ class Guard(private val service: GuardService) {
     showCountdown()
   }
 
-  private fun open(w: Waiting, minutes: Int?) {
-    if (waiting !== w) return
-    DiagnosticLog.log("wait") { "opened ${w.pkg}, for ${minutes ?: "no"} minutes" }
-    passed += w.pkg
-    passedLeftAt -= w.pkg
-    endWaiting(opened = true)
-    if (minutes != null) {
-      repo.updateUsage { Openings.start(repo.state.value, w.pkg, minutes, conditions()) }
-      countUsage()
-    }
-    handler.postDelayed({ safe { evaluate() } }, 150)
+  private fun open(id: Int, minutes: Int?) {
+    DiagnosticLog.log("wait") { "open tapped for ${covers.waitingFor}, ${minutes ?: "no"} minutes" }
+    go(covers.open(id, minutes))
   }
 
-  private fun refuse(w: Waiting) {
-    if (waiting !== w) return
-    w.refused = true
-    DiagnosticLog.log("wait") { "given up ${w.pkg}" }
-    recordWait(opened = false)
-    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-    handler.postDelayed(
-      {
-        safe {
-          if (waiting === w) {
-            waiting = null
-            overlay.hide()
-            showCountdown()
-            countUsage()
-            evaluate()
-          }
-        }
-      },
-      GOODBYE_MS,
-    )
-  }
-
-  private fun endWaiting(opened: Boolean) {
-    DiagnosticLog.log("wait") { "cover off ${waiting?.pkg}, opened $opened" }
-    recordWait(opened)
-    waiting = null
-    overlay.hide()
-    showCountdown()
-    countUsage()
-    // The app is in front already: its sections are covered without waiting for its next event.
-    handler.post { safe { followSections(visibleApps()) } }
-  }
-
-  private fun recordWait(opened: Boolean) {
-    val now = repo.now()
-    repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = now, opened = opened) else it }) }
-  }
-
-  /** Whoever leaves the app doesn't wait: the seconds stop, and start again next time. */
-  private fun checkWaiting(visible: List<AppWindow>, top: AppWindow?) {
-    val w = waiting ?: return
-    if (w.refused || unreadWindows || top == null) return
-    if (if (w.splitScreen) visible.any { it.pkg == w.pkg } else top.pkg == w.pkg) return
-    // The event that names an app comes before its window.
-    val age = SystemClock.elapsedRealtime() - w.since
-    if (age < OPENING_MS) {
-      handler.removeCallbacks(retryEvaluate)
-      handler.postDelayed(retryEvaluate, OPENING_MS - age)
-    } else {
-      endWaiting(opened = false)
-    }
-  }
-
-  private fun hasPassed(pkg: String): Boolean {
-    val left = passedLeftAt[pkg]
-    return pkg in passed && (left == null || SystemClock.elapsedRealtime() - left <= SAME_USE_MS)
-  }
-
-  /** Coming back from another app soon (a photo, a message) is still the same use. */
-  private fun followPassed(packages: Set<String>) {
-    if (passed.isEmpty() || unreadWindows || !isScreenOn() || keyguard.isKeyguardLocked) return
-    passed.removeAll { !hasPassed(it) }
-    for (pkg in passed) {
-      if (pkg in packages) passedLeftAt -= pkg else passedLeftAt.putIfAbsent(pkg, SystemClock.elapsedRealtime())
-    }
-    passedLeftAt.keys.retainAll(passed)
+  private fun refuse(id: Int) {
+    DiagnosticLog.log("wait") { "given up ${covers.waitingFor}" }
+    go(covers.refuse(id))
   }
 
   /**
@@ -707,7 +661,7 @@ class Guard(private val service: GuardService) {
       val address = bar.address?.toString()
       // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
       // left the tab in place, and reopening the browser blocked it again (#58).
-      block(pkg, page, GlobalAction.NONE) { openUrl(pkg, address) }
+      block(pkg, page, Leave.NONE, Reopen.Page(pkg, address))
       if (!replaceWithNeutralPage(pkg, bar.node)) {
         DiagnosticLog.log("site") { "$pkg: another page can't be opened, ask HOME" }
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -725,7 +679,7 @@ class Guard(private val service: GuardService) {
       return
     }
     siteBacks++
-    block(pkg, preview, if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME) { openUrl(pkg, previewAddress) }
+    block(pkg, preview, if (isFocused && siteBacks <= 3) Leave.BACK else Leave.HOME, Reopen.Page(pkg, previewAddress))
     handler.postDelayed(siteCheck, 700)
   }
 
@@ -807,12 +761,12 @@ class Guard(private val service: GuardService) {
       return
     }
     siteBacks++
-    val action = if (isFocused && siteBacks <= 3) GlobalAction.BACK else GlobalAction.HOME
+    val leave = if (isFocused && siteBacks <= 3) Leave.BACK else Leave.HOME
     block(
       pkg,
       Banner.Blocked(SectionTexts.label(service, reason.section.orEmpty()), reason),
-      action,
-      reopen = if (action == GlobalAction.HOME) ({ openPackage(pkg) }) else null,
+      leave,
+      reopen = if (leave == Leave.HOME) Reopen.App(pkg) else null,
     )
     handler.postDelayed(siteCheck, 700)
   }
@@ -865,27 +819,15 @@ class Guard(private val service: GuardService) {
    */
   private fun isAppEvent(e: AccessibilityEvent, pkg: String): Boolean {
     // Locked, an app in the background can still send events: only a window on screen counts.
-    // Neither does the app just sent away, once its banner is closed: an app slow to start names its
-    // second window late, and would put the banner back on top. If it really returns, [evaluate]
-    // sees its window.
+    // Neither does the app just sent away: if it really returns, [evaluate] sees its window.
     val w = service.windows.firstOrNull { it.id == e.windowId } ?: return !keyguard.isKeyguardLocked && !isLate(pkg)
     val isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION
     if (!isApp) DiagnosticLog.detail("app") { "event of $pkg not counted: its window is of type ${w.type}" }
     return isApp
   }
 
-  /** The app behind the last banner, and when that was closed. */
-  private var blockedApp: String? = null
-  private var bannerClosedAt = -LATE_EVENTS_MS
-
   private fun isLate(pkg: String): Boolean {
-    val now = SystemClock.elapsedRealtime()
-    if (now - leftForHaltNow <= LATE_EVENTS_MS) return true
-    if (overlay.isShown || pkg != blockedApp) return false
-    val closedFor = now - bannerClosedAt
-    // Opened again, it takes the place of what was in front before its window is listed.
-    val otherInFront = visiblePackages.isNotEmpty() && pkg !in visiblePackages
-    val late = closedFor <= JUST_CLOSED_MS || closedFor <= LATE_EVENTS_MS && otherInFront
+    val late = covers.isLate(pkg, visiblePackages, SystemClock.elapsedRealtime())
     if (late) DiagnosticLog.log("app") { "late event of $pkg, already sent away" }
     return late
   }
@@ -897,8 +839,6 @@ class Guard(private val service: GuardService) {
     }
 
   // ---- Blocking ----
-
-  enum class GlobalAction { HOME, BACK, NONE }
 
   private var lastNeutralPage = 0L
 
@@ -943,38 +883,25 @@ class Guard(private val service: GuardService) {
     )
   }.isSuccess
 
-  private fun block(pkg: String, b: Banner, action: GlobalAction, reopen: (() -> Unit)? = null) {
-    // A pinned app can't be left with Home or Back: cover it for good and unpin it.
-    if (isPinned()) {
-      DiagnosticLog.log("block") { "the app is pinned" }
-      showBanner(if (b is Banner.Blocked) b.copy(pinned = true) else b, reopen)
-      unpin()
-      recordBlockedAsync(b)
-      return
-    }
-    showBanner(b, reopen)
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastGlobalAction >= 400) {
-      lastGlobalAction = now
-      DiagnosticLog.log("block") { "ask $action" }
-      leftLogged = false
-      DiagnosticLog.panel(PanelRow.DID) { if (action == GlobalAction.NONE) "open another page" else action.name.lowercase() }
-      if (action == GlobalAction.HOME && DiagnosticLog.isOn) logAfterHome(pkg)
-      val leave = if (action == GlobalAction.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) GlobalAction.BACK else action
-      val done = when (leave) {
-        GlobalAction.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-        GlobalAction.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        GlobalAction.NONE -> true
-      }
-      if (!done) DiagnosticLog.warn { "Android refused $leave" }
-      countUsage()
-    } else {
-      // Every event asks again: the light log has only the first.
-      val text = "$action not asked, ${now - lastGlobalAction} ms after the last one"
-      if (leftLogged) DiagnosticLog.detail("block") { text } else DiagnosticLog.log("block") { text }
-      leftLogged = true
-    }
+  private fun block(pkg: String, b: Banner.Blocked, leave: Leave, reopen: Reopen?) {
+    val pinned = isPinned()
+    if (pinned) DiagnosticLog.log("block") { "the app is pinned" }
+    go(covers.block(pkg, b, leave, reopen, SystemClock.elapsedRealtime(), pinned, overlay.isShown))
     recordBlockedAsync(b)
+  }
+
+  private fun goAway(pkg: String, asked: Leave) {
+    DiagnosticLog.log("block") { "ask $asked" }
+    leftLogged = false
+    DiagnosticLog.panel(PanelRow.DID) { if (asked == Leave.NONE) "open another page" else asked.name.lowercase() }
+    if (asked == Leave.HOME && DiagnosticLog.isOn) logAfterHome(pkg)
+    val leave = if (asked == Leave.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) Leave.BACK else asked
+    val done = when (leave) {
+      Leave.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      Leave.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+      Leave.NONE -> true
+    }
+    if (!done) DiagnosticLog.warn { "Android refused $leave" }
   }
 
   private var leftLogged = false
@@ -1013,23 +940,18 @@ class Guard(private val service: GuardService) {
   }
 
   @OptIn(UsersOwn::class)
-  private fun recordBlockedAsync(b: Banner) {
-    if (b !is Banner.Blocked) return
+  private fun recordBlockedAsync(b: Banner.Blocked) {
     app.scope.launch(Dispatchers.IO) { safe { app.stats.recordBlocked(b.reason.target ?: b.what, b.reason.kind) } }
   }
 
-  fun showBanner(b: Banner, reopen: (() -> Unit)? = null) {
-    if (banner == b && overlay.isShown) return
+  /** Covers a protected screen. */
+  fun showProtected() = go(covers.show(Banner.Protected, null, overlay.isShown))
+
+  private fun showBanner(b: Banner, fresh: Boolean) {
     DiagnosticLog.log("banner") {
-      (if (overlay.isShown) "changes to " else "shown, ") + if (b is Banner.Blocked) DiagnosticText.reason(repo.state.value, b.reason) else "protected screen"
+      (if (fresh) "shown, " else "changes to ") + if (b is Banner.Blocked) DiagnosticText.reason(repo.state.value, b.reason) else "protected screen"
     }
-    if (waiting != null) recordWait(opened = false)
-    waiting = null
-    val fresh = !overlay.isShown
-    banner = b
-    bannerReopen = reopen
     handler.removeCallbacks(pinWatch)
-    if (b is Banner.Blocked && b.pinned) handler.postDelayed(pinWatch, PIN_WATCH_MS)
     val state = repo.state.value
     val now = repo.now()
     val emergency = if (b is Banner.Blocked && state.settings.emergencyModeEnabled) {
@@ -1042,9 +964,7 @@ class Guard(private val service: GuardService) {
             val queued = repo.submit(changes)
             // Felt like the other changes that matter, before the cover goes away.
             hapticForChanges(changes, queued)?.let { overlay.haptic(it) }
-            val action = bannerReopen
-            closeBanner()
-            action?.invoke()
+            closeAndReopen()
           }
         },
       )
@@ -1086,9 +1006,7 @@ class Guard(private val service: GuardService) {
             onUnblocked = {
               safe {
                 DiagnosticLog.log("banner") { "unblocked" }
-                val action = bannerReopen
-                closeBanner()
-                action?.invoke()
+                closeAndReopen()
               }
             },
             sheet = { onDismiss ->
@@ -1120,42 +1038,28 @@ class Guard(private val service: GuardService) {
   }
 
   fun closeBanner() {
-    // A protected screen's banner stays until the screen is verified closed.
-    if (banner == Banner.Protected && anti.isOpen) {
-      DiagnosticLog.log("banner") { "stays: the protected screen isn't closed yet" }
-      return
+    val before = covers.cover
+    go(covers.close(SystemClock.elapsedRealtime(), anti.isOpen, isPinned = ::isPinned))
+    DiagnosticLog.log("banner") { if (before != Cover.None && covers.cover == before) "stays: what it covers is still open" else "closed" }
+  }
+
+  /** What was blocked isn't any more: back to it. */
+  @OptIn(UsersOwn::class)
+  private fun closeAndReopen() {
+    val back = covers.reopen
+    closeBanner()
+    when (back) {
+      is Reopen.App -> openPackage(back.pkg)
+      is Reopen.Page -> openUrl(back.browser, back.address)
+      null -> Unit
     }
-    // A pinned blocked app is still right behind the banner.
-    if ((banner as? Banner.Blocked)?.pinned == true && isPinned()) return
-    banner = null
-    bannerReopen = null
-    bannerClosedAt = SystemClock.elapsedRealtime()
-    overlay.hide()
-    showCountdown()
-    // If something blocked is still in front (Home didn't work), block it again.
-    DiagnosticLog.log("banner") { "closed" }
-    handler.postDelayed({ safe { anti.recheck(); evaluate() } }, 150)
   }
 
   // ---- App pinning ----
 
   private var lastUnpin = 0L
 
-  private val pinWatch = Runnable { safe { checkPinEnded() } }
-
-  /**
-   * The pinned banner has no OK button, since the app is still right behind it. Once the pin
-   * ends (by our gesture or by the user), switch to the normal banner and send the app home.
-   */
-  private fun checkPinEnded() {
-    val b = banner as? Banner.Blocked ?: return
-    if (!b.pinned || !overlay.isShown) return
-    if (isPinned()) {
-      handler.postDelayed(pinWatch, PIN_WATCH_MS)
-      return
-    }
-    block(blockedApp.orEmpty(), b.copy(pinned = false), GlobalAction.HOME, bannerReopen)
-  }
+  private val pinWatch = Runnable { safe { go(covers.pinWatched(SystemClock.elapsedRealtime(), isPinned(), overlay.isShown)) } }
 
   private fun isPinned() =
     service.getSystemService(ActivityManager::class.java).lockTaskModeState == ActivityManager.LOCK_TASK_MODE_PINNED
@@ -1189,18 +1093,15 @@ class Guard(private val service: GuardService) {
     return id != 0 && res.getInteger(id) == NAV_MODE_GESTURAL
   }
 
-  /** When a button of the banner last opened HaltNow. */
-  private var leftForHaltNow = -LATE_EVENTS_MS
-
   private fun openApp() {
-    leftForHaltNow = SystemClock.elapsedRealtime()
+    covers = covers.leftForHaltNow(SystemClock.elapsedRealtime())
     service.startActivity(
       Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
     )
   }
 
   private fun openProfile(id: String, reason: BlockReason? = null) {
-    leftForHaltNow = SystemClock.elapsedRealtime()
+    covers = covers.leftForHaltNow(SystemClock.elapsedRealtime())
     service.startActivity(
       Intent(service, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -1303,8 +1204,8 @@ class Guard(private val service: GuardService) {
     }
     val inUse = (visiblePackages + listOfNotNull(foreground)) - alwaysAllowed
     val cNow = conditions()
-    val next = if (waiting == null) BlockingNow.nextLimitIn(state, cNow, inUse) else null
-    val pillLeft = if (waiting == null) BlockingNow.pillLeftIn(state, cNow, inUse) else null
+    val next = if (!covers.isWaiting) BlockingNow.nextLimitIn(state, cNow, inUse) else null
+    val pillLeft = if (!covers.isWaiting) BlockingNow.pillLeftIn(state, cNow, inUse) else null
     limitEndsAt = pillLeft?.let { repo.now() + it }
     showCountdown()
     val checkIn = next?.let { if (pillLeft != null) it else it - MINUTE_MS }
@@ -1338,16 +1239,8 @@ class Guard(private val service: GuardService) {
   companion object {
     /** Long enough for the system to read it as swipe-and-hold. */
     private const val UNPIN_GESTURE_MS = 2500L
-    private const val PIN_WATCH_MS = 500L
-    private const val LATE_EVENTS_MS = 3_000L
-    private const val JUST_CLOSED_MS = 700L
     private const val PLACES_MS = 2_000L
     private const val FLUSH_MS = 30_000L
-    /** How long an app can take to show its window after the event that names it. */
-    private const val OPENING_MS = 1_000L
-    /** Back within this time, an app doesn't make you wait again. */
-    private const val SAME_USE_MS = 60_000L
-    private const val GOODBYE_MS = 1_500L
     /** Android's events can come a moment late: a limit almost reached is counted again. */
     private const val MIN_LIMIT_CHECK_MS = 1_000L
     private const val NAV_MODE_GESTURAL = 2

@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.Settings
@@ -243,7 +244,7 @@ class GuardTest {
 
   @Test fun `a protected screen takes the place of a block, and closes when nothing is open behind it`() {
     show(BLOCKED)
-    guard.showBanner(Banner.Protected)
+    guard.showProtected()
     assertEquals(Banner.Protected, guard.shownBanner)
     screen(HOME)
     guard.closeBanner()

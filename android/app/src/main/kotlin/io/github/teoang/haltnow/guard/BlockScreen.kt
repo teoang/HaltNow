@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.BlockReason.Kind
 import io.github.teoang.haltnow.core.Mascot
@@ -115,21 +116,6 @@ data class UnblockBannerAction(
   /** Asks for how long, over the banner. */
   val sheet: @Composable (onDismiss: () -> Unit) -> Unit,
 )
-
-/** What the overlay shows: a blocked app or website, or a protected system screen. */
-sealed interface Banner {
-  /**
-   * [what]: always the real name, for a website too ([isSite]): only the screen hides it in Diagnostic mode.
-   * [pinned]: the app is pinned to the screen, so it stays behind the banner until unpinned.
-   */
-  data class Blocked(
-    @property:UsersOwn val what: String,
-    val reason: BlockReason,
-    val pinned: Boolean = false,
-    val isSite: Boolean = false,
-  ) : Banner
-  data object Protected : Banner
-}
 
 /**
  * The full-screen banner: it covers the whole screen and explains why. It never needs to protect

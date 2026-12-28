@@ -103,7 +103,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     val point = TamperDetector.detectOpening(pkg, e.className?.toString(), e.text.map { it.toString() }, vocab) ?: return false
     if (point in exceptions() || point in grace) return false
     // The cover first: everything else can happen behind it.
-    guard.showBanner(Banner.Protected)
+    guard.showProtected()
     if (threat == null) {
       val hit = TamperHit(point, pkg)
       threat = hit
@@ -150,7 +150,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     when {
       hit != null && open == null && dismiss(hit) -> queueScan(400)
       hit != null -> {
-        guard.showBanner(Banner.Protected)
+        guard.showProtected()
         if (open == null) {
           threat = hit
           resets = 0

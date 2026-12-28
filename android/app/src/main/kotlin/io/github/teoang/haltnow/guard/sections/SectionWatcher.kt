@@ -1,9 +1,6 @@
 package io.github.teoang.haltnow.guard.sections
 
 import android.accessibilityservice.AccessibilityService
-import android.graphics.Rect
-import android.graphics.Region
-import android.graphics.RegionIterator
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
@@ -25,11 +22,15 @@ class SectionWatcher(
   /** A section that can't be covered is open. Called on its thread, at every look until it's left. */
   private val onLeave: () -> Unit,
 ) {
-  private val overlay = SectionCoverOverlay(service)
   private val thread = HandlerThread("SectionWatcher", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
   private val handler = Handler(thread.looper)
 
+  private val overlay = SectionCoverOverlay(service)
+
   @Volatile private var rules = SectionRules.NONE
+
+  /** The apps on screen at the last [onWindows]. */
+  private var onScreen: Set<String> = emptySet()
 
   /** Events not seen by [thread] yet: the most important kind. */
   private val waiting = AtomicInteger(NOTHING)
@@ -43,14 +44,20 @@ class SectionWatcher(
   private val search = ViewSearch()
   private var nextLook: Long? = null
   private var afterEvent = false
-  private var covers: Map<Int, List<CoverRect>> = emptyMap()
+  /** Also those of windows not on screen now: see [keep]. */
+  private var covers: Map<Int, WindowCovers> = emptyMap()
+  private var coversNight = false
+  private var coversRules = SectionRules.NONE
   private var coversCleared = 0
   private var watching = false
+  /** Windows changed, and may still be: until looks stop, as nothing new happens. */
+  private var windowsMoved = false
 
   private val wake = Runnable {
-    val contentOnly = waiting.getAndSet(NOTHING) == CONTENT
+    val kind = waiting.getAndSet(NOTHING)
     afterEvent = true
-    schedule(pace.onEvent(SystemClock.uptimeMillis(), contentOnly))
+    if (kind == WINDOWS) windowsMoved = true
+    schedule(pace.onEvent(SystemClock.uptimeMillis(), contentOnly = kind == CONTENT))
   }
 
   private val look = Runnable {
@@ -63,25 +70,33 @@ class SectionWatcher(
       false
     }
     val next = pace.onLooked(start, SystemClock.uptimeMillis(), changed)
-    if (next != null && watching) schedule(next) else pace.stop()
+    if (next != null && watching) {
+      schedule(next)
+    } else {
+      pace.stop()
+      windowsMoved = false
+    }
   }
 
   /** What is blocked now, and the apps on screen: [unread] when some aren't known yet. */
   fun onWindows(rules: SectionRules, packages: Collection<String>, unread: Boolean) {
+    val changed = !rules.sameAs(this.rules)
     this.rules = rules
     val follow = !rules.isEmpty && (unread || packages.any { rules.inApp(it).isNotEmpty() })
-    if (follow) wake(WINDOWS) else clear()
+    if (follow && packages.any { it !in onScreen }) overlay.attachReturning()
+    onScreen = packages.toSet()
+    if (follow) wake(WINDOWS) else if (changed) clear()
   }
 
   /** Something moved in [pkg]. [contentOnly]: its content changed, maybe by itself. */
   fun onEvent(pkg: String, contentOnly: Boolean) {
-    if (rules.inApp(pkg).isNotEmpty()) wake(if (contentOnly) CONTENT else WINDOWS)
+    if (rules.inApp(pkg).isNotEmpty()) wake(if (contentOnly) CONTENT else SCROLL)
   }
 
-  /** Takes the covers off at once. */
-  fun clear() = synchronized(lock) {
+  /** Takes all covers off at once. */
+  private fun clear() = synchronized(lock) {
     cleared++
-    overlay.clear()
+    overlay.apply(emptyMap(), night = false)
   }
 
   fun destroy() {
@@ -110,9 +125,10 @@ class SectionWatcher(
       coversCleared = round
     }
     val rules = rules
+    // What is over the app is over its covers too: they can stay.
     if (!isAllowed()) {
       watching = false
-      return show(emptyMap(), round)
+      return false
     }
     // Android keeps what it read until an event says it changed. Without one, ask again.
     if (!afterEvent) service.clearCache()
@@ -120,63 +136,56 @@ class SectionWatcher(
     val start = SystemClock.uptimeMillis()
     val windows = windows()
     val result = read(windows, rules, busy = SystemClock.uptimeMillis() - start >= ViewSearch.BUSY_MS)
-    // Ready before the section appears, so its first cover doesn't wait for a window.
-    if (result.watched && !watching) overlay.prepare()
     watching = result.watched
     if (result.leave) onLeave()
-    return show(result.covers, round)
+    val next = keep(windows, rules) + result.covers
+    coversRules = rules
+    val changed = show(next, round)
+    if (changed || windowsMoved) overlay.attach()
+    return changed
   }
 
   private fun read(windows: List<SectionReader.Window>, rules: SectionRules, busy: Boolean): SectionReader.Result {
     val searches = ArrayList<ViewSearch.Look>()
     try {
-      return SectionReader.read(windows, rules, covers) { root, bounds ->
-        Screen(root, bounds, search.begin(root, busy).also(searches::add))
-      }
+      return SectionReader.read(windows, rules, covers) { root -> Screen(root, search.begin(root, busy).also(searches::add)) }
     } finally {
       searches.forEach { it.end() }
     }
   }
 
-  private fun show(next: Map<Int, List<CoverRect>>, round: Int): Boolean {
-    if (next == covers) return false
+  /**
+   * The covers of apps that just left the screen, while the rules are the same: they are still there
+   * when the app comes back, before it can be read again, and in its picture in Recents.
+   */
+  private fun keep(windows: List<SectionReader.Window>, rules: SectionRules): Map<Int, WindowCovers> {
+    if (!rules.sameAs(coversRules)) return emptyMap()
+    val shown = windows.mapTo(HashSet()) { it.id }
+    return covers.entries.filter { it.key !in shown && it.value.areas.isNotEmpty() }.takeLast(MAX_KEPT).associate { it.toPair() }
+  }
+
+  private fun show(next: Map<Int, WindowCovers>, round: Int): Boolean {
+    val night = service.resources.configuration.isNightModeActive
+    if (next == covers && night == coversNight) return false
     synchronized(lock) {
       if (cleared != round) return false
-      overlay.apply(next.values.flatten())
+      overlay.apply(next, night)
     }
     covers = next
+    coversNight = night
     return true
   }
 
-  private fun windows(): List<SectionReader.Window> {
-    val all = service.windows
-    val bounds = all.map { Rect().also(it::getBoundsInScreen) }
-    val screenBottom = bounds.maxOfOrNull { it.bottom } ?: return emptyList()
-    val gestureBar = (GESTURE_BAR_DP * service.resources.displayMetrics.density).toInt()
-    return all.zip(bounds) { w, b ->
-      // HaltNow's own covers, and other accessibility services' windows.
-      if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return@zip null
-      if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM && SectionReader.isGestureBar(b, screenBottom, gestureBar)) return@zip null
-      val isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION && !w.isInPictureInPictureMode
-      SectionReader.Window(w.id, isApp, if (isApp) w.root else null, b, touchable(w))
-    }.filterNotNull()
-  }
-
-  /** A system window can be larger than what it shows: only where it takes touches counts. */
-  private fun touchable(w: AccessibilityWindowInfo): List<Rect> {
-    val region = Region().also(w::getRegionInScreen)
-    return buildList {
-      val parts = RegionIterator(region)
-      val r = Rect()
-      while (parts.next(r)) add(Rect(r))
-    }
-  }
+  private fun windows(): List<SectionReader.Window> = service.windows
+    .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }
+    .map { SectionReader.Window(it.id, it.root) }
 
   private companion object {
     const val NOTHING = 0
     const val CONTENT = 1
-    const val WINDOWS = 2
-    /** Android makes it 24 dp tall, and the bar with buttons 48. */
-    const val GESTURE_BAR_DP = 32
+    const val SCROLL = 2
+    const val WINDOWS = 3
+    /** Switching between two apps with covers. Each one keeps a picture as large as the screen in memory. */
+    const val MAX_KEPT = 2
   }
 }

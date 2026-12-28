@@ -172,7 +172,6 @@ class Guard(private val service: GuardService) {
             handler.removeCallbacks(dumbphoneMinute)
             limitEndsAt = null
             countdown.hide()
-            sections.clear()
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
@@ -388,17 +387,11 @@ class Guard(private val service: GuardService) {
     }
     // A blocked app, unsupported browser, or blocked site/section stays blocked while any of its
     // windows is on screen, also behind a dialog of another app or in split screen.
-    if (overlay.isShown) {
-      sections.clear()
-      return
-    }
+    if (overlay.isShown) return
     for (w in visible) {
       if (w === top || w.pkg in alwaysAllowed) continue
       checkApp(w.pkg, w.root, isFocused = false)
-      if (overlay.isShown) {
-        sections.clear()
-        return
-      }
+      if (overlay.isShown) return
     }
     followSections(visible)
   }
@@ -467,7 +460,6 @@ class Guard(private val service: GuardService) {
   }
 
   private fun startWaiting(pkg: String, opening: Opening, split: Boolean) {
-    sections.clear()
     if (waiting != null) recordWait(opened = false)
     val w = Waiting(pkg, split)
     waiting = w
@@ -605,18 +597,12 @@ class Guard(private val service: GuardService) {
     }
     if (top != null && watchesContent(top.pkg)) {
       checkSite(top.pkg, top.root, isFocused = true)
-      if (overlay.isShown) {
-        sections.clear()
-        return
-      }
+      if (overlay.isShown) return
     }
     for (w in visible) {
       if (w === top || !watchesContent(w.pkg)) continue
       checkSite(w.pkg, w.root, isFocused = false)
-      if (overlay.isShown) {
-        sections.clear()
-        return
-      }
+      if (overlay.isShown) return
     }
     followSections(visible)
   }
@@ -849,7 +835,6 @@ class Guard(private val service: GuardService) {
   }
 
   fun showBanner(b: Banner, reopen: (() -> Unit)? = null) {
-    sections.clear()
     if (banner == b && overlay.isShown) return
     if (waiting != null) recordWait(opened = false)
     waiting = null

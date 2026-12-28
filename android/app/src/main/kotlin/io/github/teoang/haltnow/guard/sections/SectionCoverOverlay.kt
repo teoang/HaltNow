@@ -2,78 +2,94 @@ package io.github.teoang.haltnow.guard.sections
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Region
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
-import android.view.Gravity
+import android.view.AttachedSurfaceControl
+import android.view.Display
+import android.view.SurfaceControl
+import android.view.SurfaceControlViewHost
 import android.view.View
-import android.view.WindowManager
+import android.window.InputTransferToken
 import io.github.teoang.haltnow.R
 
 /** An opaque area that takes the touches. [profile] is who hides it, written on it if there is room. */
-data class CoverRect(val key: String, val bounds: Rect, val profile: String? = null)
+data class CoverRect(val bounds: Rect, val profile: String? = null)
+
+/** What to cover in a window [width] x [height], in its own coordinates. No [areas]: nothing now, maybe soon. */
+data class WindowCovers(val width: Int, val height: Int, val areas: List<CoverRect>)
 
 /**
  * Draws covers over parts of an app, and leaves the rest usable.
  *
- * One full-screen window that lets touches through draws all of them, so they appear, move and go
- * in the same frame; transparent windows of the same size take the touches. Everything runs on its
- * own thread, so nobody waits for the window manager.
+ * They are attached to the app's window, not put on the screen. So Android moves, shrinks and hides
+ * them together with the app, in the same frame, and keeps them under what is above it: the
+ * notification shade, the keyboard, other apps. HaltNow only hears of those when they are over.
+ *
+ * Everything runs on its own thread, so nobody waits for the window manager.
  */
 internal class SectionCoverOverlay(private val service: AccessibilityService) {
-
-  private val wm = service.getSystemService(WindowManager::class.java)
+  private val display = service.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
   private val thread = HandlerThread("SectionCover", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
   private val handler = Handler(thread.looper)
-
-  private class TouchCatcher(val view: View, var bounds: Rect)
-
-  private var painter: PainterView? = null
-  private val catchers = HashMap<String, TouchCatcher>()
-  private var lastCovers: List<CoverRect> = emptyList()
+  private val layers = HashMap<Int, Layer>()
   private var closed = false
-  private val removeIdlePainter = Runnable { removePainter() }
 
-  /** Replaces the covers with [covers]. From any thread, like everything here. */
-  fun apply(covers: List<CoverRect>) {
-    val next = covers.take(MAX_COVERS)
-    onThread {
-      if (next == lastCovers) return@onThread
-      lastCovers = next
-      if (next.isNotEmpty() && painter == null) addPainter()
-      painter?.show(next, isNight())
-      scheduleIdleCleanup()
-
-      val gone = catchers.keys - next.mapTo(HashSet()) { it.key }
-      for (key in gone) catchers.remove(key)?.let { removeView(it.view) }
-      next.forEach(::syncCatcher)
+  /** Replaces all covers with [covers], by window. From any thread, like everything here. */
+  fun apply(covers: Map<Int, WindowCovers>, night: Boolean) = onThread {
+    for (id in layers.keys - covers.keys) layers.remove(id)?.remove()
+    for ((id, c) in covers) {
+      // Made also with nothing to cover yet: the first cover then only has to be drawn.
+      layers.getOrPut(id) { Layer(c.width, c.height) }.show(c, night)
     }
   }
 
-  fun clear() = apply(emptyList())
+  /**
+   * Puts the covers on their windows, also those that are there already: an app that comes back has a
+   * new surface, and Android leaves the covers on the old one without saying it. The app does it on
+   * its main thread: not to be asked at every look.
+   */
+  fun attach() = onThread(::attachNow)
 
-  /** Adds the window that draws, empty: the first cover then only has to be drawn. */
-  fun prepare() = onThread {
-    if (painter == null) addPainter()
-    scheduleIdleCleanup()
+  /**
+   * An app came on screen: its covers of before are put back on as soon as it has a surface. Reading
+   * the app again takes longer, as it is busy opening.
+   */
+  fun attachReturning() = onThread {
+    returningUntil = SystemClock.uptimeMillis() + RETURNING_MS
+    handler.removeCallbacks(returning)
+    returning.run()
   }
 
-  /** Removes every window and ends the thread. */
+  private var returningUntil = 0L
+  private val returning = object : Runnable {
+    override fun run() {
+      attachNow()
+      if (SystemClock.uptimeMillis() < returningUntil) handler.postDelayed(this, RETRY_MS)
+    }
+  }
+
+  private fun attachNow() {
+    for ((id, layer) in layers) if (layer.isVisible) service.attachAccessibilityOverlayToWindow(id, layer.surface)
+  }
+
+  /** Removes every cover and ends the thread. */
   fun destroy() {
     onThread {
       closed = true
-      for (c in catchers.values) removeView(c.view)
-      catchers.clear()
-      removePainter()
+      layers.values.forEach { it.remove() }
+      layers.clear()
+      handler.removeCallbacks(returning)
     }
     thread.quitSafely()
   }
@@ -82,92 +98,87 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
     handler.post { if (!closed) runCatching(block) }
   }
 
-  private fun isNight() = (service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-    Configuration.UI_MODE_NIGHT_YES
+  /** The covers of one window: a view as large as it, that only takes touches where it covers. */
+  private inner class Layer(private var width: Int, private var height: Int) {
+    private val view = CoverView(service)
+    private val host = SurfaceControlViewHost(service, display, null as InputTransferToken?)
+    private val content: SurfaceControlViewHost.SurfacePackage
+    val surface: SurfaceControl get() = content.surfaceControl
+    var isVisible = false
+      private set
 
-  private fun addPainter() {
-    val view = PainterView(service)
-    val match = WindowManager.LayoutParams.MATCH_PARENT
-    wm.addView(view, params(match, match, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
-    painter = view
-  }
-
-  private fun removePainter() {
-    handler.removeCallbacks(removeIdlePainter)
-    painter?.let(::removeView)
-    painter = null
-  }
-
-  private fun scheduleIdleCleanup() {
-    handler.removeCallbacks(removeIdlePainter)
-    if (lastCovers.isEmpty()) handler.postDelayed(removeIdlePainter, IDLE_PAINTER_MS)
-  }
-
-  private fun syncCatcher(cover: CoverRect) {
-    val existing = catchers[cover.key]
-    if (existing?.bounds == cover.bounds) return
-    val params = params(cover.bounds.width(), cover.bounds.height(), 0).apply {
-      x = cover.bounds.left
-      y = cover.bounds.top
+    init {
+      host.setView(view, params())
+      content = checkNotNull(host.surfacePackage)
+      // Over the app's content, under its own menus and dialogs.
+      SurfaceControl.Transaction().use { it.setLayer(surface, 1).setVisibility(surface, false).apply() }
     }
-    if (existing != null) {
-      existing.bounds = cover.bounds
-      wm.updateViewLayout(existing.view, params)
-      return
+
+    fun show(covers: WindowCovers, night: Boolean) {
+      if (covers.width != width || covers.height != height) {
+        width = covers.width
+        height = covers.height
+        host.relayout(params())
+      }
+      if (!view.show(covers.areas, night)) return
+      val visible = covers.areas.isNotEmpty()
+      isVisible = visible
+      // Going away doesn't wait for a frame to be drawn. Appearing does, or the old covers would show.
+      if (!visible) SurfaceControl.Transaction().use { it.setVisibility(surface, false).apply() }
+      view.onNextFrame { root ->
+        if (visible) root.setTouchableRegion(Region().apply { covers.areas.forEach { union(it.bounds) } })
+        root.applyTransactionOnDraw(SurfaceControl.Transaction().setVisibility(surface, visible))
+      }
     }
-    val view = View(service).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-    wm.addView(view, params)
-    catchers[cover.key] = TouchCatcher(view, cover.bounds)
+
+    fun remove() {
+      SurfaceControl.Transaction().use { it.reparent(surface, null).apply() }
+      host.release()
+      content.release()
+    }
+
+    /** Not focusable, or Back would go to the cover after a touch on it. */
+    private fun params() = SurfaceControlViewHost.LayoutParams(width, height, false).apply { setTitle("HaltNowCover") }
   }
 
-  private fun removeView(view: View) {
-    runCatching { wm.removeViewImmediate(view) }
-  }
-
-  private fun params(width: Int, height: Int, extraFlags: Int) = WindowManager.LayoutParams(
-    width,
-    height,
-    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-      WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-      WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
-      extraFlags,
-    PixelFormat.TRANSLUCENT,
-  ).apply {
-    gravity = Gravity.TOP or Gravity.START
-    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-    fitInsetsTypes = 0
-    windowAnimations = 0
-    // It has to be on the section at once, not slide there.
-    setCanPlayMoveAnimation(false)
-    title = "HaltNowCover"
-  }
-
-  private class PainterView(context: Context) : View(context) {
+  private class CoverView(context: Context) : View(context) {
     private val fill = Paint()
     private val title = text(TITLE_SP)
     private val subtitle = text(SUBTITLE_SP)
     private val hiddenBy = context.getString(R.string.section_hidden)
     private var covers: List<CoverRect> = emptyList()
-    private val origin = IntArray(2)
+    private var night: Boolean? = null
+    private var onReady: ((AttachedSurfaceControl) -> Unit)? = null
 
     init {
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    fun show(next: List<CoverRect>, night: Boolean) {
+    /** Returns whether there is something new to draw. */
+    fun show(next: List<CoverRect>, night: Boolean): Boolean {
+      if (next == covers && night == this.night) return false
       covers = next
+      this.night = night
       fill.color = if (night) DARK_COVER else LIGHT_COVER
       title.color = if (night) DARK_TEXT else LIGHT_TEXT
       subtitle.color = title.color
+      return true
+    }
+
+    /** Draws again, and runs [block] before: now, or when the view is attached, just before its first frame. */
+    fun onNextFrame(block: (AttachedSurfaceControl) -> Unit) {
+      val root = rootSurfaceControl
+      if (root == null) onReady = block else block(root)
       invalidate()
     }
 
+    override fun onAttachedToWindow() {
+      super.onAttachedToWindow()
+      rootSurfaceControl?.let { onReady?.invoke(it) }
+      onReady = null
+    }
+
     override fun onDraw(canvas: Canvas) {
-      // Covers are placed on the screen, and Android may not start this window at its corner.
-      getLocationOnScreen(origin)
-      canvas.translate(-origin[0].toFloat(), -origin[1].toFloat())
       for (c in covers) {
         canvas.drawRect(c.bounds, fill)
         c.profile?.let { drawLabel(canvas, c.bounds, it) }
@@ -192,8 +203,9 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
   }
 
   private companion object {
-    const val MAX_COVERS = 16
-    const val IDLE_PAINTER_MS = 3_000L
+    const val RETRY_MS = 32L
+    /** Longer than Android takes to show an app again. */
+    const val RETURNING_MS = 600L
     const val DARK_COVER = 0xFF0F0F0F.toInt()
     const val LIGHT_COVER = Color.WHITE
     const val DARK_TEXT = 0xFF9E9E9E.toInt()

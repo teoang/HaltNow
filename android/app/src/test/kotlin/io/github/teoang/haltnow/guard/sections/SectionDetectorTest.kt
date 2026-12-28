@@ -146,11 +146,11 @@ class SectionDetectorTest {
     val rules = rules(SectionCatalog.INSTAGRAM_REELS)
     val home = read(rules, window(1, onHome))
     assertFalse(home.leave)
-    assertEquals(listOf(Rect(0, 340, 1080, 2240)), home.covers[1]!!.map { it.bounds })
+    assertEquals(listOf(Rect(0, 340, 1080, 2240)), home.covers[1]!!.areas.map { it.bounds })
 
     val opened = read(rules, window(1, onHome + (viewer to node(SCREEN, parent = node(SCREEN)))))
     assertTrue(opened.leave)
-    assertTrue(opened.covers.isEmpty())
+    assertTrue(opened.covers[1]!!.areas.isEmpty())
   }
 
   @Test fun `what Instagram's exceptions allow is recognized`() {
@@ -204,7 +204,6 @@ class SectionDetectorTest {
         SCREEN,
         children = listOf(node(Rect(0, 100, 1080, 2300), type = "androidx.recyclerview.widget.RecyclerView", children = listOf(inside))),
       ),
-      SCREEN,
     )
     val page = Rect(0, 100, 1080, 2200)
     val video = node(page, children = listOf(node(page, type = "android.widget.FrameLayout")))
@@ -215,7 +214,7 @@ class SectionDetectorTest {
   }
 
   @Test fun `Snapchat's Stories tab is told by its title`() {
-    fun screen(title: String) = Screen(node(SCREEN, children = listOf(node(SCREEN), node(SCREEN, text = title, type = "android.widget.TextView"))), SCREEN)
+    fun screen(title: String) = Screen(node(SCREEN, children = listOf(node(SCREEN), node(SCREEN, text = title, type = "android.widget.TextView"))))
     val leaves = detector(SectionCatalog.SNAPCHAT_STORIES).leaves!!
     assertTrue(leaves(screen("Stories")))
     assertFalse(leaves(screen("Chat")))
@@ -224,7 +223,7 @@ class SectionDetectorTest {
   @Test fun `modified versions of an app are read like the app`() {
     val modified = SectionCatalog.YOUTUBE.packages.last()
     val r = SectionReader.read(listOf(window(1, youTubeHome, modified)), rules(SectionCatalog.YOUTUBE_HOME), emptyMap())
-    assertEquals(listOf(Rect(0, 260, 1080, 2240)), r.covers[1]!!.map { it.bounds })
+    assertEquals(listOf(Rect(0, 260, 1080, 2240)), r.covers[1]!!.areas.map { it.bounds })
   }
 
   // ---- Windows ----
@@ -235,13 +234,13 @@ class SectionDetectorTest {
 
   @Test fun `covers follow the rules of every profile, and say who hides it`() {
     val app = window(1, instagramHome)
-    assertEquals(listOf(CoverRect("1/instagram.home/0", Rect(0, 520, 1080, 2240), "Work")), read(rules(home), app).covers[1])
+    assertEquals(WindowCovers(1080, 2400, listOf(CoverRect(Rect(0, 520, 1080, 2240), "Work"))), read(rules(home), app).covers[1])
 
     val allowed = profile("Work", home.id to SectionRule(setOf("following")))
     val open = window(1, following)
-    assertTrue(read(rules(allowed), open).covers.isEmpty())
+    assertTrue(read(rules(allowed), open).covers[1]!!.areas.isEmpty())
     val both = read(rules(allowed, profile("Focus", home.id to SectionRule())), open)
-    assertEquals(listOf("Focus"), both.covers[1]!!.map { it.profile })
+    assertEquals(listOf("Focus"), both.covers[1]!!.areas.map { it.profile })
 
     val unblocked = rules(home, unblocked = home)
     assertTrue(unblocked.isEmpty)
@@ -261,34 +260,27 @@ class SectionDetectorTest {
     assertFalse(read(rules(allowed), inMessages).leave)
   }
 
-  @Test fun `nothing above the app is covered`() {
-    val app = window(1, instagramHome)
-    val shade = SectionReader.Window(9, isApp = false, root = null, bounds = SCREEN)
-    assertTrue(read(rules(home), shade, app).covers.isEmpty())
-    val keyboard = SectionReader.Window(9, isApp = false, root = null, bounds = Rect(0, 1500, 1080, 2400))
-    assertEquals(listOf(Rect(0, 520, 1080, 1500)), read(rules(home), keyboard, app).covers[1]!!.map { it.bounds })
-    // Below it, it doesn't matter.
-    assertEquals(listOf(Rect(0, 520, 1080, 2240)), read(rules(home), app, shade).covers[1]!!.map { it.bounds })
+  @Test fun `a cover stays on its section while Android shrinks the app`() {
+    // On the way to Recents: half as large, and moved. Its views are only known by their place on the screen.
+    val small = instagramHome.mapValues { (_, n) ->
+      val r = Rect().also(n::getBoundsInScreen)
+      node(Rect(300 + r.left / 2, 400 + r.top / 2, 300 + r.right / 2, 400 + r.bottom / 2), n.text?.toString(), n.contentDescription?.toString(), n.isSelected)
+    }
+    val app = SectionReader.Window(1, root(small, INSTAGRAM, onScreen = Rect(300, 400, 840, 1600), inWindow = SCREEN))
+    assertEquals(read(rules(home), window(1, instagramHome)).covers, read(rules(home), app).covers)
   }
 
-  @Test fun `in split screen a cover stays in its own window`() {
-    val left = SectionReader.Window(1, isApp = true, root = root(instagramHome, INSTAGRAM), bounds = Rect(0, 0, 900, 2400))
-    assertEquals(listOf(Rect(0, 520, 900, 2240)), read(rules(home), left).covers[1]!!.map { it.bounds })
-  }
-
-  @Test fun `a window that can't be read for a moment keeps its covers`() {
+  @Test fun `a window that can't be read, or that another one hides, keeps its covers`() {
     val before = read(rules(home), window(1, instagramHome)).covers
-    val blank = SectionReader.Window(1, isApp = true, root = null, bounds = SCREEN)
-    val r = SectionReader.read(listOf(blank), rules(home), before)
-    assertEquals(before, r.covers)
-    assertTrue(r.watched)
+    val blank = SectionReader.read(listOf(SectionReader.Window(1, root = null)), rules(home), before)
+    assertEquals(before, blank.covers)
+    assertTrue(blank.watched)
+    // Under the notification shade no view of the app says it is visible.
+    fun after(inView: Boolean) =
+      SectionReader.read(listOf(SectionReader.Window(1, root(emptyMap(), INSTAGRAM, visible = inView))), rules(home), before).covers
+    assertEquals(before, after(inView = false))
+    assertTrue(after(inView = true)[1]!!.areas.isEmpty())
     assertTrue(SectionReader.read(emptyList(), rules(home), before).covers.isEmpty())
-  }
-
-  @Test fun `covers go under the gesture strip, not over the navigation buttons`() {
-    assertTrue(SectionReader.isGestureBar(Rect(0, 2337, 1080, 2400), 2400, 84))
-    assertFalse(SectionReader.isGestureBar(Rect(0, 2274, 1080, 2400), 2400, 84))
-    assertFalse(SectionReader.isGestureBar(Rect(0, 0, 1080, 63), 2400, 84))
   }
 
   @Test fun `a hole leaves what is around it`() {
@@ -306,12 +298,12 @@ class SectionDetectorTest {
   private fun detector(s: AppSection) = SectionDetectors.all.single { it.section == s }
   private fun hidden(s: AppSection, views: Map<String, AccessibilityNodeInfo>) = detector(s).hides!!(screen(views))
   private fun isLeft(s: AppSection, views: Map<String, AccessibilityNodeInfo>) = detector(s).leaves!!(screen(views))
-  private fun screen(views: Map<String, AccessibilityNodeInfo>) = Screen(root(views), SCREEN)
+  private fun screen(views: Map<String, AccessibilityNodeInfo>) = Screen(root(views))
 
   private fun read(rules: SectionRules, vararg windows: SectionReader.Window) = SectionReader.read(windows.toList(), rules, emptyMap())
 
   private fun window(id: Int, views: Map<String, AccessibilityNodeInfo>, pkg: String = INSTAGRAM) =
-    SectionReader.Window(id, isApp = true, root = root(views, pkg), bounds = SCREEN)
+    SectionReader.Window(id, root(views, pkg))
 
   private fun profile(name: String, vararg sections: Pair<String, SectionRule>) =
     Profile(name, name, enabled = true, alwaysOn = true, sections = sections.toMap())
@@ -327,7 +319,17 @@ class SectionDetectorTest {
   private fun rules(vararg profiles: Profile) = SectionRules(AppState(profiles = profiles.toList()), Conditions(5, ZoneOffset.UTC))
 
   // Subclasses: Robolectric seals the real ones.
-  private fun root(views: Map<String, AccessibilityNodeInfo>, pkg: String? = null) = object : AccessibilityNodeInfo() {
+  private fun root(
+    views: Map<String, AccessibilityNodeInfo>,
+    pkg: String? = null,
+    onScreen: Rect = SCREEN,
+    inWindow: Rect = Rect(),
+    visible: Boolean = true,
+  ) = object : AccessibilityNodeInfo() {
+    override fun getBoundsInScreen(outBounds: Rect) = outBounds.set(onScreen)
+    override fun getBoundsInWindow(outBounds: Rect) = outBounds.set(inWindow)
+    override fun refresh(): Boolean = true
+    override fun isVisibleToUser(): Boolean = visible
     override fun getPackageName(): CharSequence? = pkg
     override fun findAccessibilityNodeInfosByViewId(viewId: String): MutableList<AccessibilityNodeInfo> =
       listOfNotNull(views[viewId] ?: views[viewId.substringAfter("$pkg:id/")]).toMutableList()

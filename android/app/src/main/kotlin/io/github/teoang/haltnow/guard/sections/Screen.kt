@@ -2,16 +2,22 @@ package io.github.teoang.haltnow.guard.sections
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlin.math.roundToInt
 
 /**
  * One window of an app, as the detectors read it. What was looked up once isn't asked to the app
  * again, so sections that need the same view cost one search: a new [Screen] for each look.
+ *
+ * Every area is in the window's own coordinates: on the screen they change while Android moves or
+ * shrinks the window, like on the way to the Home screen.
  */
 class Screen(
   val root: AccessibilityNodeInfo,
-  val bounds: Rect = Rect().also(root::getBoundsInScreen),
   private val search: (String) -> List<AccessibilityNodeInfo> = root::findAccessibilityNodeInfosByViewId,
 ) {
+  private val onScreen = Rect().also(root::getBoundsInScreen)
+  /** The whole window. */
+  val bounds: Rect = Rect().also(root::getBoundsInWindow).takeIf { !it.isEmpty } ?: Rect(0, 0, onScreen.width(), onScreen.height())
   private val byId = HashMap<String, List<AccessibilityNodeInfo>>()
 
   /** Views are named after the app's own package, so a modified version of it works too. */
@@ -38,8 +44,22 @@ class Screen(
 
   fun area(node: AccessibilityNodeInfo): Rect? {
     if (!node.isVisibleToUser) return null
-    val r = Rect().also(node::getBoundsInScreen)
-    return r.takeIf { !it.isEmpty && Rect.intersects(it, bounds) }
+    return place(node).takeIf { !it.isEmpty && Rect.intersects(it, bounds) }
+  }
+
+  /** Not every app's views know their place in the window: then it comes from the one on screen. */
+  private fun place(node: AccessibilityNodeInfo): Rect {
+    val r = Rect().also(node::getBoundsInWindow)
+    if (!r.isEmpty || onScreen.isEmpty) return r
+    node.getBoundsInScreen(r)
+    val x = bounds.width().toFloat() / onScreen.width()
+    val y = bounds.height().toFloat() / onScreen.height()
+    return Rect(
+      bounds.left + ((r.left - onScreen.left) * x).roundToInt(),
+      bounds.top + ((r.top - onScreen.top) * y).roundToInt(),
+      bounds.left + ((r.right - onScreen.left) * x).roundToInt(),
+      bounds.top + ((r.bottom - onScreen.top) * y).roundToInt(),
+    )
   }
 
   /** The visible views told only by their [description]. */

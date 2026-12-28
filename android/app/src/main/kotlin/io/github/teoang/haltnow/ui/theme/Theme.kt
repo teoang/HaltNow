@@ -122,8 +122,6 @@ data class HaltColors(
   val onFloatingBarSelected: Color,
   /** The color at the top of every page, which fades into the screen. */
   val fade: Color,
-  /** The same at the top of Home and of a profile, above [scenePrimary]. */
-  val headerFade: Color,
   /** A top bar once the page scrolls under it: one color, close to the [fade] it covers. */
   val topBar: Color,
   val banner: Color,
@@ -253,7 +251,7 @@ private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors
       navBar = lerp(scheme.surfaceContainerLow, t.b800, 0.25f),
       floatingBar = t.a800, onFloatingBar = t.a100, floatingBarLine = t.a600,
       floatingBarSelected = t.a200, onFloatingBarSelected = t.a900,
-      fade = fade, headerFade = lerp(header, t.a500, 0.35f), topBar = lerp(fade, screen, 0.3f),
+      fade = fade, topBar = lerp(fade, screen, 0.3f),
       banner = lerp(t.a700, t.a800, 0.35f), bannerShape = t.a700, onBanner = t.a100,
       bannerMascot = MascotTone(lerp(t.a200, t.a100, 0.2f), t.a500, t.a10),
       mascots = onDark, mascotsOnDark = onDark,
@@ -294,7 +292,7 @@ private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors
       navBar = lerp(screen, scheme.surfaceContainerHighest, 0.75f),
       floatingBar = t.a900, onFloatingBar = t.a100, floatingBarLine = Color.Transparent,
       floatingBarSelected = t.a200, onFloatingBarSelected = t.a900,
-      fade = fade, headerFade = lerp(t.a600, Color.Black, 0.25f), topBar = lerp(fade, screen, 0.3f),
+      fade = fade, topBar = lerp(fade, screen, 0.3f),
       banner = t.a200, bannerShape = lerp(t.a200, t.a300, 0.5f), onBanner = t.a900,
       bannerMascot = MascotTone(t.a600, t.a800, t.a50),
       mascots = onLight, mascotsOnDark = onDark,

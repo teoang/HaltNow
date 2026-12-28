@@ -14,15 +14,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -67,7 +64,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -77,7 +73,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -122,7 +117,6 @@ import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
-import io.github.teoang.haltnow.ui.components.LightStatusBar
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.MainFab
 import io.github.teoang.haltnow.ui.components.MascotImage
@@ -133,13 +127,11 @@ import io.github.teoang.haltnow.ui.components.PauseSheet
 import io.github.teoang.haltnow.ui.components.ProgressLine
 import io.github.teoang.haltnow.ui.components.ScheduledPause
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
-import io.github.teoang.haltnow.ui.components.StatusBarStrip
 import io.github.teoang.haltnow.ui.components.StatusLabel
 import io.github.teoang.haltnow.ui.components.TimeRing
 import io.github.teoang.haltnow.ui.components.WeekStrip
 import io.github.teoang.haltnow.ui.components.WhatsNewBanner
 import io.github.teoang.haltnow.ui.components.WhatsNewSheet
-import io.github.teoang.haltnow.ui.components.headerFade
 import io.github.teoang.haltnow.ui.components.profileLengths
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.navOnSide
@@ -269,14 +261,8 @@ fun HomeScreen(
     if (vacation) add("vacation" to { VacationCard(state, onClick = { navigate(Screen.Settings(SettingsHighlight.VACATION)) }) })
   }
 
-  val halt = LocalHaltColors.current
-  val header = halt.scenePrimary
   val headerHeight = if (state.profiles.isEmpty()) 88.dp else 114.dp
   val side = navOnSide()
-  val insets = WindowInsets.safeDrawing
-  val direction = LocalLayoutDirection.current
-  val cutout: Density.() -> Int = { if (side) insets.getRight(this, direction) else 0 }
-  LightStatusBar(!side)
 
   var pausing by rememberSaveable { mutableStateOf<String?>(null) }
   // Here and not in its card, which can end up off the screen when the phone is turned.
@@ -300,11 +286,7 @@ fun HomeScreen(
 
   val wholeRow: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
-  val bar = insets.asPaddingValues().calculateTopPadding()
-  val headerEnd: Density.() -> Float = { (bar + headerHeight).toPx() }
   ScreenScaffold(
-    // On the page and not on the list, which would be cut beside the camera.
-    modifier = Modifier.headerFade(cutout, end = headerEnd),
     // With the floating bar, New profile is the button next to it.
     floatingActionButton = { if (side) MainFab(stringResource(R.string.new_profile), AppIcons.Add) { navigate(Screen.NewProfile) } },
   ) { padding ->
@@ -331,7 +313,7 @@ fun HomeScreen(
           Text(
             stringResource(R.string.app_name),
             style = MaterialTheme.typography.displaySmall,
-            color = header.content,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 20.dp).semantics { heading() },
           )
           if (state.profiles.isNotEmpty()) {
@@ -341,7 +323,6 @@ fun HomeScreen(
               mood,
               Modifier.padding(end = 10.dp).wrapContentHeight(Alignment.Top, unbounded = true).requiredHeight(128.dp),
               look = Offset(-0.7f, 0.8f),
-              tone = halt.mascotsOnDark.getValue(state.settings.mascot),
               enter = !risen,
             )
             LaunchedEffect(Unit) { risen = true }
@@ -390,11 +371,7 @@ fun HomeScreen(
         }
       }
     }
-    if (side) {
-      StatusBarStrip(padding.calculateTopPadding())
-    } else {
-      HeaderScrim(padding.calculateTopPadding(), { listState.canScrollBackward }, headerEnd)
-    }
+    HeaderScrim(padding.calculateTopPadding()) { listState.canScrollBackward }
   }
   if (notes) WhatsNewSheet(vm, onDismiss = { notes = false })
 }

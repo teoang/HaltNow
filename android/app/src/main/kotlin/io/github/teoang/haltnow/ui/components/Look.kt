@@ -1,7 +1,6 @@
 package io.github.teoang.haltnow.ui.components
 
 import android.view.Window
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -47,8 +45,6 @@ import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -56,14 +52,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,19 +70,34 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.res.painterResource
 
-/** The tinted screen, with the phone's color at the top that fades into it. It stays still while the page scrolls. */
 @Composable
-fun Modifier.screenBackground(): Modifier {
+private fun rememberScreenFade(limitHeight: Boolean): CacheDrawScope.() -> Brush {
   val screen = MaterialTheme.colorScheme.surface
   val top = LocalHaltColors.current.fade
-  return drawWithCache {
-    val fade = Brush.verticalGradient(
+  val windowHeight = LocalWindowInfo.current.containerSize.height
+  return {
+    val max = 270.dp.toPx()
+    val cap = when {
+      windowHeight > 0 -> windowHeight * 0.6f
+      limitHeight -> size.height * 0.6f
+      else -> max
+    }
+    Brush.verticalGradient(
       0f to top,
       0.5f to lerp(top, screen, 0.6f),
       1f to screen,
       // On a phone on its side it would take most of the page.
-      endY = 270.dp.toPx().coerceAtMost(size.height * 0.6f),
+      endY = max.coerceAtMost(cap).coerceAtLeast(1f),
     )
+  }
+}
+
+/** The tinted screen, with the phone's color at the top that fades into it. It stays still while the page scrolls. */
+@Composable
+fun Modifier.screenBackground(): Modifier {
+  val brush = rememberScreenFade(limitHeight = true)
+  return drawWithCache {
+    val fade = brush()
     onDrawBehind { drawRect(fade) }
   }
 }
@@ -287,92 +296,16 @@ fun Window.statusBarIcons(dark: Boolean) {
   WindowCompat.getInsetsController(this, decorView).isAppearanceLightStatusBars = dark
 }
 
-/** The pages with [headerFade] under the status bar: two while one opens over the other. */
-private var pagesWithHeader = 0
-
-/** A light clock and battery while [onHeader], whatever the theme; the theme's own once no page asks for them. */
+/** Keeps the clock and the icons of the status bar readable once a page without a top bar scrolls under them. */
 @Composable
-fun LightStatusBar(onHeader: Boolean) {
-  val window = LocalActivity.current?.window
-  val dark = LocalHaltColors.current.dark
-  DisposableEffect(window, onHeader, dark) {
-    if (onHeader) pagesWithHeader++
-    window?.statusBarIcons(dark = pagesWithHeader == 0 && !dark)
-    onDispose {
-      if (onHeader) pagesWithHeader--
-      window?.statusBarIcons(dark = pagesWithHeader == 0 && !dark)
-    }
-  }
-}
-
-/**
- * The color of Home and of a profile, from the top of the screen: full behind the title, down to [end],
- * then it fades into the page. [end] is read only while drawing.
- */
-@Composable
-private fun rememberHeaderFade(end: Density.() -> Float): CacheDrawScope.() -> Brush {
-  val screen = MaterialTheme.colorScheme.surface
-  val top = LocalHaltColors.current.headerFade
-  val header = LocalHaltColors.current.scenePrimary.background
-  return {
-    val solid = end().coerceAtLeast(1f)
-    val whole = solid + 264.dp.toPx()
-    Brush.verticalGradient(
-      0f to top,
-      solid / whole to header,
-      (solid + 112.dp.toPx()) / whole to lerp(header, screen, 0.55f),
-      1f to screen,
-      endY = whole,
-    )
-  }
-}
-
-/**
- * The background of Home and of a profile. It stays still while the page scrolls over it, so the
- * clock is always on the same color. [cutout] and [cutoutLeft]: how much further it goes at the
- * sides, under the camera of a phone on its side.
- */
-@Composable
-fun Modifier.headerFade(
-  cutout: Density.() -> Int,
-  cutoutLeft: Density.() -> Int = { 0 },
-  end: Density.() -> Float,
-): Modifier {
-  val brush = rememberHeaderFade(end)
-  return drawWithCache {
-    val fade = brush()
-    val left = -cutoutLeft().toFloat()
-    val width = size.width + cutout() - left
-    onDrawBehind { drawRect(fade, Offset(left, 0f), Size(width, size.height)) }
-  }
-}
-
-/** Keeps the clock and the icons of the status bar readable once a page scrolls under them, for [headerFade]. */
-@Composable
-fun HeaderScrim(height: Dp, visible: () -> Boolean, end: Density.() -> Float) {
-  val brush = rememberHeaderFade(end)
+fun HeaderScrim(height: Dp, visible: () -> Boolean) {
+  val brush = rememberScreenFade(limitHeight = false)
   Spacer(
     Modifier.fillMaxWidth().height(height).drawWithCache {
       val fade = brush()
       onDrawBehind { if (visible()) drawRect(fade) }
     },
   )
-}
-
-/** The status bar next to the side bar, in its color: one light or dark clock fits both. */
-@Composable
-fun StatusBarStrip(height: Dp) {
-  val color = LocalHaltColors.current.navBar
-  val edge = LocalBarEdge.current
-  DisposableEffect(edge, color) {
-    edge.color = color
-    edge.solid = 1f
-    onDispose {
-      edge.solid = 0f
-      edge.color = null
-    }
-  }
-  Spacer(Modifier.fillMaxWidth().height(height).onSizeChanged { edge.height = it.height }.background(color))
 }
 
 /**

@@ -154,9 +154,6 @@ private fun barColors() = TopAppBarDefaults.topAppBarColors(
 internal class BarEdge {
   var height by mutableIntStateOf(0)
   var solid by mutableFloatStateOf(0f)
-
-  /** Null for the color of a top bar. */
-  var color by mutableStateOf<Color?>(null)
 }
 
 internal val LocalBarEdge = staticCompositionLocalOf { BarEdge() }
@@ -167,7 +164,7 @@ internal val LocalBarEdge = staticCompositionLocalOf { BarEdge() }
  */
 @Composable
 private fun Modifier.barIntoCutout(edge: BarEdge): Modifier {
-  val color = edge.color ?: LocalHaltColors.current.topBar
+  val color = LocalHaltColors.current.topBar
   val insets = WindowInsets.safeDrawing
   val alpha by animateFloatAsState(edge.solid, label = "bar")
   // On the left only when the page starts right after the camera: not next to the menu or the list of profiles.

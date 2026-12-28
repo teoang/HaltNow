@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,15 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
@@ -86,21 +81,17 @@ import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.HeaderScrim
 import io.github.teoang.haltnow.ui.components.LeadIcon
-import io.github.teoang.haltnow.ui.components.LightStatusBar
 import io.github.teoang.haltnow.ui.components.ScheduledPause
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SettingRow
 import io.github.teoang.haltnow.ui.components.SquareIconButton
-import io.github.teoang.haltnow.ui.components.StatusBarStrip
 import io.github.teoang.haltnow.ui.components.StatusLabel
 import io.github.teoang.haltnow.ui.components.backBarScroll
-import io.github.teoang.haltnow.ui.components.headerFade
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.highlightSectionFor
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
-import io.github.teoang.haltnow.ui.theme.SceneColors
 import java.util.UUID
 import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.components.AppIcons
@@ -231,24 +222,10 @@ fun ProfileScreen(
   // Each subpage keeps its own scroll and top-bar state while a child page is open (#67).
   SubpageStack(subpageStack, onBack = goBack) { page ->
     val scroll = backBarScroll()
-    val halt = LocalHaltColors.current
-    val header = halt.scenePrimary
     val rootScroll = rememberScrollState()
-    // Measured: the name can take more than one line.
-    var headerHeight by remember { mutableIntStateOf(0) }
-    val insets = WindowInsets.safeDrawing
-    val direction = LocalLayoutDirection.current
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    // Next to the list the clock is on the list's light color, so the strip on top is light here too.
-    val cutout: Density.() -> Int = { insets.getRight(this, direction) }
-    val headerEnd: Density.() -> Float = { bar.toPx() + headerHeight }
-    if (page == PAGE_ROOT) LightStatusBar(!pane)
     ScreenScaffold(
-      modifier = if (page == PAGE_ROOT) {
-        Modifier.headerFade(cutout, cutoutLeft = { if (pane) 0 else insets.getLeft(this, direction) }, end = headerEnd)
-      } else {
-        Modifier.nestedScroll(scroll.nestedScrollConnection)
-      },
+      modifier = if (page == PAGE_ROOT) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection),
       topBar = {
         if (page != PAGE_ROOT) {
           BackTopBar(
@@ -327,7 +304,6 @@ fun ProfileScreen(
               vm,
               saved,
               draft,
-              header,
               onBack = goBack,
               onRename = { renaming = true },
               onCopy = {
@@ -338,7 +314,6 @@ fun ProfileScreen(
               },
               onDelete = { confirmDelete = true },
               pane = pane,
-              modifier = Modifier.onSizeChanged { headerHeight = it.height },
             )
             Spacer(Modifier.height(18.dp))
             val fields = listOf(FieldKeys.enabled(id), FieldKeys.deleteProfile(id), FieldKeys.name(id))
@@ -370,7 +345,7 @@ fun ProfileScreen(
               }
             }
           }
-          if (pane) StatusBarStrip(bar) else HeaderScrim(bar, { rootScroll.canScrollBackward }, headerEnd)
+          HeaderScrim(bar) { rootScroll.canScrollBackward }
         }
       }
     }
@@ -421,7 +396,7 @@ fun ProfileScreen(
 }
 
 /**
- * The full-color top of a profile: its name (a button that opens Rename), what it is doing now
+ * The top of a profile: its name (a button that opens Rename), what it is doing now
  * and its switch. No strip of the day here: the When row has the hours.
  */
 @Composable
@@ -429,7 +404,6 @@ private fun ProfileHeader(
   vm: MainViewModel,
   saved: Profile,
   draft: Profile,
-  colors: SceneColors,
   onBack: () -> Unit,
   onRename: () -> Unit,
   onCopy: () -> Unit,
@@ -447,20 +421,18 @@ private fun ProfileHeader(
   val blocking = status == BlockEngine.Status.BLOCKING && !paused
   val isPending = { field: String -> state.pendingOn(field) != null }
   val actions: @Composable () -> Unit = {
-    SquareIconButton(AppIcons.ContentCopy, stringResource(R.string.copy_profile), onCopy, container = colors.shape, content = colors.content)
+    SquareIconButton(AppIcons.ContentCopy, stringResource(R.string.copy_profile), onCopy)
     SquareIconButton(
       AppIcons.Delete,
       stringResource(R.string.delete_profile),
       onDelete,
       enabled = !isPending(FieldKeys.deleteProfile(saved.id)),
-      container = colors.shape,
-      content = colors.content,
     )
   }
   Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (pane) 6.dp else 0.dp, bottom = if (pane) 12.dp else 22.dp)) {
     if (!pane) {
       Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack, container = colors.shape, content = colors.content)
+        SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), onBack)
         Spacer(Modifier.weight(1f))
         actions()
       }
@@ -477,13 +449,13 @@ private fun ProfileHeader(
       ) {
         Shown.emoji(draft)?.let { emoji ->
           // Filled only while blocking, as on Home.
-          ProfileIconImage(emoji, if (pane) 36.dp else 46.dp, filled = blocking, tint = colors.content)
+          ProfileIconImage(emoji, if (pane) 36.dp else 46.dp, filled = blocking, tint = MaterialTheme.colorScheme.primary)
         }
         Column(Modifier.weight(1f)) {
           NameText(
             Shown.name(draft),
             style = if (pane) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
-            color = colors.content,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
@@ -502,7 +474,7 @@ private fun ProfileHeader(
         CardSwitch(
           checked = saved.enabled,
           enabled = !isPending(FieldKeys.enabled(saved.id)),
-          blocking = true,
+          blocking = false,
           onCheckedChange = rememberToggleWithHaptic { vm.submit(SetEnabled(saved.id, it)) },
         )
       }
@@ -510,8 +482,8 @@ private fun ProfileHeader(
     saved.pause?.takeIf { saved.enabled && it.isSet(now) && !it.covers(now) }?.let { pause ->
       ScheduledPause(
         pause,
-        container = colors.shape,
-        content = colors.content,
+        container = LocalHaltColors.current.card,
+        content = MaterialTheme.colorScheme.onSurface,
         enabled = !isPending(FieldKeys.pause(saved.id)),
         onCancel = { vm.submit(SetPause(saved.id, null)) },
         modifier = Modifier.padding(top = 12.dp),

@@ -453,6 +453,18 @@ class GuardTest {
     assertEquals(List(3) { AccessibilityService.GLOBAL_ACTION_BACK } + AccessibilityService.GLOBAL_ACTION_HOME, actions.take(4))
   }
 
+  // ---- Stopping ----
+
+  @Test fun `nothing is left to run once stopped`() {
+    startBreak()
+    guard.stop()
+    idle(0)
+    val before = app.repository.usage.value
+    idle(120_000)
+    assertEquals("the break was counted again by a guard that is gone", before, app.repository.usage.value)
+    assertFalse(guard.isCovered)
+  }
+
   private companion object {
     const val NOON = 1_796_810_400_000L // 2026-12-09T10:00Z
     const val CHROME = "com.android.chrome"

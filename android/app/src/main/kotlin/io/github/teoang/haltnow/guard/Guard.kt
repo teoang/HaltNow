@@ -283,11 +283,11 @@ class Guard(private val service: GuardService) {
   }
 
   fun stop() = safe {
-    handler.removeCallbacksAndMessages(null)
     following?.cancel()
     runCatching { service.unregisterReceiver(receiver) }
     countUsage()
-    handler.removeCallbacks(limitCheck)
+    // After the last count, which plans the next ones.
+    handler.removeCallbacksAndMessages(null)
     repo.flushUsage()
     banner = null
     bannerReopen = null

@@ -25,7 +25,6 @@ import androidx.compose.runtime.key
 import androidx.core.net.toUri
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
-import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Banner
@@ -57,13 +56,11 @@ import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.diagnostics.DiagnosticPanel
 import io.github.teoang.haltnow.diagnostics.PanelRow
 import io.github.teoang.haltnow.diagnostics.PhoneInfo
-import io.github.teoang.haltnow.guard.sections.Screen
 import io.github.teoang.haltnow.guard.sections.SectionPicker
 import io.github.teoang.haltnow.guard.sections.SectionRules
 import io.github.teoang.haltnow.guard.sections.SectionWatcher
 import io.github.teoang.haltnow.ui.components.UnblockSheet
 import io.github.teoang.haltnow.ui.hapticForChanges
-import io.github.teoang.haltnow.ui.sections.SectionTexts
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,7 +71,7 @@ import kotlinx.coroutines.withContext
 /**
  * Blocking. Runs on the main thread of the accessibility service:
  * - finds the app in front on every window change and blocks it if a rule says so;
- * - reads the address bar of supported browsers and blocks listed websites;
+ * - looks for blocked websites and sections in the apps on screen, with [PageGuard];
  * - counts time and opens for limits when the apps on screen change and when a limit is about to
  *   run out;
  * - checks again when [io.github.teoang.haltnow.data.Blocking] says something changed, so a limit
@@ -97,6 +94,7 @@ class Guard(private val service: GuardService) {
   )
   private val picker = SectionPicker(service, repo, app.scope, isAllowed = { !overlay.isShown && it !in alwaysAllowed }, open = ::openPackage)
   private val leaveSection = Runnable { leavePosted.set(false); safe { checkVisibleSites() } }
+  private val pages = PageGuard(service, app, block = ::block, lookAgain = { handler.postDelayed(siteCheck, 700) })
   private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable, installed::labels)
   private val countdown = CountdownOverlay(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
@@ -115,7 +113,6 @@ class Guard(private val service: GuardService) {
   /** What covers the screen, and what did just before. It decides, [run] does. */
   private var covers = Covers()
   private var lastSiteCheck = 0L
-  private var siteBacks = 0
   private var lastFlush = 0L
   @Volatile private var statsDay: String? = null
   private var following: Job? = null
@@ -454,7 +451,7 @@ class Guard(private val service: GuardService) {
       DiagnosticLog.panel(PanelRow.APP) { "${installed.label(top.pkg)}, ${top.pkg}" + if (top.pip) " (picture in picture)" else "" }
       foreground = top.pkg
       foregroundSince = repo.now()
-      siteBacks = 0
+      pages.onSwitched()
       repo.updateUsage(persist = false) { UsageCounter.clearActiveOpens(it) }
     }
     countUsage()
@@ -476,7 +473,7 @@ class Guard(private val service: GuardService) {
     }
     logDecision(state, pkg, null, c, at)
     if (askFirst(pkg, state, c, isFocused)) return
-    if (watchesContent(pkg)) checkSite(pkg, root, isFocused)
+    if (pages.watches(pkg)) pages.check(pkg, root, isFocused)
   }
 
   /** The last decision written for each app: the light log has only the ones that change. */
@@ -601,8 +598,6 @@ class Guard(private val service: GuardService) {
    * Apps whose content is read: browsers for the address, and the apps with sections
    * ([SectionCatalog]). Here only what must be left is looked for; [sections] follows the rest.
    */
-  private fun watchesContent(pkg: String) = Browsers.isSupported(pkg) || SectionCatalog.inApp(pkg).isNotEmpty()
-
   private fun checkSiteSoon() {
     val now = SystemClock.elapsedRealtime()
     if (now - lastSiteCheck < 250) {
@@ -621,142 +616,19 @@ class Guard(private val service: GuardService) {
     val top = topWindow(visible)
     onScreen(visible, top)
     if (visible.isEmpty()) {
-      foreground?.takeIf(::watchesContent)?.let { checkSite(it) }
+      foreground?.takeIf(pages::watches)?.let { pages.check(it) }
       return
     }
-    if (top != null && watchesContent(top.pkg)) {
-      checkSite(top.pkg, top.root, isFocused = true)
+    if (top != null && pages.watches(top.pkg)) {
+      pages.check(top.pkg, top.root, isFocused = true)
       if (overlay.isShown) return
     }
     for (w in visible) {
-      if (w === top || !watchesContent(w.pkg)) continue
-      checkSite(w.pkg, w.root, isFocused = false)
+      if (w === top || !pages.watches(w.pkg)) continue
+      pages.check(w.pkg, w.root, isFocused = false)
       if (overlay.isShown) return
     }
     followSections(visible)
-  }
-
-  private fun checkSite(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
-    if (!Browsers.isSupported(pkg)) {
-      checkSections(pkg, root, isFocused)
-      return
-    }
-    val window = root ?: rootOf(pkg) ?: return
-    val bar = readBar(pkg, window)
-    val page = bar?.let { siteBanner(it.address, it.node.isFocused) }
-    logSite(pkg, bar, page)
-    if (page != null) {
-      val address = bar.address?.toString()
-      // The blocked page is replaced by the browser's new tab page, in the same tab: Back or Home
-      // left the tab in place, and reopening the browser blocked it again (#58).
-      block(pkg, page, Leave.NONE, Reopen.Page(pkg, address))
-      if (!replaceWithNeutralPage(pkg, bar.node)) {
-        DiagnosticLog.log("site") { "$pkg: another page can't be opened, ask HOME" }
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-      }
-      handler.postDelayed(siteCheck, 700)
-      return
-    }
-    // A link previewed over an allowed page: Back closes the preview and leaves the page.
-    val previewNode = Browsers.previewId(pkg)
-      ?.let { id -> window.findAccessibilityNodeInfosByViewId(id).firstOrNull { it.isVisibleToUser } }
-    val previewAddress = Browsers.addressFromBar(previewNode?.text)
-    val preview = previewAddress?.let { siteBanner(it, focused = false) }
-    if (preview == null) {
-      siteBacks = 0
-      return
-    }
-    siteBacks++
-    block(pkg, preview, if (isFocused && siteBacks <= 3) Leave.BACK else Leave.HOME, Reopen.Page(pkg, previewAddress))
-    handler.postDelayed(siteCheck, 700)
-  }
-
-  private var siteLogged = ""
-
-  /** Whether the address could be read, never which one it is. */
-  private fun logSite(pkg: String, bar: AddressBar?, page: Banner.Blocked?) {
-    if (!DiagnosticLog.isOn) return
-    val text = "$pkg: " + when {
-      bar == null -> "address bar not found"
-      page != null -> "website BLOCKED, ${DiagnosticText.reason(repo.state.value, page.reason)}"
-      bar.address.isNullOrEmpty() -> "address bar without an address"
-      bar.node.isFocused -> "address being typed"
-      Browsers.hostFromBar(bar.address, false) == null -> "address bar not understood"
-      else -> "website allowed"
-    }
-    if (text != siteLogged) DiagnosticLog.log("site") { text }
-    siteLogged = text
-    DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(pkg)}: ${text.substringAfter(": ")}" }
-  }
-
-  /** What to show if the website at [address] is blocked now, or null if it isn't. */
-  @OptIn(UsersOwn::class)
-  private fun siteBanner(address: CharSequence?, focused: Boolean): Banner.Blocked? {
-    val host = Browsers.hostFromBar(address, focused) ?: return null
-    val state = repo.state.value
-    val c = conditions()
-    val reason = SectionCatalog.atAddress(address)?.let { BlockEngine.decideSection(state, c, it) } ?: BlockEngine.decideSite(state, address.toString(), c) ?: return null
-    val section = reason.section?.let { SectionTexts.label(service, it) }
-    return Banner.Blocked(section ?: reason.link ?: host.removePrefix("www."), reason, isSite = section == null)
-  }
-
-  private class AddressBar(val node: AccessibilityNodeInfo, val address: CharSequence?)
-
-  private fun readBar(pkg: String, root: AccessibilityNodeInfo? = null): AddressBar? {
-    val window = root ?: rootOf(pkg) ?: return null
-    for (id in Browsers.urlBarIds(pkg)) {
-      window.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.let {
-        return AddressBar(it, Browsers.addressFromBar(it.text))
-      }
-    }
-    val tag = Browsers.composeBarTag(pkg) ?: return null
-    return findByTag(window, tag)?.let { AddressBar(it, Browsers.addressInDescription(it.contentDescription)) }
-  }
-
-  /** Looks for a Compose test tag, level by level. Web pages are skipped: they can be huge. */
-  private fun findByTag(root: AccessibilityNodeInfo, tag: String): AccessibilityNodeInfo? {
-    val queue = ArrayDeque(listOf(root))
-    var seen = 0
-    while (queue.isNotEmpty() && seen++ < MAX_TAG_NODES) {
-      val node = queue.removeFirst()
-      if (node.viewIdResourceName == tag) return node
-      if (node.className == "android.webkit.WebView") continue
-      for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
-    }
-    return null
-  }
-
-  /**
-   * The sections of [pkg] that can only be left: Back leaves one, the rest of the app stays usable.
-   * Back is counted across them, so after a few tries in any of them the app is left. When the
-   * window is not focused (e.g. split screen), Back would go to the other window, so Home is used
-   * instead.
-   */
-  private fun checkSections(pkg: String, root: AccessibilityNodeInfo?, isFocused: Boolean) {
-    val state = repo.state.value
-    val c = conditions()
-    val blocked = SectionRules(state, c).inApp(pkg).filter { it.leaves != null }
-    if (blocked.isEmpty()) {
-      siteBacks = 0
-      return
-    }
-    val screen = Screen(root ?: rootOf(pkg) ?: return)
-    val reason = blocked.firstNotNullOfOrNull { d ->
-      if (d.leaves?.invoke(screen) == true) BlockEngine.decideSection(state, c, d.section, d.open(screen)) else null
-    }
-    if (reason == null) {
-      siteBacks = 0
-      return
-    }
-    siteBacks++
-    val leave = if (isFocused && siteBacks <= 3) Leave.BACK else Leave.HOME
-    block(
-      pkg,
-      Banner.Blocked(SectionTexts.label(service, reason.section.orEmpty()), reason),
-      leave,
-      reopen = if (leave == Leave.HOME) Reopen.App(pkg) else null,
-    )
-    handler.postDelayed(siteCheck, 700)
   }
 
   /** From here on [sections] follows the apps on screen by itself. */
@@ -820,56 +692,7 @@ class Guard(private val service: GuardService) {
     return late
   }
 
-  private fun rootOf(pkg: String): AccessibilityNodeInfo? =
-    service.windows.firstNotNullOfOrNull { w ->
-      if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) null
-      else w.root?.takeIf { it.packageName?.toString() == pkg }
-    }
-
   // ---- Blocking ----
-
-  private var lastNeutralPage = 0L
-
-  /**
-   * Types the browser's neutral page into its address bar and confirms it. At most once every
-   * 2 s, while the browser is still loading the last one.
-   */
-  private fun replaceWithNeutralPage(pkg: String, bar: AccessibilityNodeInfo): Boolean {
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastNeutralPage < 2_000) return true
-    if (Browsers.composeBarTag(pkg) != null) {
-      // This bar can't be typed in. If a new tab was opened and the page is still there, leave.
-      if (now - lastNeutralPage < NEW_TAB_MS || !openFirefoxTab(pkg)) return false
-      lastNeutralPage = now
-      return true
-    }
-    bar.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-    bar.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-    val args = android.os.Bundle().apply {
-      putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, Browsers.neutralPage(pkg))
-    }
-    // The focused bar can be a new node: look it up again.
-    val edit = readBar(pkg)?.node?.takeIf { it.isFocused } ?: bar
-    if (!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-      DiagnosticLog.log("site") { "$pkg: the address bar can't be written in" }
-      return false
-    }
-    if (!edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
-      DiagnosticLog.log("site") { "$pkg: the address bar can't be confirmed" }
-      return false
-    }
-    lastNeutralPage = now
-    return true
-  }
-
-  /** Opens a new tab like the shortcut of Firefox's icon, so the browser stays usable (#58). */
-  private fun openFirefoxTab(pkg: String): Boolean = runCatching {
-    service.startActivity(
-      Intent(Browsers.openTabAction(pkg))
-        .setClassName(pkg, "org.mozilla.fenix.IntentReceiverActivity")
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-  }.isSuccess
 
   private fun block(pkg: String, b: Banner.Blocked, leave: Leave, reopen: Reopen?) {
     val pinned = isPinned()
@@ -1217,9 +1040,6 @@ class Guard(private val service: GuardService) {
     private const val PLACES_MS = 2_000L
     private const val FLUSH_MS = 30_000L
     private const val NAV_MODE_GESTURAL = 2
-    /** Far more than a browser's own controls. */
-    private const val MAX_TAG_NODES = 500
-    private const val NEW_TAB_MS = 10_000L
     /** For the Diagnostic log. */
     private const val SLOW_MS = 100L
     private const val VERY_SLOW_MS = 500L

@@ -96,4 +96,10 @@ class CoverTest {
     assertTrue(s.isLate("any", emptySet(), 13_000))
     assertFalse(s.isLate("any", emptySet(), 13_001))
   }
+
+  @Test fun `a page is left with Back three times, then with Home`() {
+    val tries = generateSequence(Backs().next()) { it.next() }.take(4).toList()
+    assertEquals(listOf(Leave.BACK, Leave.BACK, Leave.BACK, Leave.HOME), tries.map { it.leave(isFocused = true) })
+    assertEquals("Back would go to the other window", Leave.HOME, tries.first().leave(isFocused = false))
+  }
 }

@@ -30,6 +30,21 @@ sealed interface Banner : Cover {
 /** How to get out of what is blocked. [NONE]: another page takes its place. */
 enum class Leave { HOME, BACK, NONE }
 
+/**
+ * How many times in a row a page inside an app was left with Back. After a few tries that didn't work,
+ * the app is left.
+ */
+data class Backs(private val count: Int = 0) {
+  fun next() = Backs(count + 1)
+
+  /** Not [isFocused], Back would go to another window. */
+  fun leave(isFocused: Boolean) = if (isFocused && count <= MAX) Leave.BACK else Leave.HOME
+
+  private companion object {
+    const val MAX = 3
+  }
+}
+
 /** What to bring back if the user lifts the block while its banner is still up. */
 sealed interface Reopen {
   data class App(val pkg: String) : Reopen

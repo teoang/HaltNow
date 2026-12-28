@@ -471,7 +471,48 @@ class GuardTest {
     assertEquals(List(3) { AccessibilityService.GLOBAL_ACTION_BACK } + AccessibilityService.GLOBAL_ACTION_HOME, actions.take(4))
   }
 
+  @Test fun `the browser not in use in split screen is checked too, and left with Home`() {
+    sites()
+    val preview = arrayOf(view("$CHROME:id/url_bar", "wikipedia.org"), view("$CHROME:id/origin", "reddit.com"))
+    screen(Win(ALLOWED), Win(CHROME, focused = false, views = preview.toList()))
+    windowsChanged()
+    assertEquals(BlockReason.Kind.LISTED_SITE, blocked?.reason?.kind)
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+  }
+
+  @Test fun `a page opened in the browser not in use is found when its content changes`() {
+    sites()
+    screen(Win(ALLOWED), Win(CHROME, focused = false, views = listOf(view("$CHROME:id/url_bar", "wikipedia.org"))))
+    windowsChanged()
+    idle(1_000)
+    screen(Win(ALLOWED), Win(CHROME, focused = false, views = listOf(view("$CHROME:id/url_bar", "reddit.com"))))
+    guard.onEvent(AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED).apply { packageName = CHROME })
+    assertEquals(BlockReason.Kind.LISTED_SITE, blocked?.reason?.kind)
+  }
+
+  @Test fun `a preview kept hidden by the browser isn't blocked`() {
+    sites()
+    browse(CHROME, view("$CHROME:id/url_bar", "wikipedia.org"), view("$CHROME:id/origin", "reddit.com").apply { isVisibleToUser = false })
+    assertFalse(guard.isCovered)
+  }
+
   // ---- Sections ----
+
+  @Test fun `the tries to leave a section start again when the app does`() {
+    rules { it.copy(sections = mapOf(SectionCatalog.YOUTUBE_SHORTS.id to SectionRule())) }
+    val youtube = "com.google.android.youtube"
+    fun shorts() { screen(Win(youtube, views = listOf(view("$youtube:id/${YouTubeSections.shortsPlayer.first()}")))); windowsChanged() }
+    shorts()
+    idle(1_000)
+    guard.closeBanner()
+    show(HOME)
+    idle(1_000)
+    val before = actions.size
+    shorts()
+    idle(1_000)
+    assertEquals(List(2) { AccessibilityService.GLOBAL_ACTION_BACK }, actions.drop(before))
+    assertEquals(List(2) { AccessibilityService.GLOBAL_ACTION_BACK }, actions.take(before))
+  }
 
   @Test fun `a section that fills the screen is left with Back, then Home`() {
     val yt = SectionCatalog.YOUTUBE_SHORTS

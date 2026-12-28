@@ -88,7 +88,7 @@ class GuardTest {
 
   private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
-  private class Win(val pkg: String, val focused: Boolean = true, val pip: Boolean = false, val onDismiss: () -> Unit = {}, val views: List<AccessibilityNodeInfo> = emptyList())
+  private class Win(val pkg: String, val focused: Boolean = true, val pip: Boolean = false, val onDismiss: () -> Unit = {}, val views: List<AccessibilityNodeInfo> = emptyList(), val type: Int = AccessibilityWindowInfo.TYPE_APPLICATION, val isRead: Boolean = true)
 
   /** Puts these windows on screen, topmost first, without any event. */
   private fun screen(vararg wins: Win, divider: Boolean = false) {
@@ -102,8 +102,8 @@ class GuardTest {
       AccessibilityWindowInfo().also {
         shadowOf(it).apply {
           setId(nextWindow++)
-          setType(AccessibilityWindowInfo.TYPE_APPLICATION)
-          setRoot(root)
+          setType(w.type)
+          setRoot(root.takeIf { w.isRead })
           setFocused(w.focused)
           setPictureInPicture(w.pip)
         }
@@ -339,6 +339,41 @@ class GuardTest {
     screen(Win(OTHER), Win(ALLOWED, focused = false), divider = true)
     windowsChanged()
     assertEquals(ALLOWED, guard.shownWait)
+  }
+
+  // ---- Windows ----
+
+  @Test fun `an overlay of a blocked app isn't the app`() {
+    screen(Win(ALLOWED), Win(BLOCKED, focused = false, type = AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY))
+    windowsChanged()
+    assertFalse(guard.isCovered)
+  }
+
+  @Test fun `the app in front is the focused one, not the topmost`() {
+    rules(ALLOWED to AppRule.limited(30, null).copy(pauseSeconds = 10))
+    screen(Win(OTHER, focused = false), Win(ALLOWED))
+    windowsChanged()
+    assertEquals(ALLOWED, guard.shownWait)
+  }
+
+  @Test fun `a window without content yet is looked at again, without any event`() {
+    screen(Win(BLOCKED, isRead = false))
+    windowsChanged()
+    assertFalse(guard.isCovered)
+    screen(BLOCKED)
+    idle(20)
+    assertTrue(guard.isCovered)
+  }
+
+  @Test fun `a window not known yet doesn't end the wait of the app covered`() {
+    rules(ALLOWED to AppRule.limited(30, null).copy(pauseSeconds = 10))
+    show(ALLOWED)
+    idle(5_000)
+    screen(Win(OTHER), Win(ALLOWED, focused = false, isRead = false))
+    windowsChanged()
+    assertEquals(ALLOWED, guard.shownWait)
+    show(OTHER)
+    assertEquals(null, guard.shownWait)
   }
 
   // ---- Time ----

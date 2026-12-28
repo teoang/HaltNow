@@ -27,6 +27,7 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.MainActivity
 import io.github.teoang.haltnow.core.ActivateEmergencyMode
 import io.github.teoang.haltnow.core.AppState
+import io.github.teoang.haltnow.core.AppsInUse
 import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockReason
@@ -102,11 +103,8 @@ class Guard(private val service: GuardService) {
   private val alwaysAllowed: Set<String> get() = installed.alwaysAllowed()
   private val browsers: Set<String> get() = installed.browsers()
 
-  /** The app in front. */
-  private var foreground: String? = null
-  private var foregroundSince = 0L
-  /** Packages currently visible in any application window (split screen, behind dialogs). */
-  private var visiblePackages: Set<String> = emptySet()
+  /** The apps in use, as last seen on screen. */
+  private var inUse = AppsInUse()
   private val usageSource = UsageSource(service)
   private var tracker = UsageTracker()
 
@@ -327,17 +325,17 @@ class Guard(private val service: GuardService) {
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluate()
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         val pkg = e.packageName?.toString() ?: return@safe
-        if (pkg == foreground || pkg in visiblePackages) {
+        if (pkg in inUse) {
           if (Browsers.isSupported(pkg)) checkSiteSoon()
           sections.onEvent(pkg, contentOnly = true)
         }
       }
       AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
         val pkg = e.packageName?.toString() ?: return@safe
-        if (pkg == foreground || pkg in visiblePackages) sections.onEvent(pkg, contentOnly = false)
+        if (pkg in inUse) sections.onEvent(pkg, contentOnly = false)
       }
     }
-    if (recents.isAbout(e, foreground)) checkRecents()
+    if (recents.isAbout(e, inUse.front)) checkRecents()
   }
 
   private fun checkRecents() {
@@ -372,7 +370,7 @@ class Guard(private val service: GuardService) {
     if (overlay.isShown) return
     // Locked, the last app seen in front isn't in use: only one shown on top counts (#57).
     val locked = keyguard.isKeyguardLocked
-    LockScreen.appToCheck(locked, foreground, if (locked) topWindow(visibleApps())?.pkg else null)?.let { checkApp(it) }
+    LockScreen.appToCheck(locked, inUse.front, if (locked) AppsOnScreen.read(service).top?.pkg else null)?.let { checkApp(it) }
   }
 
   private fun onScreenOn() {
@@ -400,21 +398,21 @@ class Guard(private val service: GuardService) {
 
   /** Re-reads which app is in front and blocks it if needed. */
   fun evaluate() {
-    val visible = visibleApps()
+    val screen = AppsOnScreen.read(service)
     // A window that is just being added has no content yet: look again very soon, so the
     // banner doesn't wait for the app's next event.
-    if (unreadWindows && evaluateRetries < 20) {
+    if (screen.unread && evaluateRetries < 20) {
       evaluateRetries++
       handler.removeCallbacks(retryEvaluate)
       handler.postDelayed(retryEvaluate, 16)
-    } else if (!unreadWindows) {
+    } else if (!screen.unread) {
       evaluateRetries = 0
     } else {
       DiagnosticLog.detail("app") { "a window can't be read yet, after ${evaluateRetries + 1} looks" }
     }
-    val top = topWindow(visible)
-    onScreen(visible, top)
-    if (!unreadWindows) go(covers.onApps(visible.mapTo(HashSet()) { it.pkg }, top?.pkg, SystemClock.elapsedRealtime()))
+    val top = screen.top
+    onScreen(screen)
+    if (!screen.unread) go(covers.onApps(screen.packages, top?.pkg, SystemClock.elapsedRealtime()))
     if (top != null) {
       if (top.pkg in alwaysAllowed && !overlay.isShown) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(top.pkg)}: never blocked" }
       checkApp(top.pkg, top.root, isFocused = true)
@@ -422,35 +420,34 @@ class Guard(private val service: GuardService) {
     // A blocked app, unsupported browser, or blocked site/section stays blocked while any of its
     // windows is on screen, also behind a dialog of another app or in split screen.
     if (overlay.isShown) return
-    for (w in visible) {
+    for (w in screen.windows) {
       if (w === top || w.pkg in alwaysAllowed) continue
       checkApp(w.pkg, w.root, isFocused = false)
       if (overlay.isShown) return
     }
-    followSections(visible)
+    followSections(screen)
   }
 
   /** Counts usage when the apps on screen change, so the next check for a limit fits them. */
-  private fun onScreen(visible: List<AppWindow>, top: AppWindow?) {
-    val packages = visible.mapTo(HashSet()) { it.pkg }
-    if (!unreadWindows) tracker = tracker.onWindows(packages, repo.now())
-    if (!unreadWindows) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
-    if (packages != visiblePackages) DiagnosticLog.log("app") { "on screen: ${visible.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (unreadWindows) " and some not known yet" else ""}" }
-    if (covers.passed.isNotEmpty() && !unreadWindows && isScreenOn() && !keyguard.isKeyguardLocked) {
+  private fun onScreen(screen: AppsOnScreen) {
+    val packages = screen.packages
+    val top = screen.top
+    if (!screen.unread) tracker = tracker.onWindows(packages, repo.now())
+    if (!screen.unread) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
+    if (packages != inUse.shown) DiagnosticLog.log("app") { "on screen: ${screen.windows.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (screen.unread) " and some not known yet" else ""}" }
+    if (covers.passed.isNotEmpty() && !screen.unread && isScreenOn() && !keyguard.isKeyguardLocked) {
       covers = covers.followPassed(packages, SystemClock.elapsedRealtime())
     }
-    if (!unreadWindows) picker.onScreen(packages)
-    val switched = top != null && top.pkg != foreground
-    if (!switched && packages == visiblePackages) return
-    visiblePackages = packages
-    if (switched) {
+    if (!screen.unread) picker.onScreen(packages)
+    val before = inUse
+    inUse = before.seen(packages, top?.pkg, repo.now())
+    if (inUse == before) return
+    if (top != null && top.pkg != before.front) {
       DiagnosticLog.log("app") { "in front: ${top.pkg}" }
       if (DiagnosticLog.isOn && versionsLogged.add(top.pkg)) {
         app.scope.launch(Dispatchers.IO) { DiagnosticLog.log("app") { "about ${PhoneInfo.about(app, top.pkg)}" } }
       }
       DiagnosticLog.panel(PanelRow.APP) { "${installed.label(top.pkg)}, ${top.pkg}" + if (top.pip) " (picture in picture)" else "" }
-      foreground = top.pkg
-      foregroundSince = repo.now()
       pages.onSwitched()
       repo.updateUsage(persist = false) { UsageCounter.clearActiveOpens(it) }
     }
@@ -488,7 +485,7 @@ class Guard(private val service: GuardService) {
     // The time used goes on by itself: not another decision.
     val kind = text.replace(USED, "")
     if (decided.put(pkg, kind) != kind) DiagnosticLog.log("decide", at) { "$pkg: $text" } else DiagnosticLog.detail("decide", at) { "$pkg: $text (again)" }
-    if (pkg == foreground || reason != null) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(pkg)}: $text" }
+    if (pkg == inUse.front || reason != null) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(pkg)}: $text" }
   }
 
   // ---- Before opening ----
@@ -549,7 +546,7 @@ class Guard(private val service: GuardService) {
       is CoverEffect.WatchPin -> handler.postDelayed(pinWatch, e.ms)
       is CoverEffect.StartUse -> repo.updateUsage { Openings.start(repo.state.value, e.pkg, e.minutes, conditions()) }
       CoverEffect.CountUsage -> countUsage()
-      CoverEffect.FollowSections -> handler.post { safe { followSections(visibleApps()) } }
+      CoverEffect.FollowSections -> handler.post { safe { followSections(AppsOnScreen.read(service)) } }
       is CoverEffect.LookAgain -> if (e.ms == 0L) evaluate() else handler.postDelayed({ safe { if (e.settings) anti.recheck(); evaluate() } }, e.ms)
       is CoverEffect.AwaitWindow -> {
         handler.removeCallbacks(retryEvaluate)
@@ -612,51 +609,33 @@ class Guard(private val service: GuardService) {
   private val siteCheck = Runnable { safe { lastSiteCheck = SystemClock.elapsedRealtime(); checkVisibleSites() } }
 
   private fun checkVisibleSites() {
-    val visible = visibleApps()
-    val top = topWindow(visible)
-    onScreen(visible, top)
-    if (visible.isEmpty()) {
-      foreground?.takeIf(pages::watches)?.let { pages.check(it) }
+    val screen = AppsOnScreen.read(service)
+    val top = screen.top
+    onScreen(screen)
+    if (screen.windows.isEmpty()) {
+      inUse.front?.takeIf(pages::watches)?.let { pages.check(it) }
       return
     }
     if (top != null && pages.watches(top.pkg)) {
       pages.check(top.pkg, top.root, isFocused = true)
       if (overlay.isShown) return
     }
-    for (w in visible) {
+    for (w in screen.windows) {
       if (w === top || !pages.watches(w.pkg)) continue
       pages.check(w.pkg, w.root, isFocused = false)
       if (overlay.isShown) return
     }
-    followSections(visible)
+    followSections(screen)
   }
 
   /** From here on [sections] follows the apps on screen by itself. */
-  private fun followSections(visible: List<AppWindow>) =
-    sections.onWindows(SectionRules(repo.state.value, conditions(), alwaysAllowed), visible.map { it.pkg }, unreadWindows)
+  private fun followSections(screen: AppsOnScreen) =
+    sections.onWindows(SectionRules(repo.state.value, conditions(), alwaysAllowed), screen.packages, screen.unread)
 
   // ---- Windows ----
 
-  private class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean, val pip: Boolean, val root: AccessibilityNodeInfo)
-
-  private var unreadWindows = false
   private var evaluateRetries = 0
   private val retryEvaluate = Runnable { safe { evaluate() } }
-
-  /** App windows on screen, topmost first. Sets [unreadWindows] if some have no content yet. */
-  private fun visibleApps(): List<AppWindow> {
-    unreadWindows = false
-    return service.windows.mapNotNull { w ->
-      if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
-      val root = w.root
-      val pkg = root?.packageName?.toString()
-      if (root == null || pkg == null) {
-        unreadWindows = true
-        return@mapNotNull null
-      }
-      AppWindow(pkg, w.isFocused, w.isActive, w.isInPictureInPictureMode, root)
-    }
-  }
 
   /** Home leaves a picture-in-picture window where it is, and it would be blocked again and again. */
   private fun closeSmallWindow(pkg: String) {
@@ -667,10 +646,6 @@ class Guard(private val service: GuardService) {
       DiagnosticLog.log("block") { "picture in picture of $pkg closed: $done" }
     }
   }
-
-  /** The focused app window on the default display; falls back to the topmost app window. */
-  private fun topWindow(apps: List<AppWindow>): AppWindow? =
-    apps.firstOrNull { it.focused } ?: apps.firstOrNull { it.active } ?: apps.firstOrNull()
 
   /**
    * Whether a window-state event comes from an app window. Windows already listed say so by
@@ -687,7 +662,7 @@ class Guard(private val service: GuardService) {
   }
 
   private fun isLate(pkg: String): Boolean {
-    val late = covers.isLate(pkg, visiblePackages, SystemClock.elapsedRealtime())
+    val late = covers.isLate(pkg, inUse.shown, SystemClock.elapsedRealtime())
     if (late) DiagnosticLog.log("app") { "late event of $pkg, already sent away" }
     return late
   }
@@ -983,15 +958,14 @@ class Guard(private val service: GuardService) {
     val events = usageSource.events(dayStart, c.now)
     val today = last.since(dayStart, c.now)
     tracker = today.countedAt(state, c)
-    val inUse = visiblePackages + listOfNotNull(foreground)
-    val count = today.count(repo.usage.value, state, c, events, inUse, foregroundSince, alwaysAllowed)
+    val count = today.count(repo.usage.value, state, c, events, inUse.all, inUse.since, alwaysAllowed)
     repo.updateUsage(persist = false) {
       val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits)
       counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
     }
     DiagnosticLog.detail("usage") {
       count.byProfile.entries.joinToString { (id, u) ->
-        "${DiagnosticText.profile(state, id)}: ${u.totalMs / 1000} s in all, " + inUse.joinToString { "$it ${(u.msByApp[it] ?: 0) / 1000} s ${u.opensByApp[it] ?: 0} opens" }
+        "${DiagnosticText.profile(state, id)}: ${u.totalMs / 1000} s in all, " + inUse.all.joinToString { "$it ${(u.msByApp[it] ?: 0) / 1000} s ${u.opensByApp[it] ?: 0} opens" }
       }.takeIf { it.isNotEmpty() && it != usageLogged }?.also { usageLogged = it }
     }
     NextLimit.breakEndIn(repo.usage.value, c.now)?.let { handler.postDelayed(breakEnd, it) }
@@ -1004,7 +978,7 @@ class Guard(private val service: GuardService) {
       showCountdown()
       return
     }
-    val next = if (covers.isWaiting) NextLimit.NONE else NextLimit.of(state, conditions(), inUse - alwaysAllowed)
+    val next = if (covers.isWaiting) NextLimit.NONE else NextLimit.of(state, conditions(), inUse.all - alwaysAllowed)
     limitEndsAt = next.pillLeft?.let { repo.now() + it }
     showCountdown()
     next.checkIn?.let { handler.postDelayed(limitCheck, it) }

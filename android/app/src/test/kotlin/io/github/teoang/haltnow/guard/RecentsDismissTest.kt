@@ -110,12 +110,21 @@ class RecentsDismissTest {
       AppEntry("com.blocked.notes", "Notes"),
       AppEntry("com.allowed.notes", "Notes"),
       AppEntry("com.instagram.android", "Instagram"),
+      AppEntry("com.google", "Google"),
+      AppEntry("com.google.wallet", "Google Wallet"),
     )
-    val blocked = setOf("com.blocked.notes", "com.instagram.android")
-    fun isBlocked(name: String) = RecentsDismiss.isBlockedName(name, apps) { it in blocked }
+    val blocked = setOf("com.blocked.notes", "com.instagram.android", "com.google")
+    val all = { apps.mapTo(HashSet()) { it.label } + "Google Play services" }
+    fun isBlocked(name: String) = RecentsDismiss.isBlockedName(name, apps, all) { it in blocked }
     assertTrue(isBlocked("Instagram"))
     assertFalse(isBlocked("Notes"))
     assertFalse(isBlocked("Unknown"))
+    // A part of an app with its own name.
+    assertTrue(isBlocked("Google Gemini"))
+    assertFalse(isBlocked("Googled"))
+    assertFalse(isBlocked("Google Wallet"))
+    assertFalse(isBlocked("Google Play services"))
+    assertFalse(isBlocked("Notes Shopping"))
   }
 
   private companion object {

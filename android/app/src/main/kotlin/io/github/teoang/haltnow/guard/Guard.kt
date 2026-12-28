@@ -83,7 +83,7 @@ class Guard(private val service: GuardService) {
     onLeave = { if (leavePosted.compareAndSet(false, true)) handler.post(leaveSection) },
   )
   private val leaveSection = Runnable { leavePosted.set(false); safe { checkVisibleSites() } }
-  private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable)
+  private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable, installed::labels)
   private val countdown = CountdownOverlay(service, repo::now)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 

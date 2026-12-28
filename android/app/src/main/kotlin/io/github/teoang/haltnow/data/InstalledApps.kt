@@ -25,6 +25,7 @@ class InstalledApps(private val context: Context) {
   private var cachedLauncherAt = 0L
   private var cachedLaunchable: List<AppEntry>? = null
   private var cachedLaunchableAt = 0L
+  private var cachedLabels: Set<String>? = null
 
   /** Clears cached package sets (e.g. when apps are installed, removed, or changed). */
   fun invalidate() = synchronized(cacheLock) {
@@ -36,6 +37,7 @@ class InstalledApps(private val context: Context) {
     cachedLauncherAt = 0L
     cachedLaunchable = null
     cachedLaunchableAt = 0L
+    cachedLabels = null
   }
 
   /** Apps with a launcher icon, HaltNow excluded, sorted by name. */
@@ -56,6 +58,16 @@ class InstalledApps(private val context: Context) {
       cachedLaunchable = computed
       cachedLaunchableAt = now
     }
+    return computed
+  }
+
+  /** The names of all apps, also without a launcher icon. Slow the first time: there are hundreds. */
+  fun labels(): Set<String> {
+    synchronized(cacheLock) { cachedLabels }?.let { return it }
+    val computed = pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+      .filter { it.enabled }
+      .mapTo(HashSet()) { pm.getApplicationLabel(it).toString() }
+    synchronized(cacheLock) { cachedLabels = computed }
     return computed
   }
 

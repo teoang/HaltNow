@@ -27,6 +27,8 @@ class RecentsDismiss(
   private val launcherPackage: () -> String?,
   /** The apps that can be opened, with their names. Called on its thread. */
   private val apps: () -> List<AppEntry>,
+  /** The names of all apps, also those that can't be opened. Called on its thread. */
+  private val allLabels: () -> Set<String>,
 ) {
   private val thread = HandlerThread("RecentsDismiss", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
   private val handler = Handler(thread.looper)
@@ -93,7 +95,7 @@ class RecentsDismiss(
       SystemClock.uptimeMillis(),
       reach = minOf(metrics.widthPixels, metrics.heightPixels),
       matcherFor(launcher),
-      isBlocked = { isBlockedName(it, apps(), isBlocked) },
+      isBlocked = { isBlockedName(it, apps(), allLabels, isBlocked) },
       // One question for all cards. None on the Home screen.
       snapshots = { rootOf(launcher)?.findAccessibilityNodeInfosByViewId("$launcher:id/snapshot").orEmpty() },
     )
@@ -150,10 +152,22 @@ class RecentsDismiss(
       "dismiss",
     )
 
+    /** Whether a card called [name] can be of an app called [label]: a part of an app with its own name has it after the app's, like "Google Gemini". */
+    private fun isOf(label: String, name: String) = label.isNotEmpty() && (name == label || name.startsWith("$label "))
+
+    /** The apps a card called [name] can be of: "YouTube Music" is never of "YouTube" when there is an app with that name. */
+    private fun sameName(name: String, apps: List<AppEntry>): List<AppEntry> {
+      val all = apps.filter { isOf(it.label.trim(), name) }
+      val longest = all.maxOfOrNull { it.label.trim().length }
+      return all.filter { it.label.trim().length == longest }
+    }
+
     /** Cards only tell their app by its [name]: when an allowed app has the same one, they stay. */
-    fun isBlockedName(name: String, apps: List<AppEntry>, isBlocked: (packageName: String) -> Boolean): Boolean {
-      val same = apps.filter { it.label.trim() == name }
-      return same.isNotEmpty() && same.all { isBlocked(it.packageName) }
+    fun isBlockedName(name: String, apps: List<AppEntry>, allLabels: () -> Set<String>, isBlocked: (packageName: String) -> Boolean): Boolean {
+      val same = sameName(name, apps)
+      if (same.isEmpty() || !same.all { isBlocked(it.packageName) }) return false
+      val label = same.first().label.trim()
+      return name == label || allLabels().none { it.trim().length > label.length && isOf(it.trim(), name) }
     }
   }
 }

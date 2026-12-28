@@ -4,6 +4,18 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.20 — 2026-12-28
+
+### New features
+- Completely new `App sections`
+- `Clear blocked apps from Recents` in `Settings` > `General`
+
+### Improvements
+- `App sections` now hides feeds and tabs when it can, instead of closing them
+
+### Bug fixes
+- Blocking a category could leave some of its apps open
+
 ## 0.2.19 — 2026-12-27
 
 ### New features

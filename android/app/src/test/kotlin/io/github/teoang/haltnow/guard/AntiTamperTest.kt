@@ -57,6 +57,8 @@ class AntiTamperTest {
     service = Robolectric.setupService(GuardService::class.java)
     guard = Guard(service)
     strict(true)
+    // Shared by the whole process: other tests may have left some.
+    CriticalPoint.entries.forEach { AntiTamper.allow(it, 0) }
     anti = AntiTamper(service, guard)
     anti.start()
     idle(0)

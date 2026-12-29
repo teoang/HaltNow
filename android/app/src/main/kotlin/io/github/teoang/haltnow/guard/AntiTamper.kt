@@ -13,10 +13,12 @@ import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.CriticalPoint
 import io.github.teoang.haltnow.core.Permissions
-import io.github.teoang.haltnow.core.TamperAction
 import io.github.teoang.haltnow.core.TamperDetector
 import io.github.teoang.haltnow.core.TamperHit
 import io.github.teoang.haltnow.core.TamperVocab
+import io.github.teoang.haltnow.core.ThreatEffect
+import io.github.teoang.haltnow.core.ThreatStep
+import io.github.teoang.haltnow.core.ThreatWatch
 import io.github.teoang.haltnow.core.WindowSnap
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
@@ -42,38 +44,25 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   private val vocab: TamperVocab get() = app.tamperVocab
 
-  private var threat: TamperHit? = null
-  private var resets = 0
-  private var lastAction = 0L
+  private var watch = ThreatWatch()
   private var scanQueued = false
   private var lastScan = 0L
-  private var dismissTries = 0
-  private var dismissPoint: CriticalPoint? = null
-
-  /**
-   * Points whose permission was missing when last checked. Granting it on the page itself must not
-   * throw the user out mid-flow: the exception holds until that page leaves the screen.
-   */
-  private val grace = HashSet<CriticalPoint>()
 
   /** For the Diagnostic log: the last ones written. */
   private var freeBefore = emptySet<CriticalPoint>()
   private var wordsBefore = ""
 
-  val isOpen get() = threat != null
+  val isOpen get() = watch.isOpen
 
   private val scanRunnable = Runnable { safe { scanQueued = false; scan() } }
 
-  fun start() {
-    threat = store.getString(KEY_POINT, null)?.let { p ->
-      runCatching { TamperHit(CriticalPoint.valueOf(p), store.getString(KEY_PKG, "")!!) }.getOrNull()
-    }
-    // A threat left open (reboot, service restart): close it again from scratch.
-    if (threat != null) {
-      resets = 0
-      queueScan(0)
-    }
-  }
+  fun start() = go(
+    watch.restore(
+      store.getString(KEY_POINT, null)?.let { p ->
+        runCatching { TamperHit(CriticalPoint.valueOf(p), store.getString(KEY_PKG, "")!!) }.getOrNull()
+      },
+    ),
+  )
 
   fun stop() = handler.removeCallbacksAndMessages(null)
 
@@ -82,8 +71,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   /** Returns true when the event was about a critical point (the guard can skip it). */
   fun onEvent(e: AccessibilityEvent): Boolean {
     val pkg = e.packageName?.toString() ?: return false
-    // While a grace is pending, any other window means the page may be gone: check it.
-    if (pkg !in TamperDetector.WATCHED && threat == null && grace.isEmpty()) return false
+    if (!watch.concerns(pkg)) return false
     if (!active()) return false
     if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && opening(e, pkg)) return true
     when (e.eventType) {
@@ -91,28 +79,15 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       // A page that is filling in is read right away, then at most every 80 ms.
       else -> queueScan((lastScan + SCAN_GAP_MS - SystemClock.elapsedRealtime()).coerceIn(0, SCAN_GAP_MS))
     }
-    return threat != null
+    return isOpen
   }
 
-  /**
-   * Reacts to a page the event itself names, without waiting to read it (#33). A page that is
-   * still opening ignores Back for about a second, so this goes Home; the usual checks then
-   * close the page for good.
-   */
+  /** Reacts to a page the event itself names, without waiting to read it (#33). */
   private fun opening(e: AccessibilityEvent, pkg: String): Boolean {
     val point = TamperDetector.detectOpening(pkg, e.className?.toString(), e.text.map { it.toString() }, vocab) ?: return false
-    if (point in exceptions() || point in grace) return false
-    // The cover first: everything else can happen behind it.
-    guard.showProtected()
-    if (threat == null) {
-      val hit = TamperHit(point, pkg)
-      threat = hit
-      resets = 0
-      persist(hit)
-    }
-    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-    queueScan(350)
-    return true
+    val step = watch.opening(TamperHit(point, pkg), exceptions())
+    go(step)
+    return step.effects.isNotEmpty()
   }
 
   fun recheck() = safe { scan() }
@@ -128,52 +103,39 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   } finally {
     lastScan = SystemClock.elapsedRealtime()
     // Never left half closed, even if reading the screen failed.
-    if (threat != null) queueScan(1_000)
+    if (isOpen) queueScan(1_000)
   }
 
   private fun check() {
-    if (!active()) {
-      if (threat != null) close()
-      return
-    }
+    if (!active()) return go(watch.off())
     val windows = snapshot()
-    val allowed = exceptions()
-    if (grace.isNotEmpty()) {
-      grace.removeAll { p -> TamperDetector.detect(windows, vocab, CriticalPoint.entries.toSet() - p) == null }
-    }
-    val hit = TamperDetector.detect(windows, vocab, allowed + grace)
-    val open = threat
-    if (hit == null || hit.point != dismissPoint) {
-      dismissTries = 0
-      dismissPoint = hit?.takeIf { TamperDetector.action(it, vocab) is TamperAction.Dismiss }?.point
-    }
-    when {
-      hit != null && open == null && dismiss(hit) -> queueScan(400)
-      hit != null -> {
-        guard.showProtected()
-        if (open == null) {
-          threat = hit
-          resets = 0
-          persist(hit)
-        }
-        when (val a = TamperDetector.action(hit, vocab)) {
-          is TamperAction.CancelDialog -> cancelDialog(hit, a.target)
-          else -> stepBack()
-        }
-        queueScan(350)
+    val step = watch.seen(windows, exceptions(), vocab, SystemClock.elapsedRealtime())
+    if (step.effects.isEmpty()) logWords(windows)
+    go(step)
+  }
+
+  private fun go(step: ThreatStep) {
+    watch = step.state
+    step.effects.forEach(::run)
+  }
+
+  private fun run(e: ThreatEffect) {
+    when (e) {
+      ThreatEffect.Cover -> guard.showProtected()
+      is ThreatEffect.Save -> persist(e.hit)
+      is ThreatEffect.Forget -> {
+        DiagnosticLog.log("strict") { "closed ${e.point.name}" }
+        disk.execute { store.edit().clear().commit() }
       }
-      open == null -> logWords(windows)
-      else -> {
-        // The page is gone from the screen. Back destroyed it, unless the user left it in
-        // Recents meanwhile: resetting the Settings tasks destroys hidden pages too.
-        if (TamperDetector.isSettingsHosted(open) && resets == 0) {
-          resetSettings()
-          queueScan(600)
-          return
-        }
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-        close()
+      is ThreatEffect.GoBack -> {
+        DiagnosticLog.log("strict") { "go back, ${e.from.name}" }
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
       }
+      ThreatEffect.GoHome -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      ThreatEffect.RestartSettings -> restartSettings()
+      is ThreatEffect.TapCard -> tapCard(e.hit, e.target)
+      is ThreatEffect.TapCancel -> tapCancel(e.hit, e.target)
+      is ThreatEffect.LookAgain -> queueScan(e.ms)
     }
   }
 
@@ -189,31 +151,13 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     }
   }
 
-  /**
-   * Closes only the piece of the page that threatens HaltNow (#3): taps its X. False when the
-   * point has no such way out, or it didn't work: then the page goes as usual.
-   */
-  private fun dismiss(hit: TamperHit): Boolean {
-    val a = TamperDetector.action(hit, vocab) as? TamperAction.Dismiss ?: return false
-    if (dismissTries >= MAX_DISMISS_TRIES) return false
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastAction < 300) return true
-    for (r in roots(hit.pkg)) {
-      val x = cardX(r, a.target) ?: continue
-      lastAction = now
-      dismissTries++
-      DiagnosticLog.log("strict") { "close only the card, ${hit.point.name}" }
-      return x.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-    }
-    return false
+  /** Closes only HaltNow's card (#3), never another one: see [findCardDismissButton]. */
+  private fun tapCard(hit: TamperHit, target: Set<String>) {
+    val x = roots(hit.pkg).firstNotNullOfOrNull { findCardDismissButton(it, vocab, target) }
+    if (x != null) DiagnosticLog.log("strict") { "close only the card, ${hit.point.name}" }
+    val worked = x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    go(watch.cardTapped(hit, found = x != null, worked, vocab, SystemClock.elapsedRealtime()))
   }
-
-  /**
-   * The X of the card naming HaltNow: the smallest container around HaltNow's name holding
-   * exactly one control labelled [target]. Never a control of another card.
-   */
-  private fun cardX(root: AccessibilityNodeInfo, target: Set<String>): AccessibilityNodeInfo? =
-    findCardDismissButton(root, vocab, target)
 
   private fun roots(pkg: String): List<AccessibilityNodeInfo> {
     val out = ArrayList<AccessibilityNodeInfo>()
@@ -229,9 +173,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
    * Dismisses a confirmation dialog by tapping its Cancel button rather than pressing Back (#71).
    * Only searches windows that actually match [hit], so it never taps an unrelated Cancel button.
    */
-  private fun cancelDialog(hit: TamperHit, target: Set<String>) {
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastAction < 300) return
+  private fun tapCancel(hit: TamperHit, target: Set<String>) {
     for (r in roots(hit.pkg)) {
       if (TamperDetector.detect(listOf(WindowSnap(hit.pkg, texts(r))), vocab)?.point != hit.point) continue
       val btn = find(r) { n ->
@@ -239,22 +181,11 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
         val d = n.contentDescription?.toString()?.trim()
         target.any { it.equals(t, ignoreCase = true) || it.equals(d, ignoreCase = true) }
       }?.let(::clickable) ?: continue
-      lastAction = now
-      resets = 0
+      go(watch.cancelTapped(SystemClock.elapsedRealtime()))
       DiagnosticLog.log("strict") { "tap Cancel, ${hit.point.name}" }
       btn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
       return
     }
-  }
-
-  /** Back destroys the critical page itself; checked again after each step, never gives up. */
-  private fun stepBack() {
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastAction < 300) return
-    lastAction = now
-    resets = 0
-    DiagnosticLog.log("strict") { "go back, ${threat?.point?.name}" }
-    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
   }
 
   /**
@@ -262,8 +193,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
    * stacked in them. Settings uses two task affinities: the home page has its own, the pages
    * opened directly (Accessibility, App info…) share the other one.
    */
-  private fun resetSettings() {
-    resets++
+  private fun restartSettings() {
     DiagnosticLog.log("strict") { "restart Settings" }
     for (action in listOf(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)) {
       try {
@@ -272,20 +202,13 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     }
   }
 
-  private fun close() {
-    DiagnosticLog.log("strict") { "closed ${threat?.point?.name}" }
-    threat = null
-    resets = 0
-    disk.execute { store.edit().clear().commit() }
-    // The banner stays until the user closes it; now there is nothing behind it.
-  }
-
   /** Written at once, but off the main thread: the cover never waits for the disk. */
   private fun persist(hit: TamperHit) {
     DiagnosticLog.log("strict") { "protected screen ${hit.point.name} in ${hit.pkg}" }
     disk.execute { store.edit().putString(KEY_POINT, hit.point.name).putString(KEY_PKG, hit.pkg).commit() }
   }
 
+  /** The points left open right now. */
   private fun exceptions(): Set<CriticalPoint> {
     val now = System.currentTimeMillis()
     val allowed = allowedUntil.filterValues { now < it }.keys
@@ -298,8 +221,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       PermissionCheck.battery(service),
       PermissionCheck.usageAccess(service),
     )
-    // Granting it on the page itself must not throw the user out mid-flow.
-    grace += free.intersect(Permissions.GRANT_PAGES)
     if (free != freeBefore) DiagnosticLog.log("strict") { "pages left open, as something is missing: ${free.map { it.name }}" }
     freeBefore = free
     return if (SelfUpdate.active(service)) free + CriticalPoint.CP18_PACKAGE_INSTALLER else free
@@ -342,8 +263,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val SCAN_GAP_MS = 80L
     /** One thread, so a threat opened and closed is always written in that order. */
     private val disk = Executors.newSingleThreadExecutor()
-    /** Taps on the X before leaving the page as usual. */
-    private const val MAX_DISMISS_TRIES = 2
 
     /**
      * Finds the clickable dismiss X inside the smallest container holding HaltNow's name and

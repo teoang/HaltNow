@@ -19,6 +19,7 @@ class OptionBlocksTest {
     assertEquals(at("2026-03-02T18:00"), until(strict(work().hiding())))
     assertNull("not blocked", until(strict(work().hiding()), "com.whatsapp"))
     assertNull("outside the hours", until(strict(work().hiding()), c = cond("2026-03-02T20:00")))
+    assertFalse("nor is the option on then", OptionBlocks.isOn(strict(work().hiding()), cond("2026-03-02T20:00"), hide))
     assertNull("another option", until(strict(work().hiding()), option = ProfileOption.PAUSE_PLAYBACK))
     assertNull("never blocked", until(strict(work().hiding()), allowed = setOf(instagram)))
   }

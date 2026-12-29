@@ -4,8 +4,26 @@ Thanks for wanting to help! Bug reports, translations, fixes and ideas are all w
 
 ## Before you start
 
-- **Bugs and ideas:** open an [issue](https://github.com/teoang/HaltNow/issues) first, so we can agree on the approach before you write code.
-- **Pull requests:** keep them small and focused on one change. Describe what it does and how you tested it.
+* **Bugs and ideas:** open an [issue](https://github.com/teoang/HaltNow/issues) first, so we can agree on the approach before you write code.
+* **Pull requests:** keep them small and focused on one change. Describe what it does and how you tested it.
+
+## Development
+
+The Gradle project lives in `android/`. Open `android/` in Android Studio or run checks from the repository root:
+
+```bash
+./scripts/verify.sh full
+```
+
+See `./scripts/verify.sh --help` for targeted test runs and `./scripts/dev.sh --help` for `HaltNow Dev` device helpers.
+
+Before changing behavior, read the relevant docs:
+
+* [Architecture](docs/architecture.md): module layout, data flow, and boot lifecycle.
+* [Product rules](docs/rules.md): rules HaltNow must not break and the `:core` tests that check them.
+* [Screen time calculation](docs/screen-time.md): how `Statistics` matches Digital Wellbeing on Android 17.
+* [Diagnostic log and `Diagnostic mode`](docs/diagnostics.md): logging conventions, privacy rules, and reading debug logs.
+* [Formal specifications](spec/README.md): TLA+ models checked with `./spec/check.sh`.
 
 ## License of the code
 

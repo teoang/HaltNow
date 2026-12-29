@@ -1,0 +1,8 @@
+# Release signing keys and passwords
+local-only/keys/
+*.jks
+*.keystore
+keystore.properties
+
+# Firebase config
+android/app/google-services.json

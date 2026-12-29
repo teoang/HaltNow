@@ -10,11 +10,9 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.teoang.haltnow.HaltNowApp
-import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.Conditions
-import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.OptionBlocks
 import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.data.Blocking
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.Guard.Companion.safe
@@ -83,30 +81,9 @@ class NotificationGuard : NotificationListenerService() {
 
   private fun conditions() = app.blocking.conditions()
 
-  /** Profiles blocking right now that have [option] on. */
-  private inline fun activeWith(c: Conditions, option: (Profile) -> Boolean): List<Profile> {
-    val s = app.repository.state.value
-    return s.profiles.filter { option(it) && BlockEngine.isActive(it, s, c) }
-  }
-
-  /** Whether Dumbphone mode is currently blocking and has [option] on. */
-  private fun dumbphoneActiveWith(c: Conditions, option: ProfileOption): Boolean {
-    val s = app.repository.state.value
-    return !s.inEmergency(c.now) && s.activeQuickBlock(c.now) != null && s.settings.dumbphone.get(option)
-  }
-
   /** The end of the block of [pkg] by a profile or Dumbphone mode with [option] on, or null. */
-  private fun blockedBy(pkg: String, c: Conditions, option: ProfileOption): Long? {
-    if (pkg == packageName) return null
-    val s = app.repository.state.value
-    val profiles = activeWith(c) { it.options.get(option) }
-    val dumbphone = dumbphoneActiveWith(c, option)
-    if (profiles.isEmpty() && !dumbphone) return null
-    // Decide against only what has the option on: the option belongs to what blocks.
-    val only = s.copy(profiles = profiles, quickBlock = if (dumbphone) s.quickBlock else null)
-    val r = BlockEngine.decideApp(only, pkg, c, app.installedApps.alwaysAllowed()) ?: return null
-    return r.until ?: (c.now + 60 * 60_000L)
-  }
+  private fun blockedBy(pkg: String, c: Conditions, option: ProfileOption): Long? =
+    if (pkg == packageName) null else OptionBlocks.until(app.repository.state.value, pkg, c, option, app.installedApps::alwaysAllowed)
 
   private fun hideIfBlocked(sbn: StatusBarNotification, c: Conditions) {
     if (!sbn.isClearable && sbn.isOngoing) { // calls, navigation, media: leave them
@@ -115,14 +92,14 @@ class NotificationGuard : NotificationListenerService() {
     }
     val until = blockedBy(sbn.packageName, c, ProfileOption.HIDE_NOTIFICATIONS) ?: return
     DiagnosticLog.log("notif") { "hidden, from ${sbn.packageName}" }
-    snoozeNotification(sbn.key, (until - c.now).coerceIn(60_000L, 24 * 60 * 60_000L))
+    snoozeNotification(sbn.key, OptionBlocks.hideForMs(until, c.now))
   }
 
   private fun apply() {
     syncZenRules()
     // Hide notifications that were already there when the block started.
     val c = conditions()
-    if (activeWith(c) { it.options.hideNotifications }.isNotEmpty() || dumbphoneActiveWith(c, ProfileOption.HIDE_NOTIFICATIONS)) {
+    if (OptionBlocks.isOn(app.repository.state.value, c, ProfileOption.HIDE_NOTIFICATIONS)) {
       runCatching { activeNotifications }.getOrNull()?.forEach { hideIfBlocked(it, c) }
     }
     playback?.pauseBlocked()

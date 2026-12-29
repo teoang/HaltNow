@@ -169,7 +169,8 @@ class PageGuard(
     lookAgain()
   }
 
-  private var lastNeutralPage = 0L
+  /** When one was last opened: long ago at first, as the time starts from 0 with the phone. */
+  private var lastNeutralPage = -NEW_TAB_MS
 
   /**
    * Types the browser's neutral page into its address bar and confirms it. At most once every

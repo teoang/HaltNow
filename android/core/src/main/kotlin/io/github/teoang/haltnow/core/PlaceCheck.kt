@@ -51,7 +51,7 @@ object PlaceCheck {
   fun retryDelayMs(checksDone: Int): Long = RETRY_MS[(checksDone - 1).coerceIn(RETRY_MS.indices)]
 
   /**
-   * The whole algorithm. This function is `check`; PlaceTracker does the rest.
+   * The whole algorithm. This function is `check`; [PlaceWatch] does the rest.
    *
    * ```
    * check(location):

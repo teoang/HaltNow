@@ -249,11 +249,8 @@ data class Covers(
     return CoverStep(ended.state.copy(passed = passed.mapValues { it.value ?: at }), ended.effects)
   }
 
-  private fun pkgOf(id: Int): String? = when (cover) {
-    is Cover.Waiting -> cover.pkg.takeIf { cover.id == id }
-    is Cover.Goodbye -> cover.pkg.takeIf { cover.id == id }
-    else -> null
-  }
+  /** The app of the wait [id]. Null once it is over, its goodbye included: a late tap changes nothing. */
+  private fun pkgOf(id: Int): String? = (cover as? Cover.Waiting)?.takeIf { it.id == id }?.pkg
 
   /** The app is in front already: its sections are covered without waiting for its next event. */
   private fun endWait(opened: Boolean) = CoverStep(

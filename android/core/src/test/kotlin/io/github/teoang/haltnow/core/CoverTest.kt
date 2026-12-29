@@ -36,6 +36,16 @@ class CoverTest {
     assertEquals(blocked, blockedMeanwhile.goodbyeOver(id).state.cover)
   }
 
+  @Test fun `a second tap after giving up changes nothing`() {
+    val first = waiting()
+    val id = (first.cover as Cover.Waiting).id
+    val goodbye = first.refuse(id).state
+    for (step in listOf(goodbye.open(id, 5), goodbye.refuse(id))) {
+      assertSame(goodbye, step.state)
+      assertEquals(emptyList<CoverEffect>(), step.effects)
+    }
+  }
+
   @Test fun `a block during a wait ends it before the banner is up`() {
     val step = block(waiting(), at = 11_000)
     assertEquals(CoverEffect.EndWait("app", opened = false), step.effects.first())

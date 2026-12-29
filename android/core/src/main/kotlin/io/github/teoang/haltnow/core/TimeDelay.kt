@@ -87,6 +87,17 @@ object TimeDelay {
   }
 
   /**
+   * The statistics in the last backup restored, which aren't part of the state: by one of
+   * [changes] applied without being [queued], or else by a waiting change of [state] that is due.
+   */
+  fun statsToRestore(state: AppState, now: Long, changes: List<Change> = emptyList(), queued: List<PendingChange> = emptyList()): StatsLog? {
+    fun last(applied: List<Change>) = applied.mapNotNull { (it as? RestoreBackup)?.backup?.stats }.lastOrNull()
+    val waiting = queued.mapTo(HashSet()) { it.change }
+    return last(changes.filterNot { it in waiting })
+      ?: last(state.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }.map { it.change })
+  }
+
+  /**
    * Profile [id] as it will be once its waiting edits apply: what the editor shows, so every
    * edit is saved as the difference from it (#20). Deletion and toggle switches (profile enabled,
    * options, DND display settings, App sections) are left out so switches stay in their actual current state

@@ -7,7 +7,6 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.PendingChange
-import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.Settings
 import io.github.teoang.haltnow.core.StateCodec
 import io.github.teoang.haltnow.core.StatsLog
@@ -63,10 +62,8 @@ class StateRepository(
       val next = TimeDelay.nextDue(s) ?: return
       if (next > now) return
       DiagnosticLog.log("change") { "applies now: " + s.pending.filter { it.appliesAt <= now }.joinToString("; ") { DiagnosticText.change(s, it.change) } }
-      val stats = s.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }
-        .mapNotNull { (it.change as? RestoreBackup)?.backup?.stats }.lastOrNull()
       write(TimeDelay.applyDue(s, now))
-      stats
+      TimeDelay.statsToRestore(s, now)
     }
     restoredStats?.let { onRestoreStats?.invoke(it) }
   }
@@ -79,14 +76,9 @@ class StateRepository(
     val queued = synchronized(lock) {
       val now = clock()
       val before = _state.value
-      restoredStats = before.pending.filter { it.appliesAt <= now }.sortedBy { it.appliesAt }
-        .mapNotNull { (it.change as? RestoreBackup)?.backup?.stats }.lastOrNull()
       val base = TimeDelay.applyDue(before, now)
       val (next, queued) = TimeDelay.submitAll(base, changes, now) { UUID.randomUUID().toString() }
-      val queuedChanges = queued.map { it.change }.toSet()
-      val appliedNow = changes.filterNot { it in queuedChanges }
-        .mapNotNull { (it as? RestoreBackup)?.backup?.stats }.lastOrNull()
-      if (appliedNow != null) restoredStats = appliedNow
+      restoredStats = TimeDelay.statsToRestore(before, now, changes, queued)
       DiagnosticLog.log("change") {
         val waiting = queued.associate { it.change to it.appliesAt }
         changes.joinToString("; ") { c -> DiagnosticText.change(before, c) + (waiting[c]?.let { ", waits until ${DiagnosticText.time(it)}" } ?: ", now") }

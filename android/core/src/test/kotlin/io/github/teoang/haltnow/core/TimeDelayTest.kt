@@ -34,6 +34,19 @@ class TimeDelayTest {
     assertEquals(r.state, StateCodec.decode(StateCodec.encode(r.state)))
   }
 
+  @Test fun `the statistics to restore are those of the last backup that applies`() {
+    fun restore(day: String) = RestoreBackup(Backup.of(strict()).copy(stats = StatsLog(final = setOf(day))))
+    fun waiting(day: String, at: Long) = PendingChange(day, restore(day), createdAt = 0, appliesAt = at)
+    fun day(log: StatsLog?) = log?.final?.single()
+    val s = strict().copy(pending = listOf(waiting("second", now), waiting("first", now - 1), waiting("later", now + 1)))
+    assertEquals("second", day(TimeDelay.statsToRestore(s, now)))
+    assertNull(TimeDelay.statsToRestore(s, now - 2))
+    // One submitted now counts more, unless it has to wait too.
+    val asked = restore("asked")
+    assertEquals("asked", day(TimeDelay.statsToRestore(s, now, listOf(asked))))
+    assertEquals("second", day(TimeDelay.statsToRestore(s, now, listOf(asked), listOf(PendingChange("x", asked, now, now + 60_000)))))
+  }
+
   @Test fun `tightening is immediate`() {
     val r = TimeDelay.submit(strict(work()), SetAppRule("work", "com.reddit.frontpage", AppRule.BLOCKED), now, newId())
     assertNull(r.queued)

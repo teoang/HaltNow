@@ -4,6 +4,22 @@ Release notes for every HaltNow version, newest first. Each `## X.Y.Z` section i
 to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. The app shows
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## 0.2.24 — 2026-12-29
+
+### New features
+- Add your own `App sections` (BETA)
+- `Troubleshooting` in `Settings`
+- New mascots: Pip, Volt and Nova replace Blob, Fuzzy and Mochi
+
+### Improvements
+- New `Danger zone` in `Settings`
+- Refreshed look at the top of the app
+
+### Bug fixes
+- Fixed the block screen appearing twice
+- Fixed some apps staying in Recents after being blocked
+- Fixed time still being counted with HaltNow turned off in Accessibility
+
 ## 0.2.23 — 2026-12-28
 
 ### New features

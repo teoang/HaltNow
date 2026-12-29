@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "delaySeconds": 120,
+    "onboardingDone": true,
+    "preventBypasses": true,
+    "persistentPill": ["CHOSEN_STAYS"],
+    "emergencyModeEnabled": true
+  },
+  "profiles": [
+    {
+      "id": "strict-focus",
+      "name": "Focus",
+      "emoji": "🎯",
+      "enabled": true,
+      "alwaysOn": true,
+      "otherApps": "ALLOWED",
+      "appRules": {
+        "com.google.android.youtube": { "access": "BLOCKED" },
+        "com.instagram.android": { "access": "BLOCKED" },
+        "com.reddit.frontpage": { "access": "BLOCKED" }
+      },
+      "siteMode": "ONLY_THESE",
+      "sites": ["reddit.com", "x.com"],
+      "options": {
+        "hideNotifications": true,
+        "pausePlayback": true
+      }
+    }
+  ],
+  "pending": [
+    {
+      "id": "pending-disable-strict-focus",
+      "change": {
+        "type": "enabled",
+        "profileId": "strict-focus",
+        "enabled": false
+      },
+      "createdAt": "__NOW_MS__",
+      "appliesAt": "__NOW_PLUS_120S__"
+    }
+  ]
+}

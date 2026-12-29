@@ -1,0 +1,10 @@
+{
+  "settings": {
+    "delaySeconds": 30,
+    "onboardingDone": false,
+    "preventBypasses": false,
+    "persistentPill": ["CHOSEN_STAYS"],
+    "emergencyModeEnabled": true
+  },
+  "profiles": []
+}

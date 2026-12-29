@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "delaySeconds": 30,
+    "onboardingDone": true,
+    "preventBypasses": false,
+    "persistentPill": ["CHOSEN_STAYS"],
+    "emergencyModeEnabled": true
+  },
+  "quickBlock": {
+    "endsAt": "__NOW_PLUS_30M__",
+    "allowed": [
+      "com.google.android.apps.messaging",
+      "com.google.android.apps.maps"
+    ]
+  },
+  "profiles": [
+    {
+      "id": "evening-wind-down",
+      "name": "Evening",
+      "emoji": "🌙",
+      "enabled": false,
+      "alwaysOn": false,
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "windows": [
+        { "startMinute": 1320, "endMinute": 420 }
+      ],
+      "otherApps": "ALLOWED",
+      "appRules": {
+        "com.google.android.youtube": { "access": "BLOCKED" }
+      }
+    }
+  ]
+}

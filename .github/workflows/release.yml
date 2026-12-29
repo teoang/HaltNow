@@ -37,12 +37,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Formal specifications (TLA+)
-        run: ./spec/check.sh
-
-      - name: Unit and performance tests
-        working-directory: android
-        run: ./gradlew :core:test :app:testDebugUnitTest
+      - name: Formal specs, unit and performance tests
+        run: ./scripts/verify.sh -v full
 
   build:
     runs-on: ubuntu-latest

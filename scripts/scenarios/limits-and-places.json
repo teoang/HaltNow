@@ -1,0 +1,58 @@
+{
+  "settings": {
+    "delaySeconds": 30,
+    "onboardingDone": true,
+    "preventBypasses": false,
+    "persistentPill": ["CHOSEN_STAYS", "DAILY_LIMITS"],
+    "emergencyModeEnabled": true
+  },
+  "profiles": [
+    {
+      "id": "daily-limits",
+      "name": "Daily limits",
+      "emoji": "⏱️",
+      "enabled": true,
+      "alwaysOn": true,
+      "otherApps": "ALLOWED",
+      "screenTimeMinutes": 60,
+      "appRules": {
+        "com.google.android.youtube": {
+          "access": "LIMITED",
+          "minutes": 15
+        },
+        "com.instagram.android": {
+          "access": "LIMITED",
+          "opens": 5,
+          "pauseSeconds": 10
+        }
+      }
+    },
+    {
+      "id": "at-office",
+      "name": "Office",
+      "emoji": "🏢",
+      "enabled": true,
+      "alwaysOn": false,
+      "days": [1, 2, 3, 4, 5],
+      "windows": [
+        { "startMinute": 540, "endMinute": 1080 }
+      ],
+      "placeMode": "BLOCK_HERE",
+      "places": [
+        {
+          "id": "place-office",
+          "label": "Office",
+          "latitude": 37.422,
+          "longitude": -122.0841,
+          "radiusMeters": 150
+        }
+      ],
+      "otherApps": "ALLOWED",
+      "appRules": {
+        "com.reddit.frontpage": { "access": "BLOCKED" }
+      },
+      "siteMode": "ONLY_THESE",
+      "sites": ["news.ycombinator.com", "reddit.com"]
+    }
+  ]
+}

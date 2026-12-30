@@ -161,14 +161,16 @@ data class Covers(
 
   /**
    * Whether an event of [pkg], with no window listed yet, is about an app already sent away: slow to
-   * start, it names its second window late. Opened again, it takes the place of what was in front
-   * before its window is listed.
+   * start, it names its second window late, also behind the banner. Opened again, it takes the place
+   * of what was in front before its window is listed.
    */
   fun isLate(pkg: String, visible: Set<String>, at: Long): Boolean {
     if (at - leftAt <= LATE_EVENTS_MS) return true
-    if (cover != Cover.None || pkg != blockedApp) return false
-    val closedFor = at - closedAt
+    if (pkg != blockedApp) return false
     val otherInFront = visible.isNotEmpty() && pkg !in visible
+    if (cover is Banner.Blocked) return otherInFront
+    if (cover != Cover.None) return false
+    val closedFor = at - closedAt
     return closedFor <= JUST_CLOSED_MS || closedFor <= LATE_EVENTS_MS && otherInFront
   }
 

@@ -223,6 +223,30 @@ class GuardTest {
     assertTrue("opened again", guard.isCovered)
   }
 
+  @Test fun `a late event behind the banner doesn't ask Home again, the app coming back does`() {
+    show(BLOCKED)
+    show(HOME)
+    idle(500)
+    named(BLOCKED)
+    assertEquals(1, actions.size)
+    show(BLOCKED)
+    assertEquals(2, actions.size)
+    assertEquals(BLOCKED, blocked?.what)
+  }
+
+  @Test fun `an app slow to start is sent away again once its window is there`() {
+    show(HOME)
+    named(BLOCKED)
+    assertEquals(1, actions.size)
+    idle(600)
+    named(BLOCKED)
+    show(BLOCKED)
+    assertEquals(2, actions.size)
+    idle(500)
+    windowsChanged()
+    assertEquals("Home didn't work", 3, actions.size)
+  }
+
   // ---- Pinned apps ----
 
   @Test fun `a pinned app stays covered until the pin ends, then goes Home`() {

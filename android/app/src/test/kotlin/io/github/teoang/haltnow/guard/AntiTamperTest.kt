@@ -342,39 +342,25 @@ class AntiTamperTest {
     assertTrue(actions.isEmpty())
   }
 
-  @Test fun `a card that doesn't go away takes its page with it`() {
+  @Test fun `a card slow to go away is tapped again, and never covers its page`() {
     card()
     event(SETTINGS)
     event(SETTINGS)
     assertEquals("not twice in a moment", 1, taps.size)
+    idle(4_000)
+    assertTrue(taps.size > 5)
     assertFalse(isCovered)
-    idle(400)
-    assertEquals(2, taps.size)
-    assertFalse(isCovered)
-    idle(400)
-    assertEquals(2, taps.size)
-    assertTrue(isCovered)
-    assertEquals(listOf(BACK), actions)
+    assertTrue(actions.isEmpty())
   }
 
-  @Test fun `a card that comes back later has its own tries`() {
-    card()
-    event(SETTINGS)
-    idle(400)
-    assertEquals(2, taps.size)
-    screen(SETTINGS, "Security and privacy")
-    idle(400)
-    card()
-    event(SETTINGS)
-    assertEquals(3, taps.size)
-    assertFalse(isCovered)
-  }
-
-  @Test fun `a card without its X takes its page with it`() {
+  @Test fun `a card whose X comes later is closed then`() {
     screen(SETTINGS, "Security and privacy", "App displays over other apps", label)
-    assertTrue(event(SETTINGS))
-    assertTrue(isCovered)
-    assertEquals(listOf(BACK), actions)
+    assertFalse(event(SETTINGS))
+    assertFalse(isCovered)
+    card()
+    idle(400)
+    assertEquals(listOf("Dismiss"), taps)
+    assertTrue(actions.isEmpty())
   }
 
   // ---- Confirmations ----

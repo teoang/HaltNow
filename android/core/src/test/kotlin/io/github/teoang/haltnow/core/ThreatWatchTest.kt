@@ -108,34 +108,27 @@ class ThreatWatchTest {
     assertEquals(Cover, s.state.sees(appInfoPage, at = 2_000).effects.first())
   }
 
-  @Test fun `a card is tapped twice, then its page goes`() {
-    val first = ThreatWatch().sees(cardPage, at = 1_000)
+  @Test fun `a card is tapped for as long as it's there, and its page is never covered`() {
+    val first = ThreatWatch().sees(cardPage, at = 53_415)
     assertEquals(listOf(TapCard(cardHit, v.dismissCard)), first.effects)
-    val tapped = first.state.cardTapped(cardHit, found = true, worked = true, v, at = 1_000)
-    assertEquals(listOf(LookAgain(400)), tapped.effects)
-    assertNull(tapped.state.threat)
-    assertEquals(listOf(LookAgain(400)), tapped.state.sees(cardPage, at = 1_299).effects)
-    val second = tapped.state.sees(cardPage, at = 1_400)
-    assertEquals(listOf(TapCard(cardHit, v.dismissCard)), second.effects)
-    val third = second.state.cardTapped(cardHit, found = true, worked = true, v, at = 1_400).state.sees(cardPage, at = 1_800)
-    assertEquals(listOf(Cover, Save(cardHit), GoBack(cardHit.point), LookAgain(350)), third.effects)
+    var s = first.state.cardTapped(found = true, at = 53_415)
+    assertEquals(listOf(LookAgain(400)), s.effects)
+    assertEquals(listOf(LookAgain(400)), s.state.sees(cardPage, at = 53_714).effects)
+    // Android is still removing it, or a tap fails: seen on a Pixel 9.
+    for (at in 53_791L..60_000L step 400) {
+      s = s.state.sees(cardPage, at)
+      assertEquals(listOf(TapCard(cardHit, v.dismissCard)), s.effects)
+      s = s.state.cardTapped(found = true, at)
+      assertEquals(listOf(LookAgain(400)), s.effects)
+    }
+    assertFalse(s.state.isOpen)
+    assertTrue(s.state.sees(nothing, at = 60_400).effects.isEmpty())
   }
 
-  @Test fun `each card has its own tries`() {
-    var s = ThreatWatch().sees(cardPage, at = 1_000).state
-    s = s.cardTapped(cardHit, found = true, worked = true, v, at = 1_000).state.sees(cardPage, at = 1_400).state
-    s = s.cardTapped(cardHit, found = true, worked = true, v, at = 1_400).state
-    val other = settings("Review app with background location access", "HaltNow")
-    assertEquals(listOf(TapCard(TamperHit(CriticalPoint.CP21_LOCATION_CARD, TamperDetector.SETTINGS), v.dismissCard)), s.sees(other, at = 1_800).effects)
-  }
-
-  @Test fun `a card without its X goes with its page at once, one whose tap failed after a moment`() {
-    val s = ThreatWatch().sees(cardPage, at = 1_000).state
-    assertEquals(
-      listOf(Cover, Save(cardHit), GoBack(cardHit.point), LookAgain(350)),
-      s.cardTapped(cardHit, found = false, worked = false, v, at = 1_000).effects,
-    )
-    assertEquals(listOf(Cover, Save(cardHit), LookAgain(350)), s.cardTapped(cardHit, found = true, worked = false, v, at = 1_000).effects)
+  @Test fun `a card without its X is looked at again`() {
+    val s = ThreatWatch().sees(cardPage, at = 1_000).state.cardTapped(found = false, at = 1_000)
+    assertEquals(listOf(LookAgain(400)), s.effects)
+    assertEquals(listOf(TapCard(cardHit, v.dismissCard)), s.state.sees(cardPage, at = 1_080).effects)
   }
 
   @Test fun `a card met while closing a page isn't worth a tap`() {

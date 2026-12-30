@@ -33,6 +33,7 @@ enum class CriticalPoint {
   CP30_PLAY_PROTECT_CARD, // Security and privacy Play Protect live threat card offering to review or uninstall HaltNow
   CP31_ACCESSIBILITY_PAGE, // Accessibility → HaltNow: its switch and shortcut turn the guard off
   CP32_PERMISSION_DIALOG, // System "Allow HaltNow to…?" dialog: can only grant a missing permission
+  CP33_ACCESS_CARD, // Security and privacy cards offering to remove HaltNow's Accessibility or notification access
 }
 
 /** One window as the accessibility service sees it, flattened to its visible texts. */
@@ -97,6 +98,8 @@ data class TamperVocab(
   val privacyPanel: Set<String> = setOf("Close app", "Close this app", "Manage access", "Manage permissions", "Manage service"),
   /** Title of the Security and privacy card about an app's background location. */
   val locationCard: Set<String> = setOf("Review app with background location access"),
+  /** Titles of the Security and privacy cards about an app's Accessibility and notification access. */
+  val accessCard: Set<String> = setOf("Review app with full device access", "Review app with access to your notifications"),
   /**
    * Title or distinctive phrase of a Security and privacy Play Protect live-threat card
    * targeting an app (e.g. "App displays over other apps").
@@ -169,7 +172,7 @@ data class TamperVocab(
       "appNotifications" to appNotifications, "accessibilityPage" to accessibilityPage, "notificationHistory" to notificationHistory,
       "appPermissions" to appPermissions, "removeAccess" to removeAccess, "dateTime" to dateTime, "users" to users,
       "privateSpace" to privateSpace, "language" to language, "resetPreferences" to resetPreferences, "mockLocation" to mockLocation,
-      "developerOptions" to developerOptions, "privacyPanel" to privacyPanel, "locationCard" to locationCard,
+      "developerOptions" to developerOptions, "privacyPanel" to privacyPanel, "locationCard" to locationCard, "accessCard" to accessCard,
       "playProtectCard" to playProtectCard, "notificationSheet" to notificationSheet, "batteryDialog" to batteryDialog,
       "notificationPage" to notificationPage, "notificationChannel" to notificationChannel, "modePage" to modePage,
       "modeTrigger" to modeTrigger, "externalDisplay" to externalDisplay, "externalDisplaySettings" to externalDisplaySettings,
@@ -189,7 +192,10 @@ sealed interface TamperAction {
   /** Leave the page (Back, then the usual reset and Home). */
   data object Back : TamperAction
 
-  /** Close only the piece that threatens HaltNow: tap the control labelled [target] next to its name. */
+  /**
+   * Close only the piece that threatens HaltNow: tap the control labelled [target] next to its name,
+   * again and again while it's there. The page is never covered or left.
+   */
   data class Dismiss(val target: Set<String>) : TamperAction
 
   /** Dismiss a confirmation dialog by tapping its negative button ([target]), never Back (#71). */
@@ -210,6 +216,7 @@ object TamperDetector {
   fun action(hit: TamperHit, v: TamperVocab): TamperAction = when (hit.point) {
     CriticalPoint.CP21_LOCATION_CARD,
     CriticalPoint.CP30_PLAY_PROTECT_CARD,
+    CriticalPoint.CP33_ACCESS_CARD,
     -> TamperAction.Dismiss(v.dismissCard)
     CriticalPoint.CP28_USB_DEBUGGING -> TamperAction.CancelDialog(v.cancel)
     else -> TamperAction.Back
@@ -263,6 +270,7 @@ object TamperDetector {
         // take background location away, review settings, or uninstall HaltNow).
         (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && hasPhrase(v.playProtectCard) -> CriticalPoint.CP30_PLAY_PROTECT_CARD
+        (labelExact || labelInside) && has(v.accessCard) -> CriticalPoint.CP33_ACCESS_CARD
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
         labelExact && has(v.appPermissions) -> CriticalPoint.CP03_APP_PERMISSIONS
         texts.any { t -> v.permissionDialog.any { t.startsWith(it) } } -> CriticalPoint.CP32_PERMISSION_DIALOG
@@ -279,9 +287,11 @@ object TamperDetector {
       }
       SETTINGS -> when {
         has(v.usbDebuggingDialog) -> CriticalPoint.CP28_USB_DEBUGGING
-        // Before appInfo: Play Protect live-threat cards also contain an "Uninstall" button,
+        // Before appInfo and removeAccess: the cards also contain an "Uninstall" or "Remove access" button,
         // and only the card itself should be dismissed (keeping Security and privacy usable).
         (labelExact || labelInside) && hasPhrase(v.playProtectCard) -> CriticalPoint.CP30_PLAY_PROTECT_CARD
+        (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
+        (labelExact || labelInside) && has(v.accessCard) -> CriticalPoint.CP33_ACCESS_CARD
         labelExact && has(v.appInfo) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.runningApp) -> CriticalPoint.CP06_APP_INFO
         labelExact && has(v.battery) -> CriticalPoint.CP06_APP_INFO
@@ -295,7 +305,6 @@ object TamperDetector {
         // HaltNow's row in the list carries a switch: only while that row is on screen.
         labelExact && has(v.appNotifications) -> CriticalPoint.CP16_APP_NOTIFICATIONS
         (labelExact || labelInside) && has(v.removeAccess) -> CriticalPoint.CP10_REMOVE_ACCESS
-        (labelExact || labelInside) && has(v.locationCard) -> CriticalPoint.CP21_LOCATION_CARD
         (labelExact || labelInside) && has(v.permissionChoice) -> CriticalPoint.CP02_LOCATION_PERMISSION
         has(v.notificationPage) -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
         // A notification category's own page, reached e.g. via Modes → Priority apps (#65).

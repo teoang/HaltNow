@@ -64,6 +64,21 @@ class TamperTest {
     assertNull(hit(perms, *card, "Maps"))
   }
 
+  @Test fun `cards about HaltNow's own access are dismissed, not their page`() {
+    val cards = mapOf(
+      "Review app with full device access" to "View apps with full access",
+      "Review app with access to your notifications" to "See more options",
+    )
+    for (pkg in listOf(settings, perms)) for ((title, more) in cards) {
+      val card = listOf("Security & privacy", title, "Dismiss", "Remove access", more)
+      val found = TamperDetector.detect(listOf(WindowSnap(pkg, card + "HaltNow")), v)!!
+      assertEquals(CriticalPoint.CP33_ACCESS_CARD, found.point)
+      assertEquals(TamperAction.Dismiss(setOf("Dismiss")), TamperDetector.action(found, v))
+      assertNull(TamperDetector.detect(listOf(WindowSnap(pkg, card + "Maps")), v))
+    }
+    assertEquals(CriticalPoint.CP10_REMOVE_ACCESS, hit(settings, "HaltNow", "Remove access"))
+  }
+
   @Test fun `Play Protect live threat card is dismissed via X for HaltNow and ignored for other apps`() {
     val card = arrayOf(
       "Security and privacy",

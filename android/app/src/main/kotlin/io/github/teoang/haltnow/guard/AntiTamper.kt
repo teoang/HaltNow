@@ -154,9 +154,9 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   /** Closes only HaltNow's card (#3), never another one: see [findCardDismissButton]. */
   private fun tapCard(hit: TamperHit, target: Set<String>) {
     val x = roots(hit.pkg).firstNotNullOfOrNull { findCardDismissButton(it, vocab, target) }
-    if (x != null) DiagnosticLog.log("strict") { "close only the card, ${hit.point.name}" }
     val worked = x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-    go(watch.cardTapped(hit, found = x != null, worked, vocab, SystemClock.elapsedRealtime()))
+    DiagnosticLog.log("strict") { "${if (worked) "close only the card" else if (x != null) "the card can't be tapped" else "the card has no X"}, ${hit.point.name}" }
+    go(watch.cardTapped(found = x != null, SystemClock.elapsedRealtime()))
   }
 
   private fun roots(pkg: String): List<AccessibilityNodeInfo> {
@@ -388,6 +388,11 @@ internal object Vocabulary {
         d.locationCard,
         "safety_center_background_location_access_reminder_title",
         "safety_center_background_location_access_notification_title",
+      ),
+      accessCard = words(
+        d.accessCard,
+        "accessibility_access_reminder_notification_title",
+        "notification_listener_reminder_notification_title",
       ),
       dismissCard = words(d.dismissCard, "safety_center_issue_card_dismiss_button"),
       notificationSheet = words(d.notificationSheet, "inline_turn_off_notifications", "inline_stop_button"),

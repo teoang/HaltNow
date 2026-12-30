@@ -36,9 +36,6 @@ data class ThreatWatch(
   private val restarted: Boolean = false,
   /** The last Back or tap. */
   private val actedAt: Long = 0,
-  /** The card on screen that can be closed by itself, and how many times it was tried. */
-  private val card: CriticalPoint? = null,
-  private val cardTries: Int = 0,
 ) {
   val isOpen get() = threat != null
 
@@ -69,23 +66,20 @@ data class ThreatWatch(
     val stillThere = (grace + free.intersect(Permissions.GRANT_PAGES)).filterTo(HashSet()) { TamperDetector.detect(windows, v, all - it) != null }
     val hit = TamperDetector.detect(windows, v, free + stillThere)
     val way = hit?.let { TamperDetector.action(it, v) }
-    val s = copy(grace = stillThere).let {
-      if (hit != null && hit.point == card) it else it.copy(card = hit?.point.takeIf { way is TamperAction.Dismiss }, cardTries = 0)
-    }
+    val s = copy(grace = stillThere)
     return when {
       hit == null -> if (isOpen) s.gone() else ThreatStep(s)
-      // Only the piece of the page that threatens HaltNow (#3). If that doesn't work, the page goes as usual.
-      way is TamperAction.Dismiss && !isOpen && s.cardTries < MAX_CARD_TRIES ->
+      // Only the piece of the page that threatens HaltNow (#3), for as long as it's there: Android takes
+      // most of a second to remove it after the tap, and that is no reason to cover the page.
+      way is TamperAction.Dismiss && !isOpen ->
         ThreatStep(s, listOf(if (justActed(at)) ThreatEffect.LookAgain(CARD_MS) else ThreatEffect.TapCard(hit, way.target)))
       else -> s.leave(hit, v, at)
     }
   }
 
-  /** The X of [hit]'s card was [found], and the tap on it [worked]. */
-  fun cardTapped(hit: TamperHit, found: Boolean, worked: Boolean, v: TamperVocab, at: Long): ThreatStep {
-    val s = if (found) copy(actedAt = at, cardTries = cardTries + 1) else this
-    return if (worked) ThreatStep(s, listOf(ThreatEffect.LookAgain(CARD_MS))) else s.leave(hit, v, at)
-  }
+  /** The X of the card was [found] and tapped, or it isn't on screen yet. */
+  fun cardTapped(found: Boolean, at: Long) =
+    ThreatStep(if (found) copy(actedAt = at) else this, listOf(ThreatEffect.LookAgain(CARD_MS)))
 
   fun cancelTapped(at: Long) = ThreatStep(copy(actedAt = at, restarted = false))
 
@@ -134,7 +128,5 @@ data class ThreatWatch(
     const val STEP_MS = 350L
     const val CARD_MS = 400L
     const val RESTART_MS = 600L
-    /** Taps on the X before leaving the page as usual. */
-    const val MAX_CARD_TRIES = 2
   }
 }

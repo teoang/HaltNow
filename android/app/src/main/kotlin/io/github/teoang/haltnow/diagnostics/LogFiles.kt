@@ -280,6 +280,7 @@ internal class Repeats {
   /** The warning to write, once each [TIMES] times in [WITHIN_MS]. */
   fun add(at: Long, text: String): String? {
     val line = text.lineSequence().first()
+    if (NORMAL.containsMatchIn(line)) return null
     if (times.size > MAX_KNOWN) times.clear()
     val seen = times.getOrPut(NUMBER.replace(line, "#")) { ArrayDeque() }
     seen += at
@@ -294,5 +295,8 @@ internal class Repeats {
     const val WITHIN_MS = 10_000L
     const val MAX_KNOWN = 500
     val NUMBER = Regex("""\d+""")
+
+    /** What comes many times when all is well: the locations of a GPS check, and no app on screen between two. */
+    val NORMAL = Regex("""^(place location from \S+, within |app on screen: \[\])""")
   }
 }

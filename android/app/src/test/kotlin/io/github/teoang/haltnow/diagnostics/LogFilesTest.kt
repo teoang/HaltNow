@@ -160,6 +160,19 @@ class LogFilesTest {
     assertEquals(null, (0 until 20).firstNotNullOfOrNull { r.add(noon + it * 5_000, "app in front") })
   }
 
+  @Test fun `a GPS check and apps opened one after the other aren't warnings`() {
+    fun warning(everyMs: Long, lines: List<String>): String? {
+      val r = Repeats()
+      return lines.withIndex().firstNotNullOfOrNull { (i, l) -> r.add(noon + i * everyMs, l) }
+    }
+    assertEquals(null, warning(1_000, List(30) { "place location from gps, within ${40 - it} m" }))
+    assertEquals(null, warning(700, List(6) { listOf("app on screen: []", "app on screen: [app${'a' + it}]") }.flatten()))
+    // What would tell a loop still does.
+    assertEquals("6 times in 10 s: place check starts", warning(1_000, List(6) { "place check starts" }))
+    assertEquals("6 times in 10 s: app on screen: [app]", warning(700, List(6) { listOf("app on screen: []", "app on screen: [app]") }.flatten()))
+    assertEquals("6 times in 10 s: place location from gps not counted, 65 s old", warning(1_000, List(6) { "place location from gps not counted, ${60 + it} s old" }))
+  }
+
   @Test fun `only the last recordings stay`() {
     val f = files()
     repeat(LogFiles.MAX_RECORDINGS + 2) { f.startRecording(noon + it * minute, ""); f.stopRecording(noon + it * minute + 1, minute) }

@@ -5,6 +5,28 @@ to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. Th
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Notes for a beta
 that isn't out yet go first, under `## Next`: `release.yml` publishes them with it and writes its version here. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## Next
+
+### New features
+- New `Time per use` limit: use an app for a set time or choose each time, then it's blocked for as long as you want
+- New `Longer each open` option: `Pause before opening` gets longer every time you open the app
+- New `Grayscale` option: the screen turns black and white while you use the app
+- New `Count background playback` option: music and videos count even with the screen off
+- `Time used pill`: see today's time in each app while you use it. Turn it on in `Settings`
+
+### Improvements
+- Limits now explain what each option does
+- `Hide notifications from blocked apps` and `Pause playback from blocked apps` are now in `Apps`
+- `Do Not Disturb` now has its own page in each profile
+- `Blocked` and `Limited` in `Apps` can be closed
+- In split screen and picture in picture, each app now has its own pill
+- Pills now move with their app when you leave or resize it
+- Less battery used by place checks while the phone is still
+- Improved `Strict mode`
+
+### Bug fixes
+- Fixed blocked attempts being counted as opens
+
 ## 0.2.24 — 2026-12-29
 
 ### New features

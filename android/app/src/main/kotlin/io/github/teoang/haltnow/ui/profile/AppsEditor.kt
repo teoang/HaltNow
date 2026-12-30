@@ -954,7 +954,7 @@ private fun LimitOptions(
   val pauseLocked = locked(LimitAmount.PAUSE)
   LimitOption(
     title = R.string.limit_pause,
-    description = { stringResource(R.string.limit_pause_desc) },
+    description = { n -> if (n == null) stringResource(R.string.limit_pause_desc) else stringResource(R.string.limit_line_pause, n) },
     value = if (pauseLocked) inForce.pauseSeconds else rule.pauseSeconds,
     default = DEFAULT_PAUSE_SECONDS,
     onChange = { onChange(rule.copy(pauseSeconds = it)) },

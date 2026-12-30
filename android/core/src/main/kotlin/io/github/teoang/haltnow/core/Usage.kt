@@ -40,6 +40,8 @@ data class UsageLedger(
   val waits: List<Wait> = emptyList(),
   /** Today's blocks of whole apps: opening an app just to find it blocked isn't an open. */
   val blocks: List<Block> = emptyList(),
+  /** When the apps with `Count background playback` played something today ([Playback]). */
+  val plays: List<Play> = emptyList(),
 ) {
   /** [pkg] is blocked [at] this moment. Again and again, it's still the same block. */
   fun blocked(pkg: String, at: Long): UsageLedger {
@@ -59,6 +61,10 @@ data class Block(val pkg: String, val start: Long, val end: Long) {
     const val NEAR_MS = 5_000L
   }
 }
+
+/** [pkg] was playing audio or video from [start] to [end]. */
+@Serializable
+data class Play(val pkg: String, val start: Long, val end: Long)
 
 /** Where the phone is relative to a profile's place. */
 enum class PlaceStatus { INSIDE, OUTSIDE, UNKNOWN }
@@ -492,6 +498,8 @@ object UsageFromEvents {
    * [shown] are the apps HaltNow sees on screen, and [frontSince] is when the one in use came to
    * the front. The events can be behind or ahead: an app not shown and opened before then has been
    * left, one opened after is on its way in.
+   *
+   * [plays] count only for the limits of the rules with [AppRule.countPlayback], once with the time on screen.
    */
   fun usage(
     state: AppState,
@@ -502,6 +510,7 @@ object UsageFromEvents {
     shown: Set<String> = emptySet(),
     frontSince: Long = 0,
     behind: List<Session> = emptyList(),
+    plays: List<Play> = emptyList(),
   ): Map<String, ProfileUsage> {
     val day = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
     val counted = sessions.filter { it.pkg !in excluded }
@@ -516,13 +525,19 @@ object UsageFromEvents {
       val spans = log.byProfile[p.id].orEmpty()
       fun inside(start: Long, end: Long) = spans.sumOf { maxOf(0L, minOf(end, it.end) - maxOf(start, it.start)) }
       fun inside(used: List<Span>) = used.sumOf { inside(it.start, it.end) }
-      val ms = byApp.mapValues { inside(it.value) }.filterValues { it > 0 }
+      val played = plays.filter { it.pkg !in excluded }.map { Session(it.pkg, it.start, it.end, isOpen = false) }
+      val playedAlone = played.filter { s -> p.appRules[s.pkg]?.let(LimitOption.COUNT_PLAYBACK::isOn) == true }.groupBy { it.pkg }
+      val ms = (byApp.keys + playedAlone.keys).associateWith { pkg ->
+        val alone = playedAlone[pkg]
+        inside(if (alone == null) byApp.getValue(pkg) else covered(onScreen.filter { it.pkg == pkg } + alone))
+      }.filterValues { it > 0 }
       val opens = HashMap<String, Int>()
       for (s in counted) {
         if (s.isOpen && spans.any { s.start in it.start..it.end }) opens[s.pkg] = (opens[s.pkg] ?: 0) + 1
       }
       val byCategory = if (p.categoryRules.values.none { it.rule.minutes != null || it.rule.breakMinutes != null }) emptyMap() else
-        onScreen.groupBy { p.countsToward(it.pkg) }.entries
+        (onScreen + played.filter { s -> p.countsToward(s.pkg)?.let { LimitOption.COUNT_PLAYBACK.isOn(p.categoryRules.getValue(it).rule) } == true })
+          .groupBy { p.countsToward(it.pkg) }.entries
           .mapNotNull { (category, used) -> category?.let { it to inside(covered(used)) } }.toMap()
       val activeOpens = going.filter { (pkg, start) -> (pkg in shown || start > frontSince) && spans.any { start in it.start..it.end } }.keys.toSet()
       p.id to ProfileUsage(day, ms, opens, byCategory, inside(all), activeOpens)

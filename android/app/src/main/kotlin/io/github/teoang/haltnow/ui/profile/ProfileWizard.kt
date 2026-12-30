@@ -58,9 +58,7 @@ import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
-import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.UsersOwn
-import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.isNamed
 import io.github.teoang.haltnow.core.siteCount
 import io.github.teoang.haltnow.diagnostics.Shown
@@ -68,7 +66,6 @@ import io.github.teoang.haltnow.ui.MainViewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import io.github.teoang.haltnow.ui.SubpageStack
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.BigOutlinedButton
 import io.github.teoang.haltnow.ui.components.LeadIcon
@@ -89,7 +86,7 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false, va
   APP_SECTIONS(R.string.section_app_sections, true, Section.APP_SECTIONS),
   WHEN(R.string.field_when, section = Section.WHEN),
   PLACES(R.string.field_place, true, Section.PLACE),
-  OPTIONS(R.string.wizard_options, section = Section.OPTIONS),
+  DND(R.string.option_dnd, section = Section.DND),
 }
 
 /**
@@ -105,19 +102,13 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val id = rememberSaveable { UUID.randomUUID().toString() }
   var profile by rememberSerializable { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
   var index by rememberSaveable { mutableIntStateOf(0) }
-  var dndDisplay by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
-  if (dndDisplay && step != WizardStep.OPTIONS) dndDisplay = false
   val back: () -> Unit = {
-    when {
-      dndDisplay -> dndDisplay = false
-      index > 0 -> index--
-      else -> onCancel()
-    }
+    if (index > 0) index-- else onCancel()
   }
   NavigationBackHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled = index > 0 && !dndDisplay,
+    isBackEnabled = index > 0,
     onBackCompleted = { index-- },
   )
 
@@ -132,7 +123,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
     val empty = step.skippable && when (step) {
       WizardStep.APPS -> profile.appRules.isEmpty() && profile.categoryRules.isEmpty() &&
         profile.otherApps == AppAccess.ALLOWED && profile.screenTimeMinutes == null &&
-        !profile.options.blockNewApps
+        with(profile.options) { !blockNewApps && !hideNotifications && !pausePlayback }
       WizardStep.SITES -> profile.siteCount == 0 && profile.siteMode == BlockMode.ONLY_THESE
       WizardStep.APP_SECTIONS -> profile.sections.isEmpty()
       WizardStep.PLACES -> profile.places.isEmpty()
@@ -140,7 +131,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
     }
     if (empty) {
       BigOutlinedButton(stringResource(R.string.skip), { index++ }, modifier)
-    } else if (step == WizardStep.OPTIONS) {
+    } else if (step == WizardStep.DND) {
       BigButton(
         stringResource(R.string.create_profile),
         enabled = profile.isNamed,
@@ -190,28 +181,23 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
           ) {
-            if (dndDisplay) {
-              SquareIconButton(AppIcons.ArrowBack, stringResource(R.string.back), { dndDisplay = false })
-              Text(stringResource(R.string.option_dnd), style = MaterialTheme.typography.headlineSmall)
+            if (!pane) SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onCancel)
+            if (buttonOnTop) {
+              Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                  stringResource(step.title),
+                  style = MaterialTheme.typography.headlineSmall,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.semantics { heading() },
+                )
+                if (!pane) StepsBar(index + 1, WizardStep.entries.size)
+              }
+              forward(Modifier.widthIn(min = 120.dp).width(IntrinsicSize.Max))
             } else {
-              if (!pane) SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onCancel)
-              if (buttonOnTop) {
-                Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                  Text(
-                    stringResource(step.title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                  )
-                  if (!pane) StepsBar(index + 1, WizardStep.entries.size)
-                }
-                forward(Modifier.widthIn(min = 120.dp).width(IntrinsicSize.Max))
-              } else {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                  Text(stringResource(R.string.new_profile), style = MaterialTheme.typography.titleSmall)
-                  StepsBar(index + 1, WizardStep.entries.size)
-                }
+              Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(stringResource(R.string.new_profile), style = MaterialTheme.typography.titleSmall)
+                StepsBar(index + 1, WizardStep.entries.size)
               }
             }
           }
@@ -223,18 +209,14 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                if (dndDisplay) {
-                  BigButton(stringResource(R.string.done), { dndDisplay = false })
-                } else {
-                  TextButton(onClick = back, modifier = Modifier.heightIn(min = 56.dp), contentPadding = PaddingValues(horizontal = 24.dp)) {
-                    Text(
-                      stringResource(if (index == 0) R.string.cancel else R.string.back),
-                      style = MaterialTheme.typography.titleMedium,
-                      color = MaterialTheme.colorScheme.onSurface,
-                    )
-                  }
-                  forward(Modifier.weight(1f))
+                TextButton(onClick = back, modifier = Modifier.heightIn(min = 56.dp), contentPadding = PaddingValues(horizontal = 24.dp)) {
+                  Text(
+                    stringResource(if (index == 0) R.string.cancel else R.string.back),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
                 }
+                forward(Modifier.weight(1f))
               }
             }
           }
@@ -300,25 +282,9 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                 canAddNew = state.canAddPlace(profile),
               )
             }
-            // Display settings is available during creation too (#66), keeping Options' scroll position (#67).
-            WizardStep.OPTIONS -> SubpageStack(
-              stack = if (dndDisplay) listOf("options", "dnd_display") else listOf("options"),
-              onBack = { dndDisplay = false },
-              fullScreen = false,
-            ) { page ->
-              Column(scrolling()) {
-                if (page == "dnd_display") {
-                  DndDisplayEditor(profile, { profile = it })
-                } else {
-                  Column(Modifier.padding(horizontal = 16.dp)) { title() }
-                  OptionsEditor(
-                    profile,
-                    { profile = it },
-                    modifier = Modifier.padding(top = 8.dp),
-                    onOpenDnd = { dndDisplay = true },
-                  )
-                }
-              }
+            WizardStep.DND -> Column(scrolling()) {
+              Column(Modifier.padding(horizontal = 16.dp)) { title() }
+              DndDisplayEditor(profile, { profile = it })
             }
           }
         }

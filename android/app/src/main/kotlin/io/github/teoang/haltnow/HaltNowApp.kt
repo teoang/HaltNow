@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -77,6 +78,10 @@ class HaltNowApp : Application() {
     // Without the accessibility service nothing is blocked by place: no reason to look for the phone.
     Blocking(repository, { places.status() }, scope) { if (GuardService.running != null) places.sync(it, repository.now()) }
   }
+  /** Whether an app with `Grayscale` is on screen: [GuardService] sees it, the notification listener changes the colors. */
+  val gray = MutableStateFlow(false)
+  /** The apps playing audio or video on this phone: the other way round. */
+  val playing = MutableStateFlow<Set<String>>(emptySet())
   val stats by lazy { StatsRepository(this, repository, installedApps) }
   val tamperVocab: TamperVocab by lazy { Vocabulary.load(this) }
   /** Delivers a touch haptic to the resumed [MainActivity], when on screen. */

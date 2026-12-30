@@ -12,6 +12,7 @@ import android.service.notification.StatusBarNotification
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.Conditions
 import io.github.teoang.haltnow.core.OptionBlocks
+import io.github.teoang.haltnow.core.Playback
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.data.Blocking
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
@@ -25,7 +26,8 @@ import kotlinx.coroutines.launch
  * with the option is blocking:
  * - hide notifications of the apps it blocks (snoozed, so they come back afterwards);
  * - Do Not Disturb, through one Android rule per profile ([ZenRules]);
- * - pause media playing in the background in the apps it blocks ([PlaybackGuard]).
+ * - pause media playing in the background in the apps it blocks, or whose limits count it ([PlaybackGuard]);
+ * - black and white in the apps with `Grayscale`, through a rule of its own.
  *
  * Everything follows [Blocking.now]. New notifications and playback, and changes made by hand to
  * the Do Not Disturb rules, are checked as they come.
@@ -49,12 +51,19 @@ class NotificationGuard : NotificationListenerService() {
     DiagnosticLog.log("modes") { "notification access connected" }
     disconnect()
     safe {
-      playback = PlaybackGuard(this, component(this)) { pkg -> blockedBy(pkg, conditions(), ProfileOption.PAUSE_PLAYBACK) != null }
-        .also { it.start() }
+      playback = PlaybackGuard(this, component(this), onPlaying = { app.playing.value = it }) { pkg ->
+        val c = conditions()
+        blockedBy(pkg, c, ProfileOption.PAUSE_PLAYBACK) != null || Playback.mustPause(app.repository.state.value, pkg, c)
+      }.also { it.start() }
     }
     safe { contentResolver.registerContentObserver(Settings.Global.getUriFor(ZEN_CONFIG), false, zenObserver) }
     // Also applies what is blocked right away.
-    following = app.scope.launch(Dispatchers.Main) { app.blocking.now.collect { safe { apply() } } }
+    following = app.scope.launch(Dispatchers.Main) {
+      launch { app.blocking.now.collect { safe { apply() } } }
+      launch { app.gray.collect { safe { syncZenRules() } } }
+      // The limits of what plays run out as it's counted.
+      launch { app.repository.usage.collect { safe { playback?.pauseBlocked() } } }
+    }
   }
 
   override fun onListenerDisconnected() {
@@ -108,7 +117,7 @@ class NotificationGuard : NotificationListenerService() {
   /** Do Not Disturb: one rule per profile (#52). Notification access grants managing them. */
   private fun syncZenRules() {
     if (!ZenRules.available(this)) DiagnosticLog.log("modes") { "not allowed to change Modes" }
-    else ZenRules.sync(this, app.repository.state.value, conditions())
+    else ZenRules.sync(this, app.repository.state.value, conditions(), app.gray.value)
   }
 
   companion object {

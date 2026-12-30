@@ -1,5 +1,11 @@
 package io.github.teoang.haltnow.ui.profile
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import io.github.teoang.haltnow.ui.components.CollapsibleHeader
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
@@ -9,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,13 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
-import kotlinx.serialization.Serializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -54,20 +63,27 @@ import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
+import io.github.teoang.haltnow.core.DEFAULT_FIXED_STAY_MINUTES
 import io.github.teoang.haltnow.core.FieldKeys
+import io.github.teoang.haltnow.core.LONGER_PAUSE_SECONDS
 import io.github.teoang.haltnow.core.LimitAmount
-import io.github.teoang.haltnow.core.Permission
+import io.github.teoang.haltnow.core.LimitOption
 import io.github.teoang.haltnow.core.MAX_PAUSE_SECONDS
+import io.github.teoang.haltnow.core.MAX_STAY_MINUTES
 import io.github.teoang.haltnow.core.MIN_PAUSE_SECONDS
 import io.github.teoang.haltnow.core.Openings
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.ProfileUsage
+import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.data.AppEntry
+import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.ui.components.AddRow
 import io.github.teoang.haltnow.ui.components.AppIcon
+import io.github.teoang.haltnow.ui.components.AppIcons
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Chevron
 import io.github.teoang.haltnow.ui.components.Format
@@ -83,12 +99,11 @@ import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.stepTick
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import io.github.teoang.haltnow.ui.settings.excludedScreenTimeSubtitle
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
-import io.github.teoang.haltnow.ui.components.AppIcons
-import io.github.teoang.haltnow.ui.settings.excludedScreenTimeSubtitle
-import androidx.compose.ui.res.painterResource
+import kotlinx.serialization.Serializable
 
 private const val MINUTE_MS = 60_000L
 private const val DEFAULT_MINUTES = 30
@@ -97,6 +112,10 @@ private const val DEFAULT_SCREEN_TIME = 120
 private const val DEFAULT_PAUSE_SECONDS = 10
 private const val DEFAULT_BREAK_MINUTES = 60
 private const val BREAK_STEP_MINUTES = 5
+
+/** The names [ClosedSections] keeps the page's sections by. */
+private const val BLOCKED = "blocked"
+private const val LIMITED = "limited"
 private const val MAX_BREAK_MINUTES = Openings.UNTIL_TOMORROW - BREAK_STEP_MINUTES
 
 /** An app or a category with a rule in the profile, as a row of the editor. */
@@ -118,8 +137,8 @@ private sealed interface Item {
 }
 
 /**
- * A profile's apps, in sections by what happens to them: Blocked (with apps installed later),
- * Limited, and the screen time of all apps together. Apps and categories are added with a full
+ * A profile's apps, in sections by what happens to them: Blocked (with apps installed later and
+ * what else happens to blocked apps), Limited, and the screen time of all apps together. Apps and categories are added with a full
  * screen picker. An app's own rule beats its category's, which beats the one for other apps.
  *
  * [profile] is the profile as it will be once waiting changes apply; [waiting] the one in force,
@@ -140,6 +159,7 @@ fun AppsEditor(
   usage: ProfileUsage? = null,
   usageToday: Map<String, Long> = emptyMap(),
   hasUsageAccess: (Context) -> Boolean = PermissionCheck::usageAccess,
+  hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
   /** "Locked for 58 s" for a field whose change waits, else null. */
   lockedFor: @Composable (field: String) -> String? = { null },
   highlightReason: BlockReason.Kind? = null,
@@ -151,7 +171,11 @@ fun AppsEditor(
   val context = LocalContext.current
   // Limits count only with Usage access: shown missing here as on Home, like location for places.
   var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
-  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { usageAccess = hasUsageAccess(context) }
+  var notificationAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    usageAccess = hasUsageAccess(context)
+    notificationAccess = hasNotificationAccess(context)
+  }
   val pickable = remember(apps, alwaysAllowed) { apps.filter { it.packageName !in alwaysAllowed } }
   val always = remember(apps, alwaysAllowed) { apps.filter { it.packageName in alwaysAllowed } }
   val labels = remember(apps) { apps.associate { it.packageName to it.label } }
@@ -178,6 +202,7 @@ fun AppsEditor(
   // Apps let through while other apps are allowed anyway: kept from older versions, or
   // taken out of a category by their own rule.
   val allowed = if (allBlocked) emptyList() else items.filter { it.access == AppRule.Access.ALLOWED }
+  val closed = remember { ClosedSections(context, "apps_page") }
   val listState = rememberLazyListState()
   val highlight = remember { Animatable(0f) }
   val hasInnerHighlight = when (highlightReason) {
@@ -190,7 +215,13 @@ fun AppsEditor(
     else -> false
   }
   LaunchedEffect(highlightReason) {
-    if (highlightReason == null) return@LaunchedEffect
+    // What the page was opened for is in sight.
+    when (highlightReason) {
+      null -> return@LaunchedEffect
+      BlockReason.Kind.LISTED_APP, BlockReason.Kind.NOT_IN_ALLOWED_APPS -> closed.open(BLOCKED)
+      BlockReason.Kind.LIMIT_APP_TIME, BlockReason.Kind.LIMIT_APP_OPENS, BlockReason.Kind.BREAK -> closed.open(LIMITED)
+      else -> Unit
+    }
     if (!hasInnerHighlight) {
       onHighlightConsumed()
       return@LaunchedEffect
@@ -236,6 +267,21 @@ fun AppsEditor(
     }
   }
 
+  /** What else happens to the blocked apps. */
+  @Composable
+  fun blockedOption(o: ProfileOption, icon: Int, description: Int) {
+    val field = FieldKeys.option(profile.id, o)
+    SwitchSettingRow(
+      title = ChangeText.optionTitle(context, o),
+      subtitle = stringResource(description),
+      checked = profile.options.get(o),
+      onCheckedChange = { onChange(profile.copy(options = profile.options.with(o, it))) },
+      icon = icon,
+      enabled = !isPending(field),
+    )
+    GroupStatus { status(field) }
+  }
+
   @Composable
   fun addRow(mode: PickMode, modifier: Modifier = Modifier) = AddRow(stringResource(R.string.apps_add_more), modifier) { picking = Pick(mode) }
 
@@ -244,75 +290,92 @@ fun AppsEditor(
     // the list would stay on the next one when the card appears above it.
     item {
       Column(Modifier.padding(horizontal = 16.dp)) { header() }
-      if (profile.hasLimits() && !usageAccess) {
+      val missing = listOfNotNull(
+        Permission.NOTIFICATION_ACCESS.takeIf {
+          (profile.limitsNeedNotificationAccess || profile.options.hideNotifications || profile.options.pausePlayback) && !notificationAccess
+        },
+        Permission.USAGE_ACCESS.takeIf { profile.hasLimits() && !usageAccess },
+      )
+      if (missing.isNotEmpty()) {
         MissingPermissionsCard(
-          missing = listOf(Permission.USAGE_ACCESS),
+          missing = missing,
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
       }
       // What's blocked now, like the rows: a change that waits isn't in force yet.
       val blockedCount = pickable.count { (waiting ?: profile).ruleFor(it.packageName).access == AppRule.Access.BLOCKED }
-      SectionHeader(
+      FoldingSection(
         if (allBlocked || blockedCount == 0) stringResource(R.string.apps_blocked)
         else pluralStringResource(R.plurals.apps_blocked_count, blockedCount, blockedCount),
-      )
-      Group {
-        if (allBlocked) {
-          // Blocking all apps is one rule: the exceptions are what isn't blocked.
-          // An app or category whose change waits isn't an exception yet: its own row below says so.
-          val waitingItems = items.filter { isPending(it.field) || (it is Item.Category && waitingApps(profile, waiting, it.category.id, isPending).isNotEmpty()) }
-          val except = items.filter { it.access == AppRule.Access.ALLOWED && it !in waitingItems }.map {
-            when (it) {
-              is Item.App -> label(it.pkg)
-              is Item.Category -> stringResource(it.category.title())
+        closed,
+        BLOCKED,
+      ) {
+        Group {
+          if (allBlocked) {
+            // Blocking all apps is one rule: the exceptions are what isn't blocked.
+            // An app or category whose change waits isn't an exception yet: its own row below says so.
+            val waitingItems = items.filter { isPending(it.field) || (it is Item.Category && waitingApps(profile, waiting, it.category.id, isPending).isNotEmpty()) }
+            val except = items.filter { it.access == AppRule.Access.ALLOWED && it !in waitingItems }.map {
+              when (it) {
+                is Item.App -> label(it.pkg)
+                is Item.Category -> stringResource(it.category.title())
+              }
             }
+            IconRow(
+              icon = AppIcons.Apps,
+              title = stringResource(R.string.apps_all),
+              subtitle = if (except.isEmpty()) stringResource(R.string.apps_all_no_except)
+              else stringResource(R.string.apps_all_except, Format.list(LocalContext.current, except)),
+              onClick = { picking = Pick(PickMode.BLOCK) },
+              modifier = if (highlightReason == BlockReason.Kind.NOT_IN_ALLOWED_APPS) {
+                Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+              } else {
+                Modifier
+              },
+            )
+            GroupStatus { status(otherField) }
+            waitingItems.forEach { itemRow(it) }
+            AddRow(stringResource(R.string.edit), icon = AppIcons.Edit) { picking = Pick(PickMode.BLOCK) }
+          } else {
+            items.filter { it.access == AppRule.Access.BLOCKED }.forEach { itemRow(it) }
+            addRow(PickMode.BLOCK)
           }
-          IconRow(
-            icon = AppIcons.Apps,
-            title = stringResource(R.string.apps_all),
-            subtitle = if (except.isEmpty()) stringResource(R.string.apps_all_no_except)
-            else stringResource(R.string.apps_all_except, Format.list(LocalContext.current, except)),
-            onClick = { picking = Pick(PickMode.BLOCK) },
-            modifier = if (highlightReason == BlockReason.Kind.NOT_IN_ALLOWED_APPS) {
-              Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
-            } else {
-              Modifier
-            },
-          )
-          GroupStatus { status(otherField) }
-          waitingItems.forEach { itemRow(it) }
-          AddRow(stringResource(R.string.edit), icon = AppIcons.Edit) { picking = Pick(PickMode.BLOCK) }
-        } else {
-          items.filter { it.access == AppRule.Access.BLOCKED }.forEach { itemRow(it) }
-          addRow(PickMode.BLOCK)
         }
-      }
-      if (!allBlocked) {
         Spacer(Modifier.height(12.dp))
         Group {
+          // All apps are blocked whatever this says: it shows so, and goes back to its own state after.
           SwitchSettingRow(
-            title = stringResource(R.string.apps_installed_later),
-            subtitle = stringResource(R.string.apps_installed_later_desc),
-            checked = profile.options.blockNewApps,
+            title = stringResource(R.string.option_block_new_apps),
+            subtitle = stringResource(if (allBlocked) R.string.option_block_new_apps_all else R.string.option_block_new_apps_desc),
+            checked = allBlocked || profile.options.blockNewApps,
             onCheckedChange = { onChange(profile.copy(options = profile.options.with(ProfileOption.BLOCK_NEW_APPS, it))) },
             icon = AppIcons.Download,
-            enabled = !isPending(newAppsField),
+            enabled = !allBlocked && !isPending(newAppsField),
           )
           GroupStatus { status(newAppsField) }
+          blockedOption(ProfileOption.HIDE_NOTIFICATIONS, AppIcons.NotificationsOff, R.string.option_hide_notifications_desc)
+          blockedOption(ProfileOption.PAUSE_PLAYBACK, AppIcons.Pause, R.string.option_pause_playback_desc)
         }
       }
     }
     item {
       val highlightLimited = highlightReason == BlockReason.Kind.LIMIT_APP_TIME || highlightReason == BlockReason.Kind.LIMIT_APP_OPENS || highlightReason == BlockReason.Kind.BREAK
-      SectionHeader(stringResource(R.string.apps_limited))
-      Group {
-        val mark = if (highlightLimited) {
-          Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
-        } else {
-          Modifier
+      val limitedCount = pickable.count { (waiting ?: profile).ruleFor(it.packageName).access == AppRule.Access.LIMITED }
+      FoldingSection(
+        if (limitedCount == 0) stringResource(R.string.apps_limited)
+        else pluralStringResource(R.plurals.apps_limited_count, limitedCount, limitedCount),
+        closed,
+        LIMITED,
+      ) {
+        Group {
+          val mark = if (highlightLimited) {
+            Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = highlight.value))
+          } else {
+            Modifier
+          }
+          items.filter { it.access == AppRule.Access.LIMITED }.forEach { itemRow(it, mark) }
+          addRow(PickMode.LIMIT, mark)
         }
-        items.filter { it.access == AppRule.Access.LIMITED }.forEach { itemRow(it, mark) }
-        addRow(PickMode.LIMIT, mark)
       }
     }
     if (allowed.isNotEmpty()) {
@@ -356,13 +419,6 @@ fun AppsEditor(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
       )
-    }
-    // Last, so the highlighted sections above keep their index.
-    if (always.isNotEmpty()) {
-      item {
-        SectionHeader(stringResource(R.string.apps_always_available))
-        Group { always.forEach { AlwaysAvailableRow(it) } }
-      }
     }
   }
 
@@ -472,6 +528,7 @@ fun AppsEditor(
     AppPicker(
       mode = mode,
       apps = pickable,
+      alwaysAvailable = always,
       initial = if (mode == PickMode.BLOCK) AppSelection.blocked(profile) else AppSelection.limited(profile),
       categoryOf = { pkg -> Categories.of(pkg)?.takeIf { it !in lockedCats } },
       members = members,
@@ -550,24 +607,19 @@ private fun sharedLimitText(profile: Profile, pkg: String): String? =
   profile.countsToward(pkg)?.let(AppCategory::of)?.let { stringResource(R.string.limit_shared_too, stringResource(it.title())) }
 
 /** A rule's own field and the ones of its limits, which wait on their own. */
-private fun ruleFields(field: String) = listOf(field, FieldKeys.stay(field)) + LimitAmount.entries.map { FieldKeys.limit(field, it) }
+private fun ruleFields(field: String) =
+  listOf(field, FieldKeys.stay(field)) + LimitAmount.entries.map { FieldKeys.limit(field, it) } + LimitOption.entries.map { FieldKeys.limitOption(field, it) }
 
 private fun ruleField(profileId: String, pkg: String) = FieldKeys.appRule(profileId, pkg)
 
 private fun categoryField(profileId: String, category: String) = FieldKeys.categoryRule(profileId, category)
 
-/** An app no profile can block, like the phone: only shown, with a lock. */
+/** A section under a header that opens and closes it, like the apps of App sections. */
 @Composable
-private fun AlwaysAvailableRow(app: AppEntry) {
-  Row(
-    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 11.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    AppIcon(app.packageName, 42.dp)
-    Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-    Icon(painterResource(AppIcons.Lock), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-  }
+private fun FoldingSection(title: String, closed: ClosedSections, name: String, content: @Composable ColumnScope.() -> Unit) {
+  val isOpen = name !in closed.names
+  CollapsibleHeader(title, isOpen, onToggle = { closed.set(name, isOpen) })
+  AnimatedVisibility(isOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { Column(content = content) }
 }
 
 @Composable
@@ -610,14 +662,9 @@ private fun RuleRow(
         if (m != null) UsedLine(used = usage?.msByApp?.get(pkg), limitMs = m * MINUTE_MS)
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.get(pkg)
-          Text(
-            if (opened != null) pluralStringResource(R.plurals.apps_opens_used, o, opened.coerceAtMost(o), o)
-            else pluralStringResource(R.plurals.limit_opens_value, o, o),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          OpensLine(opened, o, second = m != null)
         }
-        OpeningLine(rule)
+        OptionLines(rule)
       }
     }
     IconButton(onClick = onRemove, enabled = canRemove) {
@@ -673,14 +720,9 @@ private fun CategoryRuleRow(
         }
         rule.opens?.let { o ->
           val opened = usage?.opensByApp?.entries?.sumOf { (pkg, n) -> if (inForce.countsToward(pkg) == id) n else 0 }
-          Text(
-            if (opened != null) pluralStringResource(R.plurals.apps_opens_used, o, opened.coerceAtMost(o), o)
-            else pluralStringResource(R.plurals.limit_opens_value, o, o),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          OpensLine(opened, o, second = m != null)
         }
-        OpeningLine(rule)
+        OptionLines(rule)
       }
     }
     IconButton(onClick = onRemove, enabled = canRemove) {
@@ -689,10 +731,60 @@ private fun CategoryRuleRow(
   }
 }
 
+/** What a limit has besides its daily amounts, one line each. */
 @Composable
-private fun OpeningLine(rule: AppRule) {
-  val text = ChangeText.openingText(LocalContext.current, rule) ?: return
-  Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun OptionLines(rule: AppRule) {
+  val context = LocalContext.current
+  val lines = buildList {
+    rule.pauseSeconds?.let {
+      add(
+        AppIcons.HourglassTop to
+          if (rule.longerPause && it < MAX_PAUSE_SECONDS) stringResource(R.string.limit_line_pause_longer, it, LONGER_PAUSE_SECONDS, MAX_PAUSE_SECONDS)
+          else stringResource(R.string.limit_line_pause, it),
+      )
+    }
+    rule.breakMinutes?.let {
+      val stay = rule.fixedStayMinutes?.let { m -> Format.duration(context, m * MINUTE_MS) }
+      val tomorrow = it >= Openings.UNTIL_TOMORROW
+      val block = Format.duration(context, it * MINUTE_MS)
+      add(
+        AppIcons.Timer to when {
+          stay != null && tomorrow -> stringResource(R.string.limit_line_fixed_tomorrow, stay)
+          stay != null -> stringResource(R.string.limit_use_fixed_on, stay, block)
+          tomorrow -> stringResource(R.string.limit_line_ask_tomorrow)
+          else -> stringResource(R.string.limit_line_ask, block)
+        },
+      )
+    }
+    if (rule.grayscale) add(AppIcons.Palette to stringResource(R.string.limit_grayscale_desc))
+    if (LimitOption.COUNT_PLAYBACK.isOn(rule)) add(AppIcons.Headphones to stringResource(R.string.limit_playback_desc))
+  }
+  if (lines.isEmpty()) return
+  val daily = rule.minutes != null || rule.opens != null
+  Column(Modifier.padding(top = if (daily) 14.dp else 5.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    lines.forEach { (icon, text) ->
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(painterResource(icon), null, Modifier.padding(top = 1.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
+}
+
+/** A progress bar and "2 of 5 opens today", like [UsedLine]; [second] when it's below the bar of the time. */
+@Composable
+private fun OpensLine(opened: Int?, limit: Int, second: Boolean) {
+  if (opened != null) {
+    ProgressLine(Modifier.padding(top = if (second) 12.dp else 7.dp, bottom = 5.dp)) {
+      if (limit == 0) 1f else opened.coerceAtMost(limit).toFloat() / limit
+    }
+  }
+  Text(
+    if (opened != null) pluralStringResource(R.plurals.apps_opens_used, limit, opened.coerceAtMost(limit), limit)
+    else pluralStringResource(R.plurals.limit_opens_value, limit, limit),
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
 }
 
 /** A progress bar and "12 m of 30 m today"; just "30 m a day" when usage isn't known. */
@@ -793,7 +885,7 @@ private fun StepRow(title: String, text: String, onLess: (() -> Unit)?, onMore: 
   }
 }
 
-/** The four things a limited app or category can have, each on its own. */
+/** What a limited app or category can have, each on its own. */
 @Composable
 private fun LimitOptions(
   rule: AppRule,
@@ -810,11 +902,30 @@ private fun LimitOptions(
   val stayField = ruleField?.let(FieldKeys::stay)
   val stayPending = stayField?.let(isPending) == true
 
+  fun optionField(o: LimitOption) = ruleField?.let { FieldKeys.limitOption(it, o) }
+  @Composable
+  fun optionRow(o: LimitOption, description: String, blocked: Boolean = false) {
+    val field = optionField(o)
+    val waits = field?.let(isPending) == true
+    val isLocked = ruleLocked || blocked || waits
+    SwitchSettingRow(
+      title = stringResource(ChangeText.limitOptionTitle(o)),
+      subtitle = description,
+      checked = o.of(if (isLocked) inForce else rule),
+      onCheckedChange = { onChange(o.set(rule, it)) },
+      enabled = !isLocked,
+    )
+    if (waits && !ruleLocked) GroupStatus { status(field) }
+  }
+
+  LimitSection(R.string.limit_section_daily)
   val minutesField = amountField(LimitAmount.MINUTES)
   val minutesLocked = locked(LimitAmount.MINUTES)
   LimitOption(
     title = R.string.rule_minutes,
-    description = R.string.rule_minutes_desc,
+    description = { m ->
+      if (m == null) stringResource(R.string.rule_minutes_desc) else stringResource(R.string.rule_minutes_on, Format.duration(context, m * MINUTE_MS))
+    },
     value = if (minutesLocked) inForce.minutes else rule.minutes,
     default = DEFAULT_MINUTES,
     onChange = { onChange(rule.copy(minutes = it)) },
@@ -828,7 +939,7 @@ private fun LimitOptions(
   val opensLocked = locked(LimitAmount.OPENS)
   LimitOption(
     title = R.string.rule_opens,
-    description = R.string.rule_opens_desc,
+    description = { n -> if (n == null) stringResource(R.string.rule_opens_desc) else pluralStringResource(R.plurals.rule_opens_on, n, n) },
     value = if (opensLocked) inForce.opens else rule.opens,
     default = DEFAULT_OPENS,
     onChange = { onChange(rule.copy(opens = it)) },
@@ -838,11 +949,12 @@ private fun LimitOptions(
     AmountRow(R.string.limit_at_most, opens.toString(), opens, step = 1, max = 999, set, enabled = !opensLocked)
   }
 
+  LimitSection(R.string.limit_section_use)
   val pauseField = amountField(LimitAmount.PAUSE)
   val pauseLocked = locked(LimitAmount.PAUSE)
   LimitOption(
     title = R.string.limit_pause,
-    description = R.string.limit_pause_desc,
+    description = { stringResource(R.string.limit_pause_desc) },
     value = if (pauseLocked) inForce.pauseSeconds else rule.pauseSeconds,
     default = DEFAULT_PAUSE_SECONDS,
     onChange = { onChange(rule.copy(pauseSeconds = it)) },
@@ -850,14 +962,30 @@ private fun LimitOptions(
     status = { if (!ruleLocked && pauseField != null) status(pauseField) },
   ) { seconds, set ->
     AmountRow(R.string.limit_pause_wait, stringResource(R.string.limit_seconds, seconds), seconds, step = 1, max = MAX_PAUSE_SECONDS, set, min = MIN_PAUSE_SECONDS, enabled = !pauseLocked)
+    OptionDivider()
+    optionRow(LimitOption.LONGER_PAUSE, longerPauseText(seconds), blocked = pauseLocked)
   }
 
   val breakField = amountField(LimitAmount.BREAK)
   val breakLocked = locked(LimitAmount.BREAK)
   val stayLocked = breakLocked || stayPending
+  val fixed = (if (stayLocked) inForce else rule).fixedStayMinutes
+  // Kept while it asks, so turning that off again goes back to it.
+  var lastFixed by rememberSaveable { mutableIntStateOf(fixed ?: DEFAULT_FIXED_STAY_MINUTES) }
+  if (fixed != null) lastFixed = fixed
   LimitOption(
-    title = R.string.limit_ask,
-    description = R.string.limit_ask_desc,
+    title = R.string.limit_use,
+    description = { minutes ->
+      val tomorrow = (minutes ?: 0) >= Openings.UNTIL_TOMORROW
+      val stay = fixed?.let { Format.duration(context, it * MINUTE_MS) }
+      when {
+        minutes == null -> stringResource(R.string.limit_use_desc)
+        stay != null && tomorrow -> stringResource(R.string.limit_use_fixed_on_tomorrow, stay)
+        stay != null -> stringResource(R.string.limit_use_fixed_on, stay, Format.duration(context, minutes * MINUTE_MS))
+        tomorrow -> stringResource(R.string.limit_use_ask_on_tomorrow)
+        else -> stringResource(R.string.limit_use_ask_on, Format.duration(context, minutes * MINUTE_MS))
+      }
+    },
     value = if (breakLocked) inForce.breakMinutes else rule.breakMinutes,
     default = DEFAULT_BREAK_MINUTES,
     onChange = { onChange(rule.copy(breakMinutes = it)) },
@@ -869,11 +997,68 @@ private fun LimitOptions(
       }
     },
   ) { minutes, set ->
-    StayTimes(if (stayLocked) inForce.stayMinutes else rule.stayMinutes, enabled = !stayLocked) { onChange(rule.copy(stayMinutes = it)) }
-    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    SwitchSettingRow(
+      title = stringResource(R.string.limit_ask_each),
+      checked = fixed == null,
+      onCheckedChange = { onChange(rule.copy(fixedStayMinutes = if (it) null else lastFixed)) },
+      enabled = !stayLocked,
+    )
+    if (fixed != null) {
+      AmountRow(
+        R.string.limit_stay_for, Format.duration(context, fixed * MINUTE_MS), fixed, step = 1, max = MAX_STAY_MINUTES,
+        { onChange(rule.copy(fixedStayMinutes = it)) }, enabled = !stayLocked,
+      )
+    } else StayTimes(if (stayLocked) inForce.stayMinutes else rule.stayMinutes, enabled = !stayLocked) { onChange(rule.copy(stayMinutes = it)) }
+    OptionDivider()
     BreakDuration(minutes, enabled = !breakLocked, onChange = set)
   }
+
+  LimitSection(R.string.limit_section_more)
+  LimitCard {
+    optionRow(LimitOption.GRAYSCALE, stringResource(R.string.limit_grayscale_desc))
+    if (LimitOption.COUNT_PLAYBACK.applies(rule) || LimitOption.COUNT_PLAYBACK.isOn(inForce)) {
+      OptionDivider()
+      optionRow(LimitOption.COUNT_PLAYBACK, stringResource(R.string.limit_playback_desc))
+    }
+  }
+
+  val untilTomorrow = (if (minutesLocked) inForce else rule).minutes != null || (if (opensLocked) inForce else rule).opens != null ||
+    ((if (breakLocked) inForce else rule).breakMinutes ?: 0) >= Openings.UNTIL_TOMORROW
+  if (untilTomorrow) {
+    Text(
+      stringResource(R.string.limit_tomorrow_note),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp),
+    )
+  }
 }
+
+/** With the longest wait already chosen it has nothing to add. */
+@Composable
+private fun longerPauseText(seconds: Int): String =
+  if (seconds >= MAX_PAUSE_SECONDS) stringResource(R.string.limit_pause_longer_max, seconds)
+  else stringResource(R.string.limit_pause_longer_desc, LONGER_PAUSE_SECONDS, MAX_PAUSE_SECONDS)
+
+@Composable
+private fun LimitSection(@StringRes title: Int) = Text(
+  stringResource(title),
+  style = MaterialTheme.typography.titleSmall,
+  color = MaterialTheme.colorScheme.primary,
+  modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
+)
+
+@Composable
+private fun OptionDivider() = HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun LimitCard(content: @Composable ColumnScope.() -> Unit) = Column(
+  Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    .clip(MaterialTheme.shapes.large)
+    .background(LocalHaltColors.current.field)
+    .animateContentSize(),
+  content = content,
+)
 
 /** How long the app stays blocked after the chosen time is up: every 5 m, or until tomorrow. */
 @Composable
@@ -900,6 +1085,7 @@ private fun BreakDuration(minutes: Int, enabled: Boolean, onChange: (Int) -> Uni
       }
     },
     enabled = enabled,
+    container = MaterialTheme.colorScheme.secondaryContainer,
     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = if (untilTomorrow) 12.dp else 4.dp),
   )
   if (!untilTomorrow) {
@@ -937,6 +1123,7 @@ private fun StayTimes(stay: List<Int>, enabled: Boolean = true, onChange: (List<
     ),
     enabled = enabled,
     check = false,
+    container = MaterialTheme.colorScheme.secondaryContainer,
   )
   if (active != null) {
     fun step(by: Int): (() -> Unit)? = Openings.nextStay(stay, active, by)?.let { next ->
@@ -960,7 +1147,7 @@ private fun StayTimes(stay: List<Int>, enabled: Boolean = true, onChange: (List<
 @Composable
 private fun LimitOption(
   @StringRes title: Int,
-  @StringRes description: Int?,
+  description: @Composable (Int?) -> String,
   value: Int?,
   default: Int,
   onChange: (Int?) -> Unit,
@@ -968,21 +1155,16 @@ private fun LimitOption(
   status: @Composable () -> Unit = {},
   amount: @Composable (Int, (Int) -> Unit) -> Unit,
 ) {
-  Column(
-    Modifier.fillMaxWidth().padding(vertical = 4.dp)
-      .clip(MaterialTheme.shapes.large)
-      .background(LocalHaltColors.current.field)
-      .animateContentSize(),
-  ) {
+  LimitCard {
     SwitchSettingRow(
       title = stringResource(title),
-      subtitle = description?.let { stringResource(it) },
+      subtitle = description(value),
       checked = value != null,
       onCheckedChange = { onChange(if (it) default else null) },
       enabled = enabled,
     )
     if (value != null) {
-      HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+      OptionDivider()
       amount(value, onChange)
     }
     GroupStatus { status() }
@@ -1041,6 +1223,10 @@ private fun LimitSheet(
       pauseSeconds = if (initial.pauseSeconds != prevInitial.pauseSeconds) initial.pauseSeconds else rule.pauseSeconds,
       breakMinutes = if (initial.breakMinutes != prevInitial.breakMinutes) initial.breakMinutes else rule.breakMinutes,
       stayMinutes = if (initial.stayMinutes != prevInitial.stayMinutes) initial.stayMinutes else rule.stayMinutes,
+      fixedStayMinutes = if (initial.fixedStayMinutes != prevInitial.fixedStayMinutes) initial.fixedStayMinutes else rule.fixedStayMinutes,
+      longerPause = if (initial.longerPause != prevInitial.longerPause) initial.longerPause else rule.longerPause,
+      grayscale = if (initial.grayscale != prevInitial.grayscale) initial.grayscale else rule.grayscale,
+      countPlayback = if (initial.countPlayback != prevInitial.countPlayback) initial.countPlayback else rule.countPlayback,
     )
     prevInitial = initial
   }

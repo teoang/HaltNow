@@ -62,10 +62,10 @@ object ZenRules {
 
   // The Modes keep their real names while Diagnostic mode is on: Android would make new ones.
   @OptIn(UsersOwn::class)
-  fun sync(context: Context, state: AppState, c: Conditions) {
+  fun sync(context: Context, state: AppState, c: Conditions, gray: Boolean = false) {
     val nm = context.getSystemService(NotificationManager::class.java)
     val ours = nm.automaticZenRules
-    val wanted = DndRules.wanted(state, c, context.getString(R.string.quick_block_title))
+    val wanted = DndRules.wanted(state, c, context.getString(R.string.quick_block_title), context.getString(R.string.dnd_grayscale), gray)
     for (id in DndRules.stale(ours.mapValues { profileOf(it.value) }, wanted)) {
       DiagnosticLog.log("modes") { "remove the rule of ${ours[id]?.let(::profileOf)?.let { DiagnosticText.profile(state, it) }}, not needed anymore" }
       nm.removeAutomaticZenRule(id)
@@ -97,9 +97,12 @@ object ZenRules {
       val rule = nm.getAutomaticZenRule(id) ?: continue
       val ruleOn = nm.getAutomaticZenRuleState(id) == Condition.STATE_TRUE
       val dumbphone = w.profileId == DndRules.DUMBPHONE_ID
+      val grayscale = w.profileId == DndRules.GRAYSCALE_ID
       for (on in DndRules.toSend(w, sent[id], ruleOn)) {
         val summary = context.getString(
           when {
+            grayscale && on -> R.string.grayscale_rule_on
+            grayscale -> R.string.grayscale_rule_off
             dumbphone && on -> R.string.dumbphone_dnd_rule_on
             dumbphone -> R.string.dumbphone_dnd_rule_off
             on -> R.string.dnd_rule_on
@@ -159,7 +162,13 @@ object ZenRules {
         else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
       )
       .setTriggerDescription(
-        context.getString(if (w.profileId == DndRules.DUMBPHONE_ID) R.string.dumbphone_dnd_rule_trigger else R.string.dnd_rule_trigger),
+        context.getString(
+          when (w.profileId) {
+            DndRules.DUMBPHONE_ID -> R.string.dumbphone_dnd_rule_trigger
+            DndRules.GRAYSCALE_ID -> R.string.grayscale_rule_trigger
+            else -> R.string.dnd_rule_trigger
+          },
+        ),
       )
       .setIconResId(iconRes(w))
       .setDeviceEffects(effects(w.settings))

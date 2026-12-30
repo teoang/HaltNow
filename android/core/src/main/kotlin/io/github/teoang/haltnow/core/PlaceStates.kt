@@ -27,7 +27,7 @@ object PlaceStates {
 
   /** Whether [p] has an effect that still runs while the screen is off. */
   fun actsWithScreenOff(p: Profile): Boolean =
-    p.options.doNotDisturb || p.options.hideNotifications || p.options.pausePlayback
+    p.options.doNotDisturb || p.options.hideNotifications || p.options.pausePlayback || p.hasLimitOption(LimitOption.COUNT_PLAYBACK)
 
   /**
    * The circles to watch right now: the places of the profiles that are on, have at least one

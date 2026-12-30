@@ -350,7 +350,7 @@ data class Backup(
             (r.minutes ?: 0) >= 0 && (r.opens ?: 0) >= 0 &&
               (r.pauseSeconds ?: MIN_PAUSE_SECONDS) in MIN_PAUSE_SECONDS..MAX_PAUSE_SECONDS && (r.breakMinutes ?: 1) in 1..Openings.UNTIL_TOMORROW &&
               r.stayMinutes.size == DEFAULT_STAY_MINUTES.size && r.stayMinutes == r.stayMinutes.distinct().sorted() &&
-              r.stayMinutes.all { it in 1..MAX_STAY_MINUTES }
+              r.stayMinutes.all { it in 1..MAX_STAY_MINUTES } && (r.fixedStayMinutes ?: 1) in 1..MAX_STAY_MINUTES
           }
       }
     }

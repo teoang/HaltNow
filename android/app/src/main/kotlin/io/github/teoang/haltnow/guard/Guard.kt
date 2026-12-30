@@ -39,12 +39,14 @@ import io.github.teoang.haltnow.core.CoverEffect
 import io.github.teoang.haltnow.core.CoverStep
 import io.github.teoang.haltnow.core.Covers
 import io.github.teoang.haltnow.core.DiagnosticText
+import io.github.teoang.haltnow.core.DndRules
 import io.github.teoang.haltnow.core.Leave
 import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.NewApps
 import io.github.teoang.haltnow.core.NextLimit
 import io.github.teoang.haltnow.core.Opening
 import io.github.teoang.haltnow.core.Openings
+import io.github.teoang.haltnow.core.Playback
 import io.github.teoang.haltnow.core.Reopen
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
@@ -118,6 +120,7 @@ class Guard(private val service: GuardService) {
   private var lastFlush = 0L
   @Volatile private var statsDay: String? = null
   private var following: Job? = null
+  private var followingPlayback: Job? = null
 
   private val silence = WaitingSilence(service)
   /** The windows of the apps that can have a pill. */
@@ -135,6 +138,12 @@ class Guard(private val service: GuardService) {
 
   /** A block after the time chosen is over: the app can be opened again. */
   private val breakEnd = Runnable { safe { countUsage() } }
+
+  /** A time limit runs out about now for an app playing in the background. */
+  private val playCheck = Runnable { safe { countUsage() } }
+
+  /** The apps playing whose limits count it, as of the last count. */
+  private var playing: Set<String> = emptySet()
 
   /** The time left of Dumbphone mode, shown in minutes. */
   private val dumbphoneMinute = Runnable { safe { showDumbphoneTime() } }
@@ -247,6 +256,7 @@ class Guard(private val service: GuardService) {
         app.diagnostics.onBlocking()
       }
     }
+    followingPlayback = app.scope.launch(Dispatchers.Main) { app.playing.collect { safe { countUsage() } } }
     handler.postDelayed(
       {
         safe {
@@ -274,6 +284,8 @@ class Guard(private val service: GuardService) {
 
   fun stop() = safe {
     following?.cancel()
+    followingPlayback?.cancel()
+    app.gray.value = false
     runCatching { service.unregisterReceiver(receiver) }
     countUsage()
     // After the last count, which plans the next ones.
@@ -409,6 +421,8 @@ class Guard(private val service: GuardService) {
   private fun showCountdown() {
     if (overlay.isShown || !isScreenOn()) picker.close()
     val state = repo.state.value
+    // With the screen off the colors stay as they are: they'd change in front of the user.
+    if (isScreenOn()) app.gray.value = !keyguard.isKeyguardLocked && DndRules.isGray(state, inUse.all - alwaysAllowed, conditions())
     val isHidden = overlay.isShown || !isScreenOn()
     if (isHidden) countdown.hide() else countdown.sync(state)
     val none = isHidden || state.inEmergency(repo.now())
@@ -542,9 +556,12 @@ class Guard(private val service: GuardService) {
   private fun askFirst(pkg: String, state: AppState, c: Conditions, isFocused: Boolean): Boolean {
     if (keyguard.isKeyguardLocked || !isScreenOn()) return false
     (covers.cover as? Cover.Goodbye)?.let { return it.pkg == pkg }
-    val opening = Openings.of(state, pkg, c) ?: return false
+    val opening = Openings.of(state, pkg, c)
     val at = SystemClock.elapsedRealtime()
-    if (!covers.asks(pkg, opening, at)) return false
+    if (opening == null || !covers.asks(pkg, opening, at)) {
+      startFixed(pkg, state, c)
+      return false
+    }
     val windows = service.windows
     val own = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName?.toString() == pkg }
     if (own.isNotEmpty() && own.all { it.isInPictureInPictureMode }) {
@@ -554,6 +571,16 @@ class Guard(private val service: GuardService) {
     val split = windows.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
     go(covers.ask(pkg, opening, split, isFocused, at) ?: return false)
     return true
+  }
+
+  /** The fixed time per use of [pkg] starts by itself, now that it's used. */
+  private fun startFixed(pkg: String, state: AppState, c: Conditions) {
+    if (!Openings.startsByItself(state, pkg, c)) return
+    // From the use counted up to now.
+    countUsage()
+    DiagnosticLog.log("wait") { "the time per use of $pkg starts" }
+    repo.updateUsage { Openings.start(repo.state.value, pkg, null, conditions()) }
+    countUsage()
   }
 
   /** Does what [step] says, in its order. */
@@ -991,6 +1018,7 @@ class Guard(private val service: GuardService) {
     countUsedToday()
     handler.removeCallbacks(limitCheck)
     handler.removeCallbacks(breakEnd)
+    handler.removeCallbacks(playCheck)
     limitEndsAt = emptyMap()
     val state = repo.state.value
     val c = conditions()
@@ -1000,13 +1028,14 @@ class Guard(private val service: GuardService) {
       showCountdown()
       return
     }
+    recordPlayback(state, c.now)
     val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
     val events = usageSource.events(dayStart, c.now)
     val today = last.since(dayStart, c.now)
     tracker = today.countedAt(state, c)
     val count = today.count(repo.usage.value, state, c, events, inUse.all, inUse.since, alwaysAllowed)
     repo.updateUsage(persist = false) {
-      val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits, blocks = count.blocks)
+      val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits, blocks = count.blocks, plays = count.plays)
       counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
     }
     DiagnosticLog.detail("usage") {
@@ -1014,6 +1043,9 @@ class Guard(private val service: GuardService) {
         "${DiagnosticText.profile(state, id)}: ${u.totalMs / 1000} s in all, " + inUse.all.joinToString { "$it ${(u.msByApp[it] ?: 0) / 1000} s ${u.opensByApp[it] ?: 0} opens" }
       }.takeIf { it.isNotEmpty() && it != usageLogged }?.also { usageLogged = it }
     }
+    // Played without opening the app: its fixed time starts too.
+    for (pkg in playing) if (Openings.startsByItself(state, pkg, conditions())) repo.updateUsage { Openings.start(state, pkg, null, conditions()) }
+    playing.mapNotNull { Playback.leftMs(state, it, conditions()) }.minOrNull()?.let { handler.postDelayed(playCheck, it.coerceAtLeast(1_000L)) }
     NextLimit.breakEndIn(repo.usage.value, c.now)?.let { handler.postDelayed(breakEnd, it) }
     val now = SystemClock.elapsedRealtime()
     if (now - lastFlush > FLUSH_MS) {
@@ -1065,6 +1097,16 @@ class Guard(private val service: GuardService) {
         }
       }
     }
+  }
+
+  /** Brings what is playing up to [now], for `Count background playback`. */
+  private fun recordPlayback(state: AppState, now: Long) {
+    val current = app.playing.value.filterTo(HashSet()) { it !in alwaysAllowed && Playback.isCounted(state, it) }
+    if (current.isEmpty() && playing.isEmpty()) return
+    if (current != playing) DiagnosticLog.log("media") { "counting what plays in $current" }
+    val before = playing
+    playing = current
+    repo.updateUsage(persist = false) { it.copy(plays = Playback.record(it.plays, before, current, now)) }
   }
 
   private var usageLogged = ""

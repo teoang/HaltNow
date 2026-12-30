@@ -1,5 +1,10 @@
 package io.github.teoang.haltnow.ui.profile
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -14,7 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Verifies PlacesEditor and OptionsEditor reuse the same MissingPermissionsCard banner as Home. */
+/** Verifies PlacesEditor, AppsEditor and DndDisplayEditor reuse the same MissingPermissionsCard banner as Home. */
 @RunWith(RobolectricTestRunner::class)
 class PermissionBannersTest {
 
@@ -56,13 +61,15 @@ class PermissionBannersTest {
     compose.onNodeWithText("Location isn't set to Allow all the time").assertDoesNotExist()
   }
 
-  @Test fun `OptionsEditor shows unified notification access banner at the top when needed and missing`() {
+  @Test fun `AppsEditor shows unified notification access banner at the top when an option needs it and it's missing`() {
     val withHide = Profile(id = "p1", name = "Work", options = ProfileOptions(hideNotifications = true))
     compose.setContent {
       HaltNowTheme {
-        OptionsEditor(
+        AppsEditor(
           profile = withHide,
+          apps = emptyList(),
           onChange = {},
+          contentPadding = PaddingValues(),
           hasNotificationAccess = { false },
         )
       }
@@ -75,18 +82,17 @@ class PermissionBannersTest {
     compose.onNodeWithText("Fix").assertExists()
   }
 
-  @Test fun `OptionsEditor hides notification access banner when granted or not needed`() {
-    val withHide = Profile(id = "p1", name = "Work", options = ProfileOptions(hideNotifications = true))
+  @Test fun `Do Not Disturb asks for notification access only while it's missing`() {
+    val withDnd = Profile(id = "p1", name = "Work", options = ProfileOptions(doNotDisturb = true))
+    var granted by mutableStateOf(false)
     compose.setContent {
       HaltNowTheme {
-        OptionsEditor(
-          profile = withHide,
-          onChange = {},
-          hasNotificationAccess = { true },
-        )
+        key(granted) { DndDisplayEditor(profile = withDnd, onChange = {}, hasNotificationAccess = { granted }) }
       }
     }
 
+    compose.onNodeWithText("Notification access is off").assertExists()
+    granted = true
     compose.onNodeWithText("Notification access is off").assertDoesNotExist()
   }
 }

@@ -42,8 +42,7 @@ object Permissions {
   fun missing(granted: Granted, state: AppState): List<Permission> = buildList {
     if (!granted.accessibility) add(Permission.ACCESSIBILITY)
     if (state.settings.preventBypasses && !granted.deviceAdmin) add(Permission.DEVICE_ADMIN)
-    val o = state.profiles.map { it.options }
-    val needsListener = o.any { it.hideNotifications || it.doNotDisturb || it.pausePlayback } ||
+    val needsListener = state.profiles.any { it.needsNotificationAccess } ||
       state.settings.dumbphone.needsNotificationAccess
     if (needsListener && !granted.notificationAccess) add(Permission.NOTIFICATION_ACCESS)
     val needsLocation = state.profiles.any { it.places.isNotEmpty() }

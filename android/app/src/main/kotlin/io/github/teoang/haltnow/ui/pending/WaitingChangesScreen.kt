@@ -43,6 +43,7 @@ import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetLimitOption
 import io.github.teoang.haltnow.core.SetSection
 import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetStay
@@ -288,6 +289,7 @@ private fun ChangeIcon(p: PendingChange, state: AppState) {
     is SetDumbphoneApp -> AppIcon(c.packageName, 42.dp)
     is SetCategoryRule -> CategoryLead(c.category)
     is SetLimit -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
+    is SetLimitOption -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
     is SetStay -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
     is SetOtherApps -> LeadIcon(AppIcons.Apps, tone = tones.soft)
     is SetScreenTime -> LeadIcon(AppIcons.HourglassTop, tone = tones.other)

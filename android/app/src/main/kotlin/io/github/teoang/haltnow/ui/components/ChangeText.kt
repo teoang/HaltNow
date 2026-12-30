@@ -17,6 +17,7 @@ import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.LimitAmount
+import io.github.teoang.haltnow.core.LimitOption
 import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
@@ -51,6 +52,7 @@ import io.github.teoang.haltnow.core.SetEmoji
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetLimitOption
 import io.github.teoang.haltnow.core.SetMascot
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
@@ -176,7 +178,11 @@ object ChangeText {
       )
       is SetLimit -> value(
         inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
-        change.value?.let { ruleText(context, change.amount.set(AppRule.limited(null, null), it)) }
+        change.value?.let {
+          val p = state.profile(change.profileId)
+          val saved = change.packageName?.let { pkg -> p?.appRules?.get(pkg) } ?: change.category?.let { cat -> p?.categoryRules?.get(cat)?.rule }
+          ruleText(context, change.amount.set(AppRule.limited(null, null).copy(fixedStayMinutes = saved?.fixedStayMinutes), it))
+        }
           ?: s(
             when (change.amount) {
               LimitAmount.MINUTES -> R.string.limit_no_minutes
@@ -188,7 +194,18 @@ object ChangeText {
       )
       is SetStay -> value(
         inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
-        s(R.string.limit_stay_value, change.minutes.joinToString(" · ") { Format.duration(context, it * 60_000L) }),
+        change.fixed?.let { s(R.string.limit_stay_fixed_value, Format.duration(context, it * 60_000L)) }
+          ?: s(R.string.limit_stay_value, change.minutes.joinToString(" · ") { Format.duration(context, it * 60_000L) }),
+      )
+      is SetLimitOption -> toggle(
+        inProfile(
+          s(
+            R.string.limit_option_of,
+            change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty(),
+            s(limitOptionTitle(change.option)),
+          ),
+        ),
+        change.on,
       )
       is SetScreenTime -> value(
         inProfile(s(R.string.screen_time_title)),
@@ -321,13 +338,28 @@ object ChangeText {
     ).joinToString(" · ").ifEmpty { context.getString(R.string.rule_limited) }
   }
 
-  /** What a limited app asks before opening, or null if nothing. */
-  fun openingText(context: Context, r: AppRule): String? = listOfNotNull(
-    r.pauseSeconds?.let { context.getString(R.string.limit_pause_value, it) },
+  @StringRes
+  fun limitOptionTitle(option: LimitOption): Int = when (option) {
+    LimitOption.LONGER_PAUSE -> R.string.limit_pause_longer
+    LimitOption.GRAYSCALE -> R.string.dnd_grayscale
+    LimitOption.COUNT_PLAYBACK -> R.string.limit_playback
+  }
+
+  /** What a limited app has besides its daily limits, or null if nothing. */
+  private fun openingText(context: Context, r: AppRule): String? = listOfNotNull(
+    r.pauseSeconds?.let { context.getString(if (r.longerPause) R.string.limit_pause_value_longer else R.string.limit_pause_value, it) },
     r.breakMinutes?.let {
-      if (it >= Openings.UNTIL_TOMORROW) context.getString(R.string.limit_ask_value_tomorrow)
-      else context.getString(R.string.limit_ask_value, Format.duration(context, it * 60_000L))
+      val block = Format.duration(context, it * 60_000L)
+      val stay = r.fixedStayMinutes?.let { m -> Format.duration(context, m * 60_000L) }
+      when {
+        it >= Openings.UNTIL_TOMORROW && stay != null -> context.getString(R.string.limit_fixed_value_tomorrow, stay)
+        it >= Openings.UNTIL_TOMORROW -> context.getString(R.string.limit_ask_value_tomorrow)
+        stay != null -> context.getString(R.string.limit_fixed_value, stay, block)
+        else -> context.getString(R.string.limit_ask_value, block)
+      }
     },
+    context.getString(R.string.dnd_grayscale).takeIf { r.grayscale },
+    context.getString(R.string.limit_playback_value).takeIf { LimitOption.COUNT_PLAYBACK.isOn(r) },
   ).joinToString(" · ").ifEmpty { null }
 
   private fun listedText(context: Context, state: AppState, profileId: String, listed: Boolean): String {

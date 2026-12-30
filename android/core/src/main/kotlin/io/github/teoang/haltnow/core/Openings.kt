@@ -21,7 +21,7 @@ data class Wait(val pkg: String, val start: Long, val end: Long? = null, val ope
 data class Opening(val pauseSeconds: Int, val choices: List<Int>, val breakMinutes: Int?, val leftMs: Long?)
 
 /**
- * `Pause before opening` and `Ask how long`, two options of a limited app or category. The apps of
+ * `Pause before opening` and `Time per use`, two options of a limited app or category. The apps of
  * a category share the time chosen, like its limits.
  */
 object Openings {
@@ -35,41 +35,65 @@ object Openings {
     p.countsToward(pkg)?.let { put(categoryKey(p, it), p.categoryRules.getValue(it).rule) }
   }
 
-  private fun appKey(p: Profile, pkg: String) = "${p.id}/app/$pkg"
+  internal fun appKey(p: Profile, pkg: String) = "${p.id}/app/$pkg"
   private fun categoryKey(p: Profile, category: String) = "${p.id}/cat/$category"
 
-  /** Every limited rule of [p] that asks how long, with the use it counts today. */
+  /** Every limited rule of [p] with a time per use, asked or fixed, with the use it counts today. */
   private fun asking(p: Profile, usage: ProfileUsage): Map<String, Pair<AppRule, Long>> = buildMap {
     fun asks(r: AppRule) = r.access == AppRule.Access.LIMITED && r.breakMinutes != null
     for ((pkg, r) in p.appRules) if (asks(r)) put(appKey(p, pkg), r to (usage.msByApp[pkg] ?: 0L))
     for ((cat, c) in p.categoryRules) if (asks(c.rule)) put(categoryKey(p, cat), c.rule to (usage.msByCategory[cat] ?: 0L))
   }
 
-  private fun day(state: AppState, c: Conditions) = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
+  internal fun day(state: AppState, c: Conditions) = Schedule.dayKey(c.time, state.settings.dayStartMinute).toString()
 
   private fun left(s: UseSession, usage: ProfileUsage, usedMs: Long): Long =
     s.minutes * MINUTE_MS - (usedMs - if (s.day == usage.day) s.startMs else 0L)
 
   /** The profiles whose rules hold for [pkg] now. */
-  private fun active(state: AppState, pkg: String, c: Conditions) =
+  internal fun active(state: AppState, pkg: String, c: Conditions) =
     if (state.isUnblocked(UnblockTarget.app(pkg), c.now)) emptyList() else state.profiles.filter { BlockEngine.isActive(it, state, c) }
 
-  private fun isActiveSession(s: UseSession, today: String, now: Long): Boolean =
+  internal fun isActiveSession(s: UseSession, today: String, now: Long): Boolean =
     if (s.blockedUntil != null) s.blockedUntil > now else s.day == today
 
   /** What [pkg] asks now, or null if it just opens. Whether it is blocked comes first: see [BlockEngine]. */
   fun of(state: AppState, pkg: String, c: Conditions): Opening? {
     val rules = active(state, pkg, c).flatMap { rules(it, pkg).entries }
-    val pause = rules.maxOfOrNull { it.value.pauseSeconds ?: 0 } ?: return null
+    val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
+    val waited = c.usage.waits.filter { it.opened && (it.end ?: c.now) >= dayStart }.map { it.pkg }
+    val pause = active(state, pkg, c).flatMap { p -> pauses(p, pkg, waited) }.maxOrNull() ?: return null
     val breaks = rules.filter { it.value.breakMinutes != null }
     val today = day(state, c)
     // Asked by an app and its category: the times of the one that gives less.
-    val stay = breaks.filter { c.usage.sessions[it.key]?.let { s -> isActiveSession(s, today, c.now) } != true }
+    val stay = breaks.filter { it.value.fixedStayMinutes == null }.filter { c.usage.sessions[it.key]?.let { s -> isActiveSession(s, today, c.now) } != true }
       .map { it.value.stayMinutes }.minByOrNull { it.max() }
     if (pause == 0 && stay == null) return null
     val most = BlockingNow.nextLimitIn(state, c, setOf(pkg))?.let { ((it + MINUTE_MS - 1) / MINUTE_MS).toInt() } ?: Int.MAX_VALUE
     val choices = if (stay == null) emptyList() else stay.filter { it < most } + listOfNotNull(most.takeIf { it <= stay.max() })
     return Opening(pause, choices, breaks.maxOfOrNull { it.value.breakMinutes!! }, leftMs(state, pkg, c))
+  }
+
+  /**
+   * The seconds each rule makes [pkg] wait. With `Longer each open` every wait gone through today adds
+   * [LONGER_PAUSE_SECONDS]: [waited] has its app. Giving up doesn't, and neither does coming back without a wait.
+   */
+  private fun pauses(p: Profile, pkg: String, waited: List<String>): List<Int> = buildList {
+    if (p.ruleFor(pkg).access != AppRule.Access.LIMITED) return@buildList
+    fun add(r: AppRule, isShared: (String) -> Boolean) {
+      val wait = r.pauseSeconds ?: 0
+      add(if (r.longerPause) minOf(wait + waited.count(isShared) * LONGER_PAUSE_SECONDS, MAX_PAUSE_SECONDS) else wait)
+    }
+    p.appRules[pkg]?.let { r -> add(r) { it == pkg } }
+    p.countsToward(pkg)?.let { cat -> add(p.categoryRules.getValue(cat).rule) { p.countsToward(it) == cat } }
+  }
+
+  /** Whether [pkg], now in use, has a fixed time that isn't running yet: nothing asks for it, so it starts by itself. */
+  fun startsByItself(state: AppState, pkg: String, c: Conditions): Boolean {
+    val today = day(state, c)
+    return active(state, pkg, c).flatMap { rules(it, pkg).entries }.any { (key, r) ->
+      r.breakMinutes != null && r.fixedStayMinutes != null && c.usage.sessions[key]?.let { isActiveSession(it, today, c.now) } != true
+    }
   }
 
   /**
@@ -89,13 +113,19 @@ object Openings {
     }.minOrNull()
   }.minOrNull()
 
-  /** [minutes] chosen for [pkg], from the use counted up to now. A time still running goes on. */
-  fun start(state: AppState, pkg: String, minutes: Int, c: Conditions): UsageLedger {
+  /**
+   * [minutes] chosen for [pkg], from the use counted up to now, and the fixed times: with null, only
+   * those. A time still running goes on.
+   */
+  fun start(state: AppState, pkg: String, minutes: Int?, c: Conditions): UsageLedger {
     val today = day(state, c)
     val new = active(state, pkg, c).flatMap { p ->
       val usage = c.usage.usage(p.id, today)
       val asking = asking(p, usage)
-      rules(p, pkg).keys.mapNotNull { key -> asking[key]?.let { key to UseSession(minutes, usage.day, it.second) } }
+      rules(p, pkg).keys.mapNotNull { key ->
+        val (rule, used) = asking[key] ?: return@mapNotNull null
+        (rule.fixedStayMinutes ?: minutes)?.let { key to UseSession(it, usage.day, used) }
+      }
     }.toMap()
     val kept = c.usage.sessions.filterValues { isActiveSession(it, today, c.now) }
     return c.usage.copy(sessions = new + kept)

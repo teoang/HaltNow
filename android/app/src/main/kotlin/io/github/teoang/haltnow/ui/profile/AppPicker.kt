@@ -158,7 +158,9 @@ fun CategoryIcon(c: AppCategory) = LeadIcon(c.icon())
  * [categoryOf] gives an app's category; [members] the apps of each category shown. [locked]
  * apps and categories have a rule of the other kind (a limited app when blocking): they show it
  * and can't be checked here. [stillIn] apps were unchecked by a change that waits: they show
- * checked, with the text given (its countdown) and Cancel, which checks them again. [focus]
+ * checked, with the text given (its countdown) and Cancel, which checks them again.
+ * [alwaysAvailable] apps can't be picked: they show with a lock among all apps and in the search,
+ * out of every count. [focus]
  * opens the picker on one of them: a package, or
  * `cat/<id>` for a category, shown open.
  */
@@ -174,6 +176,7 @@ fun AppPicker(
   lockedCategories: Map<String, AppRule.Access>,
   usageToday: Map<String, Long>,
   stillIn: Map<String, String> = emptyMap(),
+  alwaysAvailable: List<AppEntry> = emptyList(),
   onDone: (AppSelection) -> Unit,
   onDismiss: () -> Unit,
   focus: String? = null,
@@ -194,6 +197,8 @@ fun AppPicker(
   val res = LocalResources.current
   // An app keeps its own limit in a category limited too: it has both.
   val ownLimits = remember(initial) { if (mode == PickMode.LIMIT) initial.apps.keys else emptySet() }
+  val always = remember(alwaysAvailable) { alwaysAvailable.mapTo(HashSet()) { it.packageName } }
+  val listed = remember(apps, alwaysAvailable) { if (alwaysAvailable.isEmpty()) apps else (apps + alwaysAvailable).sortedBy { it.label.lowercase() } }
   val free = remember(apps, locked) { apps.filter { it.packageName !in locked } }
   val mostUsed = remember(apps, usageToday) {
     apps.filter { (usageToday[it.packageName] ?: 0L) >= MINUTE_MS }
@@ -210,8 +215,8 @@ fun AppPicker(
       if (at >= 0) listState.scrollToItem(index + at / tileColumns)
       return@LaunchedEffect
     }
-    val at = apps.indexOfFirst { it.packageName == focus }
-    if (at >= 0) listState.scrollToItem(index + lines(members.size, tileColumns) + 1 + at / columnsFor(apps.size))
+    val at = listed.indexOfFirst { it.packageName == focus }
+    if (at >= 0) listState.scrollToItem(index + lines(members.size, tileColumns) + 1 + at / columnsFor(listed.size))
   }
   // Opened near the bottom, its apps would be below the edge: the list moves up as far as it
   // takes to show them, never past the tile itself.
@@ -235,6 +240,10 @@ fun AppPicker(
 
   @Composable
   fun appRow(a: AppEntry, subtitle: String?, card: Modifier, columns: Int) = Column(card) {
+    if (a.packageName in always) {
+      AlwaysAvailableRow(a)
+      return@Column
+    }
     val lock = locked[a.packageName]
     val waits = stillIn[a.packageName]?.takeIf { waits(a.packageName) }
     PickRow(
@@ -424,7 +433,7 @@ fun AppPicker(
             val q = query.trim()
             if (q.isNotEmpty()) {
               val cats = members.filterKeys { res.getString(it.title()).contains(q, ignoreCase = true) }
-              val found = apps.filter { it.label.contains(q, ignoreCase = true) }
+              val found = listed.filter { it.label.contains(q, ignoreCase = true) }
               categoryTiles(cats)
               if (cats.isNotEmpty() && found.isNotEmpty()) item(key = "found/gap") { Spacer(Modifier.height(8.dp)) }
               appLines("found", found) { a -> categoryName(a.packageName)?.let { res.getString(R.string.picker_in_category, it) } }
@@ -471,7 +480,7 @@ fun AppPicker(
                 }
               }
             }
-            appLines("all", apps) { null }
+            appLines("all", listed) { null }
           }
         }
       }
@@ -514,6 +523,36 @@ private fun PickRow(
       }
     }
     Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(12.dp))
+  }
+}
+
+/** An app no profile can block, like the phone: only shown, with a lock instead of the checkbox. */
+@Composable
+private fun AlwaysAvailableRow(app: AppEntry) {
+  Row(
+    Modifier.fillMaxWidth()
+      .semantics(mergeDescendants = true) {}
+      .heightIn(min = 64.dp)
+      .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    Row(
+      Modifier.weight(1f).alpha(DISABLED),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      AppIcon(app.packageName, 42.dp)
+      Column {
+        Text(app.label, style = MaterialTheme.typography.titleMedium)
+        Text(
+          stringResource(R.string.apps_always_available),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Icon(painterResource(AppIcons.Lock), null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

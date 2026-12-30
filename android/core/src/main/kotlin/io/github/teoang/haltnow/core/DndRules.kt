@@ -20,7 +20,25 @@ object DndRules {
   /** Rule id for Dumbphone mode's Do Not Disturb rule (distinct from any UUID profile id). */
   const val DUMBPHONE_ID = "dumbphone"
 
-  fun wanted(state: AppState, c: Conditions, dumbphoneName: String = "Dumbphone mode"): List<Wanted> = buildList {
+  /** Rule id for the one that makes the screen black and white in the apps with `Grayscale`. */
+  const val GRAYSCALE_ID = "grayscale"
+
+  /** It silences nothing and changes only the colors. */
+  private val GRAYSCALE_SETTINGS = DndKey.entries.associateWith { if (it == DndKey.GRAYSCALE || it == DndKey.ALLOW_ALL_NOTIFICATIONS) 1 else 0 }
+
+  /** Whether one of the apps [onScreen] has `Grayscale` now. */
+  fun isGray(state: AppState, onScreen: Set<String>, c: Conditions): Boolean = onScreen.any { pkg ->
+    Openings.active(state, pkg, c).any { p -> Openings.rules(p, pkg).values.any { it.grayscale } }
+  }
+
+  /** [gray]: an app with `Grayscale` is on screen. */
+  fun wanted(
+    state: AppState,
+    c: Conditions,
+    dumbphoneName: String = "Dumbphone mode",
+    grayscaleName: String = "Grayscale",
+    gray: Boolean = false,
+  ): List<Wanted> = buildList {
     state.profiles.filter { it.options.doNotDisturb }
       .mapTo(this) { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd(), it.emoji) }
     val d = state.settings.dumbphone
@@ -28,6 +46,7 @@ object DndRules {
       val active = !state.inEmergency(c.now) && state.activeQuickBlock(c.now) != null
       add(Wanted(DUMBPHONE_ID, dumbphoneName, active, d.allDnd()))
     }
+    if (state.profiles.any { it.hasLimitOption(LimitOption.GRAYSCALE) }) add(Wanted(GRAYSCALE_ID, grayscaleName, gray, GRAYSCALE_SETTINGS))
   }
 
   /**

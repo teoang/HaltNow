@@ -20,6 +20,7 @@ import io.github.teoang.haltnow.core.SetCategoryRule
 import io.github.teoang.haltnow.core.SetCategoryUse
 import io.github.teoang.haltnow.core.SetClearFromRecents
 import io.github.teoang.haltnow.core.SetLimit
+import io.github.teoang.haltnow.core.SetLimitOption
 import io.github.teoang.haltnow.core.SetSection
 import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetStay
@@ -65,7 +66,7 @@ import kotlinx.serialization.Serializable
 
 /** A profile section to highlight when arriving from a block banner or waiting change. */
 @Serializable
-enum class ProfileHighlight { APPS, SITES, APP_SECTIONS, WHEN, PLACE, OPTIONS }
+enum class ProfileHighlight { APPS, SITES, APP_SECTIONS, WHEN, PLACE, DND }
 
 /** A Settings row to scroll to and highlight when arriving from Home or Waiting changes. */
 @Serializable
@@ -94,16 +95,16 @@ fun screenForChange(change: Change, state: AppState): Screen? {
     return when (change) {
       is SetOtherApps -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.NOT_IN_ALLOWED_APPS)
       is SetScreenTime -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.LIMIT_TOTAL_TIME)
-      is SetAppRule, is SetCategoryRule, is SetCategoryApp, is SetCategoryUse, is SetLimit, is SetStay -> Screen.Profile(pid, ProfileHighlight.APPS)
+      is SetAppRule, is SetCategoryRule, is SetCategoryApp, is SetCategoryUse, is SetLimit, is SetLimitOption, is SetStay -> Screen.Profile(pid, ProfileHighlight.APPS)
       is SetSite, is SetSiteMode -> Screen.Profile(pid, ProfileHighlight.SITES)
       is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> Screen.Profile(pid, ProfileHighlight.WHEN)
       is SetPlace, is SetPlaceMode, is SetPlaces -> Screen.Profile(pid, ProfileHighlight.PLACE)
-      is SetDnd -> Screen.Profile(pid, ProfileHighlight.OPTIONS)
+      is SetDnd -> Screen.Profile(pid, ProfileHighlight.DND)
       is SetOption -> when (change.option) {
-        ProfileOption.BLOCK_NEW_APPS -> Screen.Profile(pid, ProfileHighlight.APPS)
+        ProfileOption.BLOCK_NEW_APPS,
         ProfileOption.HIDE_NOTIFICATIONS,
-        ProfileOption.PAUSE_PLAYBACK,
-        ProfileOption.DO_NOT_DISTURB -> Screen.Profile(pid, ProfileHighlight.OPTIONS)
+        ProfileOption.PAUSE_PLAYBACK -> Screen.Profile(pid, ProfileHighlight.APPS)
+        ProfileOption.DO_NOT_DISTURB -> Screen.Profile(pid, ProfileHighlight.DND)
       }
       is SetSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
       is SetCustomSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS)

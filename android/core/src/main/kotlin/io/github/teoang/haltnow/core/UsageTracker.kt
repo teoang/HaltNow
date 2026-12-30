@@ -52,7 +52,9 @@ data class UsageTracker(
     val used = UsageFromEvents.withoutWaits(UsageFromEvents.sessions(events, dayStart, c.now), waits, c.now)
     val sessions = UsageFromEvents.withoutBlockedOpens(used, blocks)
     val behind = UsageFromEvents.withoutWaits(UsageFromEvents.behind(events, changes, dayStart, c.now), waits, c.now)
-    return saved.copy(byProfile = UsageFromEvents.usage(now, log, sessions, excluded, c, shown, frontSince, behind), active = log, waits = waits, blocks = blocks)
+    val plays = saved.plays.filter { it.end >= dayStart }.map { if (it.start < dayStart) it.copy(start = dayStart) else it }
+    val byProfile = UsageFromEvents.usage(now, log, sessions, excluded, c, shown, frontSince, behind, plays)
+    return saved.copy(byProfile = byProfile, active = log, waits = waits, blocks = blocks, plays = plays)
   }
 }
 

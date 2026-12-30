@@ -40,9 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -74,22 +72,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.core.MINUTES_PER_DAY
-import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
-import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.TimeWindow
-import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.with
-import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.ui.components.AddRow
-import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CollapsibleHeader
 import io.github.teoang.haltnow.ui.components.DISABLED
 import io.github.teoang.haltnow.ui.components.FieldShape
@@ -100,7 +91,6 @@ import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.Segments
-import io.github.teoang.haltnow.ui.components.SplitSwitchSettingRow
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.components.TimeDialog
 import io.github.teoang.haltnow.ui.components.groupCard
@@ -108,7 +98,6 @@ import io.github.teoang.haltnow.ui.components.haltFieldColors
 import io.github.teoang.haltnow.ui.components.rememberToggleWithHaptic
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.weekShapes
-import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.components.AppIcons
@@ -463,88 +452,14 @@ private fun TimeButton(label: String, value: String, modifier: Modifier, onClick
   }
 }
 
-@Composable
-fun OptionsEditor(
-  profile: Profile,
-  onChange: (Profile) -> Unit,
-  status: StatusSlot = NoStatus,
-  modifier: Modifier = Modifier,
-  onOpenDnd: (() -> Unit)? = null,
-  isPending: (field: String) -> Boolean = { false },
-  hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
-) {
-  val context = LocalContext.current
-  val needsAccess = with(profile.options) { hideNotifications || doNotDisturb || pausePlayback }
-  var resumeTick by remember { mutableIntStateOf(0) }
-  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
-  val granted by produceState(hasNotificationAccess(context), needsAccess, resumeTick) {
-    value = hasNotificationAccess(context)
-    while (needsAccess && !value) {
-      kotlinx.coroutines.delay(1000)
-      value = hasNotificationAccess(context)
-    }
-  }
-  Column(modifier) {
-    if (needsAccess && !granted) {
-      MissingPermissionsCard(
-        missing = listOf(Permission.NOTIFICATION_ACCESS),
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        onFixed = { resumeTick++ },
-      )
-    }
-    Group {
-      listOf(ProfileOption.HIDE_NOTIFICATIONS, ProfileOption.PAUSE_PLAYBACK, ProfileOption.DO_NOT_DISTURB).forEach { o ->
-        val field = FieldKeys.option(profile.id, o)
-        val on = profile.options.get(o)
-        val locked = isPending(field)
-        val set: (Boolean) -> Unit = { onChange(profile.copy(options = profile.options.with(o, it))) }
-        if (o == ProfileOption.DO_NOT_DISTURB && onOpenDnd != null) {
-          // Tapping the text opens Do Not Disturb's page with its display settings (#66).
-          SplitSwitchSettingRow(
-            icon = AppIcons.DoNotDisturbOn,
-            title = ChangeText.optionTitle(context, o),
-            subtitle = if (on) dndEffects(context, profile) else stringResource(R.string.option_dnd_desc),
-            checked = on,
-            enabled = !locked,
-            onCheckedChange = set,
-            onClick = onOpenDnd,
-          )
-        } else {
-          SwitchSettingRow(
-            icon = when (o) {
-              ProfileOption.HIDE_NOTIFICATIONS -> AppIcons.NotificationsOff
-              ProfileOption.PAUSE_PLAYBACK -> AppIcons.Pause
-              else -> AppIcons.DoNotDisturbOn
-            },
-            title = ChangeText.optionTitle(context, o),
-            subtitle = stringResource(
-              when (o) {
-                ProfileOption.HIDE_NOTIFICATIONS -> R.string.option_hide_notifications_desc
-                ProfileOption.PAUSE_PLAYBACK -> R.string.option_pause_playback_desc
-                else -> R.string.option_dnd_desc
-              },
-            ),
-            checked = on,
-            enabled = !locked,
-            onCheckedChange = set,
-          )
-        }
-        GroupStatus { status(field) }
-      }
-    }
-  }
-}
-
-/** The apps closed in App sections, by name: kept on this phone, for every profile. All open at first. */
-private class ClosedSectionApps(context: Context) {
-  private val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences("app_sections", Context.MODE_PRIVATE)
+/** The sections closed on a [page], by name: kept on this phone, for every profile. All open at first. */
+internal class ClosedSections(context: Context, page: String) {
+  private val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences(page, Context.MODE_PRIVATE)
   var names by mutableStateOf(prefs.getStringSet(KEY, null).orEmpty().toSet())
     private set
 
-  /** Opens the app of [section] (`AppSection.id`). */
-  fun open(section: String?) {
-    val name = SectionCatalog.byId(section ?: return)?.app?.name
-    if (name != null && name in names) set(name, isClosed = false)
+  fun open(name: String) {
+    if (name in names) set(name, isClosed = false)
   }
 
   fun set(name: String, isClosed: Boolean) {
@@ -555,6 +470,11 @@ private class ClosedSectionApps(context: Context) {
   private companion object {
     const val KEY = "closed"
   }
+}
+
+/** Opens the app of [section] (`AppSection.id`). */
+private fun ClosedSections.openAppOf(section: String?) {
+  SectionCatalog.byId(section ?: return)?.app?.name?.let(::open)
 }
 
 /** The parts of apps a profile blocks, from [SectionCatalog] (#27). */
@@ -573,12 +493,12 @@ fun AppSectionsEditor(
 ) {
   val context = LocalContext.current
   // What the page was opened for is in sight from the start.
-  val closed = remember { ClosedSectionApps(context).apply { open(highlight) } }
+  val closed = remember { ClosedSections(context, "app_sections").apply { openAppOf(highlight) } }
   val highlightBringIntoView = remember { BringIntoViewRequester() }
   val highlightAlpha = remember { Animatable(0f) }
   LaunchedEffect(highlight) {
     if (highlight == null) return@LaunchedEffect
-    closed.open(highlight)
+    closed.openAppOf(highlight)
     delay(250)
     highlightBringIntoView.bringIntoView()
     repeat(2) {

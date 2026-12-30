@@ -25,6 +25,7 @@ object FieldKeys {
   fun categoryUse(id: String, category: String, pkg: String) = "${categoryApp(id, category, pkg)}#use"
   /** One of the two daily limits of an app or category, whose rule's field is [rule]. */
   fun limit(rule: String, amount: LimitAmount) = "$rule#${amount.name.lowercase()}"
+  fun limitOption(rule: String, option: LimitOption) = "$rule#${option.name.lowercase()}"
   /** The times to choose from of an app or category that asks how long. */
   fun stay(rule: String) = "$rule#stay"
   fun screenTime(id: String) = "p/$id/screen_time"
@@ -268,7 +269,7 @@ data class SetAppRule(override val profileId: String, val packageName: String, v
     if (rule?.access != AppRule.Access.LIMITED || saved?.access != AppRule.Access.LIMITED) return listOf(this)
     // The limits are set again while the rule waits to go: it stays.
     val stays = if (state.pendingOn(field) != null) listOf(copy(rule = saved)) else emptyList()
-    return stays + state.limitChanges(saved, rule, field, { SetStay(profileId, it, packageName = packageName) }) { amount, value ->
+    return stays + state.limitChanges(saved, rule, field, { SetStay(profileId, it.stayMinutes, packageName = packageName, fixed = it.fixedStayMinutes) }, { option, on -> SetLimitOption(profileId, option, on, packageName = packageName) }) { amount, value ->
       SetLimit(profileId, amount, value, packageName = packageName)
     }
   }
@@ -316,34 +317,73 @@ enum class LimitAmount {
   }
 }
 
+/** A switch of a [AppRule.Access.LIMITED] rule. Turning one on restricts more. */
+@Serializable
+enum class LimitOption {
+  LONGER_PAUSE,
+  GRAYSCALE,
+  COUNT_PLAYBACK,
+  ;
+
+  /** Whether it does something in [rule]: a longer wait needs a wait, and playback a time to count for. */
+  fun applies(rule: AppRule): Boolean = when (this) {
+    LONGER_PAUSE -> rule.pauseSeconds != null
+    GRAYSCALE -> true
+    COUNT_PLAYBACK -> rule.minutes != null || rule.breakMinutes != null
+  }
+
+  fun of(rule: AppRule): Boolean = when (this) {
+    LONGER_PAUSE -> rule.longerPause
+    GRAYSCALE -> rule.grayscale
+    COUNT_PLAYBACK -> rule.countPlayback
+  }
+
+  fun set(rule: AppRule, on: Boolean): AppRule = when (this) {
+    LONGER_PAUSE -> rule.copy(longerPause = on)
+    GRAYSCALE -> rule.copy(grayscale = on)
+    COUNT_PLAYBACK -> rule.copy(countPlayback = on)
+  }
+
+  fun isOn(rule: AppRule) = applies(rule) && of(rule)
+}
+
 /**
  * The limits that change from what the editor shows (what waits for the rule at [ruleField]
- * included, unless the rule itself waits) to [new]. Limits removed come last: a rule always has one.
+ * included, unless the rule itself waits) to [new]. What is removed comes last: a rule always has
+ * a limit or an option on.
  * The times to choose from come first: they are free until the app asks.
  */
 private fun AppState.limitChanges(
   saved: AppRule,
   new: AppRule,
   ruleField: String,
-  setStay: (List<Int>) -> SetStay,
+  setStay: (AppRule) -> SetStay,
+  setOption: (LimitOption, Boolean) -> SetLimitOption,
   set: (LimitAmount, Int?) -> SetLimit,
 ): List<Change> {
   val ruleWaits = pendingOn(ruleField) != null
   val stayWaiting = (pendingOn(FieldKeys.stay(ruleField))?.change as? SetStay)?.takeIf { !ruleWaits }
-  val stay = if (new.breakMinutes != null && new.stayMinutes != (stayWaiting?.minutes ?: saved.stayMinutes)) listOf(setStay(new.stayMinutes)) else emptyList()
-  return stay + LimitAmount.entries.filter { amount ->
+  val stayShown = if (stayWaiting != null) stayWaiting.minutes to stayWaiting.fixed else saved.stayMinutes to saved.fixedStayMinutes
+  val stay = if (new.breakMinutes != null && new.stayMinutes to new.fixedStayMinutes != stayShown) listOf(setStay(new)) else emptyList()
+  val (on, off) = LimitOption.entries.filter { option ->
+    val waiting = pendingOn(FieldKeys.limitOption(ruleField, option))?.change as? SetLimitOption
+    option.applies(new) && option.of(new) != if (waiting != null && !ruleWaits) waiting.on else option.of(saved)
+  }.map { setOption(it, it.of(new)) }.partition { it.on }
+  return stay + on + LimitAmount.entries.filter { amount ->
     val waiting = pendingOn(FieldKeys.limit(ruleField, amount))?.change as? SetLimit
     amount.of(new) != if (waiting != null && !ruleWaits) waiting.value else amount.of(saved)
-  }.map { set(it, it.of(new)) }.sortedBy { it.value == null }
+  }.map { set(it, it.of(new)) }.sortedBy { it.value == null } + off
 }
 
 /** Whether this sets a part of the rule at [ruleField], which setting the whole rule replaces. */
 private fun Change.isPartOf(ruleField: String) =
-  this is SetLimit && this.ruleField == ruleField || this is SetStay && this.ruleField == ruleField
+  this is SetLimit && this.ruleField == ruleField || this is SetStay && this.ruleField == ruleField ||
+    this is SetLimitOption && this.ruleField == ruleField
 
 /**
- * Sets the times to choose from when a limited app or category asks how long. Loosens when the
- * longest one grows: the others only leave a choice that was already there, or a shorter one.
+ * Sets the time per use of a limited app or category: the times to choose from, or the [fixed] one.
+ * Loosens when the longest one grows, as the others only leave a choice that was already there or a
+ * shorter one, and when it doesn't ask any more.
  */
 @Serializable
 @SerialName("stay")
@@ -353,13 +393,15 @@ data class SetStay(
   /** The app or the category it is for: one of the two. */
   val packageName: String? = null,
   val category: String? = null,
+  /** The time of every use, null to ask each time. */
+  val fixed: Int? = null,
 ) : Change {
   /** The field of the rule these times are part of. */
   val ruleField get() =
     if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
   override val field get() = FieldKeys.stay(ruleField)
 
-  private fun AppRule.edited() = if (access == AppRule.Access.LIMITED) copy(stayMinutes = this@SetStay.minutes) else this
+  private fun AppRule.edited() = if (access == AppRule.Access.LIMITED) copy(stayMinutes = this@SetStay.minutes, fixedStayMinutes = fixed) else this
 
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -397,6 +439,41 @@ data class SetLimit(
   private fun AppRule.edited(): AppRule {
     val new = amount.set(this, value)
     // Nothing to do once the app isn't limited any more; and a limited one always has an amount.
+    return if (access != AppRule.Access.LIMITED || new.isEmpty) this else new
+  }
+
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
+    return AppRules.looser(old, old.edited())
+  }
+
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    p.copy(
+      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) r.edited() else r },
+      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = c.rule.edited()) else c },
+    )
+  }
+}
+
+/** Turns one [option] of a limited app or category on or off. Off loosens, and waits on its own. */
+@Serializable
+@SerialName("limit_option")
+data class SetLimitOption(
+  override val profileId: String,
+  val option: LimitOption,
+  val on: Boolean,
+  /** The app or the category it is for: one of the two. */
+  val packageName: String? = null,
+  val category: String? = null,
+) : Change {
+  /** The field of the rule this option is part of. */
+  val ruleField get() =
+    if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
+  override val field get() = FieldKeys.limitOption(ruleField, option)
+
+  private fun AppRule.edited(): AppRule {
+    val new = option.set(this, on)
     return if (access != AppRule.Access.LIMITED || new.isEmpty) this else new
   }
 
@@ -477,7 +554,7 @@ data class SetCategoryRule(
       if (rule.rule.access == AppRule.Access.LIMITED && saved.rule.access == AppRule.Access.LIMITED) {
         // The limits are set again while the rule waits to change: it stays.
         if (waiting != null) add(ruleOnly(saved.rule))
-        addAll(state.limitChanges(saved.rule, rule.rule, field, { SetStay(profileId, it, category = category) }) { amount, value ->
+        addAll(state.limitChanges(saved.rule, rule.rule, field, { SetStay(profileId, it.stayMinutes, category = category, fixed = it.fixedStayMinutes) }, { option, on -> SetLimitOption(profileId, option, on, category = category) }) { amount, value ->
           SetLimit(profileId, amount, value, category = category)
         })
       } else if (shown != rule.rule) {
@@ -603,7 +680,9 @@ object AppRules {
 
   private fun amountsLooser(old: AppRule?, new: AppRule?): Boolean =
     LimitAmount.entries.any { a -> a.looser(old?.let(a::of), new?.let(a::of)) } ||
-      old?.breakMinutes != null && new?.breakMinutes != null && new.stayMinutes.max() > old.stayMinutes.max()
+      LimitOption.entries.any { o -> old != null && o.isOn(old) && (new == null || o.applies(new) && !o.of(new)) } ||
+      old?.breakMinutes != null && new?.breakMinutes != null &&
+      (new.longestStay > old.longestStay || old.fixedStayMinutes == null && new.fixedStayMinutes != null)
 
   /** Whether an app following [new] instead of [old] is less restricted. */
   fun looser(old: AppRule, new: AppRule): Boolean {
@@ -949,17 +1028,13 @@ data class EditPlace(
   )
 }
 
-/** The options a profile can turn on, each in a [group] shown under its own heading. */
+/** The options a profile can turn on: `Do Not Disturb` on its own page, the others on Apps. */
 @Serializable
-enum class ProfileOption(val group: Group) {
-  BLOCK_NEW_APPS(Group.APPS),
-  PAUSE_PLAYBACK(Group.WHILE_BLOCKING),
-  HIDE_NOTIFICATIONS(Group.WHILE_BLOCKING),
-  DO_NOT_DISTURB(Group.WHILE_BLOCKING),
-  ;
-
-  /** Where the option is set in a profile: its Apps page or Options. */
-  enum class Group { APPS, WHILE_BLOCKING }
+enum class ProfileOption {
+  BLOCK_NEW_APPS,
+  PAUSE_PLAYBACK,
+  HIDE_NOTIFICATIONS,
+  DO_NOT_DISTURB,
 }
 
 @Serializable

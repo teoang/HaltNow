@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +60,6 @@ import io.github.teoang.haltnow.core.SetPause
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.UsersOwn
-import io.github.teoang.haltnow.core.get
 import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.core.siteCount
 import io.github.teoang.haltnow.diagnostics.Shown
@@ -102,7 +100,7 @@ internal enum class Section(val title: Int, val prefix: String, val icon: Int) {
   APP_SECTIONS(R.string.section_app_sections, "shorts", AppIcons.VisibilityOff),
   WHEN(R.string.field_when, "when", AppIcons.Schedule),
   PLACE(R.string.field_place, "place", AppIcons.Place),
-  OPTIONS(R.string.wizard_options, "option", AppIcons.Tune),
+  DND(R.string.option_dnd, "dnd", AppIcons.DoNotDisturbOn),
 }
 
 @Composable
@@ -112,7 +110,7 @@ internal fun Section.tone(): IconTone {
     Section.APPS, Section.WHEN -> icons.soft
     Section.SITES, Section.PLACE -> icons.other
     Section.APP_SECTIONS -> icons.strong
-    Section.OPTIONS -> icons.quiet
+    Section.DND -> icons.quiet
   }
 }
 
@@ -121,13 +119,12 @@ private fun Section.owns(field: String, id: String): Boolean {
   val rest = field.removePrefix("p/$id/")
   return when (this) {
     Section.APPS -> rest.startsWith("app/") || rest.startsWith("cat/") || rest == "other_apps" || rest == "screen_time" ||
-      rest == optionField(ProfileOption.BLOCK_NEW_APPS)
+      ProfileOption.entries.any { it != ProfileOption.DO_NOT_DISTURB && rest == optionField(it) }
     Section.SITES -> rest.startsWith("site")
     Section.WHEN -> rest == "always" || rest.startsWith("day/") || rest.startsWith("windows")
     Section.PLACE -> rest.startsWith("place")
     Section.APP_SECTIONS -> field.startsWith(FieldKeys.sections(id) + "/")
-    Section.OPTIONS -> rest.startsWith("dnd/") ||
-      ProfileOption.entries.any { it.group == ProfileOption.Group.WHILE_BLOCKING && rest == optionField(it) }
+    Section.DND -> rest.startsWith("dnd/") || rest == optionField(ProfileOption.DO_NOT_DISTURB)
   }
 }
 
@@ -137,13 +134,12 @@ private fun Section.matches(highlight: ProfileHighlight): Boolean = when (highli
   ProfileHighlight.APP_SECTIONS -> this == Section.APP_SECTIONS
   ProfileHighlight.WHEN -> this == Section.WHEN
   ProfileHighlight.PLACE -> this == Section.PLACE
-  ProfileHighlight.OPTIONS -> this == Section.OPTIONS
+  ProfileHighlight.DND -> this == Section.DND
 }
 
 private fun optionField(o: ProfileOption) = "option/${o.name}"
 
 private const val PAGE_ROOT = "root"
-private const val PAGE_DND_DISPLAY = "dnd_display"
 
 /**
  * Editing a profile. Every edit is saved at once as granular changes (#20): what tightens
@@ -177,11 +173,9 @@ fun ProfileScreen(
   val draft = remember(state) { TimeDelay.projectedProfile(state, id) ?: saved }
   val edit: (Profile) -> Unit = { new -> vm.submit(ProfileDiff.changes(draft, new.copy(enabled = draft.enabled), state.savedPlaces(), state)) }
   var section by rememberSaveable { mutableStateOf<Section?>(null) }
-  var dndDisplay by rememberSaveable { mutableStateOf(false) }
   var excludedSheet by rememberSaveable { mutableStateOf(false) }
   val goBack: () -> Unit = {
     when {
-      dndDisplay -> dndDisplay = false
       section != null -> section = null
       else -> onBack()
     }
@@ -213,10 +207,7 @@ fun ProfileScreen(
   val isPending: (String) -> Boolean = { field -> state.pendingOn(field) != null }
   val subpageStack = buildList {
     add(PAGE_ROOT)
-    section?.let { s ->
-      add("section:${s.name}")
-      if (s == Section.OPTIONS && dndDisplay) add(PAGE_DND_DISPLAY)
-    }
+    section?.let { add("section:${it.name}") }
   }
 
   // Each subpage keeps its own scroll and top-bar state while a child page is open (#67).
@@ -229,7 +220,7 @@ fun ProfileScreen(
       topBar = {
         if (page != PAGE_ROOT) {
           BackTopBar(
-            title = if (page == PAGE_DND_DISPLAY) stringResource(R.string.option_dnd) else section?.let { stringResource(it.title) }.orEmpty(),
+            title = section?.let { stringResource(it.title) }.orEmpty(),
             onBack = goBack,
             scroll = scroll,
           )
@@ -241,9 +232,6 @@ fun ProfileScreen(
       // The space at the bottom scrolls too, or the page would be cut above the system bar.
       val subpage = Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(bottom = bottom)
       when {
-        page == PAGE_DND_DISPLAY -> Column(subpage) {
-          DndDisplayEditor(draft, edit, status, isPending)
-        }
         section == Section.APPS -> {
           val now by vm.now.collectAsStateWithLifecycle()
           val usage = remember(now) { vm.todayUsage(id) }
@@ -284,8 +272,8 @@ fun ProfileScreen(
             waiting = state.pendingFor(id).map { it.change.field },
           )
         }
-        section == Section.OPTIONS -> Column(subpage) {
-          OptionsEditor(draft, edit, status, Modifier.padding(top = 8.dp), onOpenDnd = { dndDisplay = true }, isPending = isPending)
+        section == Section.DND -> Column(subpage) {
+          DndDisplayEditor(draft, edit, status, isPending)
         }
         section == Section.APP_SECTIONS -> Column(subpage) {
           AppSectionsEditor(
@@ -512,9 +500,7 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
     .plus(p.customSections.map { Shown.section(it).ifEmpty { context.getString(R.string.custom_section) } })
     .let { Format.list(context, it) }
     .ifEmpty { context.getString(R.string.none) }
-  Section.OPTIONS -> ProfileOption.entries.filter { it.group == ProfileOption.Group.WHILE_BLOCKING && p.options.get(it) }
-    .let { on -> Format.list(context, on.map { ChangeText.optionTitle(context, it) }) }
-    .ifEmpty { context.getString(R.string.none) }
+  Section.DND -> dndSummary(context, p)
 }
 
 /** "Instagram, TikTok and YouTube" (apps with a rule that restricts them), "All apps except 2", and the screen time. */

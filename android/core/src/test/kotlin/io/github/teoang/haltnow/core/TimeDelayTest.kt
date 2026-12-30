@@ -397,6 +397,41 @@ class TimeDelayTest {
     assertEquals(swapped, StateCodec.decode(StateCodec.encode(swapped)))
   }
 
+  @Test fun `options of a limit turn on at once and wait to turn off, each on its own`() = eachLimit { set, get ->
+    fun AppState.rule(at: Long, r: AppRule) = edit(at) { set(it, r) }
+    val base = AppRule.limited(30, null).copy(pauseSeconds = 5, breakMinutes = 60)
+    val all = base.copy(longerPause = true, grayscale = true, countPlayback = true)
+    val on = strict(set(work(), base)).rule(now, all)
+    assertEquals(all, get(on))
+    assertTrue(on.pending.isEmpty())
+    val off = on.rule(now, base)
+    assertEquals(all, get(off))
+    assertEquals(3, off.pending.size)
+    assertEquals(off, StateCodec.decode(StateCodec.encode(off)))
+    assertEquals(base, get(TimeDelay.applyDue(off, now + hour)))
+    // Turned on again while it waits: nothing changes any more.
+    assertTrue(off.rule(now + 60_000, all).pending.isEmpty())
+    // Grayscale alone is a rule, and the last limit can be given up for it.
+    val gray = AppRule.limited(null, null).copy(grayscale = true)
+    val swapped = strict(set(work(), AppRule.limited(30, null))).rule(now, gray)
+    assertEquals(gray.copy(minutes = 30), get(swapped))
+    assertEquals(gray, get(TimeDelay.applyDue(swapped, now + hour)))
+  }
+
+  @Test fun `a longer time per use waits, and so does not asking any more`() = eachLimit { set, get ->
+    val asks = AppRule.limited(null, null).copy(breakMinutes = 60)
+    fun waits(from: AppRule, to: AppRule) = strict(set(work(), from)).edit { set(it, to) }.let { s ->
+      assertEquals(if (s.pending.isEmpty()) to else from, get(s))
+      s.pending.isNotEmpty()
+    }
+    val fixed = asks.copy(fixedStayMinutes = 15)
+    assertTrue(waits(asks, fixed))
+    assertTrue(waits(fixed, asks.copy(fixedStayMinutes = 16)))
+    assertFalse(waits(fixed, asks.copy(fixedStayMinutes = 14)))
+    assertFalse(waits(fixed, asks))
+    assertTrue("up to 20 m instead of 15", waits(fixed, asks.copy(stayMinutes = listOf(5, 10, 20))))
+  }
+
   @Test fun `blocking a limited app or category drops its waiting limits, and a new limit its waiting removal`() = eachLimit { set, get ->
     val start = strict(set(work(), AppRule.limited(30, 5)))
     val raised = start.edit { set(it, AppRule.limited(60, 10)) }

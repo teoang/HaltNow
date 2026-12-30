@@ -23,6 +23,7 @@ object DiagnosticText {
   fun profile(state: AppState, id: String?): String = when (id) {
     null -> "no profile"
     DndRules.DUMBPHONE_ID -> "Dumbphone mode"
+    DndRules.GRAYSCALE_ID -> "Grayscale"
     else -> "profile ${Aliases.profile(id)}" + if (state.profile(id) == null) " (deleted)" else ""
   }
 
@@ -196,8 +197,10 @@ object DiagnosticText {
     AppRule.Access.LIMITED -> "LIMITED(" + listOfNotNull(
       r.minutes?.let { "$it min" },
       r.opens?.let { "$it opens" },
-      r.pauseSeconds?.let { "pause $it s" },
-      r.breakMinutes?.let { "break $it min" },
+      r.pauseSeconds?.let { "pause $it s" + if (r.longerPause) " longer each open" else "" },
+      r.breakMinutes?.let { "break $it min after ${r.fixedStayMinutes ?: "asked"} min" },
+      "grayscale".takeIf { r.grayscale },
+      "playback counts".takeIf { LimitOption.COUNT_PLAYBACK.isOn(r) },
     ).joinToString() + ")"
     else -> r.access.name
   }

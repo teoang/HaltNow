@@ -11,6 +11,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -209,8 +210,8 @@ class PendingSwitchesTest {
       }
     }
 
-    // Open Options -> turn off Hide notifications.
-    compose.onNodeWithText("Options").performScrollTo().performClick()
+    // Open Apps -> turn off Hide notifications.
+    compose.onNodeWithText("Apps").performScrollTo().performClick()
     compose.waitForIdle()
 
     compose.onNodeWithText("Hide notifications from blocked apps").performScrollTo()
@@ -231,7 +232,9 @@ class PendingSwitchesTest {
       app.repository.state.value.pendingOn("p/work/option/HIDE_NOTIFICATIONS")?.change,
     )
 
-    // Open Do Not Disturb's page -> turn off Enable dark theme.
+    // Back, then open Do Not Disturb -> turn off Enable dark theme.
+    compose.onNodeWithContentDescription("Back").performClick()
+    compose.waitForIdle()
     compose.onNodeWithText("Do Not Disturb").performScrollTo().performClick()
     compose.waitForIdle()
 

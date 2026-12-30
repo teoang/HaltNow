@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -27,6 +28,7 @@ import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileUsage
 import io.github.teoang.haltnow.data.AppEntry
@@ -68,17 +70,29 @@ class AppsEditorTest {
 
   private fun add(section: Int) = compose.onAllNodesWithText("Add apps or categories")[section].performClick()
 
-  /** #78: apps that can never be blocked aren't offered; nothing changes until the picker's button. */
+  /** #78: apps that can never be blocked only show, with why; nothing changes until the picker's button. */
   @Test fun `the picker offers only apps that can be blocked and blocks what's checked`() {
     val profile = editor(Profile(id = "p", name = "Work"))
-    compose.onNodeWithText("Always available").assertExists()
-    compose.onNodeWithText("Phone").assertExists()
+    compose.onNodeWithText("Phone").assertDoesNotExist()
     add(0)
-    compose.onNode(hasText("Phone") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+    compose.onNodeWithText("All apps · 1").assertExists()
+    compose.onNode(hasText("Phone") and hasText("Always available")).assertHasNoClickAction()
     compose.onNodeWithText("Instagram").performClick()
     assertEquals(emptyMap<String, AppRule>(), profile().appRules)
     compose.onNodeWithText("Save").performClick()
     assertEquals(mapOf(insta to AppRule.BLOCKED), profile().appRules)
+  }
+
+  @Test fun `a closed section stays closed until the page is opened for one of its apps`() {
+    val limited = Profile(id = "p", name = "Work", appRules = mapOf(insta to AppRule.limited(30, null)))
+    var reason by mutableStateOf<BlockReason.Kind?>(null)
+    compose.setContent {
+      HaltNowTheme { AppsEditor(limited, entries, {}, PaddingValues(), highlightReason = reason) }
+    }
+    compose.onNodeWithText("Limited · 1 app").performClick()
+    compose.onNodeWithText("Instagram").assertDoesNotExist()
+    reason = BlockReason.Kind.LIMIT_APP_TIME
+    compose.onNodeWithText("Instagram").assertExists()
   }
 
   @Test fun `select all blocks all apps as one rule, listing what isn't blocked`() {
@@ -90,6 +104,9 @@ class AppsEditorTest {
     assertEquals(AppAccess.BLOCKED, profile().otherApps)
     assertEquals(mapOf(tiktok to AppRule.ALLOWED), profile().appRules)
     compose.onNodeWithText("Except TikTok").assertExists()
+    // New apps are blocked too, whatever the switch was: it can't say otherwise.
+    compose.onNode(isToggleable() and hasText("New apps are already blocked by All apps")).assertIsOn().assertIsNotEnabled()
+    assertEquals(false, profile().options.blockNewApps)
   }
 
   @Test fun `a checked category blocks its apps, and an app unchecked in it is taken out`() {
@@ -165,7 +182,7 @@ class AppsEditorTest {
     val start = Profile(id = "p", name = "Work", categoryRules = mapOf(social to CategoryRule(AppRule.limited(60, null))))
     val profile = editor(start, entries + AppEntry(tiktok, "TikTok"))
     compose.onNodeWithText("Social media").performClick()
-    compose.onNodeWithText("Limit a single app").performClick()
+    compose.onNodeWithText("Limit a single app").performScrollTo().performClick()
     compose.onNodeWithText("Instagram").performClick()
     compose.onNodeWithText("Save").assertIsNotEnabled()
     compose.onNode(isToggleable() and hasText("Time a day")).performClick()
@@ -212,7 +229,7 @@ class AppsEditorTest {
     compose.onNode(hasText("Cancel pending") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
     compose.waitForIdle()
     compose.onNode(isToggleable() and hasText("Time a day")).assertIsOn().assertIsEnabled()
-    compose.onAllNodesWithContentDescription("Increase")[0].performClick()
+    compose.onAllNodesWithContentDescription("Increase")[0].performScrollTo().performClick()
     compose.onNodeWithText("Save").performClick()
     assertEquals(mapOf(insta to AppRule.limited(35, null)), profile.appRules)
   }

@@ -19,9 +19,13 @@ const val HOUR_MS = 3_600_000L
 const val MIN_PAUSE_SECONDS = 5
 const val MAX_PAUSE_SECONDS = 60
 
-/** The times `Ask how long you want to stay` offers, unless changed: always three, in order. */
+/** What `Longer each open` adds each time. */
+const val LONGER_PAUSE_SECONDS = 5
+
+/** The times `Ask each time` offers, unless changed: always three, in order. */
 val DEFAULT_STAY_MINUTES = listOf(5, 10, 15)
 const val MAX_STAY_MINUTES = 60
+const val DEFAULT_FIXED_STAY_MINUTES = 15
 
 const val EMERGENCY_MIN_SECONDS = 1
 const val EMERGENCY_DEFAULT_SECONDS = 30
@@ -149,7 +153,7 @@ enum class AppAccess { ALLOWED, BLOCKED }
 
 /**
  * One app's rule in a profile: blocked, limited or allowed. A limited app has at least one of the
- * four amounts, each on its own: a daily limit isn't needed for the other two.
+ * four amounts or [grayscale], each on its own: a daily limit isn't needed for the others.
  */
 @Serializable
 data class AppRule(
@@ -161,15 +165,26 @@ data class AppRule(
   /** For [Access.LIMITED]: seconds to wait before each opening, null for none. */
   val pauseSeconds: Int? = null,
   /**
-   * For [Access.LIMITED]: each opening asks how long to use it, and once that time is used the app
-   * is blocked for these minutes ([Openings.UNTIL_TOMORROW] at most). Null doesn't ask.
+   * For [Access.LIMITED]: `Time per use`. Once the time of a use is over, the app is blocked for
+   * these minutes ([Openings.UNTIL_TOMORROW] at most). Null for no time per use.
    */
   val breakMinutes: Int? = null,
   /** The times to choose from when it asks, in minutes. */
   val stayMinutes: List<Int> = DEFAULT_STAY_MINUTES,
+  /** The time of every use, in minutes. Null asks each time, among [stayMinutes]. */
+  val fixedStayMinutes: Int? = null,
+  /** `Longer each open`: every wait gone through in the day adds [LONGER_PAUSE_SECONDS] to the next. */
+  val longerPause: Boolean = false,
+  /** The screen is black and white while the app is on it. */
+  val grayscale: Boolean = false,
+  /** What the app plays counts as use, with the screen off or in another app too. */
+  val countPlayback: Boolean = false,
 ) {
-  /** Whether nothing is limited, waited for or asked: like no rule. */
-  val isEmpty: Boolean get() = access == Access.LIMITED && LimitAmount.entries.all { it.of(this) == null }
+  /** Whether nothing is limited, waited for, asked or changed: like no rule. */
+  val isEmpty: Boolean get() = access == Access.LIMITED && !grayscale && LimitAmount.entries.all { it.of(this) == null }
+
+  /** The longest a use can last. */
+  val longestStay: Int get() = fixedStayMinutes ?: stayMinutes.max()
 
   @Serializable
   enum class Access { BLOCKED, LIMITED, ALLOWED }
@@ -247,6 +262,16 @@ data class Profile(
   fun hasLimits(): Boolean =
     screenTimeMinutes != null || appRules.values.any { it.access == AppRule.Access.LIMITED } ||
       categoryRules.values.any { it.rule.access == AppRule.Access.LIMITED }
+
+  /** Whether an option or a limit works only with notification access. */
+  val needsNotificationAccess: Boolean
+    get() = options.hideNotifications || options.doNotDisturb || options.pausePlayback || limitsNeedNotificationAccess
+
+  val limitsNeedNotificationAccess: Boolean get() = hasLimitOption(LimitOption.GRAYSCALE) || hasLimitOption(LimitOption.COUNT_PLAYBACK)
+
+  /** Whether some app or category has [option] on, and it does something there. */
+  fun hasLimitOption(option: LimitOption): Boolean =
+    (appRules.values + categoryRules.values.map { it.rule }).any { it.access == AppRule.Access.LIMITED && option.isOn(it) }
 
   /** The rule for apps with no rule of their own and no category rule. */
   val otherRule: AppRule get() = if (otherApps == AppAccess.BLOCKED) AppRule.BLOCKED else AppRule.ALLOWED

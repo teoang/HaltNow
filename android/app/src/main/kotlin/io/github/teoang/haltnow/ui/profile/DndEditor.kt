@@ -7,34 +7,52 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.FieldKeys
+import io.github.teoang.haltnow.core.Permission
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.dnd
 import io.github.teoang.haltnow.core.with
 import io.github.teoang.haltnow.core.withDnd
+import io.github.teoang.haltnow.guard.NotificationGuard
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
+import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
+import kotlinx.coroutines.delay
 
-/** What a Do Not Disturb mode changes, for its row in Options (#66). */
+/** What a Do Not Disturb mode changes, for its row (#66). */
 fun dndEffects(context: Context, dnd: (DndKey) -> Int): String {
   val effects = DndKey.entries.filter { dnd(it) == 1 }
   return if (effects.isEmpty()) context.getString(R.string.dnd_display_none)
   else Format.list(context, effects.map { ChangeText.dndTitle(context, it) })
 }
 
-/** What a profile's Do Not Disturb changes, for its row in Options (#66). */
-fun dndEffects(context: Context, profile: Profile): String = dndEffects(context, profile.options::dnd)
+/** A profile's Do Not Disturb in a line: off, or what it changes (#66). */
+fun dndSummary(context: Context, profile: Profile): String {
+  val o = profile.options
+  return when {
+    !o.doNotDisturb -> context.getString(R.string.value_off)
+    DndKey.entries.none { o.dnd(it) == 1 } -> context.getString(R.string.option_dnd_desc)
+    else -> dndEffects(context, o::dnd)
+  }
+}
 
 /**
  * Do Not Disturb's own page (#66): the option, whether all notifications are allowed, and the
@@ -46,8 +64,26 @@ fun DndDisplayEditor(
   onChange: (Profile) -> Unit,
   status: StatusSlot = NoStatus,
   isPending: (field: String) -> Boolean = { false },
+  hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
 ) {
   val o = profile.options
+  val context = LocalContext.current
+  var resumeTick by remember { mutableIntStateOf(0) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
+  val granted by produceState(hasNotificationAccess(context), o.doNotDisturb, resumeTick) {
+    value = hasNotificationAccess(context)
+    while (o.doNotDisturb && !value) {
+      delay(1000)
+      value = hasNotificationAccess(context)
+    }
+  }
+  if (o.doNotDisturb && !granted) {
+    MissingPermissionsCard(
+      missing = listOf(Permission.NOTIFICATION_ACCESS),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+      onFixed = { resumeTick++ },
+    )
+  }
   DndDisplayEditor(
     doNotDisturb = o.doNotDisturb,
     dnd = o::dnd,

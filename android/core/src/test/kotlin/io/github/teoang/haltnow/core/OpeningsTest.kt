@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** `Pause before opening` and `Ask how long`. */
+/** `Pause before opening` and `Time per use`. */
 class OpeningsTest {
   private val zone = ZoneId.of("Europe/Rome")
   private val now = ZonedDateTime.of(2026, 12, 9, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
@@ -51,6 +51,50 @@ class OpeningsTest {
     assertEquals(now + 100 * MINUTE_MS, reason.until)
     assertEquals(emptyMap<String, UseSession>(), Openings.update(s, at(100, used = 30, saved)))
     assertNull(s.reason(ig, at(100, used = 30, saved)))
+  }
+
+  private fun profile(rule: AppRule) = Profile("p", "Work", enabled = true, alwaysOn = true, appRules = mapOf(ig to rule))
+
+  private fun waited(times: Int, pkg: String = ig, opened: Boolean = true, at: Long = now - HOUR_MS) =
+    Conditions(now, zone, UsageLedger(waits = List(times) { Wait(pkg, at, at + 5 * SECOND_MS, opened) }))
+
+  @Test fun `longer each open adds five seconds after each wait gone through, up to a minute`() {
+    val rule = AppRule.limited(null, null).copy(pauseSeconds = 47, longerPause = true)
+    val s = state(profile(rule))
+    fun pause(c: Conditions) = Openings.of(s, ig, c)!!.pauseSeconds
+    assertEquals(listOf(47, 52, 57, 60, 60), (0..4).map { pause(waited(it)) })
+    assertEquals("given up", 47, pause(waited(3, opened = false)))
+    assertEquals("yesterday", 47, pause(waited(3, at = now - 24 * HOUR_MS)))
+    val withoutWait = UsageLedger(mapOf("p" to ProfileUsage(day, opensByApp = mapOf(ig to 4))))
+    assertEquals("back within a minute, four times", 47, pause(Conditions(now, zone, withoutWait)))
+    // The apps of a category share their opens.
+    Categories.byPackage = mapOf(ig to social, tiktok to social)
+    val shared = state(Profile("p", "Work", enabled = true, alwaysOn = true, categoryRules = mapOf(social to CategoryRule(rule))))
+    assertEquals(57, Openings.of(shared, ig, waited(2, tiktok))!!.pauseSeconds)
+  }
+
+  @Test fun `a fixed time starts by itself, asks nothing and ends in the same block`() {
+    val s = state(profile(AppRule.limited(null, null).copy(breakMinutes = 60, fixedStayMinutes = 15)))
+    val first = at(0, used = 20)
+    assertNull(Openings.of(s, ig, first))
+    assertTrue(Openings.startsByItself(s, ig, first))
+    val running = Openings.start(s, ig, null, first).sessions
+    // Back later: what was left goes on.
+    val later = at(30, used = 24, running)
+    assertFalse(Openings.startsByItself(s, ig, later))
+    assertEquals(11 * MINUTE_MS, Openings.leftMs(s, ig, later))
+    val over = Openings.update(s, at(41, used = 35, running))
+    assertEquals(now + 101 * MINUTE_MS, s.reason(ig, at(42, used = 35, over))!!.until)
+    assertFalse("not while it's blocked", Openings.startsByItself(s, ig, at(42, used = 35, over)))
+  }
+
+  @Test fun `an app that asks in a category with a fixed time starts both, each with its own`() {
+    Categories.byPackage = mapOf(ig to social)
+    val asks = AppRule.limited(null, null).copy(breakMinutes = 60)
+    val s = state(profile(asks).copy(categoryRules = mapOf(social to CategoryRule(asks.copy(fixedStayMinutes = 30)))))
+    assertEquals(listOf(5, 10, 15), Openings.of(s, ig, at(0, used = 0))!!.choices)
+    assertEquals(listOf(10, 30), Openings.start(s, ig, 10, at(0, used = 0)).sessions.values.map { it.minutes }.sorted())
+    assertEquals("nothing chosen yet", listOf(30), Openings.start(s, ig, null, at(0, used = 0)).sessions.values.map { it.minutes })
   }
 
   @Test fun `neither needs a daily limit`() {

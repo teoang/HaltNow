@@ -20,6 +20,8 @@ class PlaybackGuard(
   context: Context,
   private val listener: ComponentName,
   private val pause: (MediaController) -> Unit = { it.transportControls.pause() },
+  /** The apps playing on this phone, not on a TV or a speaker elsewhere, each time they can have changed. */
+  private val onPlaying: (Set<String>) -> Unit = {},
   private val isBlocked: (String) -> Boolean,
 ) {
   private val manager = context.getSystemService(MediaSessionManager::class.java)
@@ -29,6 +31,7 @@ class PlaybackGuard(
   private inner class Player(val controller: MediaController) : MediaController.Callback() {
     override fun onPlaybackStateChanged(state: PlaybackState?) = safe {
       check(state)
+      report()
       DiagnosticLog.detail("media") { "${controller.packageName} state ${state?.state}, to pause ${isBlocked(controller.packageName)}" }
     }
 
@@ -64,5 +67,12 @@ class PlaybackGuard(
       controller.registerCallback(player, handler)
       player.check()
     }
+    report()
   }
+
+  private fun report() = onPlaying(
+    players.values.map { it.controller }.filter {
+      it.playbackState?.state == PlaybackState.STATE_PLAYING && it.playbackInfo?.playbackType != MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
+    }.mapTo(HashSet()) { it.packageName },
+  )
 }

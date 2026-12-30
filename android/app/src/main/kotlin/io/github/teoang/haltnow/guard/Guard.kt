@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -47,6 +48,7 @@ import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.Reopen
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
+import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.core.UsageTracker
@@ -98,6 +100,8 @@ class Guard(private val service: GuardService) {
   private val pages = PageGuard(service, app, block = ::block, lookAgain = { handler.postDelayed(siteCheck, 700) })
   private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable, installed::labels)
   private val countdown = CountdownOverlay(service, repo::now)
+  private val pillSurfaces = PillSurfaces(service)
+  private val pills = AppPills(service, repo::now, pillSurfaces::show)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
   private val alwaysAllowed: Set<String> get() = installed.alwaysAllowed()
@@ -116,8 +120,13 @@ class Guard(private val service: GuardService) {
   private var following: Job? = null
 
   private val silence = WaitingSilence(service)
-  /** When the current app's active time limit runs out, while it is in its last minute. */
-  private var limitEndsAt: Long? = null
+  /** The windows of the apps that can have a pill. */
+  private var pillPlaces: List<PillPlace> = emptyList()
+  /** When the time limit of each app in use runs out, if its time left is to be shown. */
+  private var limitEndsAt: Map<String, Long> = emptyMap()
+  /** The apps whose time today is shown, and when it would have started if used without a break. */
+  private var usedApps: Set<String> = emptySet()
+  private var usedSince: Map<String, Long> = emptyMap()
 
   val anti = AntiTamper(service, this)
 
@@ -154,8 +163,8 @@ class Guard(private val service: GuardService) {
             refreshStats(save = true)
             handler.removeCallbacks(placesTick)
             handler.removeCallbacks(dumbphoneMinute)
-            limitEndsAt = null
-            countdown.hide()
+            limitEndsAt = emptyMap()
+            showCountdown()
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
           Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
@@ -167,7 +176,10 @@ class Guard(private val service: GuardService) {
             countUsage()
             recheck()
           }
-          Intent.ACTION_TIME_TICK -> refreshStats()
+          Intent.ACTION_TIME_TICK -> {
+            refreshStats()
+            countUsedToday()
+          }
           Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED -> {
             installed.invalidate()
             val added = intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
@@ -190,6 +202,7 @@ class Guard(private val service: GuardService) {
   internal val shownBanner: Banner? get() = (covers.cover as? Banner)?.takeIf { overlay.isShown }
   internal val shownWait: String? get() = covers.waitingFor?.takeIf { overlay.isShown }
   internal val isCovered: Boolean get() = overlay.isShown
+  internal val shownPills: List<AppPills.Shown> get() = pills.shown
   internal fun chooseOpen(minutes: Int?) { waitId()?.let { open(it, minutes) } }
   internal fun chooseRefuse() { waitId()?.let(::refuse) }
   private fun waitId() = (covers.cover as? Cover.Waiting)?.id ?: (covers.cover as? Cover.Goodbye)?.id
@@ -265,15 +278,19 @@ class Guard(private val service: GuardService) {
     countUsage()
     // After the last count, which plans the next ones.
     handler.removeCallbacksAndMessages(null)
+    usedApps = emptySet()
+    usedSince = emptyMap()
     repo.flushUsage()
     covers = Covers()
     silence.stop()
-    limitEndsAt = null
+    limitEndsAt = emptyMap()
     recents.stop()
     picker.close()
     sections.destroy()
     overlay.destroy()
     countdown.hide()
+    pills.sync(ThemeMode.SYSTEM, emptyList())
+    pillSurfaces.destroy()
     anti.stop()
     app.places.stop()
   }
@@ -391,7 +408,23 @@ class Guard(private val service: GuardService) {
   /** Never over a banner: a protected screen is covered during Emergency mode too. */
   private fun showCountdown() {
     if (overlay.isShown || !isScreenOn()) picker.close()
-    if (overlay.isShown || !isScreenOn()) countdown.hide() else countdown.sync(repo.state.value, limitEndsAt)
+    val state = repo.state.value
+    val isHidden = overlay.isShown || !isScreenOn()
+    if (isHidden) countdown.hide() else countdown.sync(state)
+    val none = isHidden || state.inEmergency(repo.now())
+    pills.sync(state.settings.theme, pillSpots().map { if (none) AppTimes(it) else AppTimes(it, limitEndsAt[it.pkg], usedSince[it.pkg]) })
+  }
+
+  private fun pillSpots(): List<PillSpot> {
+    if (pillPlaces.isEmpty()) return emptyList()
+    val screen = service.getSystemService(WindowManager::class.java).maximumWindowMetrics
+    val statusBar = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
+    return pillPlaces.map { p ->
+      val b = p.bounds
+      // In the part on screen: a small half of split screen goes on past the edge.
+      val centerX = (maxOf(0, b.left) + minOf(screen.bounds.width(), b.right)) / 2 - b.left
+      PillSpot(p.pkg, p.window, b.width(), centerX, if (p.pip) 0 else maxOf(0, statusBar - b.top), p.pip)
+    }
   }
 
   private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
@@ -441,7 +474,12 @@ class Guard(private val service: GuardService) {
     if (!screen.unread) picker.onScreen(packages)
     val before = inUse
     inUse = before.seen(packages, top?.pkg, repo.now())
-    if (inUse == before) return
+    val places = pillPlaces
+    placePills(screen)
+    if (inUse == before) {
+      if (pillPlaces != places) showCountdown()
+      return
+    }
     if (top != null && top.pkg != before.front) {
       DiagnosticLog.log("app") { "in front: ${top.pkg}" }
       if (DiagnosticLog.isOn && versionsLogged.add(top.pkg)) {
@@ -452,6 +490,12 @@ class Guard(private val service: GuardService) {
       repo.updateUsage(persist = false) { UsageCounter.clearActiveOpens(it) }
     }
     countUsage()
+  }
+
+  /** While nothing better is known, the pills stay with the apps they were for. */
+  private fun placePills(screen: AppsOnScreen) {
+    if (screen.windows.isEmpty() || (screen.unread && pillPlaces.all { it.pkg in screen.packages })) return
+    pillPlaces = PillPlace.of(screen.windows, pillPlaces).filter { it.pkg !in alwaysAllowed }
   }
 
   private fun checkApp(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
@@ -578,7 +622,7 @@ class Guard(private val service: GuardService) {
         )
       }
     }
-    limitEndsAt = null
+    limitEndsAt = emptyMap()
     showCountdown()
   }
 
@@ -812,7 +856,7 @@ class Guard(private val service: GuardService) {
         onColor = { overlay.coverColor = it },
       )
     }
-    limitEndsAt = null
+    limitEndsAt = emptyMap()
     showCountdown()
     // Felt once per banner (#37): a light rejection for a block, a stronger double buzz for a bypass attempt.
     if (fresh) {
@@ -944,9 +988,10 @@ class Guard(private val service: GuardService) {
    * Without Usage access nothing is counted, and the missing permission is shown instead.
    */
   private fun countUsage() {
+    countUsedToday()
     handler.removeCallbacks(limitCheck)
     handler.removeCallbacks(breakEnd)
-    limitEndsAt = null
+    limitEndsAt = emptyMap()
     val state = repo.state.value
     val c = conditions()
     val last = tracker
@@ -979,10 +1024,47 @@ class Guard(private val service: GuardService) {
       showCountdown()
       return
     }
-    val next = if (covers.isWaiting) NextLimit.NONE else NextLimit.of(state, conditions(), inUse.all - alwaysAllowed)
-    limitEndsAt = next.pillLeft?.let { repo.now() + it }
+    // One by one: in split screen each app shows its own.
+    val counted = conditions()
+    val next = if (covers.isWaiting) emptyMap() else (inUse.all - alwaysAllowed).associateWith { NextLimit.of(state, counted, setOf(it)) }
+    val at = repo.now()
+    limitEndsAt = buildMap { next.forEach { (pkg, limit) -> limit.pillLeft?.let { put(pkg, at + it) } } }
     showCountdown()
-    next.checkIn?.let { handler.postDelayed(limitCheck, it) }
+    next.values.mapNotNull { it.checkIn }.minOrNull()?.let { handler.postDelayed(limitCheck, it) }
+  }
+
+  /**
+   * Today's time in the apps in use, for the time used pill. The number is the one of Statistics, not
+   * of the limits: those count only while a profile is active. The pill then goes on by itself, and
+   * is brought up to date every minute.
+   */
+  private fun countUsedToday() {
+    val isOn = repo.state.value.settings.usedPill && isScreenOn() && !keyguard.isKeyguardLocked
+    val apps = if (isOn) inUse.all - alwaysAllowed else emptySet()
+    if (apps != usedApps) {
+      usedApps = apps
+      val kept = usedSince.filterKeys { it in apps }
+      if (kept != usedSince) {
+        usedSince = kept
+        showCountdown()
+      }
+    }
+    if (apps.isEmpty()) return
+    app.scope.launch(Dispatchers.IO) {
+      safe {
+        val used = app.stats.usedToday(apps)
+        val now = repo.now()
+        handler.post {
+          safe {
+            // Read for the apps on screen then: others may be there now.
+            if (apps == usedApps) {
+              usedSince = used.mapValues { now - it.value }
+              showCountdown()
+            }
+          }
+        }
+      }
+    }
   }
 
   private var usageLogged = ""

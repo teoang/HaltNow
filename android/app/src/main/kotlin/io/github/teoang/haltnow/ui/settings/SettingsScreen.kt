@@ -84,6 +84,7 @@ import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetTimePill
+import io.github.teoang.haltnow.core.SetUsedPill
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
 import io.github.teoang.haltnow.core.ThemeMode
@@ -450,7 +451,7 @@ private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
 internal val SettingsPage.fields: Set<String>
   get() = when (this) {
     SettingsPage.EMERGENCY -> setOf(FieldKeys.EMERGENCY_ENABLED, FieldKeys.EMERGENCY_DURATION, FieldKeys.EMERGENCY_COOLDOWN)
-    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START, FieldKeys.CLEAR_FROM_RECENTS) + TimePill.entries.map(FieldKeys::timePill)
+    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START, FieldKeys.USED_PILL, FieldKeys.CLEAR_FROM_RECENTS) + TimePill.entries.map(FieldKeys::timePill)
     SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
     SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
     SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
@@ -635,6 +636,15 @@ private fun GeneralPage(vm: MainViewModel) {
     TimePill.entries.forEach { kind ->
       GroupStatus { FieldStatus(vm, FieldKeys.timePill(kind)) }
     }
+    SwitchSettingRow(
+      icon = AppIcons.BarChart,
+      title = stringResource(R.string.setting_used_pill),
+      subtitle = stringResource(R.string.used_pill_desc),
+      checked = s.usedPill,
+      enabled = state.pendingOn(FieldKeys.USED_PILL) == null,
+      onCheckedChange = { vm.submit(SetUsedPill(it)) },
+    )
+    GroupStatus { FieldStatus(vm, FieldKeys.USED_PILL) }
     SettingRow(
       title = stringResource(R.string.setting_screen_time_excluded),
       subtitle = excludedScreenTimeSubtitle(context, s.excludedFromScreenTime, vm::label),

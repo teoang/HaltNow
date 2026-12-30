@@ -4,71 +4,49 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
-import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppState
-import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
-import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.theme.Red
-import io.github.teoang.haltnow.ui.theme.limitPillColors
 
 /**
- * A countdown pill over any app, shared by two modes:
- * - [Mode.EMERGENCY]: a blinking red line around the screen and a red pill with the seconds left.
- * - [Mode.LIMIT]: only the pill, in the app's accent tone, during the last minute of a time limit
- *   or of the stay chosen when opening an app.
+ * Emergency mode over the whole screen, whatever is on it: a blinking red line around it and a red pill
+ * with the seconds left. The times of single apps are on their apps, see [AppPills].
  *
- * It only draws: every touch goes to the app underneath. The window exists only while a countdown
+ * It only draws: every touch goes to the app underneath. The window exists only while the countdown
  * is shown, and takes itself away when the time is over, whatever else happens.
  */
 class CountdownOverlay(private val context: Context, private val now: () -> Long) {
 
-  enum class Mode { EMERGENCY, LIMIT }
-
-  private data class Config(val mode: Mode, val endsAt: Long, val fill: Int, val text: Int)
-
   private val wm = context.getSystemService(WindowManager::class.java)
-  private var endsAt = 0L
+  private var pill: Pill? = null
 
   internal var view: OverlayView? = null
     private set
 
   private val tick = Runnable { update() }
 
-  /** Shows, updates or removes the overlay for [state] and an optional [limitEndsAt] timestamp. */
-  fun sync(state: AppState, limitEndsAt: Long? = null) {
+  /** Shows, updates or removes the overlay for [state]. */
+  fun sync(state: AppState) {
     val t = now()
-    val emergency = state.emergency?.takeIf { state.inEmergency(t) }
-    val config = when {
-      emergency != null -> Config(Mode.EMERGENCY, emergency.endsAt, Red.toArgb(), Color.WHITE)
-      limitEndsAt != null && limitEndsAt > t -> {
-        val colors = limitPillColors(context, state.settings.theme)
-        Config(Mode.LIMIT, limitEndsAt, colors.first, colors.second)
-      }
-      else -> return hide()
-    }
-    endsAt = config.endsAt
-    val existing = view
-    if (existing == null) {
-      val v = OverlayView(context).apply { configure(config.mode, config.fill, config.text) }
+    val emergency = state.emergency?.takeIf { state.inEmergency(t) } ?: return hide()
+    val next = Pill(emergency.endsAt, countsUp = false, Red.toArgb(), Color.WHITE)
+    pill = next
+    if (view == null) {
+      val v = OverlayView(context).apply { text = next.text(context, t) }
       try {
         wm.addView(v, params())
         view = v
       } catch (e: Exception) {
         // The service is going away.
-        DiagnosticLog.error("time left pill", e)
+        DiagnosticLog.error("Emergency mode countdown", e)
         return
       }
-    } else {
-      existing.configure(config.mode, config.fill, config.text)
     }
     update()
   }
@@ -85,21 +63,11 @@ class CountdownOverlay(private val context: Context, private val now: () -> Long
   private fun update() {
     val v = view ?: return
     v.removeCallbacks(tick)
-    val left = endsAt - now()
-    if (left <= 0) return hide()
-    if (left > MINUTE_MS) {
-      val minutes = (left + MINUTE_MS - 1) / MINUTE_MS
-      v.text = timeLeft(Format.hoursMinutes(context, minutes * MINUTE_MS))
-      v.postDelayed(tick, (left - 1) % MINUTE_MS + 1)
-    } else {
-      // Rounded up: it starts from the full duration, and 1 is the last one shown.
-      v.text = timeLeft(context.getString(R.string.emergency_duration_value, ((left + 999) / 1000).toInt()))
-      v.postDelayed(tick, (left - 1) % 1000 + 1)
-    }
+    val t = now()
+    val p = pill?.takeUnless { it.isOver(t) } ?: return hide()
+    v.text = p.text(context, t)
+    v.postDelayed(tick, p.changesIn(t))
   }
-
-  /** "14 m left", the same in both modes. */
-  private fun timeLeft(time: String): String = context.getString(R.string.time_pill_left, time)
 
   private fun params() = WindowManager.LayoutParams(
     WindowManager.LayoutParams.MATCH_PARENT,
@@ -122,9 +90,6 @@ class CountdownOverlay(private val context: Context, private val now: () -> Long
   /** A plain view: nothing here is worth starting Compose for. */
   internal class OverlayView(context: Context) : View(context) {
 
-    var mode = Mode.EMERGENCY
-      private set
-
     var text = ""
       set(value) {
         if (field == value) return
@@ -132,18 +97,8 @@ class CountdownOverlay(private val context: Context, private val now: () -> Long
         invalidate()
       }
 
-    private val dp = resources.displayMetrics.density
-    private val line = ScreenLine(dp)
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Red.toArgb() }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE
-      textAlign = Paint.Align.CENTER
-      textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics)
-      typeface = resources.getFont(R.font.google_sans_flex)
-      fontVariationSettings = "'wght' 600"
-      // Digits of the same width: the pill doesn't wobble every second.
-      fontFeatureSettings = "tnum"
-    }
+    private val line = ScreenLine(resources.displayMetrics.density)
+    private val painter = PillPainter(context)
     private var top = 0
 
     /** Only the line blinks, slowly: the seconds in the pill stay easy to read. */
@@ -159,24 +114,10 @@ class CountdownOverlay(private val context: Context, private val now: () -> Long
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    fun configure(mode: Mode, pillFill: Int, pillText: Int) {
-      val changed = this.mode != mode || fill.color != pillFill || label.color != pillText
-      this.mode = mode
-      fill.color = pillFill
-      label.color = pillText
-      if (mode == Mode.EMERGENCY && isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
-        if (!blink.isStarted) blink.start()
-      } else {
-        blink.cancel()
-        line.paint.alpha = 255
-      }
-      if (changed) invalidate()
-    }
-
     override fun onAttachedToWindow() {
       super.onAttachedToWindow()
       // With animations off on the phone, the line stays still and solid.
-      if (mode == Mode.EMERGENCY && ValueAnimator.areAnimatorsEnabled()) blink.start()
+      if (ValueAnimator.areAnimatorsEnabled()) blink.start()
     }
 
     override fun onDetachedFromWindow() {
@@ -200,14 +141,8 @@ class CountdownOverlay(private val context: Context, private val now: () -> Long
     }
 
     override fun onDraw(canvas: Canvas) {
-      if (mode == Mode.EMERGENCY) line.draw(canvas)
-      val m = label.fontMetrics
-      val h = m.descent - m.ascent + 2 * 6 * dp
-      val w = label.measureText(text) + 2 * 16 * dp
-      val x = width / 2f
-      val y = top + 6 * dp
-      canvas.drawRoundRect(x - w / 2, y, x + w / 2, y + h, h / 2, h / 2, fill)
-      canvas.drawText(text, x, y + 6 * dp - m.ascent, label)
+      line.draw(canvas)
+      painter.draw(canvas, text, Red.toArgb(), Color.WHITE, width / 2f, top.toFloat())
     }
 
     private companion object {

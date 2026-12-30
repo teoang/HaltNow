@@ -70,6 +70,7 @@ import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetTheme
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetTimePill
+import io.github.teoang.haltnow.core.SetUsedPill
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.SetUpdatesWait
 import io.github.teoang.haltnow.core.SetVacation
@@ -271,6 +272,7 @@ object ChangeText {
         if (includeScope) s(R.string.change_in_time_pill, timePillTitle(context, change.kind)) else timePillTitle(context, change.kind),
         change.on,
       )
+      is SetUsedPill -> toggle(s(R.string.setting_used_pill), change.on)
       is SetScreenTimeExcluded -> if (includeScope) {
         ChangeLine(
           s(

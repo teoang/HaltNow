@@ -1,10 +1,11 @@
 package io.github.teoang.haltnow.guard
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
-class AppWindow(val pkg: String, val focused: Boolean, val active: Boolean, val pip: Boolean, val root: AccessibilityNodeInfo)
+class AppWindow(val pkg: String, val id: Int, val bounds: Rect, val focused: Boolean, val active: Boolean, val pip: Boolean, val root: AccessibilityNodeInfo)
 
 /** The app windows on screen at one moment, topmost first. */
 class AppsOnScreen private constructor(
@@ -28,7 +29,7 @@ class AppsOnScreen private constructor(
           unread = true
           return@mapNotNull null
         }
-        AppWindow(pkg, w.isFocused, w.isActive, w.isInPictureInPictureMode, root)
+        AppWindow(pkg, w.id, Rect().also(w::getBoundsInScreen), w.isFocused, w.isActive, w.isInPictureInPictureMode, root)
       }
       return AppsOnScreen(windows, unread)
     }

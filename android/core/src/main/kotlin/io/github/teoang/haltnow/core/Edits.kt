@@ -203,6 +203,7 @@ data class Backup(
   val dayStartMinute: Int = Settings().dayStartMinute,
   val excludedFromScreenTime: Set<String> = emptySet(),
   val persistentPill: Set<TimePill> = emptySet(),
+  val usedPill: Boolean = false,
   val lessPreciseLocation: Boolean = false,
   val vacation: Pause? = null,
   val analytics: Boolean = false,
@@ -232,6 +233,7 @@ data class Backup(
         dayStartMinute = s.dayStartMinute,
         excludedFromScreenTime = s.excludedFromScreenTime,
         persistentPill = s.persistentPill,
+        usedPill = s.usedPill,
         lessPreciseLocation = s.lessPreciseLocation,
         vacation = s.vacation,
         analytics = s.analytics,
@@ -273,6 +275,7 @@ data class Backup(
         val want = kind in backup.persistentPill
         if (want != (kind in s.persistentPill)) add(SetTimePill(kind, want))
       }
+      if (backup.usedPill != s.usedPill) add(SetUsedPill(backup.usedPill))
       if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
       if (backup.updatesWaitForDelay != s.updatesWaitForDelay) add(SetUpdatesWait(backup.updatesWaitForDelay))
       if (backup.skipDumbphoneCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(backup.skipDumbphoneCountdown))

@@ -140,7 +140,7 @@ object DiagnosticText {
         "own location ${onOff(s.lessPreciseLocation)}, day starts ${clock(s.dayStartMinute)}, theme ${s.theme}",
     )
     add(
-      "screen time leaves out ${s.excludedFromScreenTime.sorted()}, time left pill always for ${s.persistentPill}, updates wait ${onOff(s.updatesWaitForDelay)}, " +
+      "screen time leaves out ${s.excludedFromScreenTime.sorted()}, time left pill always for ${s.persistentPill}, time used pill ${onOff(s.usedPill)}, updates wait ${onOff(s.updatesWaitForDelay)}, " +
         "Dumbphone mode starts at once ${onOff(s.skipDumbphoneCountdown)}, Help improve ${onOff(s.analytics)}, set up ${s.onboardingDone}, mascot ${s.mascot}",
     )
     s.vacation?.takeIf { it.isSet(now) }?.let { add("Vacation mode ${period(it)}") }

@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Intent
+import android.graphics.Rect
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -88,7 +89,7 @@ class GuardTest {
 
   private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
-  private class Win(val pkg: String, val focused: Boolean = true, val pip: Boolean = false, val onDismiss: () -> Unit = {}, val views: List<AccessibilityNodeInfo> = emptyList(), val type: Int = AccessibilityWindowInfo.TYPE_APPLICATION, val isRead: Boolean = true)
+  private class Win(val pkg: String, val focused: Boolean = true, val pip: Boolean = false, val onDismiss: () -> Unit = {}, val views: List<AccessibilityNodeInfo> = emptyList(), val type: Int = AccessibilityWindowInfo.TYPE_APPLICATION, val isRead: Boolean = true, val bounds: Rect = Rect())
 
   /** Puts these windows on screen, topmost first, without any event. */
   private fun screen(vararg wins: Win, divider: Boolean = false) {
@@ -106,6 +107,7 @@ class GuardTest {
           setRoot(root.takeIf { w.isRead })
           setFocused(w.focused)
           setPictureInPicture(w.pip)
+          setBoundsInScreen(w.bounds)
         }
       }
     } + if (divider) listOf(AccessibilityWindowInfo().also { shadowOf(it).setType(AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) }) else emptyList()
@@ -475,6 +477,66 @@ class GuardTest {
     idle(60_000)
     show(OTHER)
     assertEquals(120L, app.repository.usage.value.byProfile["p"]?.msByApp?.get(ALLOWED)?.div(1000))
+  }
+
+  /** Statistics are read off the main thread. */
+  private fun awaitPills(vararg texts: String) {
+    val until = System.nanoTime() + 5_000_000_000
+    while (pills != texts.toList() && System.nanoTime() < until) { Thread.sleep(5); idle(0) }
+    assertEquals(texts.toList(), pills)
+  }
+
+  private val pills get() = guard.shownPills.map { it.text }
+
+  @Test fun `in split screen and in a small window each app has its own pill`() {
+    rules(ALLOWED to AppRule.limited(1, null))
+    app.repository.replace(app.repository.state.value.let { it.copy(settings = it.settings.copy(usedPill = true)) })
+    used(ALLOWED, resumed = true)
+    used(OTHER, resumed = true)
+    screen(Win(ALLOWED, bounds = Rect(0, 0, 1000, 990)), Win(OTHER, focused = false, bounds = Rect(0, 1010, 1000, 2000)), divider = true)
+    windowsChanged()
+    awaitPills("60 s left", "< 1 m today")
+    val small = Win(ALLOWED, focused = false, pip = true, bounds = Rect(600, 1500, 900, 1700))
+    screen(Win(OTHER, bounds = Rect(0, 0, 1000, 2000)), small)
+    windowsChanged()
+    awaitPills("< 1 m today", "60 s left")
+    assertEquals(listOf(false, true), guard.shownPills.map { it.spot.small })
+    screen(Win(HOME, bounds = Rect(0, 0, 1000, 2000)), small)
+    windowsChanged()
+    awaitPills("60 s left")
+    idle(65_000)
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, blocked?.reason?.kind)
+    awaitPills()
+  }
+
+  @Test fun `the time used pill shows today's time without any limit, but not for apps left out`() {
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    idle(180_000)
+    used(ALLOWED, resumed = false)
+    show(HOME)
+    val pill = Settings(onboardingDone = true, usedPill = true)
+    app.repository.replace(AppState(settings = pill))
+    idle(0)
+    assertEquals("never on Home", emptyList<String>(), pills)
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    awaitPills("3 m today")
+    idle(60_000)
+    awaitPills("4 m today")
+    used(ALLOWED, resumed = false)
+    used(OTHER, resumed = true)
+    show(OTHER)
+    assertEquals("not the time of the app before", emptyList<String>(), pills)
+    awaitPills("< 1 m today")
+    show(HOME)
+    assertEquals(emptyList<String>(), pills)
+    app.repository.replace(AppState(settings = pill.copy(excludedFromScreenTime = setOf(ALLOWED))))
+    used(OTHER, resumed = false)
+    used(ALLOWED, resumed = true)
+    show(ALLOWED)
+    repeat(20) { Thread.sleep(10); idle(0) }
+    assertEquals(emptyList<String>(), pills)
   }
 
   @Test fun `the time chosen starts a break when it is over, and after it the app asks again`() {

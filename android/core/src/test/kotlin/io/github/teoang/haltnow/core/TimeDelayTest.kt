@@ -630,6 +630,13 @@ class TimeDelayTest {
     assertNull(otherOn.queued)
     assertTrue(TimePill.DAILY_LIMITS in otherOn.state.settings.persistentPill)
     assertEquals(1, otherOn.state.pending.size)
+    // Time used pill: the same.
+    val usedOn = TimeDelay.submit(s, SetUsedPill(true), now, newId())
+    assertNull(usedOn.queued)
+    assertTrue(usedOn.state.settings.usedPill)
+    val usedOff = TimeDelay.submit(usedOn.state, SetUsedPill(false), now, newId())
+    assertNotNull(usedOff.queued)
+    assertTrue(usedOff.state.settings.usedPill)
   }
 
   @Test fun `excluding from screen time always waits for Time Delay while removing is immediate`() {

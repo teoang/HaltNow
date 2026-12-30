@@ -419,6 +419,8 @@ data class Settings(
   val excludedFromScreenTime: Set<String> = emptySet(),
   /** Limits whose countdown pill stays on screen the whole time instead of only the last minute. */
   val persistentPill: Set<TimePill> = emptySet(),
+  /** Shows today's time in the app in use, as in Statistics, while no time left is shown. */
+  val usedPill: Boolean = false,
   val lessPreciseLocation: Boolean = false,
   val vacation: Pause? = null,
   /** "Help improve HaltNow": crash reports and feature usage. Opt-in, off by default. */

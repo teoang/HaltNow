@@ -746,6 +746,7 @@
         <item>When the block screen appears, how long it takes to appear, and which button you tap on it.</item>
         <item>If an app makes you wait or asks for how long you want to use it, what you choose.</item>
         <item>When HaltNow covers a part of an app, like Reels, which area of the screen it covers, and how long it takes.</item>
+        <item>When the time left or the time used appears on an app or goes away, where it is and what it says.</item>
         <item>When you choose by yourself what to hide in an app: which app, and how HaltNow recognizes it (by its position, a text, a word). Never which text or word.</item>
         <item>When Emergency mode and Dumbphone mode start and end.</item>
         <item>When HaltNow hides a notification or pauses audio, and in which app.</item>
@@ -926,6 +927,9 @@
     <string name="change_exclude_screen_time">Exclude %1$s from screen time</string>
     <string name="change_include_screen_time">Count %1$s in screen time</string>
     <string name="time_pill_left">%1$s left</string>
+    <string name="time_pill_used">%1$s today</string>
+    <string name="setting_used_pill">Time used pill</string>
+    <string name="used_pill_desc">Show today\'s time in each app when no time left is shown</string>
     <string name="time_pill_last_minute">Last minute only</string>
     <string name="time_pill_always_for">Always on for %1$s</string>
     <string name="time_pill_sheet_desc">Always shown during the last minute. Choose where to keep it on screen the whole time.</string>

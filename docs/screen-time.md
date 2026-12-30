@@ -32,6 +32,7 @@ Even with `dayStartMinute = 00:00`, a small difference (typically 1 to 2 minutes
 * [`UsageFromEvents.visible()`](../android/core/src/main/kotlin/io/github/teoang/haltnow/core/Usage.kt): converts `UsageEvents` into per-app visible sessions, handles multi-instance late stops (`lateStops`), and drops unclosed spans on sudden `DEVICE_SHUTDOWN`.
 * [`Stats.usage()`](../android/core/src/main/kotlin/io/github/teoang/haltnow/core/Stats.kt): aggregates per-app totals and deduplicated hourly/daily totals (`covered()`).
 * [`StatsRepository.excluded()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/stats/StatsRepository.kt): builds the system exclusion set (`defaultLauncher()`, `com.android.systemui`, `installed.systemHelpers()`) and filters `excludedFromScreenTime` on display.
+* [`StatsRepository.usedToday()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/stats/StatsRepository.kt): the same per-app total, for `Time used pill`.
 * [`Format.hoursMinutes()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/ui/components/Format.kt): floors milliseconds to whole minutes (`< 1 m` below 60 s).
 * [`UsageFromEventsTest`](../android/core/src/test/kotlin/io/github/teoang/haltnow/core/UsageFromEventsTest.kt): regression tests for visible time, late stops, dialogs, crashes, screen-off, and sudden shutdowns.
 

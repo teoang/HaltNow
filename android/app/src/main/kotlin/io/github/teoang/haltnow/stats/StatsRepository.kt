@@ -141,6 +141,17 @@ class StatsRepository(
   }
 
   /**
+   * Today's time in each of [packages], the same number Statistics shows. Without those Statistics
+   * doesn't count, and empty without usage access.
+   */
+  fun usedToday(packages: Set<String>): Map<String, Long> = synchronized(lock) {
+    if (!hasUsageAccess()) return emptyMap()
+    // Null for the first app of the day, just opened.
+    val used = refreshToday()?.msByApp.orEmpty()
+    (packages - excluded() - repo.state.value.settings.excludedFromScreenTime).associateWith { used[it] ?: 0L }
+  }
+
+  /**
    * Today's stats with [userExcluded] omitted, computed with exact hourly bars from today's
    * cached sessions when available (so changing exclusions updates Today's chart immediately).
    */

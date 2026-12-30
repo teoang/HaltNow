@@ -351,6 +351,7 @@ class EditsTest {
         emergencyDurationSeconds = 45,
         emergencyCooldownHours = 6,
         clearFromRecents = true,
+        usedPill = true,
       ),
       quickBlock = QuickBlock(endsAt = now + hour, allowed = setOf("com.android.dialer")),
       emergency = EmergencySession(startedAt = now, endsAt = now + 30_000L, cooldownEndsAt = now + hour),
@@ -380,6 +381,8 @@ class EditsTest {
     assertEquals(6, sanitized.settings.emergencyCooldownHours)
     assertTrue(sanitized.settings.clearFromRecents)
     assertTrue(roundTripped.settings.clearFromRecents)
+    assertTrue(sanitized.settings.usedPill)
+    assertTrue(roundTripped.settings.usedPill)
     assertEquals(null, sanitized.quickBlock)
     assertEquals(null, sanitized.emergency)
     assertTrue(sanitized.pending.isEmpty())
@@ -418,6 +421,9 @@ class EditsTest {
     assertFalse(decodedBackup.emergencyModeEnabled)
     assertFalse(decodedBackup.clearFromRecents)
     assertFalse(Settings.NEW_INSTALL.clearFromRecents)
+    assertFalse(decodedState.settings.usedPill)
+    assertFalse(decodedBackup.usedPill)
+    assertFalse(Settings.NEW_INSTALL.usedPill)
   }
 
   @Test fun `clearFromRecents turns on immediately and turning off waits for Time Delay`() {

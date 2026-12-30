@@ -68,6 +68,7 @@ object FieldKeys {
   const val SCREEN_TIME_EXCLUDED = "settings/screen_time_excluded"
   fun screenTimeExcluded(pkg: String) = "$SCREEN_TIME_EXCLUDED/$pkg"
   fun timePill(kind: TimePill) = "settings/time_pill/${kind.name}"
+  const val USED_PILL = "settings/used_pill"
   const val LESS_PRECISE_LOCATION = "settings/less_precise_location"
   const val VACATION = "settings/vacation"
   const val ANALYTICS = "settings/analytics"
@@ -1195,6 +1196,15 @@ data class SetTimePill(val kind: TimePill, val on: Boolean) : Change {
   override fun loosens(state: AppState, now: Long) = !on && kind in state.settings.persistentPill
   override fun apply(state: AppState) =
     state.updateSettings { s -> s.copy(persistentPill = if (on) s.persistentPill + kind else s.persistentPill - kind) }
+}
+
+/** Like [SetTimePill]: turning the time used pill on is immediate, turning it off waits. */
+@Serializable
+@SerialName("used_pill")
+data class SetUsedPill(val on: Boolean) : Change {
+  override val field get() = FieldKeys.USED_PILL
+  override fun loosens(state: AppState, now: Long) = !on && state.settings.usedPill
+  override fun apply(state: AppState) = state.updateSettings { it.copy(usedPill = on) }
 }
 
 /** Moving the start of the day either way can reset today's counters, so any change waits. */

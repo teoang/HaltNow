@@ -227,6 +227,13 @@ fun limitPillColors(context: Context, theme: ThemeMode): Pair<Int, Int> {
   return (if (dark) t.a700 else t.a600).toArgb() to (if (dark) t.a100 else t.a10).toArgb()
 }
 
+/**
+ * Fill and text colors of the time used pill: a grey, as it warns of nothing. The same in both
+ * themes, since the app under it has its own.
+ */
+fun usedPillColors(context: Context): Pair<Int, Int> =
+  context.getColor(android.R.color.system_neutral1_700) to context.getColor(android.R.color.system_neutral1_50)
+
 private fun haltColors(t: Tones, scheme: ColorScheme, dark: Boolean): HaltColors {
   val onLight = mascotsOnLight(t)
   val onDark = mascotsOnDark(t)

@@ -90,6 +90,8 @@ object PlaceCheck {
    *     use GPS for up to 30 seconds, now and then after 1, 2, 5, 10, 10... minutes
    *     (after the first time, only if the screen is on or a profile acts with it off, and
    *     not while the phone hasn't moved since it was INSIDE)
+   *     if 30 seconds weren't enough for a place it was INSIDE, until the phone moves the next
+   *     checks don't wait for it: they end once the other doubts do
    *
    * WHILE OUTSIDE, since Google can report an entry late or never:
    *     when the screen turns on, and every 2 minutes while it's on, if the phone may be within

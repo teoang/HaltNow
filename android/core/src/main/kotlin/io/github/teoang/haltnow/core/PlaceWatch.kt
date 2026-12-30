@@ -63,6 +63,8 @@ data class PlaceWatch(
   private val checksDone: Int = 0,
   private val nextCheckAt: Long = 0,
   private val checkEndsAt: Long = 0,
+  /** Places it was inside that a whole check couldn't tell about: until the phone moves, another can't either. */
+  private val unclear: Set<String> = emptySet(),
   /** Places the phone was outside of, until the current check can't tell anymore: then unknown. */
   private val unsure: Set<String> = emptySet(),
   /** When to ask next for a location from Wi-Fi and mobile networks; 0 asks at once. */
@@ -88,6 +90,7 @@ data class PlaceWatch(
   fun stop(): PlaceStep {
     val s = copy(
       source = null, isFallback = false, every = 0, tracked = emptyMap(), unsure = emptySet(), last = null, nextAskAt = 0, hasMoved = true,
+      unclear = emptySet(),
     )
     return when (source) {
       PlaceSource.GOOGLE -> PlaceStep(
@@ -118,12 +121,12 @@ data class PlaceWatch(
   fun forget(): PlaceStep {
     if (known.isEmpty() && tracked.isEmpty()) return stay()
     return PlaceStep(
-      copy(known = emptyMap(), tracked = emptyMap(), reports = emptyMap(), doubts = emptySet(), unsure = emptySet(), checkEndsAt = 0),
+      copy(known = emptyMap(), tracked = emptyMap(), reports = emptyMap(), doubts = emptySet(), unsure = emptySet(), checkEndsAt = 0, unclear = emptySet()),
       listOfNotNull(PlaceEffect.AllForgotten, PlaceEffect.EndCheck(null).takeIf { isChecking }, PlaceEffect.CancelAlarm),
     )
   }
 
-  fun moved() = copy(hasMoved = true).stay()
+  fun moved() = copy(hasMoved = true, unclear = emptySet()).stay()
 
   // ---- Google's reports ----
 
@@ -201,7 +204,8 @@ data class PlaceWatch(
 
   /**
    * A few readings at high accuracy, until they settle every doubt or time runs out. One reading
-   * isn't enough: the first is often a rough one, before GPS finds the phone.
+   * isn't enough: the first is often a rough one, before GPS finds the phone. The [unclear] places
+   * aren't waited for once a reading finds the phone where it was.
    */
   private fun startCheck(at: Long, canLocate: Boolean): PlaceStep {
     if (source != PlaceSource.GOOGLE || !canLocate) return stay()
@@ -213,11 +217,19 @@ data class PlaceWatch(
     val ids = doubts
     return ids.filter { it in tracked }
       .fold(heard(reading)) { step, id -> step.then { learn(id, PlaceCheck.check(tracked.getValue(id), knowledge(id), reading)) } }
-      .then { if (isChecking && ids.all { known[it]?.proven == true }) finishCheck(at) else stay() }
+      .then {
+        val isSettled = ids.all { known[it]?.proven == true || it in unclear && known[it]?.inside == true && isInsideAny(reading) }
+        if (isChecking && isSettled) finishCheck(at) else stay()
+      }
   }
 
-  private fun finishCheck(at: Long): PlaceStep =
-    copy(checkEndsAt = 0).with(PlaceEffect.EndCheck(doubts)).then { forgetUnsure() }.then { copy(checksDone = checksDone + 1).planNextCheck(at) }
+  private fun isInsideAny(reading: Reading) = tracked.values.any { PlaceCheck.check(it, PlaceKnowledge(), reading).inside == true }
+
+  private fun finishCheck(at: Long): PlaceStep {
+    val stillUnclear = if (at >= checkEndsAt && !hasMoved) doubts.filter { known[it]?.inside == true } else emptyList()
+    return copy(checkEndsAt = 0, unclear = unclear + stillUnclear).with(PlaceEffect.EndCheck(doubts))
+      .then { forgetUnsure() }.then { copy(checksDone = checksDone + 1).planNextCheck(at) }
+  }
 
   private fun planNextCheck(at: Long): PlaceStep {
     if (doubts.isEmpty()) return with(PlaceEffect.CancelAlarm)

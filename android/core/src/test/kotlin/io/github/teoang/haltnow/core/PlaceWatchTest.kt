@@ -98,6 +98,51 @@ class PlaceWatchTest {
     assertTrue(s.moved().state.tick(3_600_000).state.isChecking)
   }
 
+  // A place whose edge is 10 m from a phone 20 m north of the office: too close for GPS to tell it is out.
+  private val cafe = Place("Cafe", office.latitude + 230 / 111_195.0, office.longitude, radiusMeters = 200)
+  private val cafeId = PlaceStates.key(cafe)
+  private val near = mapOf(id to office, cafeId to cafe)
+
+  private fun PlaceWatch.left(at: Long) = reported(listOf(id, cafeId), false, null, emptyMap(), at, canLocate = true).state
+  private fun PlaceWatch.seen(at: Long, accuracy: Double = 10.0) = checked(away(20.0, at, accuracy), at).state
+
+  /** Google sees it at the office again, as it does right after an exit that wasn't one. */
+  private fun PlaceWatch.back(at: Long) = google(entered = true, away(20.0, at), at).state
+
+  /** It came from the cafe, and a whole check at the office couldn't tell whether it is out of there. */
+  private fun besideCafe(motion: Boolean = true): PlaceWatch {
+    val s = PlaceWatch(hasMotionSensor = motion).start(PlaceSource.GOOGLE, near, 0).state.track(near).state
+      .reported(listOf(id, cafeId), true, away(100.0, 1_000), emptyMap(), 1_000, canLocate = true).state.moved().state.left(2_000).seen(3_000).back(3_100)
+    assertTrue("the first check takes all its time", s.isChecking)
+    val end = s.seen(20_000).tick(32_000).state
+    assertFalse(end.isChecking)
+    assertEquals(true, end.known[cafeId]?.inside)
+    return end
+  }
+
+  @Test fun `still, a check doesn't wait again for a place GPS couldn't tell about`() {
+    var s = besideCafe()
+    for (at in listOf(600_000L, 1_200_000L)) {
+      s = s.left(at)
+      assertTrue(s.isChecking)
+      s = s.seen(at + 2_000)
+      assertFalse(s.isChecking)
+      assertEquals(inside, s.known[id])
+      assertEquals(true, s.known[cafeId]?.inside)
+      s = s.back(at + 2_100)
+      assertFalse(s.isChecking)
+    }
+  }
+
+  @Test fun `a check waits for every place again if the phone may have moved, or isn't seen where it was`() {
+    assertTrue(besideCafe().moved().state.left(600_000).seen(602_000).isChecking)
+    assertTrue("during the check", besideCafe().left(600_000).moved().state.seen(602_000).isChecking)
+    assertTrue("no motion sensor", besideCafe(motion = false).left(600_000).seen(602_000).isChecking)
+    assertTrue("too rough", besideCafe().left(600_000).seen(602_000, accuracy = 800.0).isChecking)
+    val out = besideCafe().left(600_000).checked(away(-500.0, 602_000), 602_000).state
+    assertEquals(outside, out.known[cafeId])
+  }
+
   @Test fun `outside, checks go on even if it hasn't moved`() {
     val s = settled(isInside = false).geofencesStopped().state.tick(2_000).state.tick(32_000).state
     assertFalse(s.hasMoved)

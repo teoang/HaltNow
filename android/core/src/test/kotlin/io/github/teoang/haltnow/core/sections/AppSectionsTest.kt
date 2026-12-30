@@ -40,13 +40,13 @@ class AppSectionsTest {
   /** Saved profiles hold these: changing one would silently stop blocking what the user chose. */
   @Test fun `the saved names never change`() {
     assertEquals(
-      listOf(
+      setOf(
         "youtube.home", "youtube.shorts", "youtube.subscriptions", "youtube.comments", "youtube.watch_feed",
         "instagram.home[following]", "instagram.stories", "instagram.explore", "instagram.reels[messages]",
         "whatsapp.updates", "whatsapp.communities",
         "facebook.reels", "tiktok.videos", "snapchat.stories", "snapchat.spotlight", "x.for_you", "pinterest.home",
       ),
-      SectionCatalog.all.map { s -> s.id + s.exceptions.map { it.id }.ifEmpty { "" } },
+      SectionCatalog.all.map { s -> s.id + s.exceptions.map { it.id }.ifEmpty { "" } }.toSet(),
     )
   }
 

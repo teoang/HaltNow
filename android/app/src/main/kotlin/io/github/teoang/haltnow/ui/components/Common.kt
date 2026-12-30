@@ -457,19 +457,9 @@ private fun RowScope.RowText(
   subtitle: String?,
   alpha: Float = 1f,
   titleColor: Color = MaterialTheme.colorScheme.onSurface,
-  footnote: Boolean = false,
 ) {
   Column(Modifier.weight(1f)) {
-    val style = MaterialTheme.typography.titleMedium
-    if (footnote) {
-      val name = buildAnnotatedString {
-        append(title)
-        withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(" *") }
-      }
-      Text(name, style = style, color = titleColor.copy(alpha = alpha))
-    } else {
-      NameText(title, style = style, color = titleColor.copy(alpha = alpha))
-    }
+    NameText(title, style = MaterialTheme.typography.titleMedium, color = titleColor.copy(alpha = alpha))
     if (subtitle != null) {
       NameText(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     }
@@ -536,8 +526,6 @@ fun SwitchSettingRow(
   icon: Int? = null,
   iconTone: IconTone = LocalHaltColors.current.icons.soft,
   enabled: Boolean = true,
-  /** Adds a red asterisk after [title], for a note written once on the page. */
-  footnote: Boolean = false,
 ) {
   val toggle = rememberToggleWithHaptic(onCheckedChange)
   Row(
@@ -554,7 +542,7 @@ fun SwitchSettingRow(
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     if (icon != null) LeadIcon(icon, tone = iconTone)
-    RowText(title, subtitle, footnote = footnote)
+    RowText(title, subtitle)
     Switch(checked = checked, onCheckedChange = null, enabled = enabled)
   }
 }

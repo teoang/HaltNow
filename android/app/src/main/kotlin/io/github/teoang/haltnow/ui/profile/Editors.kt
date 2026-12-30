@@ -452,10 +452,10 @@ private fun TimeButton(label: String, value: String, modifier: Modifier, onClick
   }
 }
 
-/** The sections closed on a [page], by name: kept on this phone, for every profile. All open at first. */
-internal class ClosedSections(context: Context, page: String) {
+/** The sections closed on a [page], by name: kept on this phone, for every profile. [atFirst] are closed until one is opened or closed. */
+internal class ClosedSections(context: Context, page: String, atFirst: Set<String> = emptySet()) {
   private val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences(page, Context.MODE_PRIVATE)
-  var names by mutableStateOf(prefs.getStringSet(KEY, null).orEmpty().toSet())
+  var names by mutableStateOf(prefs.getStringSet(KEY, null)?.toSet() ?: atFirst)
     private set
 
   fun open(name: String) {
@@ -471,6 +471,10 @@ internal class ClosedSections(context: Context, page: String) {
     const val KEY = "closed"
   }
 }
+
+/** The apps open on the App sections page until the user chooses: the others start closed. */
+private val OpenAtFirst = setOf(SectionCatalog.INSTAGRAM, SectionCatalog.YOUTUBE, SectionCatalog.FACEBOOK)
+private val ClosedAtFirst = (SectionCatalog.all.map { it.app } - OpenAtFirst).map { it.name }.toSet()
 
 /** Opens the app of [section] (`AppSection.id`). */
 private fun ClosedSections.openAppOf(section: String?) {
@@ -493,7 +497,7 @@ fun AppSectionsEditor(
 ) {
   val context = LocalContext.current
   // What the page was opened for is in sight from the start.
-  val closed = remember { ClosedSections(context, "app_sections").apply { openAppOf(highlight) } }
+  val closed = remember { ClosedSections(context, "app_sections", ClosedAtFirst).apply { openAppOf(highlight) } }
   val highlightBringIntoView = remember { BringIntoViewRequester() }
   val highlightAlpha = remember { Animatable(0f) }
   LaunchedEffect(highlight) {
@@ -509,12 +513,6 @@ fun AppSectionsEditor(
     onHighlightConsumed()
   }
   Column(modifier) {
-    Text(
-      stringResource(R.string.app_section_not_on_website),
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.error,
-      modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp),
-    )
     custom?.invoke()
     // One group per app, under its name, like the sections of Settings.
     SectionCatalog.all.groupBy { it.app }.forEach { (app, sections) ->
@@ -556,6 +554,12 @@ fun AppSectionsEditor(
       }
     }
     Text(
+      stringResource(R.string.app_section_not_on_website),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp),
+    )
+    Text(
       stringResource(R.string.app_sections_footer),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -573,11 +577,11 @@ private fun SectionSwitch(
   onChange: (Boolean) -> Unit,
   modifier: Modifier,
 ) = SwitchSettingRow(
-  title = stringResource(option.title),
+  // The asterisk is explained once, under the list.
+  title = stringResource(option.title) + if (onWebsite) "" else "*",
   subtitle = stringResource(option.description),
   checked = checked,
   enabled = enabled,
-  footnote = !onWebsite,
   onCheckedChange = onChange,
   modifier = modifier,
 )

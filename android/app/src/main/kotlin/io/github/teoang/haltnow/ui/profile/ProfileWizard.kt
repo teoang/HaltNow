@@ -74,6 +74,7 @@ import io.github.teoang.haltnow.ui.components.PaneItem
 import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SquareIconButton
 import io.github.teoang.haltnow.ui.components.isSideways
+import io.github.teoang.haltnow.ui.settings.ScreenTimeExcludedSheet
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.ui.twoPanes
 import java.util.UUID
@@ -102,6 +103,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val id = rememberSaveable { UUID.randomUUID().toString() }
   var profile by rememberSerializable { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
   var index by rememberSaveable { mutableIntStateOf(0) }
+  var excludedSheet by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
   val back: () -> Unit = {
     if (index > 0) index-- else onCancel()
@@ -261,7 +263,18 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                 ProfileIconPicker(Shown.emoji(profile), { profile = profile.copy(emoji = it) })
               }
             }
-            WizardStep.APPS -> Box(belowBar) { AppsEditor(profile, apps, { profile = it }, listPadding, header = title, alwaysAllowed = alwaysAllowed) }
+            WizardStep.APPS -> Box(belowBar) {
+              val stats by vm.stats.collectAsStateWithLifecycle()
+              AppsEditor(
+                profile, apps, { profile = it }, listPadding,
+                header = title,
+                alwaysAllowed = alwaysAllowed,
+                usageToday = stats.days[vm.statsToday().toString()]?.msByApp.orEmpty(),
+                excludedFromScreenTime = state.settings.excludedFromScreenTime,
+                excludedStatus = { ExcludedStatus(vm, state) },
+                onEditExcluded = { excludedSheet = true },
+              )
+            }
             WizardStep.SITES -> Box(belowBar) { SitesEditor(profile, { profile = it }, listPadding, header = title) }
             WizardStep.APP_SECTIONS -> Column(scrolling()) {
               Column(Modifier.padding(horizontal = 16.dp)) { title() }
@@ -291,6 +304,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
       }
     }
   }
+  if (excludedSheet) ScreenTimeExcludedSheet(vm = vm, onDismiss = { excludedSheet = false })
 }
 
 /** One segment per step, filled up to the current one. */

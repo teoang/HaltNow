@@ -3,6 +3,7 @@ package io.github.teoang.haltnow.ui.profile
 import androidx.compose.runtime.Immutable
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.Categories
 import io.github.teoang.haltnow.core.CategoryRule
 import io.github.teoang.haltnow.core.Profile
 import kotlinx.serialization.Serializable
@@ -16,6 +17,9 @@ data class CategoryPick(val selected: Boolean, val except: Set<String> = emptySe
  * The apps checked in the picker, worked out like [Profile.ruleFor]: an app's own choice in
  * [apps], then its category's in [categories], then [all]. Choices equal to what an app would
  * get anyway aren't kept, so the profile only gets the rules that change something.
+ *
+ * When blocking, [limitedApps] and [limitedCategories] (each with the apps taken out of it) are the
+ * limits left as they are: unchecked, until checking one replaces its limit with the block.
  */
 @Immutable
 @Serializable
@@ -23,15 +27,30 @@ data class AppSelection(
   val all: Boolean = false,
   val categories: Map<String, CategoryPick> = emptyMap(),
   val apps: Map<String, Boolean> = emptyMap(),
+  val limitedApps: Set<String> = emptySet(),
+  val limitedCategories: Map<String, Set<String>> = emptyMap(),
 ) {
+  /** Whether [pkg] keeps its limit, its own or its category's. */
+  fun isLimited(pkg: String, categoryOf: (String) -> String?): Boolean =
+    pkg in limitedApps || pkg !in apps && inLimitedCategory(pkg, categoryOf)
+
+  private fun inLimitedCategory(pkg: String, categoryOf: (String) -> String?): Boolean =
+    categoryOf(pkg)?.let { limitedCategories[it] }?.let { pkg !in it } == true
+
   fun isSelected(pkg: String, categoryOf: (String) -> String?): Boolean {
+    if (isLimited(pkg, categoryOf)) return false
     apps[pkg]?.let { return it }
     val c = categoryOf(pkg)?.let { categories[it] } ?: return all
     return if (pkg in c.except) all else c.selected
   }
 
-  fun withApp(pkg: String, on: Boolean, categoryOf: (String) -> String?): AppSelection {
+  /** [initial] is the selection the picker opened with: an app unchecked again gets back the limit it had. */
+  fun withApp(pkg: String, on: Boolean, categoryOf: (String) -> String?, initial: AppSelection = AppSelection()): AppSelection {
+    if (!on && pkg in initial.limitedApps) return copy(apps = apps - pkg, limitedApps = limitedApps + pkg)
+    if (pkg in limitedApps) return copy(limitedApps = limitedApps - pkg).withApp(pkg, on, categoryOf)
     val rest = apps - pkg
+    // Its category keeps its limit: the app is blocked on its own, or follows it again.
+    if (inLimitedCategory(pkg, categoryOf)) return copy(apps = if (on) rest + (pkg to true) else rest)
     val cat = categoryOf(pkg)
     val c = cat?.let { categories[it] }
     if (cat != null && c != null) {
@@ -43,12 +62,26 @@ data class AppSelection(
   }
 
   /** Checks or unchecks a whole category: its apps follow it again. */
-  fun withCategory(cat: String, on: Boolean, members: Collection<String>): AppSelection = copy(
-    apps = apps - members.toSet(),
-    categories = if (on == all) categories - cat else categories + (cat to CategoryPick(on)),
-  )
+  fun withCategory(cat: String, on: Boolean, members: Collection<String>, initial: AppSelection = AppSelection()): AppSelection {
+    val rest = copy(apps = apps - members.toSet(), limitedApps = limitedApps - members.toSet(), limitedCategories = limitedCategories - cat)
+    val limit = initial.limitedCategories[cat]
+    val back = if (on) emptySet() else initial.limitedApps.intersect(members.toSet())
+    return rest.copy(
+      categories = if (on == all || !on && limit != null) categories - cat else categories + (cat to CategoryPick(on)),
+      limitedApps = rest.limitedApps + back,
+      limitedCategories = if (!on && limit != null) rest.limitedCategories + (cat to limit) else rest.limitedCategories,
+    )
+  }
 
-  fun withAll(on: Boolean) = AppSelection(all = on)
+  /** Checks everything but what keeps its limit, or unchecks everything: the limits of [initial] are back. */
+  fun withAll(on: Boolean, categoryOf: (String) -> String?, initial: AppSelection = AppSelection()): AppSelection =
+    if (!on) AppSelection(limitedApps = initial.limitedApps, limitedCategories = initial.limitedCategories)
+    else AppSelection(
+      all = true,
+      apps = apps.filter { (pkg, checked) -> checked && inLimitedCategory(pkg, categoryOf) },
+      limitedApps = limitedApps,
+      limitedCategories = limitedCategories,
+    )
 
   fun count(packages: Collection<String>, categoryOf: (String) -> String?) = packages.count { isSelected(it, categoryOf) }
 
@@ -63,9 +96,12 @@ data class AppSelection(
         categories = p.categoryRules.filterValues { it.rule.access in blockDomain }
           .mapValues { (_, c) -> CategoryPick(c.rule.access == AppRule.Access.BLOCKED, c.except) }
           .filterValues { it.selected != all },
+        // The same as [all] still says something where the category says otherwise.
         apps = p.appRules.filterValues { it.access in blockDomain }
           .mapValues { (_, r) -> r.access == AppRule.Access.BLOCKED }
-          .filterValues { it != all },
+          .filter { (pkg, on) -> on != all || Categories.of(pkg) in p.categoryRules },
+        limitedApps = p.appRules.filterValues { it.access == AppRule.Access.LIMITED }.keys,
+        limitedCategories = p.categoryRules.filterValues { it.rule.access == AppRule.Access.LIMITED }.mapValues { (_, c) -> c.except },
       )
     }
 
@@ -78,10 +114,10 @@ data class AppSelection(
   }
 }
 
-/** The profile blocking what [s] checks. Limited apps and categories stay as they are. */
+/** The profile blocking what [s] checks. Limited apps and categories stay as they are, unless checked. */
 fun Profile.withBlocked(s: AppSelection): Profile {
-  val limitedApps = appRules.filterValues { it.access == AppRule.Access.LIMITED }
-  val limitedCats = categoryRules.filterValues { it.rule.access == AppRule.Access.LIMITED }
+  val limitedApps = appRules.filterKeys { it in s.limitedApps }
+  val limitedCats = categoryRules.filterKeys { it in s.limitedCategories }
   return copy(
     otherApps = if (s.all) AppAccess.BLOCKED else AppAccess.ALLOWED,
     appRules = limitedApps + s.apps.filterKeys { it !in limitedApps }

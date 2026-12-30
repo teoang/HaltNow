@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,6 +47,7 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.AppCategory
 import io.github.teoang.haltnow.core.AppRule
+import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockEngine
 import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.BlockReason
@@ -248,11 +250,7 @@ fun ProfileScreen(
             highlightReason = pendingInnerReason?.takeIf { highlightSectionFor(it) == ProfileHighlight.APPS },
             onHighlightConsumed = { pendingInnerReason = null },
             excludedFromScreenTime = state.settings.excludedFromScreenTime,
-            excludedStatus = {
-              state.pending
-                .filter { it.change is SetScreenTimeExcluded }
-                .forEach { pending -> androidx.compose.runtime.key(pending.change.field) { status(pending.change.field) } }
-            },
+            excludedStatus = { ExcludedStatus(vm, state) },
             onEditExcluded = { excludedSheet = true },
           )
         }
@@ -521,3 +519,8 @@ fun appsSummary(context: Context, p: Profile, label: (String) -> String): String
   }
   return parts.joinToString(" · ").ifEmpty { context.getString(R.string.none) }
 }
+
+/** The waiting changes to the apps left out of the screen time, which every profile shares. */
+@Composable
+internal fun ExcludedStatus(vm: MainViewModel, state: AppState) =
+  state.pending.filter { it.change is SetScreenTimeExcluded }.forEach { key(it.change.field) { FieldStatus(vm, it.change.field) } }

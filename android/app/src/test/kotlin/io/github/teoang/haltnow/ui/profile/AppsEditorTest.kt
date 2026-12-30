@@ -109,6 +109,44 @@ class AppsEditorTest {
     assertEquals(false, profile().options.blockNewApps)
   }
 
+  @Test fun `a limited app can be blocked, and select all leaves limits alone`() {
+    val limit = AppRule.limited(30, null)
+    val profile = editor(Profile(id = "p", name = "Work", appRules = mapOf(insta to limit)), entries + AppEntry(tiktok, "TikTok"))
+    add(0)
+    compose.onNodeWithText("Select all").performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(AppAccess.BLOCKED, profile().otherApps)
+    assertEquals(mapOf(insta to limit), profile().appRules)
+    compose.onNodeWithText("Edit").performClick()
+    compose.onNode(isToggleable() and hasText("Instagram")).performClick()
+    compose.onNodeWithText("Save").performClick()
+    assertEquals(AppRule.BLOCKED, profile().ruleFor(insta))
+  }
+
+  @Test fun `an app of a limited category can be blocked on its own, and unchecking gives limits back`() {
+    val of = { _: String -> social }
+    Categories.byPackage = mapOf(insta to social, tiktok to social)
+    val limit = CategoryRule(AppRule.limited(30, null))
+    val start = Profile(id = "p", name = "Work", categoryRules = mapOf(social to limit), appRules = mapOf(tiktok to AppRule.limited(5, null)))
+    val open = AppSelection.blocked(start)
+    assertEquals(start, start.withBlocked(open))
+
+    val one = start.withBlocked(open.withApp(insta, true, of, open))
+    assertEquals(mapOf(social to limit), one.categoryRules)
+    assertEquals(AppRule.BLOCKED, one.ruleFor(insta))
+    // Still blocked with everything else, not back to the category's limit.
+    val again = AppSelection.blocked(one)
+    assertEquals(AppRule.BLOCKED, one.withBlocked(again.withAll(true, of, again)).ruleFor(insta))
+    assertEquals(start, one.withBlocked(again.withApp(insta, false, of, again)))
+
+    val both = setOf(insta, tiktok)
+    val whole = open.withCategory(social, true, both, open)
+    assertEquals(mapOf(social to CategoryRule(AppRule.BLOCKED)), start.withBlocked(whole).categoryRules)
+    assertEquals(emptyMap<String, AppRule>(), start.withBlocked(whole).appRules)
+    assertEquals(start, start.withBlocked(whole.withCategory(social, false, both, open)))
+    assertEquals(start, start.withBlocked(whole.withAll(true, of, open).withAll(false, of, open)))
+  }
+
   @Test fun `a checked category blocks its apps, and an app unchecked in it is taken out`() {
     Categories.byPackage = mapOf(insta to social, tiktok to social)
     val profile = editor(Profile(id = "p", name = "Work"), entries + AppEntry(tiktok, "TikTok"))

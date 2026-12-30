@@ -199,7 +199,6 @@ fun AppPicker(
   val ownLimits = remember(initial) { if (mode == PickMode.LIMIT) initial.apps.keys else emptySet() }
   val always = remember(alwaysAvailable) { alwaysAvailable.mapTo(HashSet()) { it.packageName } }
   val listed = remember(apps, alwaysAvailable) { if (alwaysAvailable.isEmpty()) apps else (apps + alwaysAvailable).sortedBy { it.label.lowercase() } }
-  val free = remember(apps, locked) { apps.filter { it.packageName !in locked } }
   val mostUsed = remember(apps, usageToday) {
     apps.filter { (usageToday[it.packageName] ?: 0L) >= MINUTE_MS }
       .sortedByDescending { usageToday[it.packageName] }
@@ -251,8 +250,12 @@ fun AppPicker(
       enabled = lock == null && waits == null,
       faded = lock != null,
       title = a.label,
-      subtitle = lock?.let { stringResource(accessTitle(it)) } ?: subtitle,
-      onToggle = { on -> sel = sel.withApp(a.packageName, on, categoryOf).let { if (on && a.packageName in ownLimits) it.copy(apps = it.apps + (a.packageName to true)) else it } },
+      subtitle = when {
+        lock != null -> stringResource(accessTitle(lock))
+        waits == null && sel.isLimited(a.packageName, categoryOf) -> stringResource(R.string.rule_limited)
+        else -> subtitle
+      },
+      onToggle = { on -> sel = sel.withApp(a.packageName, on, categoryOf, initial).let { if (on && a.packageName in ownLimits) it.copy(apps = it.apps + (a.packageName to true)) else it } },
       leading = { AppIcon(a.packageName, 42.dp) },
     )
     // The card of a waiting change, as under its row in the profile. Cancel checks the app again:
@@ -311,6 +314,7 @@ fun AppPicker(
             enabled = lock == null,
             count = when {
               lock != null -> stringResource(accessTitle(lock))
+              state == ToggleableState.Off && c.id in sel.limitedCategories -> stringResource(R.string.rule_limited)
               state == ToggleableState.Indeterminate -> stringResource(R.string.picker_part_of, on, members.size)
               else -> shown.getValue(c).size.let { pluralStringResource(R.plurals.summary_apps, it, it) }
             },
@@ -319,7 +323,7 @@ fun AppPicker(
             first = col == 0,
             last = col == tileColumns - 1,
             onOpen = if (lock == null) ({ open = if (c == open) null else c }) else null,
-            onToggle = { sel = sel.withCategory(c.id, state != ToggleableState.On, members.map { it.packageName } - ownLimits) },
+            onToggle = { sel = sel.withCategory(c.id, state != ToggleableState.On, members.map { it.packageName } - ownLimits, initial) },
             modifier = cell,
           )
         }
@@ -461,13 +465,14 @@ fun AppPicker(
                 SectionHeader(stringResource(R.string.picker_all_apps, apps.size), Modifier.weight(1f))
                 // Everything blocked is the profile's "all apps" rule: only when blocking.
                 if (mode == PickMode.BLOCK) {
-                  // Like the rows: an app whose unchecking waits shows checked.
+                  // Like the rows: an app whose unchecking waits shows checked. Limits stay as they are.
+                  val free = apps.filter { it.packageName !in locked && !sel.isLimited(it.packageName, categoryOf) }
                   val all = when (free.count { shownOn(it.packageName) }) {
                     0 -> ToggleableState.Off
                     free.size -> ToggleableState.On
                     else -> ToggleableState.Indeterminate
                   }
-                  val toggleAll = rememberToggleWithHaptic { on -> sel = sel.withAll(on) }
+                  val toggleAll = rememberToggleWithHaptic { on -> sel = sel.withAll(on, categoryOf, initial) }
                   Row(
                     Modifier.padding(top = 12.dp, end = 18.dp).clip(RoundedCornerShape(20.dp))
                       .triStateToggleable(state = all, role = Role.Checkbox, onClick = { toggleAll(all != ToggleableState.On) })

@@ -413,12 +413,6 @@ fun AppsEditor(
           GroupStatus { excludedStatus() }
         }
       }
-      Text(
-        stringResource(R.string.screen_time_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-      )
     }
   }
 
@@ -506,8 +500,9 @@ fun AppsEditor(
     )
   }
   picking?.let { (mode, focus) ->
-    // A rule of the other kind can't be changed here: it shows, and its row edits it.
-    val other = if (mode == PickMode.BLOCK) setOf(AppRule.Access.LIMITED)
+    // Blocking a limited app or category replaces its limit. The other way round would loosen:
+    // what is blocked only shows, and its row edits it.
+    val other = if (mode == PickMode.BLOCK) emptySet()
     else setOf(AppRule.Access.BLOCKED, AppRule.Access.ALLOWED)
     val lockedCats = profile.categoryRules.filterValues { it.rule.access in other }.mapValues { it.value.rule.access }
     // Apps taken out while that waits: still in force, so shown checked with their countdown.

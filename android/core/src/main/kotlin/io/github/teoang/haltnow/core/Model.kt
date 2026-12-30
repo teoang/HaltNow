@@ -3,6 +3,9 @@ package io.github.teoang.haltnow.core
 import io.github.teoang.haltnow.core.sections.AppSection
 import io.github.teoang.haltnow.core.sections.CustomSection
 import io.github.teoang.haltnow.core.sections.SectionRule
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.EncodeDefault.Mode.NEVER
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -154,31 +157,33 @@ enum class AppAccess { ALLOWED, BLOCKED }
 /**
  * One app's rule in a profile: blocked, limited or allowed. A limited app has at least one of the
  * four amounts or [grayscale], each on its own: a daily limit isn't needed for the others.
+ * What is off isn't saved: a profile can have hundreds of rules, read at every start.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class AppRule(
   val access: Access,
   /** For [Access.LIMITED]: minutes a day, null for no time limit. */
-  val minutes: Int? = null,
+  @EncodeDefault(NEVER) val minutes: Int? = null,
   /** For [Access.LIMITED]: opens a day, null for no opens limit. */
-  val opens: Int? = null,
+  @EncodeDefault(NEVER) val opens: Int? = null,
   /** For [Access.LIMITED]: seconds to wait before each opening, null for none. */
-  val pauseSeconds: Int? = null,
+  @EncodeDefault(NEVER) val pauseSeconds: Int? = null,
   /**
    * For [Access.LIMITED]: `Time per use`. Once the time of a use is over, the app is blocked for
    * these minutes ([Openings.UNTIL_TOMORROW] at most). Null for no time per use.
    */
-  val breakMinutes: Int? = null,
+  @EncodeDefault(NEVER) val breakMinutes: Int? = null,
   /** The times to choose from when it asks, in minutes. */
   val stayMinutes: List<Int> = DEFAULT_STAY_MINUTES,
   /** The time of every use, in minutes. Null asks each time, among [stayMinutes]. */
-  val fixedStayMinutes: Int? = null,
+  @EncodeDefault(NEVER) val fixedStayMinutes: Int? = null,
   /** `Longer each open`: every wait gone through in the day adds [LONGER_PAUSE_SECONDS] to the next. */
-  val longerPause: Boolean = false,
+  @EncodeDefault(NEVER) val longerPause: Boolean = false,
   /** The screen is black and white while the app is on it. */
-  val grayscale: Boolean = false,
+  @EncodeDefault(NEVER) val grayscale: Boolean = false,
   /** What the app plays counts as use, with the screen off or in another app too. */
-  val countPlayback: Boolean = false,
+  @EncodeDefault(NEVER) val countPlayback: Boolean = false,
 ) {
   /** Whether nothing is limited, waited for, asked or changed: like no rule. */
   val isEmpty: Boolean get() = access == Access.LIMITED && !grayscale && LimitAmount.entries.all { it.of(this) == null }

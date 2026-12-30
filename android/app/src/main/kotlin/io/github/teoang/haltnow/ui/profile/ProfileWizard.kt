@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
@@ -56,8 +57,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppAccess
 import io.github.teoang.haltnow.core.BlockMode
+import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
+import io.github.teoang.haltnow.core.TimeDelay
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.isNamed
 import io.github.teoang.haltnow.core.siteCount
@@ -68,6 +71,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.BigOutlinedButton
+import io.github.teoang.haltnow.ui.components.FieldStatus
+import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.LeadIcon
 import io.github.teoang.haltnow.ui.components.ListPane
 import io.github.teoang.haltnow.ui.components.PaneItem
@@ -91,7 +96,8 @@ private enum class WizardStep(val title: Int, val skippable: Boolean = false, va
 }
 
 /**
- * New profile, one screen per step. The profile is created off. With room for it, the steps are a
+ * New profile, one screen per step. Past its name the profile is saved, off, and the other steps
+ * edit it as [ProfileScreen] does: closing HaltNow halfway loses nothing. With room for it, the steps are a
  * [ListPane] on the left, as the profiles and Settings have: each shows what was chosen, and opens with a tap.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,17 +107,42 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
   val alwaysAllowed by vm.alwaysAllowed.collectAsStateWithLifecycle()
   val state by vm.state.collectAsStateWithLifecycle()
   val id = rememberSaveable { UUID.randomUUID().toString() }
-  var profile by rememberSerializable { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
+  // The name and the icon, saved when their step is left: not at every letter.
+  var typed by rememberSerializable { mutableStateOf(Profile(id = id, name = "", emoji = ProfileIcons.DEFAULT)) }
+  val saved = state.profile(id)
+  val draft = remember(state) { TimeDelay.projectedProfile(state, id) ?: saved }
+  @OptIn(UsersOwn::class)
+  val profile = draft?.copy(name = typed.name, emoji = typed.emoji) ?: typed
+  @OptIn(UsersOwn::class)
+  val edit: (Profile) -> Unit = { new ->
+    val name = new.name.trim().ifEmpty { draft?.name.orEmpty() }
+    vm.submit(ProfileDiff.changes(draft, new.copy(name = name, enabled = draft?.enabled == true), state.savedPlaces(), state))
+  }
+  // The profile is off, but a place it shares with one that is on can wait.
+  val status: StatusSlot = { field -> FieldStatus(vm, field) }
   var index by rememberSaveable { mutableIntStateOf(0) }
   var excludedSheet by rememberSaveable { mutableStateOf(false) }
+  var keepSheet by rememberSaveable { mutableStateOf(false) }
   val step = WizardStep.entries[index]
+  val goTo: (Int) -> Unit = { i ->
+    if (step == WizardStep.NAME) edit(profile)
+    index = i
+  }
+  val close: () -> Unit = {
+    if (saved == null) {
+      onCancel()
+    } else {
+      if (step == WizardStep.NAME) edit(profile)
+      keepSheet = true
+    }
+  }
   val back: () -> Unit = {
-    if (index > 0) index-- else onCancel()
+    if (index > 0) index-- else close()
   }
   NavigationBackHandler(
     state = rememberNavigationEventState(NavigationEventInfo.None),
-    isBackEnabled = index > 0,
-    onBackCompleted = { index-- },
+    isBackEnabled = index > 0 || saved != null,
+    onBackCompleted = back,
   )
 
   val context = LocalContext.current
@@ -127,27 +158,18 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
         profile.otherApps == AppAccess.ALLOWED && profile.screenTimeMinutes == null &&
         with(profile.options) { !blockNewApps && !hideNotifications && !pausePlayback }
       WizardStep.SITES -> profile.siteCount == 0 && profile.siteMode == BlockMode.ONLY_THESE
-      WizardStep.APP_SECTIONS -> profile.sections.isEmpty()
+      WizardStep.APP_SECTIONS -> profile.sections.isEmpty() && profile.customSections.isEmpty()
       WizardStep.PLACES -> profile.places.isEmpty()
       else -> false
     }
     if (empty) {
-      BigOutlinedButton(stringResource(R.string.skip), { index++ }, modifier)
+      BigOutlinedButton(stringResource(R.string.skip), { goTo(index + 1) }, modifier)
     } else if (step == WizardStep.DND) {
-      BigButton(
-        stringResource(R.string.create_profile),
-        enabled = profile.isNamed,
-        modifier = modifier,
-        onClick = {
-          @OptIn(UsersOwn::class)
-          vm.submit(ProfileDiff.changes(null, profile.copy(name = profile.name.trim()), state.savedPlaces()))
-          onDone(profile.id)
-        },
-      )
+      BigButton(stringResource(R.string.done), { onDone(id) }, modifier)
     } else {
       BigButton(
         stringResource(R.string.next),
-        { index++ },
+        { goTo(index + 1) },
         modifier,
         enabled = step != WizardStep.NAME || profile.isNamed,
       )
@@ -170,10 +192,10 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           },
           // As with Next: the name comes first.
           enabled = section == null || profile.isNamed,
-          onClick = { index = i },
+          onClick = { goTo(i) },
         )
       }
-      ListPane(stringResource(R.string.new_profile), items, onBack = onCancel, close = true)
+      ListPane(stringResource(R.string.new_profile), items, onBack = close, close = true)
     }
     Box(Modifier.weight(1f).then(if (pane) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier)) {
       ScreenScaffold(
@@ -183,7 +205,7 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
           ) {
-            if (!pane) SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onCancel)
+            if (!pane) SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), close)
             if (buttonOnTop) {
               Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
@@ -247,8 +269,8 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
           when (s) {
             WizardStep.NAME -> if (low) {
               Row(scrolling().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(0.9f)) { NameEditor(profile, { profile = it }) }
-                Column(Modifier.weight(1.1f)) { ProfileIconPicker(Shown.emoji(profile), { profile = profile.copy(emoji = it) }) }
+                Column(Modifier.weight(0.9f)) { NameEditor(typed, { typed = it }) }
+                Column(Modifier.weight(1.1f)) { ProfileIconPicker(Shown.emoji(typed), { typed = typed.copy(emoji = it) }) }
               }
             } else {
               Column(scrolling().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -259,14 +281,14 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   modifier = Modifier.padding(horizontal = 6.dp),
                 )
-                NameEditor(profile, { profile = it })
-                ProfileIconPicker(Shown.emoji(profile), { profile = profile.copy(emoji = it) })
+                NameEditor(typed, { typed = it })
+                ProfileIconPicker(Shown.emoji(typed), { typed = typed.copy(emoji = it) })
               }
             }
             WizardStep.APPS -> Box(belowBar) {
               val stats by vm.stats.collectAsStateWithLifecycle()
               AppsEditor(
-                profile, apps, { profile = it }, listPadding,
+                profile, apps, edit, listPadding,
                 header = title,
                 alwaysAllowed = alwaysAllowed,
                 usageToday = stats.days[vm.statsToday().toString()]?.msByApp.orEmpty(),
@@ -275,29 +297,36 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
                 onEditExcluded = { excludedSheet = true },
               )
             }
-            WizardStep.SITES -> Box(belowBar) { SitesEditor(profile, { profile = it }, listPadding, header = title) }
+            WizardStep.SITES -> Box(belowBar) { SitesEditor(profile, edit, listPadding, header = title) }
             WizardStep.APP_SECTIONS -> Column(scrolling()) {
               Column(Modifier.padding(horizontal = 16.dp)) { title() }
-              AppSectionsEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
+              AppSectionsEditor(
+                profile,
+                edit,
+                modifier = Modifier.padding(top = 8.dp),
+                custom = { CustomSectionsGroup(vm, profile, status, isPending = { state.pendingOn(it) != null }) },
+              )
             }
             WizardStep.WHEN -> Column(scrolling()) {
               Column(Modifier.padding(horizontal = 16.dp)) { title() }
-              WhenEditor(profile, { profile = it }, modifier = Modifier.padding(top = 8.dp))
+              WhenEditor(profile, edit, modifier = Modifier.padding(top = 8.dp))
             }
             WizardStep.PLACES -> Column(scrolling()) {
               Column(Modifier.padding(horizontal = 16.dp)) { title() }
               PlacesEditor(
                 profile,
                 state.savedPlaces(),
-                { profile = it },
-                modifier = Modifier.padding(top = 8.dp),
+                edit,
+                status,
+                Modifier.padding(top = 8.dp),
                 lessPreciseLocation = state.settings.lessPreciseLocation,
                 canAddNew = state.canAddPlace(profile),
+                waiting = state.pendingFor(id).map { it.change.field },
               )
             }
             WizardStep.DND -> Column(scrolling()) {
               Column(Modifier.padding(horizontal = 16.dp)) { title() }
-              DndDisplayEditor(profile, { profile = it })
+              DndDisplayEditor(profile, edit)
             }
           }
         }
@@ -305,6 +334,24 @@ fun ProfileWizard(vm: MainViewModel, onDone: (String) -> Unit, onCancel: () -> U
     }
   }
   if (excludedSheet) ScreenTimeExcludedSheet(vm = vm, onDismiss = { excludedSheet = false })
+  if (keepSheet) {
+    HaltSheet(
+      title = stringResource(R.string.wizard_keep_title, Shown.name(profile)),
+      subtitle = stringResource(R.string.wizard_keep_body),
+      onDismiss = { keepSheet = false },
+      confirm = stringResource(R.string.wizard_keep),
+      onConfirm = { onDone(id) },
+      other = stringResource(R.string.delete),
+      otherDanger = true,
+      onOther = {
+        if (keepSheet) {
+          keepSheet = false
+          vm.submit(DeleteProfile(id))
+          onCancel()
+        }
+      },
+    )
+  }
 }
 
 /** One segment per step, filled up to the current one. */

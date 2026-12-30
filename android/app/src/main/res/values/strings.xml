@@ -460,6 +460,9 @@
 
     <!-- Wizard -->
     <string name="wizard_name">Name your profile</string>
+    <string name="wizard_keep_title">Keep %1$s?</string>
+    <string name="wizard_keep_body">It stays off until you turn it on. You can finish setting it up later.</string>
+    <string name="wizard_keep">Keep</string>
     <string name="wizard_name_hint">Pick something that tells you what it\'s for.</string>
     <string name="section_app_sections">App sections</string>
     <!-- Once above the options, for the ones with an asterisk after their name. -->
@@ -519,7 +522,6 @@
     <string name="picker_cant_read">HaltNow can\'t read this screen.</string>
     <string name="picker_page_unknown">This screen can\'t be told apart from the other one.</string>
     <string name="dnd_footer">Unless all notifications are allowed, notifications follow Android\'s Do Not Disturb defaults.</string>
-    <string name="create_profile">Create profile</string>
 
     <!-- Onboarding -->
     <string name="onb_welcome_tagline">Put a pause between you and everything that steals your time</string>

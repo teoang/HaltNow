@@ -88,6 +88,8 @@ fun HaltSheet(
   danger: Boolean = false,
   other: String? = stringResource(R.string.cancel),
   onOther: (() -> Unit)? = null,
+  /** Red, when it is [other] that deletes something. */
+  otherDanger: Boolean = false,
   /** 0 when the content is made of [Group]s, which have their own. */
   contentPadding: Dp = 16.dp,
   content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -125,7 +127,8 @@ fun HaltSheet(
           other,
           { if (onOther != null) onOther() else close {} },
           each().fillMaxHeight(),
-          colors = ButtonDefaults.buttonColors(LocalHaltColors.current.card, colors.onSurface),
+          colors = if (otherDanger) ButtonDefaults.buttonColors(colors.error, colors.onError)
+          else ButtonDefaults.buttonColors(LocalHaltColors.current.card, colors.onSurface),
         )
       }
       if (confirm != null) {

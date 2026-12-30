@@ -103,7 +103,7 @@ import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.components.AppIcons
 import androidx.compose.ui.res.painterResource
 
-/** Slot for the waiting-change card under an element; empty in the wizard (nothing waits there). */
+/** Slot for the waiting-change card under an element; empty where nothing waits. */
 typealias StatusSlot = @Composable (field: String) -> Unit
 
 val NoStatus: StatusSlot = {}
@@ -488,7 +488,7 @@ fun AppSectionsEditor(
   /** The section to scroll to and highlight (`AppSection.id`). */
   highlight: String? = null,
   onHighlightConsumed: () -> Unit = {},
-  /** What the user adds by themselves. Not while a profile is being made: it's chosen in the app, for a saved one. */
+  /** What the user adds by themselves. */
   custom: (@Composable () -> Unit)? = null,
 ) {
   val context = LocalContext.current

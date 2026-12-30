@@ -2,12 +2,20 @@ name: Promote to stable
 
 # Turns a beta (pre-release) into the stable release: the same APK, already tested.
 # Run it from the Actions tab, or: gh workflow run promote.yml -f version=0.1.7
+# scripts/schedule.py makes it run by itself, for one version at a chosen time.
 on:
   workflow_dispatch:
     inputs:
       version:
         description: "Version to promote, e.g. 0.1.7 (empty: the newest beta)"
         required: false
+  # The date is written by scripts/schedule.py, in UTC.
+  # schedule.py: start
+  # schedule.py: end
+
+env:
+  STABLE_AT: ''
+  STABLE_VERSION: ''
 
 permissions:
   contents: write
@@ -28,7 +36,18 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Promote
+        id: promote
         run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # The timer has no year: it comes back every year, and only the chosen one counts.
+            # GitHub can start it late, so it gets two days.
+            [ -n "$STABLE_AT" ] || { echo "Nothing is scheduled"; exit 0; }
+            LATE=$(( $(date +%s) - $(date -d "$STABLE_AT" +%s) ))
+            [ "$LATE" -ge 0 ] && [ "$LATE" -lt 172800 ] || { echo "Not the scheduled day"; exit 0; }
+            # Never the newest beta by default: it may not have been tested.
+            [ -n "$STABLE_VERSION" ] || { echo "No version was chosen"; exit 1; }
+            VERSION="$STABLE_VERSION"
+          fi
           if [ -n "$VERSION" ]; then
             TAG="v${VERSION#v}"
           else
@@ -48,7 +67,9 @@ jobs:
             --prerelease=false \
             --latest
           echo "Promoted $TAG"
+          echo "done=true" >> "$GITHUB_OUTPUT"
 
       # The website says which version is stable. A failure here doesn't undo the promotion.
       - name: Update the website
+        if: steps.promote.outputs.done == 'true'
         run: gh workflow run pages.yml --ref main

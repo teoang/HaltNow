@@ -38,9 +38,26 @@ data class UsageLedger(
   val sessions: Map<String, UseSession> = emptyMap(),
   /** Today's waits before opening an app: the app was in front, but not in use. */
   val waits: List<Wait> = emptyList(),
+  /** Today's blocks of whole apps: opening an app just to find it blocked isn't an open. */
+  val blocks: List<Block> = emptyList(),
 ) {
+  /** [pkg] is blocked [at] this moment. Again and again, it's still the same block. */
+  fun blocked(pkg: String, at: Long): UsageLedger {
+    val last = blocks.lastOrNull { it.pkg == pkg }?.takeIf { at - it.end in 0..Block.NEAR_MS }
+    return copy(blocks = if (last == null) blocks + Block(pkg, at, at) else blocks.map { if (it === last) it.copy(end = at) else it })
+  }
+
   fun usage(profileId: String, day: String): ProfileUsage =
     byProfile[profileId]?.takeIf { it.day == day } ?: ProfileUsage(day)
+}
+
+/** HaltNow kept blocking [pkg] from [start] to [end]. */
+@Serializable
+data class Block(val pkg: String, val start: Long, val end: Long) {
+  companion object {
+    /** How long an app can be in front before its block, and after it. */
+    const val NEAR_MS = 5_000L
+  }
 }
 
 /** Where the phone is relative to a profile's place. */
@@ -429,6 +446,24 @@ object UsageFromEvents {
       }
       opening -= s.pkg
       left.mapIndexed { i, it -> s.copy(start = it.start, end = it.end, isOpen = isOpen && i == 0, goesOn = s.goesOn && i == left.lastIndex) }
+    }
+  }
+
+  /**
+   * [sessions] where an app opened and blocked at once wasn't opened. Only opens change: the time in
+   * front still counts, or a time limit just reached would have some left again. An app that stays
+   * in front after its [blocks] is opened then.
+   */
+  fun withoutBlockedOpens(sessions: List<Session>, blocks: List<Block>): List<Session> {
+    if (blocks.isEmpty()) return sessions
+    val byApp = blocks.groupBy { it.pkg }
+    val opening = HashSet<String>() // Apps whose open was all blocked so far.
+    return sessions.map { s ->
+      val isOpen = s.isOpen || s.pkg in opening
+      if (!isOpen) return@map s
+      val isBlocked = byApp[s.pkg].orEmpty().any { s.start >= it.start - Block.NEAR_MS && s.end <= it.end + Block.NEAR_MS }
+      if (isBlocked) opening += s.pkg else opening -= s.pkg
+      if (isBlocked) s.copy(isOpen = false, goesOn = false) else s.copy(isOpen = true)
     }
   }
 

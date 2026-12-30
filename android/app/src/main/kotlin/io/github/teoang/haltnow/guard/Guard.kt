@@ -464,6 +464,7 @@ class Guard(private val service: GuardService) {
     if (reason != null) {
       closeSmallWindow(pkg)
       covers = covers.copy(blockedApp = pkg)
+      if (tracker.hasLimits(state)) repo.updateUsage(persist = false) { it.blocked(pkg, repo.now()) }
       block(pkg, Banner.Blocked(installed.label(pkg), reason), Leave.HOME, Reopen.App(pkg))
       logDecision(state, pkg, reason, c, at)
       return
@@ -960,7 +961,7 @@ class Guard(private val service: GuardService) {
     tracker = today.countedAt(state, c)
     val count = today.count(repo.usage.value, state, c, events, inUse.all, inUse.since, alwaysAllowed)
     repo.updateUsage(persist = false) {
-      val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits)
+      val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits, blocks = count.blocks)
       counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
     }
     DiagnosticLog.detail("usage") {

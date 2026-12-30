@@ -33,7 +33,7 @@ data class UsageTracker(
 
   /**
    * Today's use up to [c], from Android's [events]: the profiles' usage, when they were active and the
-   * waits of [saved]. [shown], [frontSince] and [excluded] as in [UsageFromEvents.usage].
+   * waits and blocks of [saved]. [shown], [frontSince] and [excluded] as in [UsageFromEvents.usage].
    */
   fun count(
     saved: UsageLedger,
@@ -48,9 +48,11 @@ data class UsageTracker(
     val log = UsageFromEvents.record(saved.active, state ?: now, if (state == null) c else c.copy(places = places))
     val dayStart = UsageFromEvents.dayStart(now, c.now, c.zone)
     val waits = saved.waits.filter { (it.end ?: c.now) >= dayStart }
-    val sessions = UsageFromEvents.withoutWaits(UsageFromEvents.sessions(events, dayStart, c.now), waits, c.now)
+    val blocks = saved.blocks.filter { it.end >= dayStart }
+    val used = UsageFromEvents.withoutWaits(UsageFromEvents.sessions(events, dayStart, c.now), waits, c.now)
+    val sessions = UsageFromEvents.withoutBlockedOpens(used, blocks)
     val behind = UsageFromEvents.withoutWaits(UsageFromEvents.behind(events, changes, dayStart, c.now), waits, c.now)
-    return saved.copy(byProfile = UsageFromEvents.usage(now, log, sessions, excluded, c, shown, frontSince, behind), active = log, waits = waits)
+    return saved.copy(byProfile = UsageFromEvents.usage(now, log, sessions, excluded, c, shown, frontSince, behind), active = log, waits = waits, blocks = blocks)
   }
 }
 

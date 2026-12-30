@@ -410,6 +410,34 @@ class GuardTest {
     assertEquals(BlockReason.Kind.LIMIT_APP_TIME, blocked?.reason?.kind)
   }
 
+  @Test fun `opening an app while it's blocked doesn't use up its opens`() {
+    val blocks = Profile(id = "blocks", name = "Work", enabled = true, alwaysOn = true, appRules = mapOf(ALLOWED to AppRule.BLOCKED))
+    val limits = blocks.copy(id = "limits", appRules = mapOf(ALLOWED to AppRule.limited(null, 1)))
+    fun rules(vararg p: Profile) {
+      app.repository.replace(AppState(settings = Settings(onboardingDone = true), profiles = p.toList()))
+      idle(0)
+    }
+    fun open() { used(HOME, resumed = false); used(ALLOWED, resumed = true); show(ALLOWED) }
+    fun leave() { used(ALLOWED, resumed = false); used(HOME, resumed = true); show(HOME); guard.closeBanner() }
+    rules(blocks, limits)
+    repeat(3) {
+      open()
+      assertEquals(BlockReason.Kind.LISTED_APP, blocked?.reason?.kind)
+      idle(300)
+      leave()
+      idle(60_000)
+    }
+    rules(limits)
+    open()
+    assertFalse("its only open is still there", guard.isCovered)
+    idle(60_000)
+    assertFalse(guard.isCovered)
+    leave()
+    idle(60_000)
+    open()
+    assertEquals(BlockReason.Kind.LIMIT_APP_OPENS, blocked?.reason?.kind)
+  }
+
   @Test fun `a small window counts until it's gone, even if Android never says so`() {
     rules(ALLOWED to AppRule.limited(30, null))
     used(ALLOWED, resumed = true)

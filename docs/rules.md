@@ -60,12 +60,13 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `TimeEdgesTest`
     * `TimeDelayTest`
 
-12. **Daily limits and `Screen time`.** Time and opens limits (per app, per category, or total `Screen time`) count only while the profile is active, reset at the start of the day (04:00 by default), and block right away when used up, even while using the app. A stopped HaltNow loses no usage. If an app has its own limit inside a limited category, both limits apply. In split screen, both visible apps count on their own, while categories and totals count overlapping time once. Apps excluded from `Screen time` are left out of `Statistics` and daily `Screen time` limits. Raising or removing a limit, changing the start of the day in either direction, excluding an app from `Screen time`, or turning off a persistent countdown pill waits `D`.
+12. **Daily limits and `Screen time`.** Time and opens limits (per app, per category, or total `Screen time`) count only while the profile is active, reset at the start of the day (04:00 by default), and block right away when used up, even while using the app. A stopped HaltNow loses no usage. Opening an app and finding it blocked is not an open, but its seconds in front still count as time. If an app has its own limit inside a limited category, both limits apply. In split screen, both visible apps count on their own, while categories and totals count overlapping time once. Apps excluded from `Screen time` are left out of `Statistics` and daily `Screen time` limits. Raising or removing a limit, changing the start of the day in either direction, excluding an app from `Screen time`, or turning off a persistent countdown pill waits `D`.
 
     * `BlockEngineTest`
     * `CategoriesTest`
     * `UsageFromEventsTest`
     * `UsageTrackerTest`
+    * `GuardTest`
     * `AppsInUseTest`
     * `TimeDelayTest`
 

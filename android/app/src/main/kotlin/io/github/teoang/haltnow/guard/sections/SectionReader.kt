@@ -9,6 +9,7 @@ import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.sections.CustomSection
 import io.github.teoang.haltnow.core.sections.ViewFinder
+import io.github.teoang.haltnow.core.sections.ViewTree
 import io.github.teoang.haltnow.diagnostics.Shown
 import java.time.ZoneOffset
 
@@ -59,9 +60,10 @@ internal object SectionReader {
 
   /**
    * [covers] by window, for all those where something could be covered, maybe later. [leave]: a
-   * section that can't be covered is open. [watched]: something to look at again soon.
+   * section that can't be covered is open. [watched]: something to look at again soon. [found]: what
+   * each window that could be read shows, for the log.
    */
-  class Result(val covers: Map<Int, WindowCovers>, val leave: Boolean, val watched: Boolean)
+  class Result(val covers: Map<Int, WindowCovers>, val leave: Boolean, val watched: Boolean, val found: Map<Int, Found>)
 
   /**
    * [before] are the covers now: a window that can't be read, or is hidden by another one, keeps its
@@ -74,6 +76,7 @@ internal object SectionReader {
     screenOf: (AccessibilityNodeInfo) -> Screen = ::Screen,
   ): Result {
     val covers = LinkedHashMap<Int, WindowCovers>()
+    val found = LinkedHashMap<Int, Found>()
     var leave = false
     var watched = false
     for (w in windows) {
@@ -90,13 +93,22 @@ internal object SectionReader {
       val screen = screenOf(w.root)
       if (detectors.any { d -> d.leaves?.invoke(screen) == true && rules.blocker(d, screen) != null }) leave = true
       if (detectors.none { it.hides != null } && custom.isEmpty()) continue
-      val areas = detectors.flatMap { cover(it, screen, rules) } + cover(custom, screen)
+      val sections = LinkedHashSet<Any>()
+      val known = detectors.flatMap { d -> cover(d, screen, rules).also { if (it.isNotEmpty()) sections += d.section } }
+      val tree = if (custom.isEmpty()) null else ViewTrees.read(screen)
+      val chosen = tree?.let { t ->
+        custom.flatMap { (s, profile) -> cover(s, t, screen.bounds, profile).also { if (it.isNotEmpty()) sections += s } }.distinctBy { it.bounds }
+      }.orEmpty()
+      val areas = known + chosen
       val now = before[w.id]
-      covers[w.id] =
-        if (areas.isEmpty() && now != null && now.areas.isNotEmpty() && !isInView(w.root)) now
-        else WindowCovers(screen.bounds.width(), screen.bounds.height(), areas)
+      if (areas.isEmpty() && now != null && now.areas.isNotEmpty() && !isInView(w.root)) {
+        covers[w.id] = now
+        continue
+      }
+      covers[w.id] = WindowCovers(screen.bounds.width(), screen.bounds.height(), areas)
+      found[w.id] = Found(sections, tree?.nodes?.size ?: 0, screen.notVisible)
     }
-    return Result(covers, leave, watched)
+    return Result(covers, leave, watched, found)
   }
 
   /** False under the notification shade or in Recents: there all the views of an app say they aren't visible. */
@@ -108,14 +120,8 @@ internal object SectionReader {
     return rules.blocker(d, screen)?.let { named(areas, it) }.orEmpty()
   }
 
-  private fun cover(custom: List<Pair<CustomSection, Profile>>, screen: Screen): List<CoverRect> {
-    if (custom.isEmpty()) return emptyList()
-    val tree = ViewTrees.read(screen)
-    val from = screen.bounds
-    return custom.flatMap { (section, profile) ->
-      named(ViewFinder.hides(section.target, tree).map { Rect(it.left, it.top, it.right, it.bottom).apply { offset(from.left, from.top) } }, profile)
-    }.distinctBy { it.bounds }
-  }
+  private fun cover(s: CustomSection, tree: ViewTree, from: Rect, by: Profile): List<CoverRect> =
+    named(ViewFinder.hides(s.target, tree).map { Rect(it.left, it.top, it.right, it.bottom).apply { offset(from.left, from.top) } }, by)
 
   /** Who hides them is written on the largest one. */
   private fun named(areas: List<Rect>, by: Profile): List<CoverRect> {

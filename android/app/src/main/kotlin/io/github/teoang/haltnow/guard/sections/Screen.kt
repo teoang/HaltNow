@@ -20,6 +20,10 @@ class Screen(
   val bounds: Rect = Rect().also(root::getBoundsInWindow).takeIf { !it.isEmpty } ?: Rect(0, 0, onScreen.width(), onScreen.height())
   private val byId = HashMap<String, List<AccessibilityNodeInfo>>()
 
+  private val hidden = LinkedHashSet<String>()
+  /** For the log: the ids whose [area] was asked, that are there but not visible. */
+  val notVisible: Set<String> get() = hidden
+
   /** Views are named after the app's own package, so a modified version of it works too. */
   private val prefix = "${root.packageName}:id/"
 
@@ -40,7 +44,7 @@ class Screen(
   fun shows(ids: List<String>): Boolean = ids.any { id -> nodes(id).any { it.isVisibleToUser } }
 
   /** Where the first visible view with [id] is, null when there is none in this window. */
-  fun area(id: String): Rect? = nodes(id).firstNotNullOfOrNull(::area)
+  fun area(id: String): Rect? = nodes(id).firstNotNullOfOrNull(::area).also { if (it == null && nodes(id).isNotEmpty()) hidden += id }
 
   fun area(node: AccessibilityNodeInfo): Rect? {
     if (!node.isVisibleToUser) return null

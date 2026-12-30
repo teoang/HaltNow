@@ -37,6 +37,8 @@ class SectionWatcher(
 
   /** Events not seen by [thread] yet: the most important kind. */
   private val waiting = AtomicInteger(NOTHING)
+  /** When the first of them came. */
+  @Volatile private var waitingSince = 0L
 
   /** Counts the times the covers were taken off, so a look started before can't put them back. */
   private var cleared = 0
@@ -44,6 +46,7 @@ class SectionWatcher(
 
   // Only on [thread].
   private val pace = LookPace()
+  private val timing = CoverTiming()
   private val search = ViewSearch()
   private var nextLook: Long? = null
   private var afterEvent = false
@@ -57,7 +60,10 @@ class SectionWatcher(
   private var windowsMoved = false
 
   private val wake = Runnable {
+    // Before they are taken: the next one writes its own.
+    val since = waitingSince
     val kind = waiting.getAndSet(NOTHING)
+    timing.onEvent(since, contentOnly = kind == CONTENT)
     afterEvent = true
     if (kind == WINDOWS) windowsMoved = true
     schedule(pace.onEvent(SystemClock.uptimeMillis(), contentOnly = kind == CONTENT))
@@ -113,7 +119,9 @@ class SectionWatcher(
   }
 
   private fun wake(kind: Int) {
-    if (waiting.getAndAccumulate(kind, ::maxOf) == NOTHING) handler.post(wake)
+    if (waiting.getAndAccumulate(kind, ::maxOf) != NOTHING) return
+    waitingSince = SystemClock.uptimeMillis()
+    handler.post(wake)
   }
 
   private fun schedule(at: Long) {
@@ -129,11 +137,13 @@ class SectionWatcher(
     if (round != coversCleared) {
       covers = emptyMap()
       coversCleared = round
+      timing.onCleared()
     }
     val rules = rules
     // What is over the app is over its covers too: they can stay.
     if (!isAllowed()) {
       watching = false
+      timing.reset()
       return false
     }
     // Android keeps what it read until an event says it changed. Without one, ask again.
@@ -149,7 +159,8 @@ class SectionWatcher(
     }
     val next = keep(windows, rules) + result.covers
     coversRules = rules
-    val changed = show(next, round, rules.theme)
+    val new = timing.onLooked(start, SystemClock.uptimeMillis(), result.found, next.keys)
+    val changed = show(next, round, rules.theme, new)
     if (changed || windowsMoved) overlay.attach()
     return changed
   }
@@ -173,18 +184,22 @@ class SectionWatcher(
     return covers.entries.filter { it.key !in shown && it.value.areas.isNotEmpty() }.takeLast(MAX_KEPT).associate { it.toPair() }
   }
 
-  private fun show(next: Map<Int, WindowCovers>, round: Int, theme: ThemeMode): Boolean {
+  /** [new] only tells what to write in the log. */
+  private fun show(next: Map<Int, WindowCovers>, round: Int, theme: ThemeMode, new: Map<Int, NewCover>): Boolean {
     val night = isDarkTheme(service, theme)
     if (next == covers && night == coversNight) return false
     synchronized(lock) {
       if (cleared != round) return false
-      overlay.apply(next, night)
+      overlay.apply(next, night) { window, at -> new[window]?.let { log(it, at) } }
     }
     DiagnosticLog.log("sections") { "covers " + next.entries.joinToString { (window, c) -> "window $window ${c.areas.map { it.bounds.toShortString() }}" }.ifEmpty { "none" } }
     covers = next
     coversNight = night
     return true
   }
+
+  private fun log(c: NewCover, drawn: Long) =
+    if (c.isLate(drawn)) DiagnosticLog.warn { "sections ${c.text(drawn)}" } else DiagnosticLog.log("sections") { c.text(drawn) }
 
   private fun windows(): List<SectionReader.Window> = service.windows
     .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }

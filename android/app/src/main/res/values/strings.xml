@@ -745,7 +745,7 @@
         <item>Whether HaltNow blocks or allows the page open in your browser. The log never says which page it is.</item>
         <item>When the block screen appears, how long it takes to appear, and which button you tap on it.</item>
         <item>If an app makes you wait or asks for how long you want to use it, what you choose.</item>
-        <item>When HaltNow covers a part of an app, like Reels, and which area of the screen it covers.</item>
+        <item>When HaltNow covers a part of an app, like Reels, which area of the screen it covers, and how long it takes.</item>
         <item>When you choose by yourself what to hide in an app: which app, and how HaltNow recognizes it (by its position, a text, a word). Never which text or word.</item>
         <item>When Emergency mode and Dumbphone mode start and end.</item>
         <item>When HaltNow hides a notification or pauses audio, and in which app.</item>

@@ -249,6 +249,16 @@ class SectionDetectorTest {
     assertFalse(read(unblocked, app).watched)
   }
 
+  @Test fun `what each window shows is told for the log`() {
+    val updates = SectionCatalog.WHATSAPP_UPDATES
+    fun found(visible: Boolean) = SectionReader.read(
+      listOf(window(1, mapOf(WhatsAppSections.updates to node(Rect(0, 260, 1080, 2140), visible = visible)), updates.app.packages.first())),
+      rules(updates), emptyMap(),
+    ).found[1]!!
+    assertEquals(setOf<Any>(updates) to emptySet<String>(), found(visible = true).run { sections to notVisible })
+    assertEquals(emptySet<Any>() to setOf(WhatsAppSections.updates), found(visible = false).run { sections to notVisible })
+  }
+
   @Test fun `only a blocked section that is open has to be left`() {
     val reels = window(1, mapOf(InstagramSections.reelsViewer.first() to node(SCREEN)))
     assertTrue(read(rules(SectionCatalog.INSTAGRAM_REELS), reels).leave)

@@ -296,7 +296,10 @@ internal class Repeats {
     const val MAX_KNOWN = 500
     val NUMBER = Regex("""\d+""")
 
-    /** What comes many times when all is well: the locations of a GPS check, and no app on screen between two. */
-    val NORMAL = Regex("""^(place location from \S+, within |app on screen: \[\])""")
+    /**
+     * What comes many times when all is well: the locations of a GPS check, and no app on screen
+     * between two. A section hidden again and again is told by its covers already.
+     */
+    val NORMAL = Regex("""^(place location from \S+, within |app on screen: \[\]|sections hidden )""")
   }
 }

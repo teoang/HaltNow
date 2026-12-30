@@ -64,12 +64,15 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
   private val layers = HashMap<Int, Layer>()
   private var closed = false
 
-  /** Replaces all covers with [covers], by window. From any thread, like everything here. */
-  fun apply(covers: Map<Int, WindowCovers>, night: Boolean) = onThread {
+  /**
+   * Replaces all covers with [covers], by window. From any thread, like everything here. [onDrawn]
+   * gets each window whose covers changed and when they were drawn, on any thread.
+   */
+  fun apply(covers: Map<Int, WindowCovers>, night: Boolean, onDrawn: (Int, Long) -> Unit = { _, _ -> }) = onThread {
     for (id in layers.keys - covers.keys) layers.remove(id)?.remove()
     for ((id, c) in covers) {
       // Made also with nothing to cover yet: the first cover then only has to be drawn.
-      layers.getOrPut(id) { Layer(c.width, c.height) }.show(c, night)
+      layers.getOrPut(id) { Layer(c.width, c.height) }.show(c, night) { onDrawn(id, it) }
     }
   }
 
@@ -133,7 +136,7 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
       SurfaceControl.Transaction().use { it.setLayer(surface, 1).setVisibility(surface, false).apply() }
     }
 
-    fun show(covers: WindowCovers, night: Boolean) {
+    fun show(covers: WindowCovers, night: Boolean, onDrawn: (Long) -> Unit) {
       if (covers.width != width || covers.height != height) {
         width = covers.width
         height = covers.height
@@ -147,6 +150,7 @@ internal class SectionCoverOverlay(private val service: AccessibilityService) {
       view.onNextFrame { root ->
         if (visible) root.setTouchableRegion(touchableRegion(covers.areas))
         root.applyTransactionOnDraw(SurfaceControl.Transaction().setVisibility(surface, visible))
+        if (visible) view.viewTreeObserver.registerFrameCommitCallback { onDrawn(SystemClock.uptimeMillis()) }
       }
     }
 

@@ -169,7 +169,7 @@
     <string name="quick_block_h_min_left">%1$d m left</string>
     <string name="quick_block_extend">+15 m</string>
     <string name="quick_block_stop">Stop early</string>
-    <string name="place_search">Search for a place or address</string>
+    <string name="place_search">Search for a place</string>
     <string name="place_search_none">No places found</string>
     <string name="dumbphone_live_until">Everything is blocked until %1$s</string>
 
@@ -377,10 +377,13 @@
     <string name="place_result_here">Blocks only at %1$s.</string>
     <string name="place_result_elsewhere">Blocks everywhere but %1$s.</string>
     <string name="place_radius">Radius: %1$d m</string>
+    <string name="place_radius_label">Radius</string>
+    <string name="place_meters">%1$d m</string>
+    <string name="place_finding_address">Finding the address…</string>
+    <string name="place_change_address">Change address</string>
     <string name="place_moved">New position, radius: %1$d m</string>
     <string name="place_name">Name</string>
     <string name="place_name_duplicate">A place with this name already exists. Select it from saved places instead.</string>
-    <string name="place_default_name">My place</string>
     <string name="place_block_here_short">Only at %1$s</string>
     <string name="place_block_elsewhere_short">Everywhere but %1$s</string>
     <string name="option_block_new_apps">Block new apps</string>

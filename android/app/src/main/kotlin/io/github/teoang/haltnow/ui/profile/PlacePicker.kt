@@ -13,6 +13,20 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.teoang.haltnow.ui.components.CardShape
+import io.github.teoang.haltnow.ui.components.HeaderScrim
+import kotlinx.coroutines.delay
+import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -422,11 +436,27 @@ private const val SATELLITE_STYLE = """
 
 /** World width at zoom 0 in logical dp (512 dp) divided into Earth's circumference (40,075,017 m). */
 private const val METERS_PER_DP_Z0 = 78_271.51696
-private const val MIN_PICK_ZOOM = 11.0
+private const val MIN_PICK_ZOOM = 10.0
 private const val MAX_PICK_ZOOM = 18.0
 private const val DEFAULT_VIEWPORT_DP = 380f
-/** Circle diameter fills ~80% of the smaller map dimension so streets and the full radius stay clear. */
-private const val TARGET_CIRCLE_FILL = 0.80
+/** How much of the free part of the map the circle's diameter fills, whatever the radius. */
+private const val TARGET_CIRCLE_FILL = 0.70
+
+/** Around the card that floats over the map. */
+private val CARD_MARGIN = 12.dp
+/** Above and below the credits of the map, under the card. */
+private val CREDITS_MARGIN = 6.dp
+
+/** Before a place is chosen: the countries around the phone. */
+private const val OVERVIEW_ZOOM = 3.5
+private const val CHOOSE_ANIMATION_MS = 1_400L
+private const val FRAME_ANIMATION_MS = 300L
+/** A position less precise than this doesn't say which place it is. */
+private const val SUGGEST_ACCURACY_M = 200f
+/** Closer than this, a new position is the same place. */
+private const val SUGGEST_AGAIN_M = 50.0
+/** A drag moves the circle many times a second: the address is looked up once it stops. */
+private const val ADDRESS_DELAY_MS = 500L
 
 private const val LIVE_LOCATION_INTERVAL_MS = 2_000L
 private const val LIVE_LOCATION_MIN_INTERVAL_MS = 1_000L
@@ -497,6 +527,9 @@ private fun initMap(context: Context) {
 
 /** Google's recommended minimum for geofences: indoors, Wi-Fi locations are off by about 50 m. */
 private const val MIN_RADIUS_M = 100
+private const val MAX_RADIUS_M = 2000
+private const val RADIUS_STEP_M = 50
+private const val DEFAULT_RADIUS_M = 150
 
 /**
  * Live phone location using the same provider HaltNow uses for place checks: Google Play services'
@@ -597,20 +630,63 @@ private fun rememberLiveLocation(lessPreciseLocation: Boolean): State<UserLocati
 
 /** Over the map in Diagnostic mode: streets tell where a place is. It takes the touches too. */
 @Composable
-private fun MapHidden(onShow: () -> Unit) {
+private fun MapHidden(edges: Modifier, onShow: () -> Unit) {
   Surface(
     color = hiddenColor,
     modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
   ) {
-    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(edges, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.shown_map), style = MaterialTheme.typography.titleMedium)
       EyeButton(isShown = false, { onShow() })
     }
   }
 }
 
+/** Who made the map: their licenses ask for it. */
+@Composable
+private fun MapCredits(satellite: Boolean, modifier: Modifier = Modifier) = Surface(
+  color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+  shape = RoundedCornerShape(4.dp),
+  modifier = modifier,
+) {
+  Text(
+    if (satellite) "© Esri" else "© OpenFreeMap · © OpenStreetMap",
+    style = MaterialTheme.typography.labelSmall,
+    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+  )
+}
+
+/** The address of the chosen place, or its coordinates: a tap searches for another one. */
+@Composable
+private fun AddressField(address: String?, container: Color, onChange: (() -> Unit)?, modifier: Modifier = Modifier) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(FieldShape)
+      .background(container)
+      .then(
+        if (onChange == null) Modifier
+        else Modifier.clickable(onClickLabel = stringResource(R.string.place_change_address), role = Role.Button, onClick = onChange),
+      )
+      .heightIn(min = 56.dp)
+      .padding(horizontal = 16.dp, vertical = 10.dp),
+  ) {
+    Text(
+      address ?: stringResource(R.string.place_finding_address),
+      style = MaterialTheme.typography.titleMedium,
+      color = if (address == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f),
+    )
+    if (onChange != null) Icon(painterResource(AppIcons.Search), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
 // The map and the name need the real ones: while they are hidden the map is covered.
-@OptIn(ExperimentalMaterial3Api::class, UsersOwn::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, UsersOwn::class)
 @Composable
 private fun PlacePicker(
   initial: Place?,
@@ -624,29 +700,63 @@ private fun PlacePicker(
   val tick = segmentTick()
   // Before any MapView exists; it does nothing after the first time.
   initMap(context)
-  val defaultName = stringResource(R.string.place_default_name)
   // Only here on the screen: where a place is never goes in the log.
   var isMapShown by rememberSaveable { mutableStateOf(!Shown.isOn) }
   var isNameShown by rememberSaveable { mutableStateOf(!Shown.isOn || initial != null && Shown.isShown(Shown.of(initial))) }
   val nameShown = isNameShown || !Shown.isOn
   val mapShown = isMapShown || !Shown.isOn
   var center by rememberSaveable(stateSaver = LatLngSaver) { mutableStateOf(initial?.let { LatLng(it.latitude, it.longitude) }) }
-  var radius by rememberSaveable { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: 150) }
+  var radius by rememberSaveable { mutableIntStateOf(initial?.radiusMeters?.coerceAtLeast(MIN_RADIUS_M) ?: DEFAULT_RADIUS_M) }
   var label by rememberSaveable { mutableStateOf(initial?.label ?: "") }
   var editing by rememberSaveable { mutableStateOf(false) }
-  var satellite by rememberSaveable { mutableStateOf(true) }
+  var satellite by rememberSaveable { mutableStateOf(false) }
+  // Null while it is being looked up; [addressAt] is the point it belongs to.
+  var address by rememberSaveable { mutableStateOf<String?>(null) }
+  var addressAt by rememberSaveable(stateSaver = LatLngSaver) { mutableStateOf<LatLng?>(null) }
+  // The search takes the place of the address of a chosen place.
+  var searching by rememberSaveable { mutableStateOf(false) }
+  // Grows with every place chosen: the camera flies to it, until [flyUntil].
+  var choices by remember { mutableIntStateOf(0) }
+  var flyUntil by remember { mutableLongStateOf(0L) }
+  var framed by remember { mutableStateOf(false) }
+  var movedByHand by remember { mutableStateOf(false) }
+  var searchUsed by rememberSaveable { mutableStateOf(false) }
+  // A new place starts where the phone is. Equal to [center] until the user chooses another point.
+  var suggested by rememberSaveable(stateSaver = LatLngSaver) { mutableStateOf<LatLng?>(null) }
+  // What covers the map: the status bar and the buttons above, the card below.
+  var topCoverPx by remember { mutableIntStateOf(0) }
+  var bottomCoverPx by remember { mutableIntStateOf(0) }
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
   var overlay by remember { mutableStateOf(MapOverlay()) }
   val userLocation by rememberLiveLocation(lessPreciseLocation)
   val geocoder = remember { androidPlaceGeocoder(context) }
-  val resolvedName = label.trim().ifEmpty { defaultName }
-  val duplicateName = existing.any { it.identity() != initial?.identity() && it.matchesName(resolvedName) }
+  val addressFinder = remember { androidAddressFinder(context) }
+  val name = label.trim()
+  val duplicateName = existing.any { it.identity() != initial?.identity() && it.matchesName(name) }
   val minHitRadiusPx = with(density) { 40.dp.toPx() }
 
   fun viewportDp(): Float {
-    val minPx = min(mapSizePx.width, mapSizePx.height)
+    val minPx = min(mapSizePx.width, mapSizePx.height - topCoverPx - bottomCoverPx)
     return if (minPx > 0) with(density) { minPx.toDp().value } else DEFAULT_VIEWPORT_DP
+  }
+
+  /** [target] in the middle of the part of the map that nothing covers. */
+  fun cameraAt(target: LatLng, zoom: Double) = CameraUpdateFactory.newCameraPosition(
+    CameraPosition.Builder().target(target).zoom(zoom).padding(0.0, topCoverPx.toDouble(), 0.0, bottomCoverPx.toDouble()).build(),
+  )
+
+  /** Puts the circle on [target]; the camera follows. Without [found] its address is looked up. */
+  fun choose(target: LatLng, found: String? = null) {
+    // Zoomed out, the map repeats the world past 180°.
+    val at = target.wrap()
+    center = at
+    address = found
+    addressAt = if (found == null) null else at
+    editing = false
+    searching = false
+    flyUntil = SystemClock.uptimeMillis() + CHOOSE_ANIMATION_MS
+    choices++
   }
 
   fun metersToPx(m: MapLibreMap, at: LatLng, meters: Double): Float {
@@ -696,27 +806,62 @@ private fun PlacePicker(
     m.setStyle(style)
   }
 
-  // For a new place, center on the user's location as soon as the first fix arrives.
-  LaunchedEffect(map, userLocation) {
+  // Most places are added from the place itself. A better position corrects an old one, until the user does something.
+  LaunchedEffect(map, mapSizePx != IntSize.Zero, userLocation, mapShown) {
     val m = map ?: return@LaunchedEffect
-    val u = userLocation ?: return@LaunchedEffect
-    if (center == null) {
-      val target = LatLng(u.latitude, u.longitude)
-      center = target
-      m.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
+    if (mapSizePx == IntSize.Zero) return@LaunchedEffect
+    val me = userLocation?.takeIf { it.accuracyMeters <= SUGGEST_ACCURACY_M } ?: return@LaunchedEffect
+    if (!mapShown || center != suggested || movedByHand || searchUsed || searching || editing) return@LaunchedEffect
+    val at = LatLng(me.latitude, me.longitude)
+    val before = suggested
+    if (before != null && before.distanceTo(at) < SUGGEST_AGAIN_M) return@LaunchedEffect
+    // From far away, as when it is chosen by hand.
+    if (before == null) m.moveCamera(cameraAt(at, OVERVIEW_ZOOM))
+    choose(at)
+    suggested = center
+  }
+
+  // Nothing chosen yet: the countries around the phone, unless the user already moved the map.
+  LaunchedEffect(map, userLocation != null, topCoverPx, bottomCoverPx) {
+    val m = map ?: return@LaunchedEffect
+    if (center != null || movedByHand) return@LaunchedEffect
+    val target = userLocation?.let { LatLng(it.latitude, it.longitude) } ?: LatLng(41.9, 12.5)
+    m.moveCamera(cameraAt(target, OVERVIEW_ZOOM))
+  }
+
+  // The circle keeps its size on the screen: the map zooms with the radius and with the room it has.
+  LaunchedEffect(map, choices, radius, mapSizePx, topCoverPx, bottomCoverPx) {
+    val m = map ?: return@LaunchedEffect
+    val c = center ?: return@LaunchedEffect
+    if (mapSizePx == IntSize.Zero) return@LaunchedEffect
+    val update = cameraAt(c, zoomForRadius(c.latitude, radius, viewportDp()))
+    if (!framed && choices == 0) {
+      m.moveCamera(update)
+    } else {
+      m.animateCamera(update, max(FRAME_ANIMATION_MS, flyUntil - SystemClock.uptimeMillis()).toInt())
     }
+    framed = true
+  }
+
+  LaunchedEffect(center) {
+    val c = center ?: return@LaunchedEffect
+    if (c == addressAt) return@LaunchedEffect
+    // The old address stays while the circle is dragged, or the card would flicker.
+    if (addressAt != null) delay(ADDRESS_DELAY_MS)
+    address = null
+    address = addressFinder?.at(c.latitude, c.longitude) ?: "%.5f, %.5f".format(Locale.ROOT, c.latitude, c.longitude)
+    addressAt = c
   }
 
   @SuppressLint("MissingPermission")
-  fun goToMe(animate: Boolean) {
+  fun goToMe() {
     fun moveTo(lat: Double, lng: Double) {
       val target = LatLng(lat, lng)
-      if (center == null) center = target
-      map?.let { m ->
-        val zoom = max(m.cameraPosition.zoom, zoomForRadius(target.latitude, radius, viewportDp()))
-        val update = CameraUpdateFactory.newLatLngZoom(target, zoom)
-        if (animate) m.animateCamera(update) else m.moveCamera(update)
+      if (center == null) {
+        choose(target)
+        return
       }
+      map?.let { m -> m.animateCamera(cameraAt(target, max(m.cameraPosition.zoom, zoomForRadius(lat, radius, viewportDp())))) }
     }
     val live = userLocation
     if (live != null) {
@@ -740,29 +885,28 @@ private fun PlacePicker(
 
   Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     ThemedDialogBars()
-    val header = @Composable {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-      ) {
-        SquareIconButton(AppIcons.Close, stringResource(R.string.cancel), onDismiss)
-        Text(stringResource(R.string.place_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-      }
-    }
     val search = @Composable {
-      if (mapShown) PlaceSearchField(
-        geocoder = geocoder,
-        currentName = label,
-        onPick = { lat, lng, name ->
-          val target = LatLng(lat, lng)
-          center = target
-          label = name
-          editing = false
-          map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoomForRadius(target.latitude, radius, viewportDp())))
-        },
-        modifier = if (isSideways()) Modifier else Modifier.padding(top = 6.dp, bottom = 10.dp),
-      )
+      val container = if (isSideways()) LocalHaltColors.current.card else LocalHaltColors.current.field
+      when {
+        !mapShown -> {}
+        center != null && !searching ->
+          AddressField(address, container, onChange = if (geocoder == null) null else ({ searching = true }))
+        else -> {
+          BackHandler(enabled = searching) { searching = false }
+          PlaceSearchField(
+            geocoder = geocoder,
+            // A name that is only the last address goes with it.
+            currentName = if (label == address?.take(PLACE_NAME_MAX)) "" else label,
+            onPick = { found, name ->
+              label = name
+              choose(LatLng(found.latitude, found.longitude), found.address)
+            },
+            modifier = Modifier.onFocusChanged { if (it.hasFocus) searchUsed = true },
+            container = container,
+            autoFocus = searching,
+          )
+        }
+      }
     }
     // [edges] keeps the buttons on the map clear of the camera and the system bars.
     val mapArea = @Composable { modifier: Modifier, edges: Modifier ->
@@ -789,27 +933,31 @@ private fun PlacePicker(
                 .target(start)
                 .zoom(zoomForRadius(start.latitude, radius, viewportDp()))
                 .build()
-            } else {
-              m.cameraPosition = CameraPosition.Builder().target(LatLng(41.9, 12.5)).zoom(5.0).build()
-              goToMe(animate = false)
+            }
+            m.addOnCameraMoveStartedListener { reason ->
+              if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) movedByHand = true
             }
             m.addOnCameraMoveListener { reproject() }
             m.addOnCameraIdleListener { reproject() }
             reproject()
           },
           onDragCircle = { newCenter ->
-            center = newCenter
+            center = newCenter.wrap()
             reproject()
           },
           onTapMap = { tapped ->
             val m = map ?: return@MapLibreView
             val c = overlay.placeCenter
+            val pt = m.projection.toScreenLocation(tapped)
             if (c == null) {
-              center = tapped
+              // On the dot, or as near as a finger gets: exactly where the phone is.
+              val me = userLocation?.takeIf {
+                overlay.userDot?.let { d -> isPointInCircle(pt.x, pt.y, d.x, d.y, 0f, minHitRadiusPx) } == true
+              }
+              choose(me?.let { LatLng(it.latitude, it.longitude) } ?: tapped)
               tick()
               return@MapLibreView
             }
-            val pt = m.projection.toScreenLocation(tapped)
             val inside = isPointInCircle(pt.x, pt.y, c.x, c.y, overlay.placeRadiusPx, minHitRadiusPx)
             val next = nextEditingStateOnTap(editing, inside)
             if (next != editing) {
@@ -881,7 +1029,8 @@ private fun PlacePicker(
             modifier = Modifier
               .align(Alignment.TopCenter)
               .then(edges)
-              .padding(top = 12.dp)
+              // In portrait it is level with the back button, and must not go over it.
+              .padding(top = 12.dp, start = if (isSideways()) 0.dp else 72.dp, end = if (isSideways()) 0.dp else 72.dp)
               .then(
                 if (editing) Modifier.clickable { editing = false; tick() } else Modifier,
               ),
@@ -901,7 +1050,9 @@ private fun PlacePicker(
             }
           }
         }
-        Column(
+        // With the keyboard open there may be no room for them above the card.
+        val freeDp = with(density) { (mapSizePx.height - topCoverPx - bottomCoverPx).toDp() }
+        if (freeDp >= 180.dp) Column(
           verticalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.align(Alignment.BottomEnd).then(edges).padding(16.dp),
         ) {
@@ -916,34 +1067,28 @@ private fun PlacePicker(
               stringResource(if (satellite) R.string.place_map_standard else R.string.place_map_satellite),
             )
           }
-          FilledTonalIconButton(onClick = { goToMe(animate = true) }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
+          FilledTonalIconButton(onClick = { tick(); goToMe() }, shape = FieldShape, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(AppIcons.MyLocation), stringResource(R.string.place_my_location))
           }
         }
-        Surface(
-          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-          shape = RoundedCornerShape(4.dp),
-          modifier = Modifier.align(Alignment.BottomStart).then(edges).padding(8.dp),
-        ) {
-          Text(
-            if (satellite) "© Esri" else "© OpenFreeMap · © OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-          )
-        }
-        if (!mapShown) MapHidden { isMapShown = true }
+        // In portrait it is under the card.
+        if (isSideways()) MapCredits(satellite, Modifier.align(Alignment.BottomStart).then(edges).padding(8.dp))
+        if (!mapShown) MapHidden(edges) { isMapShown = true }
       }
     }
     val radiusField = @Composable {
-      Text(stringResource(R.string.place_radius, radius), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
-      StepSlider(radius, MIN_RADIUS_M..2000, step = 10) {
+      Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.place_radius_label), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.place_meters, radius), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+      }
+      StepSlider(radius, MIN_RADIUS_M..MAX_RADIUS_M, step = RADIUS_STEP_M) {
         radius = it
       }
     }
     val nameField = @Composable {
       TextField(
         shape = FieldShape,
-        colors = haltFieldColors(),
+        colors = haltFieldColors(if (isSideways()) LocalHaltColors.current.card else LocalHaltColors.current.field),
         value = label,
         onValueChange = { label = it.take(PLACE_NAME_MAX) },
         label = { Text(stringResource(R.string.place_name)) },
@@ -962,15 +1107,15 @@ private fun PlacePicker(
         stringResource(R.string.save),
         {
           center?.let { c ->
-            val place = Place(resolvedName, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString())
+            val place = Place(name, c.latitude, c.longitude, radius, id = initial?.identity() ?: UUID.randomUUID().toString())
             if (Shown.isOn) Shown.show(Shown.of(place), isNameShown)
             onSave(place)
           }
         },
-        enabled = center != null && !duplicateName,
+        enabled = center != null && name.isNotEmpty() && !duplicateName,
       )
     }
-    // Turning the phone moves these two instead of making new ones: the map keeps its zoom, the search its text.
+    // Turning the phone moves these two instead of making new ones: the map keeps its tiles, the search its text.
     val latestMapArea by rememberUpdatedState(mapArea)
     val latestSearch by rememberUpdatedState(search)
     val movingMap = remember { movableContentOf { modifier: Modifier, edges: Modifier -> latestMapArea(modifier, edges) } }
@@ -979,6 +1124,10 @@ private fun PlacePicker(
       if (isSideways()) {
         // Below each other they leave no room for the map: it goes beside them.
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        SideEffect {
+          topCoverPx = 0
+          bottomCoverPx = 0
+        }
         Row(Modifier.fillMaxSize()) {
           movingMap(
             Modifier.weight(1.2f).fillMaxHeight(),
@@ -1009,16 +1158,57 @@ private fun PlacePicker(
           }
         }
       } else {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-          Column(Modifier.padding(horizontal = 16.dp)) {
-            header()
-            movingSearch()
-          }
-          movingMap(Modifier.weight(1f).fillMaxWidth(), Modifier)
-          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            radiusField()
-            nameField()
-            save()
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        var cardPx by remember { mutableIntStateOf(0) }
+        var creditsPx by remember { mutableIntStateOf(0) }
+        val statusBar = bars.calculateTopPadding()
+        // Where the keyboard is going to be, not every step of its animation: the map moves once.
+        val keyboard = with(density) { WindowInsets.imeAnimationTarget.getBottom(density).toDp() }
+        val underCard = max(bars.calculateBottomPadding(), keyboard) + CREDITS_MARGIN * 2
+        val bottomCover = with(density) { (cardPx + creditsPx).toDp() } + underCard
+        SideEffect {
+          topCoverPx = with(density) { (statusBar + 56.dp).roundToPx() }
+          bottomCoverPx = with(density) { bottomCover.roundToPx() }
+        }
+        val buttonsAbove by animateDpAsState(bottomCover)
+        Box(Modifier.fillMaxSize()) {
+          movingMap(Modifier.fillMaxSize(), Modifier.padding(top = statusBar, bottom = buttonsAbove))
+          // The clock can't be read over a satellite picture.
+          HeaderScrim(statusBar) { satellite }
+          SquareIconButton(
+            AppIcons.ArrowBack,
+            stringResource(R.string.back),
+            onDismiss,
+            Modifier.padding(start = 16.dp, top = statusBar + 8.dp),
+          )
+          Column(
+            verticalArrangement = Arrangement.Bottom,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize().safeDrawingPadding()
+              .padding(start = CARD_MARGIN, end = CARD_MARGIN, top = 64.dp, bottom = CREDITS_MARGIN),
+          ) {
+            Surface(
+              shape = CardShape,
+              color = LocalHaltColors.current.card,
+              shadowElevation = 6.dp,
+              modifier = Modifier.weight(1f, fill = false).widthIn(max = 560.dp),
+            ) {
+              Column(
+                Modifier
+                  .animateContentSize()
+                  // After the animation's modifier: the size it goes to, not every one on the way.
+                  .onSizeChanged { cardPx = it.height }
+                  .verticalScroll(rememberScrollState())
+                  .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                movingSearch()
+                if (center != null) nameField()
+                radiusField()
+                save()
+              }
+            }
+            MapCredits(satellite, Modifier.padding(top = CREDITS_MARGIN).onSizeChanged { creditsPx = it.height })
           }
         }
       }

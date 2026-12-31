@@ -385,7 +385,7 @@ HaltNow never sends it to us. To find where you are, it uses Google Play service
 
 If you turn on `Privacy-preserving location`, HaltNow asks Android instead. On many phones, though, Google still provides it.
 
-When you choose a place, the map comes from OpenFreeMap or Esri. What you search for goes to your phone's search service, usually Google.
+When you choose a place, the map comes from OpenFreeMap or Esri. What you type in the search, and the point you choose, go to your phone's search service, usually Google, to find the address. This also happens with `Privacy-preserving location` on.
 
 </details>
 

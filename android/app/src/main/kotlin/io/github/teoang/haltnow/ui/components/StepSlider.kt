@@ -56,13 +56,13 @@ fun StepSlider(
   )
   state.value = value.toFloat()
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    StepButton(AppIcons.Remove, stringResource(R.string.decrease), value > range.first) { set(value - step) }
+    StepButton(AppIcons.Remove, stringResource(R.string.decrease), value > range.first) { set((value - 1).floorDiv(step) * step) }
     Slider(
       state = state,
       onValueChange = { set((it / step).roundToInt() * step) },
       modifier = Modifier.weight(1f),
     )
-    StepButton(AppIcons.Add, stringResource(R.string.increase), value < range.last) { set(value + step) }
+    StepButton(AppIcons.Add, stringResource(R.string.increase), value < range.last) { set((value.floorDiv(step) + 1) * step) }
   }
 }
 

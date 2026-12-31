@@ -14,6 +14,8 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.PlaceMode
 import io.github.teoang.haltnow.core.Profile
+import kotlin.math.cos
+import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +85,13 @@ class PlacesEditorTest {
     assertTrue("Expected 150m zoom ($z150) > 15.5", z150 > 15.5)
     assertTrue("Smaller radius zooms closer", z100 > z150 && z150 > z500 && z500 > z2000)
     assertTrue("Clamped within valid zoom bounds", z2000 >= 11.0 && z100 <= 18.0)
+  }
+
+  @Test fun `the circle fills the same part of the map whatever the radius`() {
+    for (radius in 100..2000 step 50) {
+      val metersPerDp = 78_271.51696 * cos(Math.toRadians(45.0)) / 2.0.pow(zoomForRadius(45.0, radius, viewportDp = 380f))
+      assertEquals("radius $radius", 0.70, 2 * radius / metersPerDp / 380, 0.001)
+    }
   }
 
   @Test fun `tapping inside the circle unlocks editing and tapping outside locks it`() {

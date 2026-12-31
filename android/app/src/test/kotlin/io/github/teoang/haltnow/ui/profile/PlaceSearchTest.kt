@@ -55,7 +55,7 @@ class PlaceSearchTest {
   private fun search(results: List<PlaceResult>, name: String = ""): MutableList<Triple<Double, Double, String>> {
     val picked = mutableListOf<Triple<Double, Double, String>>()
     compose.setContent {
-      PlaceSearchField(PlaceGeocoder { results }, currentName = name, onPick = { a, b, n -> picked += Triple(a, b, n) })
+      PlaceSearchField(PlaceGeocoder { results }, currentName = name, onPick = { r, n -> picked += Triple(r.latitude, r.longitude, n) })
     }
     compose.onNode(hasSetTextAction()).performTextInput("duomo")
     compose.onNode(hasSetTextAction()).performImeAction()
@@ -79,6 +79,24 @@ class PlaceSearchTest {
   }
 
   @Test
+  fun `suggestions come while typing, from the third letter and once for each pause`() {
+    val asked = mutableListOf<String>()
+    compose.setContent {
+      PlaceSearchField(PlaceGeocoder { asked += it; listOf(duomo) }, currentName = "", onPick = { _, _ -> })
+    }
+    val field = compose.onNode(hasSetTextAction())
+    field.performTextInput("du")
+    compose.mainClock.advanceTimeBy(1_000)
+    assertEquals(emptyList<String>(), asked)
+    field.performTextInput("o")
+    compose.mainClock.advanceTimeBy(100)
+    field.performTextInput("m")
+    compose.mainClock.advanceTimeBy(1_000)
+    assertEquals(listOf("duom"), asked)
+    compose.onNodeWithText("Duomo").assertExists()
+  }
+
+  @Test
   fun `no results says so`() {
     search(emptyList())
     compose.onNodeWithText("No places found").assertExists()
@@ -86,8 +104,8 @@ class PlaceSearchTest {
 
   @Test
   fun `hidden without a geocoder`() {
-    compose.setContent { PlaceSearchField(null, currentName = "", onPick = { _, _, _ -> }) }
-    compose.onNodeWithText("Search for a place or address").assertDoesNotExist()
+    compose.setContent { PlaceSearchField(null, currentName = "", onPick = { _, _ -> }) }
+    compose.onNodeWithText("Search for a place").assertDoesNotExist()
     compose.onNode(hasSetTextAction()).assertDoesNotExist()
   }
 }

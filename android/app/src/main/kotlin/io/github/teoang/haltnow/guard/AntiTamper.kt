@@ -1,6 +1,7 @@
 package io.github.teoang.haltnow.guard
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -44,7 +45,8 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   private val vocab: TamperVocab get() = app.tamperVocab
 
-  private var watch = ThreatWatch()
+  /** Changed by the main thread only. */
+  @Volatile private var watch = ThreatWatch()
   private var scanQueued = false
   private var lastScan = 0L
 
@@ -54,7 +56,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   val isOpen get() = watch.isOpen
 
-  private val scanRunnable = Runnable { safe { scanQueued = false; scan() } }
+  private val scanRunnable = Runnable { safe { scan() } }
 
   fun start() = go(
     watch.restore(
@@ -66,6 +68,9 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   fun stop() = handler.removeCallbacksAndMessages(null)
 
+  /** Any thread. */
+  val isActive get() = active()
+
   private fun active(): Boolean = app.repository.state.value.settings.preventBypasses
 
   /** Returns true when the event was about a critical point (the guard can skip it). */
@@ -74,6 +79,9 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     if (!watch.concerns(pkg)) return false
     if (!active()) return false
     if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && opening(e, pkg)) return true
+    // Already covered, and the next look is on its way. An app closing a page is slow to answer, and the
+    // banner can't be drawn while the main thread waits for it.
+    if (isOpen && scanQueued) return true
     when (e.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED -> scan()
       // A page that is filling in is read right away, then at most every 80 ms.
@@ -90,6 +98,32 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     return step.effects.isNotEmpty()
   }
 
+  /** Any thread: whether [e] alone names a page to cover. */
+  fun names(e: AccessibilityEvent): Boolean {
+    if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || !active()) return false
+    val pkg = e.packageName?.toString() ?: return false
+    val point = TamperDetector.detectOpening(pkg, e.className?.toString(), e.text.map { it.toString() }, vocab) ?: return false
+    return watch.opening(TamperHit(point, pkg), free()).effects.isNotEmpty()
+  }
+
+  /**
+   * Any thread: whether the window [e] comes from is a page of Settings to cover, asked to the window
+   * itself as Android may not list it yet. Only a page with HaltNow's name on it is read.
+   */
+  fun shows(e: AccessibilityEvent): Boolean {
+    var root = e.source ?: return false
+    var steps = 0
+    while (steps++ < MAX_DEPTH) root = root.parent ?: break
+    val named = root.findAccessibilityNodeInfosByText(vocab.label).orEmpty().mapNotNull { it.text?.toString() }
+    if (named.isEmpty()) return false
+    val free = free()
+    // The words of its Accessibility page have the name in them. Any other page has to be read whole.
+    return covers(named, free) == CriticalPoint.CP31_ACCESSIBILITY_PAGE || covers(texts(root), free) != null
+  }
+
+  private fun covers(texts: List<String>, free: Set<CriticalPoint>) =
+    watch.covers(listOf(WindowSnap(TamperDetector.SETTINGS, texts)), free, vocab)
+
   fun recheck() = safe { scan() }
 
   private fun queueScan(delay: Long) {
@@ -98,12 +132,12 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     handler.postDelayed(scanRunnable, delay)
   }
 
-  private fun scan() = try {
+  private fun scan() {
+    // This look is the one that was on its way: what it finds says when to look next.
+    handler.removeCallbacks(scanRunnable)
+    scanQueued = false
     check()
-  } finally {
     lastScan = SystemClock.elapsedRealtime()
-    // Never left half closed, even if reading the screen failed.
-    if (isOpen) queueScan(1_000)
   }
 
   private fun check() {
@@ -126,12 +160,17 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       is ThreatEffect.Forget -> {
         DiagnosticLog.log("strict") { "closed ${e.point.name}" }
         disk.execute { store.edit().clear().commit() }
+        guard.onProtectedClosed()
       }
       is ThreatEffect.GoBack -> {
         DiagnosticLog.log("strict") { "go back, ${e.from.name}" }
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
       }
-      ThreatEffect.GoHome -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      ThreatEffect.CloseShade -> {
+        DiagnosticLog.log("strict") { "close the notification shade" }
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+      }
+      ThreatEffect.GoHome -> goHome()
       ThreatEffect.RestartSettings -> restartSettings()
       is ThreatEffect.TapCard -> tapCard(e.hit, e.target)
       is ThreatEffect.TapCancel -> tapCancel(e.hit, e.target)
@@ -196,9 +235,19 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
   private fun restartSettings() {
     DiagnosticLog.log("strict") { "restart Settings" }
     for (action in listOf(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)) {
-      try {
-        service.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-      } catch (_: Exception) {}
+      service.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+  }
+
+  /**
+   * Home does nothing on the lock screen, and the restarted Settings would be in front after
+   * unlocking: the launcher is opened behind it instead.
+   */
+  private fun goHome() {
+    if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+      service.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } else {
+      service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     }
   }
 
@@ -210,6 +259,14 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
 
   /** The points left open right now. */
   private fun exceptions(): Set<CriticalPoint> {
+    val free = free()
+    if (free != freeBefore) DiagnosticLog.log("strict") { "pages left open, as something is missing: ${free.map { it.name }}" }
+    freeBefore = free
+    return free
+  }
+
+  /** Any thread. */
+  private fun free(): Set<CriticalPoint> {
     val now = System.currentTimeMillis()
     val allowed = allowedUntil.filterValues { now < it }.keys
     // A missing permission frees only the page that grants it back, while it's missing (#10).
@@ -221,8 +278,6 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
       PermissionCheck.battery(service),
       PermissionCheck.usageAccess(service),
     )
-    if (free != freeBefore) DiagnosticLog.log("strict") { "pages left open, as something is missing: ${free.map { it.name }}" }
-    freeBefore = free
     return if (SelfUpdate.active(service)) free + CriticalPoint.CP18_PACKAGE_INSTALLER else free
   }
 
@@ -260,6 +315,7 @@ class AntiTamper(private val service: AccessibilityService, private val guard: G
     private const val KEY_POINT = "point"
     private const val KEY_PKG = "pkg"
     private const val MAX_NODES = 1500
+    private const val MAX_DEPTH = 40
     private const val SCAN_GAP_MS = 80L
     /** One thread, so a threat opened and closed is always written in that order. */
     private val disk = Executors.newSingleThreadExecutor()

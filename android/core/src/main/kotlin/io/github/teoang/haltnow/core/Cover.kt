@@ -120,10 +120,25 @@ data class Covers(
   /**
    * Covers what is blocked and leaves it, once in a while however many events come. A pinned app
    * can't be left with Home or Back: it is covered for good and unpinned.
+   *
+   * The banner of a protected screen stays until the user closes it. While that screen is open
+   * ([protectedOpen]) only `Strict mode` acts, and it ends on Home; then [pkg] is left behind the same
+   * banner. Only a pinned app takes its place then: its banner says how to unpin it.
    */
-  fun block(pkg: String, banner: Banner.Blocked, leave: Leave, reopen: Reopen?, at: Long, pinned: Boolean, isShown: Boolean): CoverStep {
+  fun block(
+    pkg: String,
+    banner: Banner.Blocked,
+    leave: Leave,
+    reopen: Reopen?,
+    at: Long,
+    pinned: Boolean,
+    isShown: Boolean,
+    protectedOpen: Boolean,
+  ): CoverStep {
+    val isProtected = cover == Banner.Protected && isShown
+    if (isProtected && protectedOpen) return stay()
     if (pinned) return show(banner.copy(pinned = true), reopen, isShown).then(CoverEffect.Unpin)
-    val shown = show(banner, reopen, isShown)
+    val shown = if (isProtected) stay() else show(banner, reopen, isShown)
     if (at - askedAt < ASK_AGAIN_MS) return shown.then(CoverEffect.AlreadyAsked(leave, at - askedAt))
     return CoverStep(shown.state.copy(askedAt = at), shown.effects + CoverEffect.GoAway(pkg, leave) + CoverEffect.CountUsage)
   }
@@ -154,7 +169,7 @@ data class Covers(
   fun pinWatched(at: Long, pinned: Boolean, isShown: Boolean): CoverStep {
     val b = (cover as? Banner.Blocked)?.takeIf { it.pinned && isShown } ?: return stay()
     if (pinned) return CoverStep(this, listOf(CoverEffect.WatchPin(PIN_WATCH_MS)))
-    return block(blockedApp.orEmpty(), b.copy(pinned = false), Leave.HOME, reopen, at, pinned = false, isShown)
+    return block(blockedApp.orEmpty(), b.copy(pinned = false), Leave.HOME, reopen, at, pinned = false, isShown, protectedOpen = false)
   }
 
   fun leftForHaltNow(at: Long) = copy(leftAt = at)
@@ -168,7 +183,7 @@ data class Covers(
     if (at - leftAt <= LATE_EVENTS_MS) return true
     if (pkg != blockedApp) return false
     val otherInFront = visible.isNotEmpty() && pkg !in visible
-    if (cover is Banner.Blocked) return otherInFront
+    if (cover is Banner) return otherInFront
     if (cover != Cover.None) return false
     val closedFor = at - closedAt
     return closedFor <= JUST_CLOSED_MS || closedFor <= LATE_EVENTS_MS && otherInFront
@@ -184,9 +199,11 @@ data class Covers(
 
   /**
    * [pkg] has to go through [opening]. Null: not now, as it is behind a dialog of another app, and it
-   * is asked when the app is back in front.
+   * is asked when the app is back in front. Behind the banner of a protected screen it is asked once
+   * that is closed.
    */
   fun ask(pkg: String, opening: Opening, splitScreen: Boolean, isFocused: Boolean, at: Long): CoverStep? {
+    if (cover == Banner.Protected) return stay()
     val now = cover as? Cover.Waiting
     if (now?.pkg == pkg && now.splitScreen == splitScreen) return stay()
     if (!isFocused && !splitScreen) return null

@@ -240,6 +240,27 @@ class AntiTamperTest {
     assertTrue(isCovered)
   }
 
+  /** An app closing a page takes hundreds of ms to answer, and the banner is drawn only after that. */
+  @Test fun `once covered no event makes it read the screen before the next look`() {
+    openAppInfo()
+    screen(LAUNCHER)
+    for (type in listOf(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOWS_CHANGED, CONTENT)) assertTrue(event(SETTINGS, type))
+    idle(349)
+    assertTrue("read too soon", started().isEmpty())
+    idle(1)
+    assertEquals(2, started().size)
+  }
+
+  @Test fun `a look that was on its way doesn't come right after the cover`() {
+    screen(SETTINGS, label)
+    event(SETTINGS)
+    event(SETTINGS, CONTENT)
+    openAppInfo()
+    screen(LAUNCHER)
+    idle(349)
+    assertTrue("read too soon", started().isEmpty())
+  }
+
   @Test fun `other apps are not looked at`() {
     appInfo()
     assertFalse(event("com.example.other"))
@@ -276,6 +297,19 @@ class AntiTamperTest {
     idle(600)
     assertFalse(anti.isOpen)
     assertEquals(listOf(HOME, HOME), actions)
+  }
+
+  /** Reading it takes hundreds of ms, with its switch in reach: the cover must never wait for that. */
+  @Test fun `the Accessibility page is covered by its event alone, before anything is read`() {
+    screen(LAUNCHER)
+    assertTrue(event(SETTINGS, className = SUB_PAGE, title = label))
+    assertTrue(isCovered)
+    assertEquals(listOf(HOME), actions)
+    assertEquals("CP31_ACCESSIBILITY_PAGE", saved("CP31_ACCESSIBILITY_PAGE"))
+    idle(350)
+    assertEquals("not left in Recents", 2, started().size)
+    idle(600)
+    assertFalse(anti.isOpen)
   }
 
   @Test fun `the page of another app named by its event is left alone`() {
@@ -442,6 +476,7 @@ class AntiTamperTest {
     const val INSTALLER = "com.google.android.packageinstaller"
     const val LAUNCHER = "com.example.launcher"
     const val NOTIFICATIONS_PAGE = "com.android.settings.Settings\$AppNotificationSettingsActivity"
+    const val SUB_PAGE = "com.android.settings.SubSettings"
     const val CONTENT = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
     const val BACK = AccessibilityService.GLOBAL_ACTION_BACK
     const val HOME = AccessibilityService.GLOBAL_ACTION_HOME

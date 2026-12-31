@@ -167,6 +167,8 @@ class Guard(private val service: GuardService) {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
             go(covers.screenOff(SystemClock.elapsedRealtime()))
+            // Never over the lock screen. If what it covers is still there, it stays or comes back.
+            if (covers.cover is Banner) closeBanner()
             countUsage()
             app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
             refreshStats(save = true)
@@ -211,6 +213,7 @@ class Guard(private val service: GuardService) {
   internal val shownBanner: Banner? get() = (covers.cover as? Banner)?.takeIf { overlay.isShown }
   internal val shownWait: String? get() = covers.waitingFor?.takeIf { overlay.isShown }
   internal val isCovered: Boolean get() = overlay.isShown
+  internal val coverColor: Int get() = overlay.coverColor
   internal val shownPills: List<AppPills.Shown> get() = pills.shown
   internal fun chooseOpen(minutes: Int?) { waitId()?.let { open(it, minutes) } }
   internal fun chooseRefuse() { waitId()?.let(::refuse) }
@@ -529,7 +532,7 @@ class Guard(private val service: GuardService) {
     }
     logDecision(state, pkg, null, c, at)
     if (askFirst(pkg, state, c, isFocused)) return
-    if (pages.watches(pkg)) pages.check(pkg, root, isFocused)
+    if (!isClosingProtected && pages.watches(pkg)) pages.check(pkg, root, isFocused)
   }
 
   /** The last decision written for each app: the light log has only the ones that change. */
@@ -596,6 +599,7 @@ class Guard(private val service: GuardService) {
       is CoverEffect.ShowWaiting -> showWaiting(e.waiting, e.opening)
       CoverEffect.Uncover -> {
         overlay.hide()
+        service.early?.open()
         showCountdown()
       }
       is CoverEffect.EndWait -> {
@@ -684,6 +688,7 @@ class Guard(private val service: GuardService) {
     val screen = AppsOnScreen.read(service)
     val top = screen.top
     onScreen(screen)
+    if (isClosingProtected) return
     if (screen.windows.isEmpty()) {
       inUse.front?.takeIf(pages::watches)?.let { pages.check(it) }
       return
@@ -744,7 +749,7 @@ class Guard(private val service: GuardService) {
   private fun block(pkg: String, b: Banner.Blocked, leave: Leave, reopen: Reopen?) {
     val pinned = isPinned()
     if (pinned) DiagnosticLog.log("block") { "the app is pinned" }
-    go(covers.block(pkg, b, leave, reopen, SystemClock.elapsedRealtime(), pinned, overlay.isShown))
+    go(covers.block(pkg, b, leave, reopen, SystemClock.elapsedRealtime(), pinned, overlay.isShown, anti.isOpen))
     recordBlockedAsync(b)
   }
 
@@ -800,6 +805,14 @@ class Guard(private val service: GuardService) {
   @OptIn(UsersOwn::class)
   private fun recordBlockedAsync(b: Banner.Blocked) {
     app.scope.launch(Dispatchers.IO) { safe { app.stats.recordBlocked(b.reason.target ?: b.what, b.reason.kind) } }
+  }
+
+  /** A protected screen is still open behind its banner: only [anti] presses anything. */
+  private val isClosingProtected get() = anti.isOpen && covers.cover == Banner.Protected
+
+  /** A protected screen is closed for sure: its banner stays for the user to read, but not over the lock screen. */
+  fun onProtectedClosed() {
+    if (covers.cover == Banner.Protected && (keyguard.isKeyguardLocked || !isScreenOn())) closeBanner()
   }
 
   /** Covers a protected screen. */

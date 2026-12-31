@@ -159,6 +159,14 @@ class TamperTest {
     assertNull(TamperDetector.detectOpening("com.whatsapp", page, listOf("HaltNow"), v))
   }
 
+  @Test fun `HaltNow's Accessibility page is critical as soon as it opens`() {
+    val page = "com.android.settings.SubSettings"
+    assertEquals(CriticalPoint.CP31_ACCESSIBILITY_PAGE, TamperDetector.detectOpening(settings, page, listOf("HaltNow"), v))
+    assertNull(TamperDetector.detectOpening(settings, page, listOf("TalkBack"), v))
+    assertNull(TamperDetector.detectOpening(settings, page, listOf("Use HaltNow"), v))
+    assertNull(TamperDetector.detectOpening("com.whatsapp", page, listOf("HaltNow"), v))
+  }
+
   @Test fun `device admin page is critical only when it can deactivate`() {
     assertEquals(CriticalPoint.CP05_DEVICE_ADMIN, hit(settings, "HaltNow", "Deactivate this device admin app"))
     assertNull(

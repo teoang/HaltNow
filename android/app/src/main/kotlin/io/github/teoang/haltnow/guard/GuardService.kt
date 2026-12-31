@@ -3,10 +3,13 @@ package io.github.teoang.haltnow.guard
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import java.util.concurrent.Executor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,10 +20,33 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class GuardService : AccessibilityService() {
 
-  private var guard: Guard? = null
+  @Volatile private var guard: Guard? = null
+  @Volatile private var isConnected = false
+  private var isStopped = false
+
+  @Volatile internal var early: EarlyCover? = null
+    private set
+
+  /**
+   * Android asks for this executor once, in onBind, and calls the service on it from then on: with the
+   * one of [EarlyCover] an event never waits for the main thread. After that it's the usual one.
+   */
+  override fun getMainExecutor(): Executor {
+    if (isConnected) return super.getMainExecutor()
+    val cover = early ?: EarlyCover(this) { guard }.also { early = it }
+    return Executor(cover::execute)
+  }
 
   override fun onServiceConnected() {
     super.onServiceConnected()
+    isConnected = true
+    // Before the window of the banner, which has to be over this one.
+    early?.attach()
+    Handler(Looper.getMainLooper()).post(::connect)
+  }
+
+  private fun connect() {
+    if (isStopped) return
     running = this
     _isRunning.value = true
     guard = Guard(this).also { it.start() }
@@ -28,7 +54,7 @@ class GuardService : AccessibilityService() {
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-    event?.let { guard?.onEvent(it) }
+    event?.let { early?.onEvent(it) }
   }
 
   override fun onInterrupt() {}
@@ -44,18 +70,24 @@ class GuardService : AccessibilityService() {
   }
 
   override fun onUnbind(intent: android.content.Intent?): Boolean {
-    guard?.stop()
-    guard = null
+    stopGuard()
     markStopped()
     ProtectionService.stop()
     return super.onUnbind(intent)
   }
 
   override fun onDestroy() {
-    guard?.stop()
-    guard = null
+    stopGuard()
     markStopped()
     super.onDestroy()
+  }
+
+  private fun stopGuard() {
+    isStopped = true
+    guard?.stop()
+    guard = null
+    early?.destroy()
+    early = null
   }
 
   private fun markStopped() {

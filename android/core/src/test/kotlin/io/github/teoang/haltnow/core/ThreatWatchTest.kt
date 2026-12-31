@@ -1,5 +1,6 @@
 package io.github.teoang.haltnow.core
 
+import io.github.teoang.haltnow.core.ThreatEffect.CloseShade
 import io.github.teoang.haltnow.core.ThreatEffect.Cover
 import io.github.teoang.haltnow.core.ThreatEffect.Forget
 import io.github.teoang.haltnow.core.ThreatEffect.GoBack
@@ -43,12 +44,24 @@ class ThreatWatchTest {
     assertEquals(listOf(Cover, GoBack(appInfo.point), LookAgain(350)), open.sees(appInfoPage, at = 1_300).effects)
   }
 
+  @Test fun `a notification's sheet is closed with its shade, never with Back or Home`() {
+    val sheet = listOf(WindowSnap(TamperDetector.SYSTEM_UI, listOf("HaltNow", "Turn off notifications")))
+    val hit = TamperHit(CriticalPoint.CP22_NOTIFICATION_SHEET, TamperDetector.SYSTEM_UI)
+    val open = ThreatWatch().sees(sheet, at = 1_000)
+    assertEquals(listOf(Cover, Save(hit), CloseShade, LookAgain(350)), open.effects)
+    assertEquals(listOf(Cover, CloseShade, LookAgain(350)), open.state.sees(sheet, at = 1_350).effects)
+    assertEquals(listOf(Forget(hit.point)), open.state.sees(nothing, at = 1_350).effects)
+  }
+
   @Test fun `a page of Settings is closed only after restarting it`() {
     val open = ThreatWatch().sees(appInfoPage, at = 1_000).state
     val restarted = open.sees(nothing, at = 1_350)
     assertEquals(listOf(RestartSettings, LookAgain(600)), restarted.effects)
     assertTrue(restarted.state.isOpen)
-    val closed = restarted.state.sees(nothing, at = 1_950)
+    val meanwhile = restarted.state.sees(nothing, at = 1_410)
+    assertEquals("Settings would open over Home", listOf(LookAgain(540)), meanwhile.effects)
+    assertTrue(meanwhile.state.isOpen)
+    val closed = meanwhile.state.sees(nothing, at = 1_950)
     assertEquals(listOf(GoHome, Forget(appInfo.point)), closed.effects)
     assertFalse(closed.state.isOpen)
   }
@@ -56,7 +69,7 @@ class ThreatWatchTest {
   @Test fun `seen again right after a Back it doesn't need another restart, after a new Back it does`() {
     val restarted = ThreatWatch().sees(appInfoPage, at = 1_000).state.sees(nothing, at = 1_350).state
     val tooSoon = restarted.sees(appInfoPage, at = 1_290).state
-    assertEquals(GoHome, tooSoon.sees(nothing, at = 1_295).effects.first())
+    assertEquals(GoHome, tooSoon.sees(nothing, at = 1_950).effects.first())
     val again = restarted.sees(appInfoPage, at = 1_950).state
     assertEquals(RestartSettings, again.sees(nothing, at = 2_300).effects.first())
   }
@@ -91,6 +104,15 @@ class ThreatWatchTest {
     assertTrue("granted right there, it stays open", free.state.opening(page, free = emptySet()).effects.isEmpty())
   }
 
+  @Test fun `the title of the Accessibility page is not enough while a permission can be granted`() {
+    val page = TamperHit(CriticalPoint.CP31_ACCESSIBILITY_PAGE, TamperDetector.SETTINGS)
+    assertEquals(Cover, ThreatWatch().opening(page, free = emptySet()).effects.first())
+    assertEquals("without places location is never granted", Cover, ThreatWatch().opening(page, free = setOf(location)).effects.first())
+    val missing = ThreatWatch().opening(page, free = setOf(CriticalPoint.CP07_SPECIAL_ACCESS))
+    assertTrue(missing.effects.isEmpty())
+    assertTrue("granted right there", missing.state.opening(page, free = emptySet()).effects.isEmpty())
+  }
+
   @Test fun `a permission granted on its page leaves it open until it goes away`() {
     val missing = ThreatWatch().sees(locationPage, at = 1_000, free = setOf(location))
     assertTrue(missing.effects.isEmpty())
@@ -106,6 +128,15 @@ class ThreatWatchTest {
     val s = ThreatWatch().sees(appInfoPage, at = 1_000, free = setOf(appInfo.point))
     assertTrue(s.effects.isEmpty())
     assertEquals(Cover, s.state.sees(appInfoPage, at = 2_000).effects.first())
+  }
+
+  @Test fun `who only asks gets what would be covered`() {
+    val watch = ThreatWatch()
+    assertEquals(appInfo.point, watch.covers(appInfoPage, emptySet(), v))
+    assertNull(watch.covers(appInfoPage, setOf(appInfo.point), v))
+    assertNull("only its card is tapped", watch.covers(cardPage, emptySet(), v))
+    val granted = watch.sees(locationPage, at = 1_000, free = setOf(location)).state
+    assertNull("granted right there", granted.covers(locationPage, emptySet(), v))
   }
 
   @Test fun `a card is tapped for as long as it's there, and its page is never covered`() {

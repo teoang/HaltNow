@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.HaltNowApp
+import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Banner
@@ -194,6 +195,46 @@ class GuardTest {
     assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_BACK), actions)
   }
 
+  private fun screenOff() {
+    shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    idle(0)
+  }
+
+  @Test fun `turning the screen off takes the banner away, unless the app is still there`() {
+    show(BLOCKED)
+    screen(HOME)
+    screenOff()
+    idle(150)
+    assertFalse(guard.isCovered)
+
+    idle(5_000)
+    show(BLOCKED)
+    screenOff()
+    idle(150)
+    assertEquals(BLOCKED, blocked?.what)
+  }
+
+  @Test fun `the banner of a protected screen leaves the lock screen only once that is closed`() {
+    val state = app.repository.state.value
+    app.repository.replace(state.copy(settings = state.settings.copy(preventBypasses = true)))
+    idle(0)
+    val page = listOf(service.getString(R.string.app_name), "Force stop").map { AccessibilityNodeInfo().apply { text = it } }
+    screen(Win(SETTINGS, views = page))
+    named(SETTINGS)
+    assertEquals(Banner.Protected, guard.shownBanner)
+    locked(true)
+    screenOff()
+    idle(3_000)
+    assertEquals("still open", Banner.Protected, guard.shownBanner)
+    screen(HOME)
+    idle(3_000)
+    assertFalse(guard.anti.isOpen)
+    assertFalse(guard.isCovered)
+    // The last one started comes first.
+    assertTrue("nothing of Settings in front after unlocking", shadowOf(app).nextStartedActivity.hasCategory(Intent.CATEGORY_HOME))
+  }
+
   // ---- Closing the banner ----
 
   @Test fun `the banner goes away once closed, and comes back if the app is still there`() {
@@ -275,6 +316,34 @@ class GuardTest {
     screen(HOME)
     guard.closeBanner()
     assertFalse(guard.isCovered)
+  }
+
+  @Test fun `an app blocked over a protected screen never takes its banner`() {
+    val state = app.repository.state.value
+    app.repository.replace(state.copy(settings = state.settings.copy(preventBypasses = true)))
+    idle(0)
+    val page = listOf(service.getString(R.string.app_name), "Force stop").map { AccessibilityNodeInfo().apply { text = it } }
+    screen(Win(SETTINGS, views = page))
+    windowsChanged()
+    named(SETTINGS)
+    assertTrue(guard.anti.isOpen)
+    val before = actions.size
+    // The assistant comes up over the page, and a timer sees it before the next event.
+    screen(Win(BLOCKED), Win(SETTINGS, focused = false, views = page))
+    guard.evaluate()
+    assertEquals(Banner.Protected, guard.shownBanner)
+    assertEquals("only Strict mode acts", before, actions.size)
+    guard.closeBanner()
+    assertEquals("OK does nothing while the page is open", Banner.Protected, guard.shownBanner)
+    screen(BLOCKED)
+    idle(2_000)
+    assertFalse(guard.anti.isOpen)
+    guard.evaluate()
+    assertEquals(Banner.Protected, guard.shownBanner)
+    assertEquals(AccessibilityService.GLOBAL_ACTION_HOME, actions.last())
+    guard.closeBanner()
+    idle(150)
+    assertEquals("still in front", BLOCKED, blocked?.what)
   }
 
   // ---- Before opening ----
@@ -691,6 +760,7 @@ class GuardTest {
     const val CHROME = "com.android.chrome"
     const val FIREFOX = "org.mozilla.firefox"
     const val HOME = "com.android.systemui"
+    const val SETTINGS = "com.android.settings"
     const val BLOCKED = "com.example.blocked"
     const val ALLOWED = "com.example.allowed"
     const val OTHER = "com.example.other"

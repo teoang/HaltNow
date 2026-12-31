@@ -9,7 +9,7 @@ The Gradle project lives in `android/` only to keep it apart from `site/`, `docs
 * **Domain layer (`:core`).** Every product rule: what is blocked now, what a change loosens, when a waiting change applies, how screen time and limits are counted, and where the phone is. Pure functions that take the time as input, so the rules in [rules.md](rules.md) are tested on the JVM without a phone.
 * **Data layer (`:app`, `data/`).** `StateRepository` is the single source of truth: it stores the rules on the phone and is the only way to change them. `Blocking` turns rules, usage, and places into one answer: what is blocked right now.
 * **UI layer (`:app`, `ui/`).** Compose screens read the state through `MainViewModel` and send every edit to `StateRepository`. They never decide what is blocked.
-* **Enforcement (`:app`, `guard/`).** Not part of Google's guide: the Android services that act on what `Blocking` says. The accessibility service covers blocked apps, sites, and sections and protects `Strict mode`; other parts handle notifications, playback, Do Not Disturb, and alarms.
+* **Enforcement (`:app`, `guard/`).** Not part of Google's guide: the Android services that act on what `Blocking` says. The accessibility service covers blocked apps, sites, and sections and protects `Strict mode`. Its events arrive on a thread of their own (`EarlyCover`), which can cover a protected page at once and hands every event to the main thread, where all decisions are made; other parts handle notifications, playback, Do Not Disturb, and alarms.
 
 ## Data flow
 

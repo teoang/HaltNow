@@ -99,9 +99,10 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `DumbphoneSettingsTest`
     * `TimeDelayTest`
 
-18. **Lock screen.** On the lock screen, only an app opened on top of it is checked, not the app used before locking.
+18. **Lock screen.** On the lock screen, only an app opened on top of it is checked, not the app used before locking. A banner doesn't stay over it: when the screen goes off it closes, as soon as what it covers is gone.
 
     * `LockScreenTest`
+    * `GuardTest`
 
 ## Places
 

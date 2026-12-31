@@ -61,6 +61,7 @@ class OverlayHost(private val service: AccessibilityService) {
     private set
 
   /** The banner's own color, so the cover already looks like it. Black until a banner tells it. */
+  @Volatile
   var coverColor = OPAQUE
     set(value) { field = value or OPAQUE }
 

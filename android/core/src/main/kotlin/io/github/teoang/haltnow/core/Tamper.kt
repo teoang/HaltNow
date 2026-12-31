@@ -192,6 +192,9 @@ sealed interface TamperAction {
   /** Leave the page (Back, then the usual reset and Home). */
   data object Back : TamperAction
 
+  /** Close the notification shade the page is in. It can ignore Back again and again. */
+  data object CloseShade : TamperAction
+
   /**
    * Close only the piece that threatens HaltNow: tap the control labelled [target] next to its name,
    * again and again while it's there. The page is never covered or left.
@@ -219,6 +222,7 @@ object TamperDetector {
     CriticalPoint.CP33_ACCESS_CARD,
     -> TamperAction.Dismiss(v.dismissCard)
     CriticalPoint.CP28_USB_DEBUGGING -> TamperAction.CancelDialog(v.cancel)
+    CriticalPoint.CP22_NOTIFICATION_SHEET -> TamperAction.CloseShade
     else -> TamperAction.Back
   }
 
@@ -232,12 +236,19 @@ object TamperDetector {
    */
   fun detectOpening(pkg: String, className: String?, texts: List<String>, v: TamperVocab): CriticalPoint? {
     if (pkg != SETTINGS) return null
-    if (className?.substringAfterLast('$') !in APP_PAGES_BY_TITLE) return null
-    return if (texts.any { it.trim() == v.label }) CriticalPoint.CP23_NOTIFICATION_SETTINGS else null
+    if (texts.none { it.trim() == v.label }) return null
+    return when {
+      className?.substringAfterLast('$') in APP_PAGES_BY_TITLE -> CriticalPoint.CP23_NOTIFICATION_SETTINGS
+      className == SUB_PAGE -> CriticalPoint.CP31_ACCESSIBILITY_PAGE
+      else -> null
+    }
   }
 
   /** Settings activities titled after the app they configure; HaltNow's must never stay open. */
   private val APP_PAGES_BY_TITLE = setOf("AppNotificationSettingsActivity")
+
+  /** Any page opened from a list in Settings: titled HaltNow, it's its page in Accessibility. */
+  private const val SUB_PAGE = "com.android.settings.SubSettings"
 
   /**
    * The first critical point visible in [windows], or null. [allowed] are points with an

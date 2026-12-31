@@ -16,8 +16,8 @@ class CoverTest {
   private fun waiting(from: Covers = Covers(), pkg: String = "app", at: Long = 10_000) =
     from.ask(pkg, pause, splitScreen = false, isFocused = true, at)!!.state
 
-  private fun block(from: Covers, at: Long, pinned: Boolean = false) =
-    from.block("app", blocked, Leave.HOME, Reopen.App("app"), at, pinned, isShown = from.cover != Cover.None)
+  private fun block(from: Covers, at: Long, pinned: Boolean = false, protectedOpen: Boolean = false) =
+    from.block("app", blocked, Leave.HOME, Reopen.App("app"), at, pinned, isShown = from.cover != Cover.None, protectedOpen)
 
   @Test fun `a tap or a timer of a wait that is over does nothing`() {
     val first = waiting()
@@ -64,7 +64,7 @@ class CoverTest {
       listOf(CoverEffect.ShowBanner(blocked, fresh = true), CoverEffect.GoAway("app", Leave.HOME), CoverEffect.CountUsage),
       step.effects,
     )
-    val lost = step.state.block("app", blocked, Leave.HOME, null, 10_100, pinned = false, isShown = false)
+    val lost = step.state.block("app", blocked, Leave.HOME, null, 10_100, pinned = false, isShown = false, protectedOpen = false)
     assertTrue(CoverEffect.ShowBanner(blocked, fresh = true) in lost.effects)
   }
 
@@ -73,6 +73,35 @@ class CoverTest {
     assertNull("nothing to go back to", s.reopen)
     assertEquals(Banner.Protected, s.close(11_000, protectedOpen = true, isPinned = { false }).state.cover)
     assertEquals(Cover.None, s.close(11_000, protectedOpen = false, isPinned = { false }).state.cover)
+  }
+
+  private val protectedUp = Covers().show(Banner.Protected, null, isShown = false).state
+
+  @Test fun `while a protected screen is open a blocked app changes nothing`() {
+    for (pinned in listOf(false, true)) {
+      val step = block(protectedUp, at = 10_000, pinned, protectedOpen = true)
+      assertSame(protectedUp, step.state)
+      assertEquals(emptyList<CoverEffect>(), step.effects)
+    }
+  }
+
+  @Test fun `once it is closed a blocked app is left behind the same banner`() {
+    val step = block(protectedUp, at = 10_000)
+    assertEquals(Banner.Protected, step.state.cover)
+    assertEquals(listOf(CoverEffect.GoAway("app", Leave.HOME), CoverEffect.CountUsage), step.effects)
+    val again = block(step.state, at = 10_100)
+    assertEquals(listOf(CoverEffect.AlreadyAsked(Leave.HOME, 100)), again.effects)
+  }
+
+  @Test fun `once it is closed a pinned app says how to unpin it`() {
+    assertEquals(blocked.copy(pinned = true), block(protectedUp, at = 10_000, pinned = true).state.cover)
+  }
+
+  @Test fun `an app that asks first waits for the banner of a protected screen to be closed`() {
+    assertSame(protectedUp, waiting(protectedUp))
+    val closed = protectedUp.close(11_000, protectedOpen = false, isPinned = { false })
+    assertTrue(CoverEffect.LookAgain(Covers.LOOK_AGAIN_MS, settings = true) in closed.effects)
+    assertTrue(waiting(closed.state).isWaiting)
   }
 
   @Test fun `a new wait asks again also the app that had passed`() {

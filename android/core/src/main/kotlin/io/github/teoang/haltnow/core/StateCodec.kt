@@ -29,3 +29,31 @@ object StateCodec {
     if (!SectionMigration.isNeeded(text)) json.decodeFromString(serializer, text)
     else json.decodeFromJsonElement(serializer, SectionMigration.migrate(json.parseToJsonElement(text)))
 }
+
+/**
+ * Splits the waiting changes of older versions that held a whole list (times, places, the apps of
+ * a category or of Dumbphone mode) or both limits of a rule, each part with the same countdown.
+ */
+internal fun AppState.withSplitLists(): AppState {
+  if (pending.isEmpty()) return this
+  // Nothing waiting: each part is worked out from what is in force.
+  val inForce = copy(pending = emptyList())
+  return copy(
+    pending = pending.flatMap { p ->
+      val old = p.change.profileId?.let(::profile)
+      val parts = when (val c = p.change) {
+        is SetWindows -> old?.let { ProfileDiff.windows(it.id, it.windows, c.windows) }.orEmpty()
+        is SetPlaces -> old?.let { ProfileDiff.places(it.id, it.places, c.places, it.placeMode, c.mode) }.orEmpty()
+        is SetAppRule, is SetCategoryRule -> c.split(inForce).takeIf { it != listOf(c) } ?: return@flatMap listOf(p)
+        is SetDumbphoneAllowedApps -> {
+          val before = settings.dumbphone.allowedApps ?: quickBlock?.allowed
+          if (c.allowed == null || before == null) return@flatMap listOf(p)
+          (c.allowed - before).map { SetDumbphoneApp(it, true, before) } +
+            (settings.dumbphone.allowedApps.orEmpty() - c.allowed).map { SetDumbphoneApp(it, false, before) }
+        }
+        else -> return@flatMap listOf(p)
+      }
+      parts.mapIndexed { i, part -> p.copy(id = "${p.id}-$i", change = part) }
+    },
+  )
+}

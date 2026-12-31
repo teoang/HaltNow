@@ -234,7 +234,12 @@ items = [x for x in sys.argv[1].split(":") if x and x != sys.argv[2]]
 print(":".join(items))
 PY
 )"
-    adb_dev shell settings put secure enabled_accessibility_services "$updated"
+    # 'settings put' refuses an empty value.
+    if [ -n "$updated" ]; then
+      adb_dev shell settings put secure enabled_accessibility_services "$updated"
+    else
+      adb_dev shell settings delete secure enabled_accessibility_services >/dev/null
+    fi
   fi
 }
 

@@ -5,8 +5,12 @@ import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Rect
+import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -20,6 +24,7 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Profile
+import io.github.teoang.haltnow.core.ProfileOptions
 import io.github.teoang.haltnow.core.Settings
 import io.github.teoang.haltnow.core.UsageLedger
 import io.github.teoang.haltnow.core.sections.SectionCatalog
@@ -631,6 +636,89 @@ class GuardTest {
     idle(65_000)
   }
 
+  // ---- Background playback ----
+
+  private val msUsed get() = app.repository.usage.value.byProfile["p"]?.msByApp?.get(ALLOWED) ?: 0L
+
+  private fun plays(vararg pkgs: String) {
+    app.playing.value = pkgs.toSet()
+    idle(0)
+  }
+
+  @Test fun `what an app plays in the background uses up its time, without any event`() {
+    rules(ALLOWED to AppRule.limited(2, null).copy(countPlayback = true))
+    show(HOME)
+    plays(ALLOWED)
+    idle(125_000)
+    assertTrue("counted $msUsed ms", msUsed >= 120_000)
+    assertFalse("nothing to cover on Home", guard.isCovered)
+    show(ALLOWED)
+    assertEquals(BlockReason.Kind.LIMIT_APP_TIME, blocked?.reason?.kind)
+  }
+
+  @Test fun `playback counts only until it stops`() {
+    rules(ALLOWED to AppRule.limited(2, null).copy(countPlayback = true))
+    show(HOME)
+    plays(ALLOWED)
+    idle(60_000)
+    plays()
+    idle(300_000)
+    show(ALLOWED)
+    assertFalse(guard.isCovered)
+    assertEquals(60L, msUsed / 1000)
+  }
+
+  // ---- New apps ----
+
+  private val newAppRule get() = app.repository.state.value.profile("p")?.appRules?.get(NEW)
+
+  private fun blockNewApps() = rules { it.copy(options = ProfileOptions(blockNewApps = true)) }
+
+  /** Puts [NEW] on the phone, with an icon in the launcher. */
+  private fun install() {
+    val activity = ComponentName(NEW, "$NEW.Main")
+    shadowOf(app.packageManager).apply {
+      addActivityIfNotPresent(activity)
+      addIntentFilterForActivity(activity, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+  }
+
+  private fun packageAdded(isUpdate: Boolean) {
+    app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED, Uri.parse("package:$NEW")).putExtra(Intent.EXTRA_REPLACING, isUpdate))
+    idle(0)
+  }
+
+  /** Apps are read off the main thread. */
+  private fun await(what: String, isDone: () -> Boolean) {
+    val until = System.nanoTime() + 5_000_000_000
+    while (!isDone() && System.nanoTime() < until) { Thread.sleep(5); idle(0) }
+    assertTrue(what, isDone())
+  }
+
+  @Test fun `an app is blocked once installed, but not when it's only updated`() {
+    blockNewApps()
+    install()
+    packageAdded(isUpdate = true)
+    // Saved last, after new apps are blocked.
+    val saved = app.createDeviceProtectedStorageContext().getSharedPreferences("packages", Context.MODE_PRIVATE)
+    await("the apps on the phone are saved") { NEW in saved.getStringSet("known", null).orEmpty() }
+    assertNull(newAppRule)
+    packageAdded(isUpdate = false)
+    await("the new app is blocked") { newAppRule == AppRule.BLOCKED }
+    show(NEW)
+    assertEquals(BlockReason.Kind.LISTED_APP, blocked?.reason?.kind)
+  }
+
+  @Test fun `an app installed while the guard was off is blocked when it starts again`() {
+    blockNewApps()
+    guard.stop()
+    install()
+    guard = Guard(service)
+    guard.start()
+    idle(3_000)
+    assertEquals(AppRule.BLOCKED, newAppRule)
+  }
+
   // ---- Websites ----
 
   private fun view(id: String, text: String? = null, description: String? = null, focused: Boolean = false, onAction: (Int) -> Unit = {}) =
@@ -763,6 +851,7 @@ class GuardTest {
     const val SETTINGS = "com.android.settings"
     const val BLOCKED = "com.example.blocked"
     const val ALLOWED = "com.example.allowed"
+    const val NEW = "com.example.new"
     const val OTHER = "com.example.other"
   }
 }

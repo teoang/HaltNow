@@ -90,7 +90,7 @@ import io.github.teoang.haltnow.core.UpdateHandled
 import io.github.teoang.haltnow.core.UseSession
 import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.ui.components.ChangeText
-import io.github.teoang.haltnow.ui.screenForChange
+import io.github.teoang.haltnow.ui.pending.changeInfo
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -179,7 +179,7 @@ class AppIntegrationSimulationTest {
     }
   }
 
-  @Test fun `ChangeText and screenForChange handle every Change subtype without crashes or blank labels`() {
+  @Test fun `ChangeText and changeInfo handle every Change subtype without crashes or blank labels`() {
     val now = 1_796_810_400_000L
     val profile = Profile(
       id = "work",
@@ -287,8 +287,8 @@ class AppIntegrationSimulationTest {
       assertTrue("Blank item for $ch", line.item.isNotBlank())
       val countdown = app.getString(line.countdownRes, "1h")
       assertTrue("Blank countdown for $ch", countdown.isNotBlank())
-      // Also verify screenForChange never throws for any Change subtype.
-      screenForChange(ch, state)
+      // Also verify changeInfo never throws for any Change subtype.
+      changeInfo(ch, state)
     }
   }
 

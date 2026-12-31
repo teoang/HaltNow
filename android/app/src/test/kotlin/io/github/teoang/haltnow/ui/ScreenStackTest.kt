@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DndKey
+import io.github.teoang.haltnow.core.EditPlace
+import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.SetDay
@@ -26,6 +28,8 @@ import io.github.teoang.haltnow.core.SetQuickBlockEnd
 import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetVacation
+import io.github.teoang.haltnow.ui.pending.WaitingGroup
+import io.github.teoang.haltnow.ui.pending.changeInfo
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -97,20 +101,25 @@ class ScreenStackTest {
     assertEquals(vacationSettings, roundTrip(vacationSettings))
 
     val state = AppState(profiles = listOf(Profile(id = "work", name = "Work")))
-    assertEquals(Screen.Profile("work", ProfileHighlight.WHEN), screenForChange(SetDay("work", 1, false), state))
+    assertEquals(Screen.Profile("work", ProfileHighlight.WHEN), changeInfo(SetDay("work", 1, false), state).screen)
     assertEquals(
       Screen.Profile("work", ProfileHighlight.APP_SECTIONS, appSection = "instagram.reels"),
-      screenForChange(SetSectionException("work", "instagram.reels", "messages", true), state),
+      changeInfo(SetSectionException("work", "instagram.reels", "messages", true), state).screen,
     )
-    assertNull(screenForChange(SetDay("missing", 1, false), state))
-    assertEquals(Screen.Settings(SettingsHighlight.DELAY), screenForChange(SetDelay(60), state))
-    assertEquals(Screen.Settings(SettingsHighlight.VACATION), screenForChange(SetVacation(null), state))
-    assertEquals(Screen.Home, screenForChange(SetQuickBlockEnd(0L), state))
+    val home = Place("Home", 45.0, 9.0, 200, "home")
+    val atHome = AppState(profiles = listOf(Profile(id = "work", name = "Work", places = listOf(home))))
+    val moved = changeInfo(EditPlace("home", 45.1, 9.0, 200), atHome)
+    assertEquals(WaitingGroup.Profile("work"), moved.group)
+    assertEquals(Screen.Profile("work", ProfileHighlight.PLACE), moved.screen)
+    assertNull(changeInfo(SetDay("missing", 1, false), state).screen)
+    assertEquals(Screen.Settings(SettingsHighlight.DELAY), changeInfo(SetDelay(60), state).screen)
+    assertEquals(Screen.Settings(SettingsHighlight.VACATION), changeInfo(SetVacation(null), state).screen)
+    assertEquals(Screen.Home, changeInfo(SetQuickBlockEnd(0L), state).screen)
     assertEquals(Screen.Dumbphone(), roundTrip(Screen.Dumbphone()))
     assertEquals(Screen.Dumbphone(openDnd = true), roundTrip(Screen.Dumbphone(openDnd = true)))
-    assertEquals(Screen.Dumbphone(), screenForChange(SetDumbphoneAllowedApps(emptySet()), state))
-    assertEquals(Screen.Dumbphone(), screenForChange(SetDumbphoneOption(ProfileOption.HIDE_NOTIFICATIONS, true), state))
-    assertEquals(Screen.Dumbphone(), screenForChange(SetSkipDumbphoneCountdown(true), state))
-    assertEquals(Screen.Dumbphone(openDnd = true), screenForChange(SetDumbphoneDnd(DndKey.GRAYSCALE, 1), state))
+    assertEquals(Screen.Dumbphone(), changeInfo(SetDumbphoneAllowedApps(emptySet()), state).screen)
+    assertEquals(Screen.Dumbphone(), changeInfo(SetDumbphoneOption(ProfileOption.HIDE_NOTIFICATIONS, true), state).screen)
+    assertEquals(Screen.Dumbphone(), changeInfo(SetSkipDumbphoneCountdown(true), state).screen)
+    assertEquals(Screen.Dumbphone(openDnd = true), changeInfo(SetDumbphoneDnd(DndKey.GRAYSCALE, 1), state).screen)
   }
 }

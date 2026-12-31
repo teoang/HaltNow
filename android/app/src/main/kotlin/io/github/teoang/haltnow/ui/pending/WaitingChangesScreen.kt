@@ -27,66 +27,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.AppCategory
-import io.github.teoang.haltnow.core.AppState
-import io.github.teoang.haltnow.core.ApproveUpdate
-import io.github.teoang.haltnow.core.Change
-import io.github.teoang.haltnow.core.DeleteProfile
-import io.github.teoang.haltnow.core.EditPlace
-import io.github.teoang.haltnow.core.PendingChange
-import io.github.teoang.haltnow.core.ProfileOption
 import io.github.teoang.haltnow.core.RestoreBackup
-import io.github.teoang.haltnow.core.SetAlwaysOn
-import io.github.teoang.haltnow.core.SetAppRule
-import io.github.teoang.haltnow.core.SetCategoryApp
-import io.github.teoang.haltnow.core.SetCategoryRule
-import io.github.teoang.haltnow.core.SetCategoryUse
-import io.github.teoang.haltnow.core.SetClearFromRecents
-import io.github.teoang.haltnow.core.SetLimit
-import io.github.teoang.haltnow.core.SetLimitOption
-import io.github.teoang.haltnow.core.SetSection
-import io.github.teoang.haltnow.core.SetSectionException
-import io.github.teoang.haltnow.core.SetStay
-import io.github.teoang.haltnow.core.SetCustomSection
-import io.github.teoang.haltnow.core.SetDay
-import io.github.teoang.haltnow.core.SetDayStart
-import io.github.teoang.haltnow.core.SetDelay
-import io.github.teoang.haltnow.core.SetDnd
-import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
-import io.github.teoang.haltnow.core.SetDumbphoneApp
-import io.github.teoang.haltnow.core.SetDumbphoneDnd
-import io.github.teoang.haltnow.core.SetDumbphoneDurations
-import io.github.teoang.haltnow.core.SetDumbphoneOption
-import io.github.teoang.haltnow.core.SetEmergencyCooldown
-import io.github.teoang.haltnow.core.SetEmergencyDuration
-import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
-import io.github.teoang.haltnow.core.SetEnabled
-import io.github.teoang.haltnow.core.SetLessPreciseLocation
-import io.github.teoang.haltnow.core.SetOption
-import io.github.teoang.haltnow.core.SetOtherApps
-import io.github.teoang.haltnow.core.SetPause
-import io.github.teoang.haltnow.core.SetPlace
-import io.github.teoang.haltnow.core.SetPlaceMode
-import io.github.teoang.haltnow.core.SetPlaces
-import io.github.teoang.haltnow.core.SetPreventBypasses
-import io.github.teoang.haltnow.core.SetQuickBlockEnd
-import io.github.teoang.haltnow.core.SetScreenTime
-import io.github.teoang.haltnow.core.SetSite
-import io.github.teoang.haltnow.core.SetSiteMode
-import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
-import io.github.teoang.haltnow.core.SetScreenTimeExcluded
-import io.github.teoang.haltnow.core.SetTimePill
-import io.github.teoang.haltnow.core.SetUsedPill
-import io.github.teoang.haltnow.core.SetUnblock
-import io.github.teoang.haltnow.core.SetUpdatesWait
-import io.github.teoang.haltnow.core.SetVacation
-import io.github.teoang.haltnow.core.SetWindow
-import io.github.teoang.haltnow.core.SetWindows
-import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.Screen
-import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BackTopBar
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Chevron
@@ -101,32 +45,7 @@ import io.github.teoang.haltnow.ui.components.ScreenScaffold
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.StatusCard
 import io.github.teoang.haltnow.ui.components.backBarScroll
-import io.github.teoang.haltnow.ui.profile.CategoryIcon
-import io.github.teoang.haltnow.ui.profile.ProfileIconImage
-import io.github.teoang.haltnow.ui.screenForChange
-import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
-import io.github.teoang.haltnow.ui.components.AppIcons
-
-private sealed interface WaitingGroup {
-  data class Profile(val id: String) : WaitingGroup
-  data object Dumbphone : WaitingGroup
-  data object Unblock : WaitingGroup
-  data object Settings : WaitingGroup
-}
-
-private fun groupOf(change: Change): WaitingGroup = when {
-  change.profileId != null -> WaitingGroup.Profile(change.profileId!!)
-  change is SetQuickBlockEnd ||
-    change is SetDumbphoneAllowedApps ||
-    change is SetDumbphoneApp ||
-    change is SetDumbphoneDurations ||
-    change is SetDumbphoneOption ||
-    change is SetDumbphoneDnd ||
-    change is SetSkipDumbphoneCountdown -> WaitingGroup.Dumbphone
-  change is SetUnblock -> WaitingGroup.Unblock
-  else -> WaitingGroup.Settings
-}
 
 /**
  * Every change waiting for the Time Delay, grouped by profile / Dumbphone mode / Unblock /
@@ -147,7 +66,7 @@ fun WaitingChangesScreen(
   val pending = state.pending.sortedBy { it.appliesAt }
   // A waiting restore drops everything still in the queue when it applies.
   val restoreAt = pending.firstOrNull { it.change is RestoreBackup }?.appliesAt
-  val grouped = pending.groupBy { groupOf(it.change) }
+  val grouped = pending.map { it to changeInfo(it.change, state) }.groupBy { (_, info) -> info.group }
 
   ScreenScaffold(
     modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -209,9 +128,9 @@ fun WaitingChangesScreen(
         }
         if (header.isNotEmpty()) SectionHeader(header)
         Group {
-          items.forEach { p ->
+          items.forEach { (p, info) ->
             val line = ChangeText.describe(context, p.change, state, vm::label, appliesAt = p.appliesAt, includeScope = false)
-            val target = screenForChange(p.change, state)
+            val target = info.screen
             Row(
               Modifier
                 .fillMaxWidth()
@@ -221,7 +140,7 @@ fun WaitingChangesScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-              ChangeIcon(p, state)
+              info.icon()
               Column(Modifier.weight(1f)) {
                 NameText(line.item, style = MaterialTheme.typography.titleMedium)
                 if (line.detail != null) {
@@ -264,73 +183,4 @@ fun WaitingChangesScreen(
       }
     }
   }
-}
-
-/** Leading 42 dp icon matching where each feature lives in Settings, Home, or Profile. */
-@Composable
-private fun ChangeIcon(p: PendingChange, state: AppState) {
-  val halt = LocalHaltColors.current
-  val tones = halt.icons
-  val dumbphoneTone = IconTone(halt.dumbphone.card, halt.dumbphone.onCard)
-  when (val c = p.change) {
-    is SetUnblock -> {
-      val app = UnblockTarget.appOf(c.target)
-      if (app != null) AppIcon(app, 42.dp) else LeadIcon(AppIcons.LockOpen, tone = tones.other)
-    }
-    is SetQuickBlockEnd,
-    is SetDumbphoneAllowedApps,
-    is SetDumbphoneDurations,
-    is SetSkipDumbphoneCountdown -> LeadIcon(AppIcons.Dumbphone, tone = dumbphoneTone)
-    is SetDumbphoneOption -> LeadIcon(optionIcon(c.option), tone = dumbphoneTone)
-    is SetDumbphoneDnd -> LeadIcon(AppIcons.DoNotDisturbOn, tone = dumbphoneTone)
-    is SetAppRule -> AppIcon(c.packageName, 42.dp)
-    is SetCategoryApp -> AppIcon(c.packageName, 42.dp)
-    is SetCategoryUse -> AppIcon(c.packageName, 42.dp)
-    is SetDumbphoneApp -> AppIcon(c.packageName, 42.dp)
-    is SetCategoryRule -> CategoryLead(c.category)
-    is SetLimit -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
-    is SetLimitOption -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
-    is SetStay -> c.packageName?.let { AppIcon(it, 42.dp) } ?: CategoryLead(c.category)
-    is SetOtherApps -> LeadIcon(AppIcons.Apps, tone = tones.soft)
-    is SetScreenTime -> LeadIcon(AppIcons.HourglassTop, tone = tones.other)
-    is SetSite, is SetSiteMode -> LeadIcon(AppIcons.Language, tone = tones.other)
-    is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> LeadIcon(AppIcons.Schedule, tone = tones.soft)
-    is SetPlace, is SetPlaceMode, is SetPlaces, is EditPlace -> LeadIcon(AppIcons.Place, tone = tones.other)
-    is SetPause -> LeadIcon(AppIcons.Pause, tone = tones.soft)
-    is DeleteProfile -> LeadIcon(AppIcons.Delete, tone = tones.danger)
-    is SetEnabled -> {
-      val emoji = state.profile(c.profileId)?.let(Shown::emoji)
-      if (emoji != null) ProfileIconImage(emoji, 30.dp, Modifier.padding(6.dp), filled = true, tint = MaterialTheme.colorScheme.primary)
-      else LeadIcon(AppIcons.PowerSettingsNew, tone = tones.soft)
-    }
-    is SetOption -> LeadIcon(optionIcon(c.option), tone = tones.soft)
-    is SetSection, is SetSectionException, is SetCustomSection -> LeadIcon(AppIcons.VisibilityOff, tone = tones.strong)
-    is SetDnd -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
-    is SetDelay -> LeadIcon(AppIcons.HourglassTop, tone = tones.waiting)
-    is SetPreventBypasses -> LeadIcon(AppIcons.Security, tone = tones.soft)
-    is SetVacation -> LeadIcon(AppIcons.BeachAccess, tone = tones.other)
-    is SetEmergencyModeEnabled,
-    is SetEmergencyDuration,
-    is SetEmergencyCooldown -> LeadIcon(AppIcons.Warning, tone = tones.danger)
-    is SetDayStart -> LeadIcon(AppIcons.WbTwilight, tone = tones.soft)
-    is SetTimePill -> LeadIcon(AppIcons.Timer, tone = tones.soft)
-    is SetUsedPill -> LeadIcon(AppIcons.BarChart, tone = tones.soft)
-    is SetScreenTimeExcluded -> LeadIcon(AppIcons.DoNotDisturbOn, tone = tones.soft)
-    is SetClearFromRecents -> LeadIcon(AppIcons.CleaningServices, tone = tones.soft)
-    is SetLessPreciseLocation -> LeadIcon(AppIcons.Lock, tone = tones.strong)
-    is SetUpdatesWait, is ApproveUpdate -> LeadIcon(AppIcons.SystemUpdate, tone = tones.other)
-    is RestoreBackup -> LeadIcon(AppIcons.SettingsBackupRestore, tone = tones.quiet)
-    else -> LeadIcon(AppIcons.Tune, tone = tones.soft)
-  }
-}
-
-@Composable
-private fun CategoryLead(id: String?) =
-  id?.let { AppCategory.of(it) }?.let { CategoryIcon(it) } ?: LeadIcon(AppIcons.Apps, tone = LocalHaltColors.current.icons.soft)
-
-private fun optionIcon(o: ProfileOption) = when (o) {
-  ProfileOption.BLOCK_NEW_APPS -> AppIcons.Download
-  ProfileOption.HIDE_NOTIFICATIONS -> AppIcons.NotificationsOff
-  ProfileOption.DO_NOT_DISTURB -> AppIcons.DoNotDisturbOn
-  ProfileOption.PAUSE_PLAYBACK -> AppIcons.Pause
 }

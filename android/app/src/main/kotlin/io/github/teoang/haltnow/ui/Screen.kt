@@ -1,67 +1,7 @@
 package io.github.teoang.haltnow.ui
 
 import androidx.navigation3.runtime.NavKey
-import io.github.teoang.haltnow.core.AppState
-import io.github.teoang.haltnow.core.ApproveUpdate
 import io.github.teoang.haltnow.core.BlockReason
-import io.github.teoang.haltnow.core.Change
-import io.github.teoang.haltnow.core.CreateProfile
-import io.github.teoang.haltnow.core.DeleteProfile
-import io.github.teoang.haltnow.core.EditPlace
-import io.github.teoang.haltnow.core.MoveProfile
-import io.github.teoang.haltnow.core.ProfileOption
-import io.github.teoang.haltnow.core.RenameProfile
-import io.github.teoang.haltnow.core.RestoreBackup
-import io.github.teoang.haltnow.core.SetAlwaysOn
-import io.github.teoang.haltnow.core.SetAnalytics
-import io.github.teoang.haltnow.core.SetAppRule
-import io.github.teoang.haltnow.core.SetCategoryApp
-import io.github.teoang.haltnow.core.SetCategoryRule
-import io.github.teoang.haltnow.core.SetCategoryUse
-import io.github.teoang.haltnow.core.SetClearFromRecents
-import io.github.teoang.haltnow.core.SetLimit
-import io.github.teoang.haltnow.core.SetLimitOption
-import io.github.teoang.haltnow.core.SetSection
-import io.github.teoang.haltnow.core.SetSectionException
-import io.github.teoang.haltnow.core.SetStay
-import io.github.teoang.haltnow.core.SetCustomSection
-import io.github.teoang.haltnow.core.SetDay
-import io.github.teoang.haltnow.core.SetDayStart
-import io.github.teoang.haltnow.core.SetDelay
-import io.github.teoang.haltnow.core.SetDnd
-import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
-import io.github.teoang.haltnow.core.SetDumbphoneApp
-import io.github.teoang.haltnow.core.SetDumbphoneDnd
-import io.github.teoang.haltnow.core.SetDumbphoneDurations
-import io.github.teoang.haltnow.core.SetDumbphoneOption
-import io.github.teoang.haltnow.core.SetEmergencyCooldown
-import io.github.teoang.haltnow.core.SetEmergencyDuration
-import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
-import io.github.teoang.haltnow.core.SetEmoji
-import io.github.teoang.haltnow.core.SetEnabled
-import io.github.teoang.haltnow.core.SetLessPreciseLocation
-import io.github.teoang.haltnow.core.SetMascot
-import io.github.teoang.haltnow.core.SetOption
-import io.github.teoang.haltnow.core.SetScreenTimeExcluded
-import io.github.teoang.haltnow.core.SetTimePill
-import io.github.teoang.haltnow.core.SetUsedPill
-import io.github.teoang.haltnow.core.SetOtherApps
-import io.github.teoang.haltnow.core.SetPause
-import io.github.teoang.haltnow.core.SetPlace
-import io.github.teoang.haltnow.core.SetPlaceMode
-import io.github.teoang.haltnow.core.SetPlaces
-import io.github.teoang.haltnow.core.SetPreventBypasses
-import io.github.teoang.haltnow.core.SetQuickBlockEnd
-import io.github.teoang.haltnow.core.SetScreenTime
-import io.github.teoang.haltnow.core.SetSite
-import io.github.teoang.haltnow.core.SetSiteMode
-import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
-import io.github.teoang.haltnow.core.SetTheme
-import io.github.teoang.haltnow.core.SetUnblock
-import io.github.teoang.haltnow.core.SetUpdatesWait
-import io.github.teoang.haltnow.core.SetVacation
-import io.github.teoang.haltnow.core.SetWindow
-import io.github.teoang.haltnow.core.SetWindows
 import kotlinx.serialization.Serializable
 
 /** A profile section to highlight when arriving from a block banner or waiting change. */
@@ -85,50 +25,6 @@ fun highlightSectionFor(kind: BlockReason.Kind?): ProfileHighlight? = when (kind
   BlockReason.Kind.UNSUPPORTED_BROWSER -> ProfileHighlight.SITES
   BlockReason.Kind.APP_SECTION -> ProfileHighlight.APP_SECTIONS
   BlockReason.Kind.QUICK_BLOCK, null -> null
-}
-
-/** Where tapping a waiting [change] navigates, with highlight on the relevant section or row. */
-fun screenForChange(change: Change, state: AppState): Screen? {
-  val pid = change.profileId
-  if (pid != null) {
-    if (change is CreateProfile || state.profile(pid) == null) return null
-    return when (change) {
-      is SetOtherApps -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.NOT_IN_ALLOWED_APPS)
-      is SetScreenTime -> Screen.Profile(pid, ProfileHighlight.APPS, BlockReason.Kind.LIMIT_TOTAL_TIME)
-      is SetAppRule, is SetCategoryRule, is SetCategoryApp, is SetCategoryUse, is SetLimit, is SetLimitOption, is SetStay -> Screen.Profile(pid, ProfileHighlight.APPS)
-      is SetSite, is SetSiteMode -> Screen.Profile(pid, ProfileHighlight.SITES)
-      is SetAlwaysOn, is SetDay, is SetWindow, is SetWindows -> Screen.Profile(pid, ProfileHighlight.WHEN)
-      is SetPlace, is SetPlaceMode, is SetPlaces -> Screen.Profile(pid, ProfileHighlight.PLACE)
-      is SetDnd -> Screen.Profile(pid, ProfileHighlight.DND)
-      is SetOption -> when (change.option) {
-        ProfileOption.BLOCK_NEW_APPS,
-        ProfileOption.HIDE_NOTIFICATIONS,
-        ProfileOption.PAUSE_PLAYBACK -> Screen.Profile(pid, ProfileHighlight.APPS)
-        ProfileOption.DO_NOT_DISTURB -> Screen.Profile(pid, ProfileHighlight.DND)
-      }
-      is SetSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
-      is SetCustomSection -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS)
-      is SetSectionException -> Screen.Profile(pid, ProfileHighlight.APP_SECTIONS, appSection = change.section)
-      is DeleteProfile, is RenameProfile, is SetEmoji, is SetEnabled, is SetPause, is MoveProfile -> Screen.Profile(pid)
-      else -> Screen.Profile(pid)
-    }
-  }
-  return when (change) {
-    is SetDelay -> Screen.Settings(SettingsHighlight.DELAY)
-    is SetPreventBypasses -> Screen.Settings(SettingsHighlight.PREVENT_BYPASSES)
-    is SetVacation -> Screen.Settings(SettingsHighlight.VACATION)
-    is SetEmergencyModeEnabled, is SetEmergencyDuration, is SetEmergencyCooldown -> Screen.Settings(SettingsHighlight.EMERGENCY)
-    is SetTheme, is SetMascot, is SetDayStart, is SetTimePill, is SetUsedPill, is SetScreenTimeExcluded, is SetClearFromRecents -> Screen.Settings(SettingsHighlight.GENERAL)
-    is SetSkipDumbphoneCountdown, is SetDumbphoneAllowedApps, is SetDumbphoneApp, is SetDumbphoneDurations, is SetDumbphoneOption -> Screen.Dumbphone()
-    is SetDumbphoneDnd -> Screen.Dumbphone(openDnd = true)
-    is SetLessPreciseLocation, is SetAnalytics -> Screen.Settings(SettingsHighlight.PRIVACY)
-    is SetUpdatesWait, is ApproveUpdate -> Screen.Settings(SettingsHighlight.UPDATES)
-    is RestoreBackup -> Screen.Settings(SettingsHighlight.BACKUP)
-    is SetQuickBlockEnd, is SetUnblock -> Screen.Home
-    is EditPlace -> state.profiles.firstOrNull { p -> p.places.any { it.identity() == change.placeIdentity } }
-      ?.let { Screen.Profile(it.id, ProfileHighlight.PLACE) }
-    else -> null
-  }
 }
 
 @Serializable

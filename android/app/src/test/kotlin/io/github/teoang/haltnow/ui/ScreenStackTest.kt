@@ -16,6 +16,7 @@ import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DndKey
 import io.github.teoang.haltnow.core.EditPlace
+import io.github.teoang.haltnow.core.PendingChange
 import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileOption
@@ -25,6 +26,7 @@ import io.github.teoang.haltnow.core.SetDumbphoneAllowedApps
 import io.github.teoang.haltnow.core.SetDumbphoneDnd
 import io.github.teoang.haltnow.core.SetDumbphoneOption
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetSectionException
 import io.github.teoang.haltnow.core.SetSkipDumbphoneCountdown
 import io.github.teoang.haltnow.core.SetVacation
@@ -37,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import io.github.teoang.haltnow.ui.settings.waitingIn
 
 @RunWith(RobolectricTestRunner::class)
 class ScreenStackTest {
@@ -111,6 +114,9 @@ class ScreenStackTest {
     val moved = changeInfo(EditPlace("home", 45.1, 9.0, 200), atHome)
     assertEquals(WaitingGroup.Profile("work"), moved.group)
     assertEquals(Screen.Profile("work", ProfileHighlight.PLACE), moved.screen)
+    val excluding = AppState(pending = listOf(PendingChange("1", SetScreenTimeExcluded("com.maps", true), 0, 1)))
+    assertEquals(1, excluding.waitingIn(SettingsHighlight.GENERAL))
+    assertEquals(0, excluding.waitingIn(SettingsHighlight.PRIVACY))
     assertNull(changeInfo(SetDay("missing", 1, false), state).screen)
     assertEquals(Screen.Settings(SettingsHighlight.DELAY), changeInfo(SetDelay(60), state).screen)
     assertEquals(Screen.Settings(SettingsHighlight.VACATION), changeInfo(SetVacation(null), state).screen)

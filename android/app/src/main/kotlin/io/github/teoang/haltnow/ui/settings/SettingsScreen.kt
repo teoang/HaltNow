@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.R
+import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_COOLDOWN_HOURS
 import io.github.teoang.haltnow.core.EMERGENCY_DEFAULT_SECONDS
 import io.github.teoang.haltnow.core.EMERGENCY_MAX_COOLDOWN_HOURS
@@ -124,6 +125,7 @@ import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.vacationLengths
 import io.github.teoang.haltnow.ui.home.rememberNotificationPermissionLauncher
+import io.github.teoang.haltnow.ui.pending.changeInfo
 import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 import io.github.teoang.haltnow.update.UPDATE_FIELD
@@ -199,7 +201,7 @@ fun SettingsScreen(
     ) {
       @Composable
       fun PageRow(page: SettingsPage) {
-        val waiting = state.pending.count { it.change.field in page.fields }
+        val waiting = state.waitingIn(page.highlight())
         SettingRow(
           title = stringResource(page.title),
           subtitle = pageSummary(vm, page),
@@ -438,7 +440,7 @@ internal val SettingsPage.tone: IconTone
     }
   }
 
-private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
+internal fun SettingsPage.highlight(): SettingsHighlight = when (this) {
   SettingsPage.EMERGENCY -> SettingsHighlight.EMERGENCY
   SettingsPage.GENERAL -> SettingsHighlight.GENERAL
   SettingsPage.PRIVACY -> SettingsHighlight.PRIVACY
@@ -447,16 +449,9 @@ private fun SettingsPage.highlight(): SettingsHighlight = when (this) {
   SettingsPage.TROUBLESHOOTING -> SettingsHighlight.TROUBLESHOOTING
 }
 
-/** Fields of the subpage, to count its waiting changes on the Settings list. */
-internal val SettingsPage.fields: Set<String>
-  get() = when (this) {
-    SettingsPage.EMERGENCY -> setOf(FieldKeys.EMERGENCY_ENABLED, FieldKeys.EMERGENCY_DURATION, FieldKeys.EMERGENCY_COOLDOWN)
-    SettingsPage.GENERAL -> setOf(FieldKeys.THEME, FieldKeys.MASCOT, FieldKeys.DAY_START, FieldKeys.USED_PILL, FieldKeys.CLEAR_FROM_RECENTS) + TimePill.entries.map(FieldKeys::timePill)
-    SettingsPage.PRIVACY -> setOf(FieldKeys.LESS_PRECISE_LOCATION, FieldKeys.ANALYTICS)
-    SettingsPage.UPDATES -> setOf(FieldKeys.UPDATES_WAIT, UPDATE_FIELD)
-    SettingsPage.BACKUP -> setOf(FieldKeys.BACKUP_RESTORE)
-    SettingsPage.TROUBLESHOOTING -> emptySet()
-  }
+/** How many changes wait in these parts of Settings. */
+internal fun AppState.waitingIn(vararg parts: SettingsHighlight) =
+  pending.count { (changeInfo(it.change, this).screen as? Screen.Settings)?.highlight in parts }
 
 @Composable
 internal fun pageSummary(vm: MainViewModel, page: SettingsPage): String {

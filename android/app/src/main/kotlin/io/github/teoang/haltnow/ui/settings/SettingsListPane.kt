@@ -16,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.BuildConfig
 import io.github.teoang.haltnow.R
-import io.github.teoang.haltnow.core.FieldKeys
 import io.github.teoang.haltnow.guard.AdminReceiver
 import io.github.teoang.haltnow.guard.AppReset
 import io.github.teoang.haltnow.ui.MainViewModel
@@ -53,7 +52,6 @@ fun SettingsListPane(
   val tones = halt.icons
   val red = IconTone(halt.outside, halt.onOutside)
   val page = settingsPageOf(open)
-  val waiting = { fields: Set<String> -> state.pending.count { it.change.field in fields } }
   val items = listOf(
     PaneItem(
       key = "protection",
@@ -61,7 +59,7 @@ fun SettingsListPane(
       subtitle = stringResource(R.string.settings_protection_summary, Format.delay(context, state.settings.delaySeconds)),
       // Emergency mode opens from its row there.
       selected = open != Screen.About && (page == null || page == SettingsPage.EMERGENCY),
-      waiting = waiting(PROTECTION_FIELDS + SettingsPage.EMERGENCY.fields),
+      waiting = state.waitingIn(SettingsHighlight.DELAY, SettingsHighlight.PREVENT_BYPASSES, SettingsHighlight.VACATION, SettingsHighlight.EMERGENCY),
       icon = { LeadIcon(AppIcons.HourglassTop, tone = tones.waiting) },
       onClick = { onOpen(Screen.Settings()) },
     ),
@@ -71,7 +69,7 @@ fun SettingsListPane(
       title = stringResource(it.title),
       subtitle = pageSummary(vm, it),
       selected = it == page,
-      waiting = waiting(it.fields),
+      waiting = state.waitingIn(it.highlight()),
       icon = { LeadIcon(it.icon, tone = it.tone) },
       onClick = { onOpen(Screen.SettingsSub(it)) },
     )
@@ -106,8 +104,6 @@ fun SettingsListPane(
   )
   ListPane(stringResource(R.string.settings_title), items, onBack)
 }
-
-private val PROTECTION_FIELDS = setOf(FieldKeys.DELAY, FieldKeys.PREVENT_BYPASSES, FieldKeys.VACATION)
 
 /**
  * The page [screen] shows next to [SettingsListPane], or null for the protections: a highlight that

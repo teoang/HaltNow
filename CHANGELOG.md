@@ -5,6 +5,19 @@ to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. Th
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Notes for a beta
 that isn't out yet go first, under `## Next`: `release.yml` publishes them with it and writes its version here. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## Next
+
+### New features
+
+### Improvements
+- Limited apps can now be blocked too
+- Easier profile creation
+- Blocked pages and custom `App sections` are covered faster
+- Stronger `Strict mode`
+
+### Bug fixes
+- Fixed `Do Not Disturb` sometimes not turning on with its profile
+
 ## 0.2.25 — 2026-12-30
 
 ### New features

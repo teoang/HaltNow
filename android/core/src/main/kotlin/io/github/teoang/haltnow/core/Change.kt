@@ -375,10 +375,40 @@ private fun AppState.limitChanges(
   }.map { set(it, it.of(new)) }.sortedBy { it.value == null } + off
 }
 
+/** Edits one part of the rule of a limited app or category. Each part waits on its own. */
+sealed interface RuleChange : Change {
+  override val profileId: String
+
+  /** The app or the category the rule is for: one of the two. */
+  val packageName: String?
+  val category: String?
+
+  fun edit(rule: AppRule): AppRule
+
+  /** The field of the whole rule. */
+  val ruleField: String get() =
+    category?.let { FieldKeys.categoryRule(profileId, it) } ?: FieldKeys.appRule(profileId, packageName.orEmpty())
+
+  /** Nothing to do once the app isn't limited any more; and a limited one always has an amount. */
+  private fun edited(rule: AppRule) =
+    if (rule.access != AppRule.Access.LIMITED) rule else edit(rule).takeUnless { it.isEmpty } ?: rule
+
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val p = state.profile(profileId) ?: return false
+    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
+    return AppRules.looser(old, edited(old))
+  }
+
+  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
+    p.copy(
+      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) edited(r) else r },
+      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = edited(c.rule)) else c },
+    )
+  }
+}
+
 /** Whether this sets a part of the rule at [ruleField], which setting the whole rule replaces. */
-private fun Change.isPartOf(ruleField: String) =
-  this is SetLimit && this.ruleField == ruleField || this is SetStay && this.ruleField == ruleField ||
-    this is SetLimitOption && this.ruleField == ruleField
+private fun Change.isPartOf(ruleField: String) = this is RuleChange && this.ruleField == ruleField
 
 /**
  * Sets the time per use of a limited app or category: the times to choose from, or the [fixed] one.
@@ -390,31 +420,13 @@ private fun Change.isPartOf(ruleField: String) =
 data class SetStay(
   override val profileId: String,
   val minutes: List<Int>,
-  /** The app or the category it is for: one of the two. */
-  val packageName: String? = null,
-  val category: String? = null,
+  override val packageName: String? = null,
+  override val category: String? = null,
   /** The time of every use, null to ask each time. */
   val fixed: Int? = null,
-) : Change {
-  /** The field of the rule these times are part of. */
-  val ruleField get() =
-    if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
+) : RuleChange {
   override val field get() = FieldKeys.stay(ruleField)
-
-  private fun AppRule.edited() = if (access == AppRule.Access.LIMITED) copy(stayMinutes = this@SetStay.minutes, fixedStayMinutes = fixed) else this
-
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
-    return AppRules.looser(old, old.edited())
-  }
-
-  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
-    p.copy(
-      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) r.edited() else r },
-      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = c.rule.edited()) else c },
-    )
-  }
+  override fun edit(rule: AppRule) = rule.copy(stayMinutes = minutes, fixedStayMinutes = fixed)
 }
 
 /**
@@ -427,33 +439,11 @@ data class SetLimit(
   override val profileId: String,
   val amount: LimitAmount,
   val value: Int?,
-  /** The app or the category it is for: one of the two. */
-  val packageName: String? = null,
-  val category: String? = null,
-) : Change {
-  /** The field of the rule this limit is part of. */
-  val ruleField get() =
-    if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
+  override val packageName: String? = null,
+  override val category: String? = null,
+) : RuleChange {
   override val field get() = FieldKeys.limit(ruleField, amount)
-
-  private fun AppRule.edited(): AppRule {
-    val new = amount.set(this, value)
-    // Nothing to do once the app isn't limited any more; and a limited one always has an amount.
-    return if (access != AppRule.Access.LIMITED || new.isEmpty) this else new
-  }
-
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
-    return AppRules.looser(old, old.edited())
-  }
-
-  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
-    p.copy(
-      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) r.edited() else r },
-      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = c.rule.edited()) else c },
-    )
-  }
+  override fun edit(rule: AppRule) = amount.set(rule, value)
 }
 
 /** Turns one [option] of a limited app or category on or off. Off loosens, and waits on its own. */
@@ -463,32 +453,11 @@ data class SetLimitOption(
   override val profileId: String,
   val option: LimitOption,
   val on: Boolean,
-  /** The app or the category it is for: one of the two. */
-  val packageName: String? = null,
-  val category: String? = null,
-) : Change {
-  /** The field of the rule this option is part of. */
-  val ruleField get() =
-    if (category != null) FieldKeys.categoryRule(profileId, category) else FieldKeys.appRule(profileId, packageName.orEmpty())
+  override val packageName: String? = null,
+  override val category: String? = null,
+) : RuleChange {
   override val field get() = FieldKeys.limitOption(ruleField, option)
-
-  private fun AppRule.edited(): AppRule {
-    val new = option.set(this, on)
-    return if (access != AppRule.Access.LIMITED || new.isEmpty) this else new
-  }
-
-  override fun loosens(state: AppState, now: Long): Boolean {
-    val p = state.profile(profileId) ?: return false
-    val old = (if (category != null) p.categoryRules[category]?.rule else p.appRules[packageName]) ?: return false
-    return AppRules.looser(old, old.edited())
-  }
-
-  override fun apply(state: AppState) = state.updateProfile(profileId) { p ->
-    p.copy(
-      appRules = p.appRules.mapValues { (pkg, r) -> if (category == null && pkg == packageName) r.edited() else r },
-      categoryRules = p.categoryRules.mapValues { (cat, c) -> if (cat == category) c.copy(rule = c.rule.edited()) else c },
-    )
-  }
+  override fun edit(rule: AppRule) = option.set(rule, on)
 }
 
 /**

@@ -51,6 +51,7 @@ import io.github.teoang.haltnow.core.SetEmergencyModeEnabled
 import io.github.teoang.haltnow.core.SetEmoji
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
+import io.github.teoang.haltnow.core.RuleChange
 import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetLimitOption
 import io.github.teoang.haltnow.core.SetMascot
@@ -118,6 +119,8 @@ object ChangeText {
       if (!includeScope || profile.isEmpty()) item else s(R.string.change_in_profile, profile, item)
     fun inDumbphone(item: String) =
       if (!includeScope) item else s(R.string.change_in_profile, s(R.string.quick_block_title), item)
+    fun ruleName(c: RuleChange) =
+      c.packageName?.let(appLabel) ?: c.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: c.category.orEmpty()
     fun value(item: String, newValue: String) = ChangeLine(item, s(R.string.change_arrow, newValue))
     fun toggle(item: String, on: Boolean) =
       ChangeLine(item, countdownRes = if (on) R.string.change_turns_on_in else R.string.change_turns_off_in)
@@ -177,7 +180,7 @@ object ChangeText {
         ),
       )
       is SetLimit -> value(
-        inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
+        inProfile(ruleName(change)),
         change.value?.let {
           val p = state.profile(change.profileId)
           val saved = change.packageName?.let { pkg -> p?.appRules?.get(pkg) } ?: change.category?.let { cat -> p?.categoryRules?.get(cat)?.rule }
@@ -193,7 +196,7 @@ object ChangeText {
           ),
       )
       is SetStay -> value(
-        inProfile(change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty()),
+        inProfile(ruleName(change)),
         change.fixed?.let { s(R.string.limit_stay_fixed_value, Format.duration(context, it * 60_000L)) }
           ?: s(R.string.limit_stay_value, change.minutes.joinToString(" · ") { Format.duration(context, it * 60_000L) }),
       )
@@ -201,7 +204,7 @@ object ChangeText {
         inProfile(
           s(
             R.string.limit_option_of,
-            change.packageName?.let(appLabel) ?: change.category?.let { AppCategory.of(it) }?.let { s(it.title()) } ?: change.category.orEmpty(),
+            ruleName(change),
             s(limitOptionTitle(change.option)),
           ),
         ),

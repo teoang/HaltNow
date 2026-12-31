@@ -7,16 +7,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.savedstate.serialization.decodeFromSavedState
+import androidx.savedstate.serialization.encodeToSavedState
 import androidx.test.core.app.ApplicationProvider
 import io.github.teoang.haltnow.HaltNowApp
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.PendingChange
+import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.RestoreBackup
 import io.github.teoang.haltnow.core.Settings
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,5 +73,10 @@ class RestoreBackupStatusTest {
     compose.waitForIdle()
 
     assertTrue("Pending restore should be cancelled", app.repository.state.value.pending.isEmpty())
+  }
+
+  @Test fun `a backup being confirmed survives the screen being recreated`() {
+    val restore = RestoreBackup(Backup(profiles = listOf(Profile("work", "Work")), settings = Settings(delaySeconds = 60)))
+    assertEquals(restore, decodeFromSavedState<RestoreBackup>(encodeToSavedState(restore)))
   }
 }

@@ -1,11 +1,22 @@
 package io.github.teoang.haltnow.core
 
 import io.github.teoang.haltnow.core.sections.SectionRule
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
+import kotlinx.serialization.json.jsonObject
 
 /**
- * Turns edits made on a copy (a draft in the editor, a restored backup) into granular
+ * Turns edits made on a copy (a draft in the editor) into granular
  * [Change]s, so every field goes through the Time Delay on its own.
  */
 object ProfileDiff {
@@ -192,28 +203,13 @@ fun ProfileOptions.with(o: ProfileOption, on: Boolean): ProfileOptions = when (o
  * profile off (clearing per-profile pauses), forces Time Delay to 0 and Strict mode
  * off, and drops transient state so the user can review and finish configuring right away.
  */
-@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = BackupSerializer::class)
 data class Backup(
   val version: Int = 2,
   val profiles: List<Profile>,
-  val delaySeconds: Long = Settings().delaySeconds,
-  val preventBypasses: Boolean = false,
-  val theme: ThemeMode = ThemeMode.SYSTEM,
-  val mascot: Mascot = Mascot.HAL,
-  val dayStartMinute: Int = Settings().dayStartMinute,
-  val excludedFromScreenTime: Set<String> = emptySet(),
-  val persistentPill: Set<TimePill> = emptySet(),
-  val usedPill: Boolean = false,
-  val lessPreciseLocation: Boolean = false,
-  val vacation: Pause? = null,
-  val analytics: Boolean = false,
-  val updatesWaitForDelay: Boolean = false,
-  val skipDumbphoneCountdown: Boolean = false,
-  val dumbphone: DumbphoneSettings = DumbphoneSettings(),
-  val emergencyModeEnabled: Boolean = false,
-  val emergencyDurationSeconds: Int = EMERGENCY_DEFAULT_SECONDS,
-  val emergencyCooldownHours: Int = EMERGENCY_DEFAULT_COOLDOWN_HOURS,
-  val clearFromRecents: Boolean = false,
+  val settings: Settings = Settings(),
   val stats: StatsLog? = null,
 ) {
   /** More different places than [MAX_PLACES]: it can't be restored. */
@@ -221,83 +217,7 @@ data class Backup(
     get() = profiles.flatMap { it.places }.distinctBy { it.identity() }.size > MAX_PLACES
 
   companion object {
-    fun of(state: AppState, stats: StatsLog? = null): Backup {
-      val s = state.settings
-      return Backup(
-        version = 2,
-        profiles = state.profiles,
-        delaySeconds = s.delaySeconds,
-        preventBypasses = s.preventBypasses,
-        theme = s.theme,
-        mascot = s.mascot,
-        dayStartMinute = s.dayStartMinute,
-        excludedFromScreenTime = s.excludedFromScreenTime,
-        persistentPill = s.persistentPill,
-        usedPill = s.usedPill,
-        lessPreciseLocation = s.lessPreciseLocation,
-        vacation = s.vacation,
-        analytics = s.analytics,
-        updatesWaitForDelay = s.updatesWaitForDelay,
-        skipDumbphoneCountdown = s.skipDumbphoneCountdown,
-        dumbphone = s.dumbphone,
-        emergencyModeEnabled = s.emergencyModeEnabled,
-        emergencyDurationSeconds = s.emergencyDurationSeconds,
-        emergencyCooldownHours = s.emergencyCooldownHours,
-        clearFromRecents = s.clearFromRecents,
-        stats = stats,
-      )
-    }
-
-    /**
-     * Changes that turn [state] into the restored backup: all profiles start off (unpaused),
-     * Time Delay is forced to 0, and Strict mode is forced off.
-     */
-    fun restoreChanges(state: AppState, backup: Backup): List<Change> = buildList {
-      val current = state.profiles.associateBy { it.id }
-      for (p in backup.profiles) {
-        val restored = p.copy(enabled = false, pause = null)
-        addAll(ProfileDiff.changes(current[p.id], restored))
-        if (current[p.id]?.pause != null) add(SetPause(p.id, null))
-      }
-      val kept = backup.profiles.map { it.id }.toSet()
-      for (p in state.profiles) if (p.id !in kept) add(DeleteProfile(p.id))
-      for (target in state.unblocked.keys) add(SetUnblock(target, null))
-      val s = state.settings
-      if (s.delaySeconds != 0L) add(SetDelay(0L))
-      if (s.preventBypasses) add(SetPreventBypasses(false))
-      if (backup.vacation != s.vacation) add(SetVacation(backup.vacation))
-      if (backup.theme != s.theme) add(SetTheme(backup.theme))
-      if (backup.mascot != s.mascot) add(SetMascot(backup.mascot))
-      if (backup.dayStartMinute != s.dayStartMinute) add(SetDayStart(backup.dayStartMinute))
-      for (pkg in backup.excludedFromScreenTime - s.excludedFromScreenTime) add(SetScreenTimeExcluded(pkg, true))
-      for (pkg in s.excludedFromScreenTime - backup.excludedFromScreenTime) add(SetScreenTimeExcluded(pkg, false))
-      for (kind in TimePill.entries) {
-        val want = kind in backup.persistentPill
-        if (want != (kind in s.persistentPill)) add(SetTimePill(kind, want))
-      }
-      if (backup.usedPill != s.usedPill) add(SetUsedPill(backup.usedPill))
-      if (backup.lessPreciseLocation != s.lessPreciseLocation) add(SetLessPreciseLocation(backup.lessPreciseLocation))
-      if (backup.updatesWaitForDelay != s.updatesWaitForDelay) add(SetUpdatesWait(backup.updatesWaitForDelay))
-      if (backup.skipDumbphoneCountdown != s.skipDumbphoneCountdown) add(SetSkipDumbphoneCountdown(backup.skipDumbphoneCountdown))
-      val d = s.dumbphone
-      val bd = backup.dumbphone
-      if (bd.allowedApps != d.allowedApps) add(SetDumbphoneAllowedApps(bd.allowedApps))
-      if (bd.durations != d.durations) add(SetDumbphoneDurations(bd.durations))
-      for (o in DUMBPHONE_OPTIONS) {
-        if (bd.get(o) != d.get(o)) add(SetDumbphoneOption(o, bd.get(o)))
-      }
-      if (bd.doNotDisturb) {
-        val afterDnd = if (!d.doNotDisturb) d.with(ProfileOption.DO_NOT_DISTURB, true) else d
-        for (k in DndKey.entries) {
-          if (bd.dnd(k) != afterDnd.dnd(k)) add(SetDumbphoneDnd(k, bd.dnd(k)))
-        }
-      }
-      if (backup.emergencyModeEnabled != s.emergencyModeEnabled) add(SetEmergencyModeEnabled(backup.emergencyModeEnabled))
-      if (backup.emergencyDurationSeconds != s.emergencyDurationSeconds) add(SetEmergencyDuration(backup.emergencyDurationSeconds))
-      if (backup.emergencyCooldownHours != s.emergencyCooldownHours) add(SetEmergencyCooldown(backup.emergencyCooldownHours))
-      if (backup.clearFromRecents != s.clearFromRecents) add(SetClearFromRecents(backup.clearFromRecents))
-      if (backup.analytics != s.analytics) add(SetAnalytics(backup.analytics))
-    }
+    fun of(state: AppState, stats: StatsLog? = null) = Backup(profiles = state.profiles, settings = state.settings, stats = stats)
 
     /**
      * Sanitizes any restored state (manual backup restore and Android Auto Backup / device
@@ -326,12 +246,13 @@ data class Backup(
 
     /** Sanity-checks bounds and invariants of a decoded manual backup before accepting it. */
     fun isValid(backup: Backup): Boolean {
-      if (backup.delaySeconds < 0L) return false
-      if (backup.dayStartMinute !in 0 until MINUTES_PER_DAY) return false
-      if (backup.emergencyDurationSeconds !in EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS) return false
-      if (backup.emergencyCooldownHours !in EMERGENCY_MIN_COOLDOWN_HOURS..EMERGENCY_MAX_COOLDOWN_HOURS) return false
-      if (backup.dumbphone.durations.size != DUMBPHONE_DEFAULT_DURATIONS.size ||
-        backup.dumbphone.durations.any { it !in DUMBPHONE_MIN_MINUTES..DUMBPHONE_MAX_MINUTES }
+      val s = backup.settings
+      if (s.delaySeconds < 0L) return false
+      if (s.dayStartMinute !in 0 until MINUTES_PER_DAY) return false
+      if (s.emergencyDurationSeconds !in EMERGENCY_MIN_SECONDS..EMERGENCY_MAX_SECONDS) return false
+      if (s.emergencyCooldownHours !in EMERGENCY_MIN_COOLDOWN_HOURS..EMERGENCY_MAX_COOLDOWN_HOURS) return false
+      if (s.dumbphone.durations.size != DUMBPHONE_DEFAULT_DURATIONS.size ||
+        s.dumbphone.durations.any { it !in DUMBPHONE_MIN_MINUTES..DUMBPHONE_MAX_MINUTES }
       ) return false
       if (backup.profiles.any { it.id.isBlank() }) return false
       if (backup.profiles.map { it.id }.distinct().size != backup.profiles.size) return false
@@ -357,11 +278,35 @@ data class Backup(
   }
 }
 
+/** In the file the settings are next to the profiles, not in an object of their own. */
+@OptIn(ExperimentalSerializationApi::class)
+object BackupSerializer : KSerializer<Backup> {
+  private const val SETTINGS = "settings"
+  private val notSettings = setOf("version", "profiles", "stats")
+
+  private val fields = Backup.generatedSerializer()
+  private val file = object : JsonTransformingSerializer<Backup>(fields) {
+    override fun transformSerialize(element: JsonElement) =
+      JsonObject(element.jsonObject - SETTINGS + element.jsonObject[SETTINGS]?.jsonObject.orEmpty())
+
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+      val (own, settings) = element.jsonObject.entries.partition { it.key in notSettings }
+      return JsonObject(own.associate { it.toPair() } + (SETTINGS to JsonObject(settings.associate { it.toPair() })))
+    }
+  }
+
+  override val descriptor = fields.descriptor
+
+  // Android keeps the one being confirmed in a format of its own.
+  override fun serialize(encoder: Encoder, value: Backup) = (if (encoder is JsonEncoder) file else fields).serialize(encoder, value)
+  override fun deserialize(decoder: Decoder): Backup = (if (decoder is JsonDecoder) file else fields).deserialize(decoder)
+}
+
 /**
  * Restores a backup as one change. It waits for the Time Delay in force when the delay is > 0.
- * When it applies the backup wins: profiles and settings become the backup's (with all profiles
- * off, Time Delay 0 and Strict mode off), overwriting anything changed meanwhile, and every
- * change still waiting is dropped. A new restore replaces the one waiting (same [field]).
+ * When it applies the backup takes the place of the profiles and settings (with all profiles
+ * off, Time Delay 0 and Strict mode off), whatever changed meanwhile, and every change still
+ * waiting is dropped. A new restore replaces the one waiting (same [field]).
  */
 @Serializable
 @SerialName("restore_backup")
@@ -369,14 +314,14 @@ data class RestoreBackup(val backup: Backup) : Change {
   override val field get() = FieldKeys.BACKUP_RESTORE
   override fun loosens(state: AppState, now: Long) = true
 
-  override fun apply(state: AppState): AppState =
-    Backup.sanitizeRestored(
-      Backup.restoreChanges(state, backup)
-        .fold(state) { s, c -> c.apply(s) }
-        .copy(profiles = backup.profiles),
-    )
+  override fun apply(state: AppState): AppState = Backup.sanitizeRestored(
+    state.copy(profiles = backup.profiles, settings = backup.settings.copy(onboardingDone = state.settings.onboardingDone)),
+  )
 
   /** Whether restoring would change nothing. */
-  fun isNoOp(state: AppState): Boolean =
-    Backup.restoreChanges(state, backup).isEmpty() && backup.stats?.days.isNullOrEmpty()
+  fun isNoOp(state: AppState): Boolean {
+    val restored = apply(state)
+    return restored.profiles == state.profiles && restored.settings == state.settings && state.unblocked.isEmpty() &&
+      backup.stats?.days.isNullOrEmpty()
+  }
 }

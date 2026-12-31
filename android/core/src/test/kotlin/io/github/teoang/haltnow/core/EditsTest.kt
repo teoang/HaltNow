@@ -2,6 +2,8 @@ package io.github.teoang.haltnow.core
 
 import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.core.sections.blocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,8 +53,24 @@ class EditsTest {
   @Test fun `backup round trip and restore of an identical backup with zero delay and disabled profiles does nothing`() {
     val s = strict(work(enabled = false), night(enabled = false), delaySeconds = 0)
     val b = StateCodec.decodeBackup(StateCodec.encodeBackup(Backup.of(s)))
-    assertTrue(Backup.restoreChanges(s, b).isEmpty())
     assertTrue(RestoreBackup(b).isNoOp(s))
+  }
+
+  @Test fun `in a backup file the settings are next to the profiles, as older versions wrote them`() {
+    val s = strict(work()).let { it.copy(settings = it.settings.copy(theme = ThemeMode.DARK)) }
+    val file = StateCodec.json.parseToJsonElement(StateCodec.encodeBackup(Backup.of(s))).jsonObject
+    assertEquals("DARK", file.getValue("theme").jsonPrimitive.content)
+    assertFalse("settings" in file)
+    val queued = """{"pending":[{"id":"1","change":{"type":"restore_backup","backup":{"version":2,"profiles":[],"theme":"DARK"}},"createdAt":0,"appliesAt":1}]}"""
+    assertEquals(ThemeMode.DARK, (StateCodec.decode(queued).pending.single().change as RestoreBackup).backup.settings.theme)
+  }
+
+  @Test fun `a restore doesn't bring back the onboarding or an update of the old phone`() {
+    val s = strict(work(), delaySeconds = 0).let { it.copy(settings = it.settings.copy(onboardingDone = true)) }
+    val old = Backup(profiles = emptyList(), settings = Settings(onboardingDone = false, updateApproved = true))
+    val out = RestoreBackup(old).apply(s)
+    assertTrue(out.settings.onboardingDone)
+    assertFalse(out.settings.updateApproved)
   }
 
   @Test fun `backup restore keeps rules and settings 1-to-1 while disabling profiles, forcing Time Delay to 0 and Strict mode off`() {
@@ -79,8 +97,8 @@ class EditsTest {
     )
     val encoded = StateCodec.encodeBackup(Backup.of(full))
     val decoded = StateCodec.decodeBackup(encoded)
-    assertEquals(vac, decoded.vacation)
-    assertTrue(decoded.preventBypasses)
+    assertEquals(vac, decoded.settings.vacation)
+    assertTrue(decoded.settings.preventBypasses)
 
     // Restore onto a zero-delay state: all profiles start off, Time Delay 0, Strict mode off.
     val target = AppState(settings = Settings(delaySeconds = 0, onboardingDone = true))
@@ -106,19 +124,11 @@ class EditsTest {
     assertFalse(applied.profile("work")!!.enabled)
   }
 
-  @Test fun `restoring a looser backup waits for D`() {
-    val s = strict(work(), night())
-    val b = Backup.of(strict(work()))
-    val (out, queued) = TimeDelay.submitAll(s, Backup.restoreChanges(s, b), now, newId())
-    assertEquals(listOf("p/work/enabled", "p/night/delete", "settings/delay"), queued.map { it.change.field })
-    assertTrue(out.profile("night") != null)
-  }
-
   @Test fun `restoring a backup with a new profile adds it disabled`() {
     val s = strict(work(enabled = false), delaySeconds = 0)
     val b = Backup.of(strict(work(), night()))
-    val (out, queued) = TimeDelay.submitAll(s, Backup.restoreChanges(s, b), now, newId())
-    assertTrue(queued.isEmpty())
+    val (out, queued) = TimeDelay.submit(s, RestoreBackup(b), now, newId())
+    assertTrue(queued == null)
     assertEquals(night(enabled = false), out.profile("night"))
   }
 
@@ -209,7 +219,7 @@ class EditsTest {
     val s = strict(work(), delaySeconds = 0).let {
       it.copy(settings = it.settings.copy(preventBypasses = true))
     }
-    val turnsOff = Backup.of(strict(night())).copy(preventBypasses = false)
+    val turnsOff = Backup.of(strict(night()))
     val (out, queued) = TimeDelay.submit(s, RestoreBackup(turnsOff), now, newId())
     assertTrue(queued == null)
     assertFalse(out.settings.preventBypasses)
@@ -291,7 +301,7 @@ class EditsTest {
     val state = StateCodec.decode("""{"settings":{"delaySeconds":120,"advancedMode":true}}""")
     assertEquals(120L, state.settings.delaySeconds)
     val backup = StateCodec.decodeBackup("""{"profiles":[],"delaySeconds":300,"advancedMode":true}""")
-    assertEquals(300L, backup.delaySeconds)
+    assertEquals(300L, backup.settings.delaySeconds)
   }
 
   @Test fun `duplicating a profile copies all rules, starts off and unpaused, and is immediate even with a time delay`() {
@@ -391,10 +401,10 @@ class EditsTest {
   @Test fun `manual backup validation rejects out-of-range settings and invalid profiles`() {
     val valid = Backup.of(strict(work(), night()))
     assertTrue(Backup.isValid(valid))
-    assertFalse(Backup.isValid(valid.copy(delaySeconds = -1L)))
-    assertFalse(Backup.isValid(valid.copy(dayStartMinute = MINUTES_PER_DAY)))
-    assertFalse(Backup.isValid(valid.copy(emergencyDurationSeconds = 0)))
-    assertFalse(Backup.isValid(valid.copy(emergencyCooldownHours = 99)))
+    assertFalse(Backup.isValid(valid.copy(settings = valid.settings.copy(delaySeconds = -1L))))
+    assertFalse(Backup.isValid(valid.copy(settings = valid.settings.copy(dayStartMinute = MINUTES_PER_DAY))))
+    assertFalse(Backup.isValid(valid.copy(settings = valid.settings.copy(emergencyDurationSeconds = 0))))
+    assertFalse(Backup.isValid(valid.copy(settings = valid.settings.copy(emergencyCooldownHours = 99))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work(), work()))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(id = " ")))))
     assertFalse(Backup.isValid(valid.copy(profiles = listOf(work().copy(days = setOf(0, 1))))))
@@ -417,12 +427,12 @@ class EditsTest {
     assertEquals(emptySet<TimePill>(), decodedState.settings.persistentPill)
     assertFalse(decodedState.settings.emergencyModeEnabled)
     val decodedBackup = StateCodec.decodeBackup("""{"profiles":[]}""")
-    assertEquals(emptySet<TimePill>(), decodedBackup.persistentPill)
-    assertFalse(decodedBackup.emergencyModeEnabled)
-    assertFalse(decodedBackup.clearFromRecents)
+    assertEquals(emptySet<TimePill>(), decodedBackup.settings.persistentPill)
+    assertFalse(decodedBackup.settings.emergencyModeEnabled)
+    assertFalse(decodedBackup.settings.clearFromRecents)
     assertFalse(Settings.NEW_INSTALL.clearFromRecents)
     assertFalse(decodedState.settings.usedPill)
-    assertFalse(decodedBackup.usedPill)
+    assertFalse(decodedBackup.settings.usedPill)
     assertFalse(Settings.NEW_INSTALL.usedPill)
   }
 
@@ -446,7 +456,7 @@ class EditsTest {
     assertEquals(Mascot.VOLT, StateCodec.decode("""{"settings":{"mascot":"FUZZY"}}""").settings.mascot)
     assertEquals(Mascot.NOVA, StateCodec.decode("""{"settings":{"mascot":"MOCHI"}}""").settings.mascot)
     assertEquals(Mascot.HAL, StateCodec.decode("""{"settings":{"mascot":"UNKNOWN"}}""").settings.mascot)
-    assertEquals(Mascot.VOLT, StateCodec.decodeBackup("""{"profiles":[],"mascot":"FUZZY"}""").mascot)
+    assertEquals(Mascot.VOLT, StateCodec.decodeBackup("""{"profiles":[],"mascot":"FUZZY"}""").settings.mascot)
     assertEquals(Mascot.PIP, StateCodec.decode(StateCodec.encode(AppState(settings = Settings(mascot = Mascot.PIP)))).settings.mascot)
   }
 }

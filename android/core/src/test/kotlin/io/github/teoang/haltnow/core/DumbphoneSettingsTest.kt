@@ -149,7 +149,7 @@ class DumbphoneSettingsTest {
     val restored = RestoreBackup(backup).apply(AppState())
     assertEquals(custom, restored.settings.dumbphone)
 
-    assertFalse(Backup.isValid(backup.copy(dumbphone = custom.copy(durations = listOf(15, 30)))))
-    assertFalse(Backup.isValid(backup.copy(dumbphone = custom.copy(durations = listOf(1, 30, 60, 180)))))
+    assertFalse(Backup.isValid(backup.copy(settings = Settings(dumbphone = custom.copy(durations = listOf(15, 30))))))
+    assertFalse(Backup.isValid(backup.copy(settings = Settings(dumbphone = custom.copy(durations = listOf(1, 30, 60, 180))))))
   }
 }

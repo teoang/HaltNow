@@ -2,7 +2,6 @@ package io.github.teoang.haltnow.data
 
 import android.content.Context
 import android.util.AtomicFile
-import android.util.Log
 import io.github.teoang.haltnow.core.AppState
 import io.github.teoang.haltnow.core.Change
 import io.github.teoang.haltnow.core.DiagnosticText
@@ -37,15 +36,18 @@ class StateRepository(
   private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
-  private val dir: File = context.createDeviceProtectedStorageContext().filesDir
-  private val stateFile = AtomicFile(File(dir, "state.json"))
-  private val usageFile = AtomicFile(File(dir, "usage.json"))
+  private val files = StateFiles(context)
+  private val usageFile = AtomicFile(File(context.createDeviceProtectedStorageContext().filesDir, "usage.json"))
   private val lock = Any()
 
-  private val _state = MutableStateFlow(load(stateFile, AppState(settings = Settings.NEW_INSTALL), StateCodec::decode))
+  private val _state = MutableStateFlow(load())
   val state: StateFlow<AppState> = _state.asStateFlow()
 
-  private val _usage = MutableStateFlow(load(usageFile, UsageLedger(), StateCodec::decodeUsage))
+  /** The saved rules couldn't be read, and the user hasn't seen it yet. */
+  private val _rulesLost = MutableStateFlow(files.hasDamaged)
+  val rulesLost: StateFlow<Boolean> = _rulesLost.asStateFlow()
+
+  private val _usage = MutableStateFlow(loadUsage())
   val usage: StateFlow<UsageLedger> = _usage.asStateFlow()
 
   init {
@@ -124,34 +126,31 @@ class StateRepository(
     if (!usageDirty) return@synchronized
     usageDirty = false
     val encoded = StateCodec.encodeUsage(_usage.value)
-    disk.execute { save(usageFile, encoded) }
+    disk.execute { usageFile.save(encoded) }
   }
 
   private fun write(next: AppState) {
     if (next == _state.value) return
     _state.value = next
     val encoded = StateCodec.encode(next)
-    disk.execute { save(stateFile, encoded) }
+    disk.execute { files.write(encoded) }
   }
 
-  private fun save(file: AtomicFile, text: String) {
-    val out = file.startWrite()
-    try {
-      out.write(text.toByteArray())
-      file.finishWrite(out)
-    } catch (e: Exception) {
-      file.failWrite(out)
-      Log.e("HaltNow", "Failed to save ${file.baseFile.name}", e)
-      DiagnosticLog.error("save ${file.baseFile.name}", e)
-    }
+  fun rulesLostSeen() {
+    _rulesLost.value = false
+    disk.execute { files.damagedSeen() }
   }
 
-  private fun <T> load(file: AtomicFile, default: T, decode: (String) -> T): T = try {
-    if (file.baseFile.exists()) decode(String(file.readFully())) else default
+  private fun load(): AppState {
+    val saved = files.read() ?: return AppState(settings = Settings.NEW_INSTALL)
+    disk.execute { files.keepGood(saved) }
+    return saved
+  }
+
+  private fun loadUsage(): UsageLedger = try {
+    if (usageFile.baseFile.exists()) StateCodec.decodeUsage(String(usageFile.readFully())) else UsageLedger()
   } catch (e: Exception) {
-    DiagnosticLog.error("${file.baseFile.name} can't be read, starting from nothing", e)
-    // A corrupt file must never unlock anything silently; but we can't do better than the
-    // last good write, which AtomicFile already guarantees. Fall back to defaults.
-    default
+    DiagnosticLog.error("${usageFile.baseFile.name} can't be read, starting from nothing", e)
+    UsageLedger()
   }
 }

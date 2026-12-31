@@ -158,6 +158,7 @@ fun HomeScreen(
   val now by vm.now.collectAsStateWithLifecycle()
   val update by vm.updater.state.collectAsStateWithLifecycle()
   val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
+  val rulesLost by vm.rulesLost.collectAsStateWithLifecycle()
   val diagnostics = remember { HaltNowApp.instance.diagnostics }
   val diagnosticSession by diagnostics.session.collectAsStateWithLifecycle()
   var notes by rememberSaveable { mutableStateOf(false) }
@@ -237,6 +238,7 @@ fun HomeScreen(
         },
       )
     }
+    if (rulesLost) add("rules_lost" to { RulesLostCard(onClose = vm::rulesLostSeen) })
     if (u is UpdateState.Available || u is UpdateState.Downloading || u is UpdateState.Installing) {
       add(
         "update" to {
@@ -850,6 +852,18 @@ private fun WaitingCard(state: AppState, onClick: () -> Unit) {
     text = stringResource(R.string.waiting_card_hint),
     tone = LocalHaltColors.current.icons.waiting,
     onClick = onClick,
+  )
+}
+
+/** The saved rules couldn't be read. Only the user can tell what is missing. */
+@Composable
+private fun RulesLostCard(onClose: () -> Unit) {
+  Notice(
+    icon = AppIcons.Warning,
+    title = stringResource(R.string.rules_lost_title),
+    text = stringResource(R.string.rules_lost_body),
+    tone = LocalHaltColors.current.icons.danger,
+    trailing = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
   )
 }
 

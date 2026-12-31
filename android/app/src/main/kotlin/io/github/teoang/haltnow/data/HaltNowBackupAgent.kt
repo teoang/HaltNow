@@ -5,11 +5,9 @@ import android.app.backup.BackupDataInput
 import android.app.backup.BackupDataOutput
 import android.content.Context
 import android.os.ParcelFileDescriptor
-import android.util.AtomicFile
 import android.util.Log
 import io.github.teoang.haltnow.core.Backup
 import io.github.teoang.haltnow.core.StateCodec
-import java.io.File
 
 /**
  * Android Auto Backup / device-to-device transfer agent.
@@ -46,22 +44,12 @@ class HaltNowBackupAgent : BackupAgent() {
     private const val TAG = "HaltNowBackup"
 
     internal fun sanitizeRestoredState(context: Context) {
-      val file = AtomicFile(File(context.createDeviceProtectedStorageContext().filesDir, "state.json"))
-      if (!file.baseFile.exists()) return
-      try {
-        val restored = StateCodec.decode(String(file.readFully()))
-        val sanitized = Backup.sanitizeRestored(restored)
-        val out = file.startWrite()
-        try {
-          out.write(StateCodec.encode(sanitized).toByteArray())
-          file.finishWrite(out)
-        } catch (e: Exception) {
-          file.failWrite(out)
-          throw e
-        }
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to sanitize restored state; removing corrupt file", e)
-        file.delete()
+      val files = StateFiles(context)
+      val restored = files.read()
+      if (restored == null || !files.write(StateCodec.encode(Backup.sanitizeRestored(restored)))) {
+        // Never the old phone's rules as they are: they could be on, with Strict mode.
+        Log.e(TAG, "Nothing to restore, or it can't be saved")
+        files.delete()
       }
     }
   }

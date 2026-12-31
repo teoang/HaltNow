@@ -128,6 +128,8 @@
     <string name="summary_nothing">Nothing blocked yet</string>
     <string name="summary_schedule">%1$s · %2$s</string>
     <string name="time_range">%1$s–%2$s</string>
+    <string name="rules_lost_title">Your latest rules couldn\'t be read</string>
+    <string name="rules_lost_body">HaltNow went back to the last ones it could read. Check your profiles and settings.</string>
     <string name="no_delay_title">No time delay</string>
     <string name="no_delay_body">Changes to your profiles and settings take effect right away.\n\nWhen you\'re ready, set a time delay so weakening your rules has to wait.</string>
     <string name="set_time_delay">Set time delay</string>

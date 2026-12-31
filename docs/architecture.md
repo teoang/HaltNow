@@ -36,6 +36,7 @@ A change that tightens a rule, like turning a profile on, skips the wait and app
 ## Startup
 
 * The state lives in device-protected storage, so the guard starts before the first unlock after a reboot.
+* `StateFiles` keeps a copy of the last state that could be read, for when `state.json` can't.
 * What needs the unlocked phone (`Statistics` history and optional analytics) waits for the first unlock.
 * A failure in background work is logged instead of crashing the app, which would also stop the accessibility service.
 

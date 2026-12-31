@@ -8,10 +8,13 @@ import kotlinx.serialization.EncodeDefault.Mode.NEVER
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.jsonArray
 
 const val MINUTES_PER_DAY = 24 * 60
 const val SECOND_MS = 1_000L
@@ -491,12 +494,29 @@ data class PendingChange(
   val appliesAt: Long,
 )
 
+/**
+ * Leaves out the waiting changes it can't read, like a kind that was removed from HaltNow. Only what
+ * loosens waits, so without them the rules stay stricter.
+ */
+object PendingSerializer : KSerializer<List<PendingChange>> {
+  private val all = ListSerializer(PendingChange.serializer())
+  override val descriptor = all.descriptor
+  override fun serialize(encoder: Encoder, value: List<PendingChange>) = all.serialize(encoder, value)
+  override fun deserialize(decoder: Decoder): List<PendingChange> {
+    decoder as JsonDecoder
+    return decoder.decodeJsonElement().jsonArray.mapNotNull { e ->
+      runCatching { decoder.json.decodeFromJsonElement(PendingChange.serializer(), e) }.getOrNull()
+    }
+  }
+}
+
 @Serializable
 data class AppState(
   val settings: Settings = Settings(),
   val profiles: List<Profile> = emptyList(),
   val quickBlock: QuickBlock? = null,
   val emergency: EmergencySession? = null,
+  @Serializable(with = PendingSerializer::class)
   val pending: List<PendingChange> = emptyList(),
   /** When each [UnblockTarget] is unblocked: no profile blocks it meanwhile. */
   val unblocked: Map<String, Pause> = emptyMap(),

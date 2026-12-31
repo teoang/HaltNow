@@ -86,6 +86,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   val whatsNew: StateFlow<Boolean> = _whatsNew.asStateFlow()
   fun whatsNewSeen() { _whatsNew.value = false }
 
+  /** The saved rules couldn't be read: Home says so until it's closed. */
+  val rulesLost: StateFlow<Boolean> = repo.rulesLost
+  fun rulesLostSeen() = repo.rulesLostSeen()
+
   /**
    * Starts the update from Home or Settings. Runs in the ViewModel, so leaving the screen
    * doesn't cancel the download. Without the install permission, opens Android's page for it.

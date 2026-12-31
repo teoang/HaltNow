@@ -15,6 +15,7 @@ import io.github.teoang.haltnow.core.StatsLog
 import io.github.teoang.haltnow.core.UsageFromEvents
 import io.github.teoang.haltnow.data.InstalledApps
 import io.github.teoang.haltnow.data.StateRepository
+import io.github.teoang.haltnow.data.save
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.guard.PermissionCheck
 import io.github.teoang.haltnow.guard.UsageSource
@@ -227,14 +228,7 @@ class StatsRepository(
     if (!dirty) return@synchronized
     dirty = false
     savedAt = repo.now()
-    val out = file.startWrite()
-    try {
-      out.write(StateCodec.encodeStats(_log.value).toByteArray())
-      file.finishWrite(out)
-    } catch (e: Exception) {
-      file.failWrite(out)
-      DiagnosticLog.error("save statistics", e)
-    }
+    file.save(StateCodec.encodeStats(_log.value))
   }
 
   private fun load(): StatsLog = try {

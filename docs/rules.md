@@ -174,6 +174,11 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `EditsTest`
     * `DiagnosticTextTest`
 
+31. **Damaged or older saved rules.** A waiting change that can't be read is dropped alone, so the rules stay stricter. When the rest can't be read, the last copy that could be is used, and Home says so. A kind of change can be removed only together with a decision about the ones already waiting.
+
+    * `SavedStateTest`
+    * `StateRepositoryTest`
+
 ## Simulations
 
 Randomized state simulations check combinations of these rules together:

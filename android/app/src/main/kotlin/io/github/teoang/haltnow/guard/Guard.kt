@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -42,25 +41,17 @@ import io.github.teoang.haltnow.core.DiagnosticText
 import io.github.teoang.haltnow.core.DndRules
 import io.github.teoang.haltnow.core.Leave
 import io.github.teoang.haltnow.core.LockScreen
-import io.github.teoang.haltnow.core.NewApps
-import io.github.teoang.haltnow.core.NextLimit
 import io.github.teoang.haltnow.core.Opening
 import io.github.teoang.haltnow.core.Openings
-import io.github.teoang.haltnow.core.Playback
 import io.github.teoang.haltnow.core.Reopen
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
-import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.UsageCounter
-import io.github.teoang.haltnow.core.UsageFromEvents
-import io.github.teoang.haltnow.core.UsageTracker
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.Wait
 import io.github.teoang.haltnow.core.sections.SectionCatalog
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
-import io.github.teoang.haltnow.diagnostics.DiagnosticPanel
 import io.github.teoang.haltnow.diagnostics.PanelRow
-import io.github.teoang.haltnow.diagnostics.PhoneInfo
 import io.github.teoang.haltnow.guard.sections.SectionPicker
 import io.github.teoang.haltnow.guard.sections.SectionRules
 import io.github.teoang.haltnow.guard.sections.SectionWatcher
@@ -71,7 +62,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Blocking. Runs on the main thread of the accessibility service:
@@ -91,6 +81,7 @@ class Guard(private val service: GuardService) {
   private val installed = app.installedApps
   private val handler = Handler(Looper.getMainLooper())
   private val overlay = OverlayHost(service)
+  private val log = GuardLog(service, app)
   private val leavePosted = AtomicBoolean()
   private val sections = SectionWatcher(
     service,
@@ -101,9 +92,9 @@ class Guard(private val service: GuardService) {
   private val leaveSection = Runnable { leavePosted.set(false); safe { checkVisibleSites() } }
   private val pages = PageGuard(service, app, block = ::block, lookAgain = { handler.postDelayed(siteCheck, 700) })
   private val recents = RecentsDismiss(service, installed::defaultLauncher, installed::launchable, installed::labels)
+  private val newApps = NewAppsWatcher(service, repo, installed)
   private val countdown = CountdownOverlay(service, repo::now)
-  private val pillSurfaces = PillSurfaces(service)
-  private val pills = AppPills(service, repo::now, pillSurfaces::show)
+  private val pills = TimePills(service, app, onChanged = ::showCountdown)
   private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
   private val alwaysAllowed: Set<String> get() = installed.alwaysAllowed()
@@ -111,39 +102,18 @@ class Guard(private val service: GuardService) {
 
   /** The apps in use, as last seen on screen. */
   private var inUse = AppsInUse()
-  private val usageSource = UsageSource(service)
-  private var tracker = UsageTracker()
+  private val meter = UsageMeter(service, app, onCountAgain = ::countUsage, onLimit = { countUsage(); recheck() })
 
   /** What covers the screen, and what did just before. It decides, [run] does. */
   private var covers = Covers()
   private var lastSiteCheck = 0L
-  private var lastFlush = 0L
   @Volatile private var statsDay: String? = null
   private var following: Job? = null
   private var followingPlayback: Job? = null
 
   private val silence = WaitingSilence(service)
-  /** The windows of the apps that can have a pill. */
-  private var pillPlaces: List<PillPlace> = emptyList()
-  /** When the time limit of each app in use runs out, if its time left is to be shown. */
-  private var limitEndsAt: Map<String, Long> = emptyMap()
-  /** The apps whose time today is shown, and when it would have started if used without a break. */
-  private var usedApps: Set<String> = emptySet()
-  private var usedSince: Map<String, Long> = emptyMap()
 
   val anti = AntiTamper(service, this)
-
-  /** A time limit runs out about now, if the apps on screen stayed the same. */
-  private val limitCheck = Runnable { safe { countUsage(); recheck() } }
-
-  /** A block after the time chosen is over: the app can be opened again. */
-  private val breakEnd = Runnable { safe { countUsage() } }
-
-  /** A time limit runs out about now for an app playing in the background. */
-  private val playCheck = Runnable { safe { countUsage() } }
-
-  /** The apps playing whose limits count it, as of the last count. */
-  private var playing: Set<String> = emptySet()
 
   /** The time left of Dumbphone mode, shown in minutes. */
   private val dumbphoneMinute = Runnable { safe { showDumbphoneTime() } }
@@ -174,7 +144,7 @@ class Guard(private val service: GuardService) {
             refreshStats(save = true)
             handler.removeCallbacks(placesTick)
             handler.removeCallbacks(dumbphoneMinute)
-            limitEndsAt = emptyMap()
+            pills.clearLimits()
             showCountdown()
             app.places.sync(repo.state.value, repo.now(), screenOn = false)
           }
@@ -199,8 +169,8 @@ class Guard(private val service: GuardService) {
               safe {
                 // Before catching the new app: one in a category with a rule follows its category.
                 app.refreshCategories()
-                pkg?.let { catchNewApps(setOf(it)) }
-                saveKnownPackages()
+                pkg?.let { newApps.catch(setOf(it)) }
+                newApps.save()
               }
             }
           }
@@ -274,15 +244,7 @@ class Guard(private val service: GuardService) {
       400,
     )
     // Apps installed while HaltNow wasn't running: off the synchronous boot path.
-    handler.postDelayed(
-      {
-        safe {
-          catchNewApps(NewApps.appeared(knownPackages(), installed.launchablePackages()))
-          saveKnownPackages()
-        }
-      },
-      2_000,
-    )
+    handler.postDelayed({ safe { newApps.catchMissed() } }, 2_000)
   }
 
   fun stop() = safe {
@@ -291,21 +253,17 @@ class Guard(private val service: GuardService) {
     app.gray.value = false
     runCatching { service.unregisterReceiver(receiver) }
     countUsage()
-    // After the last count, which plans the next ones.
+    meter.stop()
     handler.removeCallbacksAndMessages(null)
-    usedApps = emptySet()
-    usedSince = emptyMap()
     repo.flushUsage()
     covers = Covers()
     silence.stop()
-    limitEndsAt = emptyMap()
     recents.stop()
     picker.close()
     sections.destroy()
     overlay.destroy()
     countdown.hide()
-    pills.sync(ThemeMode.SYSTEM, emptyList())
-    pillSurfaces.destroy()
+    pills.stop()
     anti.stop()
     app.places.stop()
   }
@@ -316,33 +274,7 @@ class Guard(private val service: GuardService) {
     handle(e)
     val took = SystemClock.uptimeMillis() - start
     // Only now: what is being written never comes before a block.
-    logEvent(e, at)
-    if (took >= SLOW_MS) DiagnosticLog.log("slow") { "$took ms for ${AccessibilityEvent.eventTypeToString(e.eventType)} of ${e.packageName ?: "Android"}" }
-    if (took >= VERY_SLOW_MS) DiagnosticLog.warn { "HaltNow was busy for $took ms with ${AccessibilityEvent.eventTypeToString(e.eventType)} of ${e.packageName ?: "Android"}" }
-  }
-
-  /** Events that come by the dozen are written a few times a second, with how many there were. */
-  private val busyEvents = HashMap<String, Int>()
-  private var busyWritten = 0L
-
-  private fun logEvent(e: AccessibilityEvent, at: Long) {
-    if (!DiagnosticLog.isRecording) return
-    val type = AccessibilityEvent.eventTypeToString(e.eventType).removePrefix("TYPE_")
-    when (e.eventType) {
-      AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> DiagnosticLog.detail("event", at) { "$type ${e.packageName} ${e.className} window ${e.windowId} changes ${e.contentChangeTypes}" }
-      AccessibilityEvent.TYPE_WINDOWS_CHANGED -> DiagnosticLog.detail("event", at) { "$type window ${e.windowId} changes ${e.windowChanges}" }
-      else -> {
-        busyEvents.merge("$type ${e.packageName}", 1, Int::plus)
-        app.diagnostics.onContentChanged()
-        val now = SystemClock.uptimeMillis()
-        if (now - busyWritten < BUSY_EVENTS_MS) return
-        busyWritten = now
-        DiagnosticLog.detail("event") { busyEvents.entries.joinToString { "${it.key} x${it.value}" } }
-        busyEvents.clear()
-        return
-      }
-    }
-    app.diagnostics.onWindowsChanged()
+    log.onHandled(e, at, took)
   }
 
   private fun handle(e: AccessibilityEvent) = safe {
@@ -428,20 +360,7 @@ class Guard(private val service: GuardService) {
     if (isScreenOn()) app.gray.value = !keyguard.isKeyguardLocked && DndRules.isGray(state, inUse.all - alwaysAllowed, conditions())
     val isHidden = overlay.isShown || !isScreenOn()
     if (isHidden) countdown.hide() else countdown.sync(state)
-    val none = isHidden || state.inEmergency(repo.now())
-    pills.sync(state.settings.theme, pillSpots().map { if (none) AppTimes(it) else AppTimes(it, limitEndsAt[it.pkg], usedSince[it.pkg]) })
-  }
-
-  private fun pillSpots(): List<PillSpot> {
-    if (pillPlaces.isEmpty()) return emptyList()
-    val screen = service.getSystemService(WindowManager::class.java).maximumWindowMetrics
-    val statusBar = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
-    return pillPlaces.map { p ->
-      val b = p.bounds
-      // In the part on screen: a small half of split screen goes on past the edge.
-      val centerX = (maxOf(0, b.left) + minOf(screen.bounds.width(), b.right)) / 2 - b.left
-      PillSpot(p.pkg, p.window, b.width(), centerX, if (p.pip) 0 else maxOf(0, statusBar - b.top), p.pip)
-    }
+    pills.show(state, isHidden || state.inEmergency(repo.now()))
   }
 
   private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
@@ -482,8 +401,8 @@ class Guard(private val service: GuardService) {
   private fun onScreen(screen: AppsOnScreen) {
     val packages = screen.packages
     val top = screen.top
-    if (!screen.unread) tracker = tracker.onWindows(packages, repo.now())
-    if (!screen.unread) homeAsked?.takeIf { it.pkg !in packages }?.let(::logHomeWorked)
+    if (!screen.unread) meter.onWindows(packages)
+    if (!screen.unread) log.onScreen(packages)
     if (packages != inUse.shown) DiagnosticLog.log("app") { "on screen: ${screen.windows.map { it.pkg + if (it.pip) " (picture in picture)" else "" }}${if (screen.unread) " and some not known yet" else ""}" }
     if (covers.passed.isNotEmpty() && !screen.unread && isScreenOn() && !keyguard.isKeyguardLocked) {
       covers = covers.followPassed(packages, SystemClock.elapsedRealtime())
@@ -491,28 +410,17 @@ class Guard(private val service: GuardService) {
     if (!screen.unread) picker.onScreen(packages)
     val before = inUse
     inUse = before.seen(packages, top?.pkg, repo.now())
-    val places = pillPlaces
-    placePills(screen)
+    val arePillsMoved = pills.onScreen(screen)
     if (inUse == before) {
-      if (pillPlaces != places) showCountdown()
+      if (arePillsMoved) showCountdown()
       return
     }
     if (top != null && top.pkg != before.front) {
-      DiagnosticLog.log("app") { "in front: ${top.pkg}" }
-      if (DiagnosticLog.isOn && versionsLogged.add(top.pkg)) {
-        app.scope.launch(Dispatchers.IO) { DiagnosticLog.log("app") { "about ${PhoneInfo.about(app, top.pkg)}" } }
-      }
-      DiagnosticLog.panel(PanelRow.APP) { "${installed.label(top.pkg)}, ${top.pkg}" + if (top.pip) " (picture in picture)" else "" }
+      log.onFront(top)
       pages.onSwitched()
       repo.updateUsage(persist = false) { UsageCounter.clearActiveOpens(it) }
     }
     countUsage()
-  }
-
-  /** While nothing better is known, the pills stay with the apps they were for. */
-  private fun placePills(screen: AppsOnScreen) {
-    if (screen.windows.isEmpty() || (screen.unread && pillPlaces.all { it.pkg in screen.packages })) return
-    pillPlaces = PillPlace.of(screen.windows, pillPlaces).filter { it.pkg !in alwaysAllowed }
   }
 
   private fun checkApp(pkg: String, root: AccessibilityNodeInfo? = null, isFocused: Boolean = true) {
@@ -525,29 +433,14 @@ class Guard(private val service: GuardService) {
     if (reason != null) {
       closeSmallWindow(pkg)
       covers = covers.copy(blockedApp = pkg)
-      if (tracker.hasLimits(state)) repo.updateUsage(persist = false) { it.blocked(pkg, repo.now()) }
+      meter.onBlocked(pkg)
       block(pkg, Banner.Blocked(installed.label(pkg), reason), Leave.HOME, Reopen.App(pkg))
-      logDecision(state, pkg, reason, c, at)
+      log.onDecision(state, pkg, reason, c, at, isFront = pkg == inUse.front)
       return
     }
-    logDecision(state, pkg, null, c, at)
+    log.onDecision(state, pkg, null, c, at, isFront = pkg == inUse.front)
     if (askFirst(pkg, state, c, isFocused)) return
     if (!isClosingProtected && pages.watches(pkg)) pages.check(pkg, root, isFocused)
-  }
-
-  /** The last decision written for each app: the light log has only the ones that change. */
-  private val decided = HashMap<String, String>()
-
-  /** Apps whose version is in the log already. */
-  private val versionsLogged = HashSet<String>()
-
-  private fun logDecision(state: AppState, pkg: String, reason: BlockReason?, c: Conditions, at: Long) {
-    if (!DiagnosticLog.isOn) return
-    val text = if (reason == null) DiagnosticText.allowed(state, pkg, c) else "BLOCKED, ${DiagnosticText.reason(state, reason)}"
-    // The time used goes on by itself: not another decision.
-    val kind = text.replace(USED, "")
-    if (decided.put(pkg, kind) != kind) DiagnosticLog.log("decide", at) { "$pkg: $text" } else DiagnosticLog.detail("decide", at) { "$pkg: $text (again)" }
-    if (pkg == inUse.front || reason != null) DiagnosticLog.panel(PanelRow.RULE) { "${installed.label(pkg)}: $text" }
   }
 
   // ---- Before opening ----
@@ -608,12 +501,7 @@ class Guard(private val service: GuardService) {
         repo.updateUsage { l -> l.copy(waits = l.waits.map { if (it.end == null) it.copy(end = now, opened = e.opened) else it }) }
       }
       is CoverEffect.GoAway -> goAway(e.pkg, e.leave)
-      is CoverEffect.AlreadyAsked -> {
-        // Every event asks again: the light log has only the first.
-        val text = "${e.leave} not asked, ${e.agoMs} ms after the last one"
-        if (leftLogged) DiagnosticLog.detail("block") { text } else DiagnosticLog.log("block") { text }
-        leftLogged = true
-      }
+      is CoverEffect.AlreadyAsked -> log.onAlreadyAsked(e.leave, e.agoMs)
       is CoverEffect.SayGoodbye -> {
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         handler.postDelayed({ safe { go(covers.goodbyeOver(e.id)) } }, e.ms)
@@ -653,7 +541,7 @@ class Guard(private val service: GuardService) {
         )
       }
     }
-    limitEndsAt = emptyMap()
+    pills.clearLimits()
     showCountdown()
   }
 
@@ -754,10 +642,7 @@ class Guard(private val service: GuardService) {
   }
 
   private fun goAway(pkg: String, asked: Leave) {
-    DiagnosticLog.log("block") { "ask $asked" }
-    leftLogged = false
-    DiagnosticLog.panel(PanelRow.DID) { if (asked == Leave.NONE) "open another page" else asked.name.lowercase() }
-    if (asked == Leave.HOME && DiagnosticLog.isOn) logAfterHome(pkg)
+    log.onLeave(pkg, asked)
     val leave = if (asked == Leave.HOME && LockScreen.closeWithBack(keyguard.isKeyguardLocked)) Leave.BACK else asked
     val done = when (leave) {
       Leave.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -765,41 +650,6 @@ class Guard(private val service: GuardService) {
       Leave.NONE -> true
     }
     if (!done) DiagnosticLog.warn { "Android refused $leave" }
-  }
-
-  private var leftLogged = false
-
-  private class HomeAsked(val pkg: String, val at: Long)
-
-  /** For the Diagnostic log: the last Home, until its app is gone. */
-  private var homeAsked: HomeAsked? = null
-  private var afterHome: Job? = null
-
-  /** Whether Home worked, behind the banner. Not on this thread: an app that is starting answers late. */
-  private fun logAfterHome(pkg: String) {
-    afterHome?.cancel()
-    val asked = HomeAsked(pkg, SystemClock.uptimeMillis())
-    homeAsked = asked
-    afterHome = app.scope.launch(Dispatchers.Main) {
-      delay(AFTER_HOME_MS)
-      val apps = withContext(Dispatchers.IO) {
-        service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }
-          .mapNotNull { it.root?.packageName?.toString() }
-      }
-      if (homeAsked !== asked) return@launch
-      if (pkg !in apps) return@launch logHomeWorked(asked)
-      homeAsked = null
-      val took = SystemClock.uptimeMillis() - asked.at
-      DiagnosticLog.warn { "Home did not work: $took ms later $pkg is still on the screen" }
-      DiagnosticLog.panel(PanelRow.DID) { "home ${DiagnosticPanel.ALERT} did not work" }
-    }
-  }
-
-  private fun logHomeWorked(asked: HomeAsked) {
-    homeAsked = null
-    val took = SystemClock.uptimeMillis() - asked.at
-    DiagnosticLog.log("block") { "$took ms after Home, ${asked.pkg} is gone" }
-    DiagnosticLog.panel(PanelRow.DID) { "home, worked in $took ms" }
   }
 
   @OptIn(UsersOwn::class)
@@ -896,7 +746,7 @@ class Guard(private val service: GuardService) {
         onColor = { overlay.coverColor = it },
       )
     }
-    limitEndsAt = emptyMap()
+    pills.clearLimits()
     showCountdown()
     // Felt once per banner (#37): a light rejection for a block, a stronger double buzz for a bypass attempt.
     if (fresh) {
@@ -1022,142 +872,26 @@ class Guard(private val service: GuardService) {
     }
   }
 
-  /**
-   * Brings today's limits up to date from Android's usage events, counting only the use inside the
-   * spans each profile was active (#59). Keeps counting what happened while HaltNow was stopped.
-   * Without Usage access nothing is counted, and the missing permission is shown instead.
-   */
+  /** Brings the limits, and the times on the apps in use, up to date. */
   private fun countUsage() {
     countUsedToday()
-    handler.removeCallbacks(limitCheck)
-    handler.removeCallbacks(breakEnd)
-    handler.removeCallbacks(playCheck)
-    limitEndsAt = emptyMap()
-    val state = repo.state.value
-    val c = conditions()
-    val last = tracker
-    tracker = last.countedAt(state, c)
-    if (!PermissionCheck.usageAccess(service) || !last.hasLimits(state)) {
-      showCountdown()
-      return
-    }
-    recordPlayback(state, c.now)
-    val dayStart = UsageFromEvents.dayStart(state, c.now, c.zone)
-    val events = usageSource.events(dayStart, c.now)
-    val today = last.since(dayStart, c.now)
-    tracker = today.countedAt(state, c)
-    val count = today.count(repo.usage.value, state, c, events, inUse.all, inUse.since, alwaysAllowed)
-    repo.updateUsage(persist = false) {
-      val counted = it.copy(byProfile = count.byProfile, active = count.active, waits = count.waits, blocks = count.blocks, plays = count.plays)
-      counted.copy(sessions = Openings.update(state, c.copy(usage = counted)))
-    }
-    DiagnosticLog.detail("usage") {
-      count.byProfile.entries.joinToString { (id, u) ->
-        "${DiagnosticText.profile(state, id)}: ${u.totalMs / 1000} s in all, " + inUse.all.joinToString { "$it ${(u.msByApp[it] ?: 0) / 1000} s ${u.opensByApp[it] ?: 0} opens" }
-      }.takeIf { it.isNotEmpty() && it != usageLogged }?.also { usageLogged = it }
-    }
-    // Played without opening the app: its fixed time starts too.
-    for (pkg in playing) if (Openings.startsByItself(state, pkg, conditions())) repo.updateUsage { Openings.start(state, pkg, null, conditions()) }
-    playing.mapNotNull { Playback.leftMs(state, it, conditions()) }.minOrNull()?.let { handler.postDelayed(playCheck, it.coerceAtLeast(1_000L)) }
-    NextLimit.breakEndIn(repo.usage.value, c.now)?.let { handler.postDelayed(breakEnd, it) }
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastFlush > FLUSH_MS) {
-      lastFlush = now
-      app.scope.launch(Dispatchers.IO) { safe { repo.flushUsage() } }
-    }
-    if (!isScreenOn() || keyguard.isKeyguardLocked) {
-      showCountdown()
-      return
-    }
-    // One by one: in split screen each app shows its own.
-    val counted = conditions()
-    val next = if (covers.isWaiting) emptyMap() else (inUse.all - alwaysAllowed).associateWith { NextLimit.of(state, counted, setOf(it)) }
-    val at = repo.now()
-    limitEndsAt = buildMap { next.forEach { (pkg, limit) -> limit.pillLeft?.let { put(pkg, at + it) } } }
+    pills.clearLimits()
+    pills.setLimits(meter.count(inUse, isRunning = isScreenOn() && !keyguard.isKeyguardLocked && !covers.isWaiting))
     showCountdown()
-    next.values.mapNotNull { it.checkIn }.minOrNull()?.let { handler.postDelayed(limitCheck, it) }
   }
 
-  /**
-   * Today's time in the apps in use, for the time used pill. The number is the one of Statistics, not
-   * of the limits: those count only while a profile is active. The pill then goes on by itself, and
-   * is brought up to date every minute.
-   */
   private fun countUsedToday() {
     val isOn = repo.state.value.settings.usedPill && isScreenOn() && !keyguard.isKeyguardLocked
-    val apps = if (isOn) inUse.all - alwaysAllowed else emptySet()
-    if (apps != usedApps) {
-      usedApps = apps
-      val kept = usedSince.filterKeys { it in apps }
-      if (kept != usedSince) {
-        usedSince = kept
-        showCountdown()
-      }
-    }
-    if (apps.isEmpty()) return
-    app.scope.launch(Dispatchers.IO) {
-      safe {
-        val used = app.stats.usedToday(apps)
-        val now = repo.now()
-        handler.post {
-          safe {
-            // Read for the apps on screen then: others may be there now.
-            if (apps == usedApps) {
-              usedSince = used.mapValues { now - it.value }
-              showCountdown()
-            }
-          }
-        }
-      }
-    }
+    pills.countUsedToday(if (isOn) inUse.all - alwaysAllowed else emptySet())
   }
-
-  /** Brings what is playing up to [now], for `Count background playback`. */
-  private fun recordPlayback(state: AppState, now: Long) {
-    val current = app.playing.value.filterTo(HashSet()) { it !in alwaysAllowed && Playback.isCounted(state, it) }
-    if (current.isEmpty() && playing.isEmpty()) return
-    if (current != playing) DiagnosticLog.log("media") { "counting what plays in $current" }
-    val before = playing
-    playing = current
-    repo.updateUsage(persist = false) { it.copy(plays = Playback.record(it.plays, before, current, now)) }
-  }
-
-  private var usageLogged = ""
 
   fun label(pkg: String) = installed.label(pkg)
-
-  // ---- New apps ----
-
-  private val known = service.createDeviceProtectedStorageContext().getSharedPreferences("packages", Context.MODE_PRIVATE)
-
-  private fun knownPackages(): Set<String> = known.getStringSet("known", null).orEmpty()
-
-  private fun saveKnownPackages() {
-    known.edit().putStringSet("known", installed.launchablePackages()).apply()
-  }
-
-  private fun catchNewApps(pkgs: Set<String>) {
-    if (pkgs.isEmpty()) return
-    // Only apps a user can open: libraries and overlays installed in the background don't count.
-    val launchable = installed.launchablePackages()
-    val fresh = pkgs.filter { it != service.packageName && it in launchable }
-    if (fresh.isEmpty()) return
-    val changes = NewApps.catch(repo.state.value, fresh)
-    if (changes.isNotEmpty()) repo.submit(changes)
-  }
 
   companion object {
     /** Long enough for the system to read it as swipe-and-hold. */
     private const val UNPIN_GESTURE_MS = 2500L
     private const val PLACES_MS = 2_000L
-    private const val FLUSH_MS = 30_000L
     private const val NAV_MODE_GESTURAL = 2
-    /** For the Diagnostic log. */
-    private const val SLOW_MS = 100L
-    private const val VERY_SLOW_MS = 500L
-    private const val BUSY_EVENTS_MS = 250L
-    private const val AFTER_HOME_MS = 700L
-    private val USED = Regex("""used \d+ min and \d+ opens, \d+ min in all""")
 
     inline fun safe(block: () -> Unit) {
       try {

@@ -13,7 +13,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 @SerialName("place")
-data class SetPlace(override val profileId: String, val place: Place, val on: Boolean) : Change {
+data class SetPlace(override val profileId: String, val place: Place, val on: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.place(profileId, place.identity())
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -48,7 +49,8 @@ data class SetPlace(override val profileId: String, val place: Place, val on: Bo
  */
 @Serializable
 @SerialName("place_mode")
-data class SetPlaceMode(override val profileId: String, val mode: PlaceMode, val places: List<Place>? = null) : Change {
+data class SetPlaceMode(override val profileId: String, val mode: PlaceMode, val places: List<Place>? = null) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.placeMode(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -89,7 +91,8 @@ data class SetPlaces(
   override val profileId: String,
   val places: List<Place>,
   val mode: PlaceMode = PlaceMode.BLOCK_HERE,
-) : Change {
+) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.place(profileId)
   override fun loosens(state: AppState, now: Long) = true
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(places = places, placeMode = mode) }

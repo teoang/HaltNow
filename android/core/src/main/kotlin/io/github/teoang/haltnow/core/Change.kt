@@ -88,9 +88,6 @@ sealed interface Change {
   /** Granular field key, e.g. `p/<id>/app/<package>`. */
   val field: String
 
-  /** The profile this change belongs to, if any. */
-  val profileId: String? get() = null
-
   /** Whether applying this change to [state] would weaken protection. */
   fun loosens(state: AppState, now: Long): Boolean
 
@@ -108,6 +105,20 @@ sealed interface Change {
   /** Whether [waiting] is dropped when this change is submitted. */
   fun cancels(waiting: Change): Boolean = waiting.field == field
 }
+
+/** A change to one profile. */
+sealed interface ProfileChange : Change {
+  val profileId: String
+
+  /**
+   * Whether the editor shows it as done while it waits, so that the next edit starts from there: a
+   * limit or a time. A switch stays as it really is until then.
+   */
+  val shownWhileWaiting: Boolean
+}
+
+/** The profile this change belongs to, if any. */
+val Change.profileId: String? get() = (this as? ProfileChange)?.profileId
 
 internal inline fun AppState.updateProfile(id: String, f: (Profile) -> Profile): AppState =
   copy(profiles = profiles.map { if (it.id == id) f(it) else it })

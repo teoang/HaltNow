@@ -12,7 +12,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 @SerialName("site_mode")
-data class SetSiteMode(override val profileId: String, val mode: BlockMode, @property:UsersOwn val sites: Set<String>? = null) : Change {
+data class SetSiteMode(override val profileId: String, val mode: BlockMode, @property:UsersOwn val sites: Set<String>? = null) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.siteMode(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -44,7 +45,8 @@ private fun AppState.waitingSiteMode(profileId: String): SetSiteMode? =
 /** Adds a website to the list or removes it: the list that waits, while its mode does ([SetSiteMode]). */
 @Serializable
 @SerialName("site")
-data class SetSite(override val profileId: String, @property:UsersOwn val domain: String, val listed: Boolean) : Change {
+data class SetSite(override val profileId: String, @property:UsersOwn val domain: String, val listed: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.site(profileId, domain)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false

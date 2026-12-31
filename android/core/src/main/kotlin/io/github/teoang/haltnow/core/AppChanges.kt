@@ -7,7 +7,8 @@ import kotlinx.serialization.Serializable
 /** What happens to the apps without a rule of their own. Allowing them loosens. */
 @Serializable
 @SerialName("other_apps")
-data class SetOtherApps(override val profileId: String, val access: AppAccess) : Change {
+data class SetOtherApps(override val profileId: String, val access: AppAccess) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.otherApps(profileId)
   override fun loosens(state: AppState, now: Long) =
     access == AppAccess.ALLOWED && state.profile(profileId)?.otherApps == AppAccess.BLOCKED
@@ -41,7 +42,8 @@ internal fun Profile.allowingOthers(): Profile {
  */
 @Serializable
 @SerialName("app_rule")
-data class SetAppRule(override val profileId: String, val packageName: String, val rule: AppRule?) : Change {
+data class SetAppRule(override val profileId: String, val packageName: String, val rule: AppRule?) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.appRule(profileId, packageName)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -168,8 +170,8 @@ private fun AppState.limitChanges(
 }
 
 /** Edits one part of the rule of a limited app or category. Each part waits on its own. */
-sealed interface RuleChange : Change {
-  override val profileId: String
+sealed interface RuleChange : ProfileChange {
+  override val shownWhileWaiting get() = true
 
   /** The app or the category the rule is for: one of the two. */
   val packageName: String?
@@ -268,7 +270,8 @@ data class SetCategoryRule(
   val category: String,
   val rule: CategoryRule?,
   val keepsApps: Boolean = false,
-) : Change {
+) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.categoryRule(profileId, category)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -338,7 +341,8 @@ data class SetCategoryApp(
   val category: String,
   val packageName: String,
   val out: Boolean,
-) : Change {
+) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.categoryApp(profileId, category, packageName)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -396,7 +400,8 @@ data class SetCategoryUse(
   val category: String,
   val packageName: String,
   val counted: Boolean,
-) : Change {
+) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.categoryUse(profileId, category, packageName)
   override fun loosens(state: AppState, now: Long) =
     !counted && state.profile(profileId)?.categoryRules?.get(category)?.stillCounted?.contains(packageName) == true
@@ -410,7 +415,8 @@ data class SetCategoryUse(
 /** The time a day in all apps together, null for none. Raising or removing it loosens. */
 @Serializable
 @SerialName("screen_time")
-data class SetScreenTime(override val profileId: String, val minutes: Int?) : Change {
+data class SetScreenTime(override val profileId: String, val minutes: Int?) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.screenTime(profileId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val old = state.profile(profileId)?.screenTimeMinutes ?: return false

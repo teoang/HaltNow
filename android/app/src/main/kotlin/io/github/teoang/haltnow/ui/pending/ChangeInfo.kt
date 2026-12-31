@@ -70,6 +70,7 @@ import io.github.teoang.haltnow.core.SetWindow
 import io.github.teoang.haltnow.core.SetWindows
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UpdateHandled
+import io.github.teoang.haltnow.core.profileId
 import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.ProfileHighlight
 import io.github.teoang.haltnow.ui.Screen

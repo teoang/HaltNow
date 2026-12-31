@@ -6,7 +6,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 @SerialName("create_profile")
-data class CreateProfile(val profile: Profile) : Change {
+data class CreateProfile(val profile: Profile) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.profile(profile.id)
   override val profileId get() = profile.id
   override fun loosens(state: AppState, now: Long) = false
@@ -21,7 +22,8 @@ data class CreateProfile(val profile: Profile) : Change {
 
 @Serializable
 @SerialName("delete_profile")
-data class DeleteProfile(override val profileId: String) : Change {
+data class DeleteProfile(override val profileId: String) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.deleteProfile(profileId)
   override fun loosens(state: AppState, now: Long) = state.profile(profileId)?.enabled == true
   override fun apply(state: AppState) = state.copy(
@@ -32,7 +34,8 @@ data class DeleteProfile(override val profileId: String) : Change {
 
 @Serializable
 @SerialName("rename")
-data class RenameProfile(override val profileId: String, @property:UsersOwn val name: String) : Change {
+data class RenameProfile(override val profileId: String, @property:UsersOwn val name: String) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.name(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
@@ -45,7 +48,8 @@ data class RenameProfile(override val profileId: String, @property:UsersOwn val 
 /** Moves a profile to [index] in the list (#61). Order never weakens protection: immediate. */
 @Serializable
 @SerialName("move_profile")
-data class MoveProfile(override val profileId: String, val index: Int) : Change {
+data class MoveProfile(override val profileId: String, val index: Int) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.order(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState): AppState {
@@ -59,7 +63,8 @@ data class MoveProfile(override val profileId: String, val index: Int) : Change 
 /** The profile's emoji. Never weakens protection: immediate. */
 @Serializable
 @SerialName("emoji")
-data class SetEmoji(override val profileId: String, @property:UsersOwn val emoji: String?) : Change {
+data class SetEmoji(override val profileId: String, @property:UsersOwn val emoji: String?) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.emoji(profileId)
   override fun loosens(state: AppState, now: Long) = false
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(emoji = emoji) }
@@ -67,7 +72,8 @@ data class SetEmoji(override val profileId: String, @property:UsersOwn val emoji
 
 @Serializable
 @SerialName("enabled")
-data class SetEnabled(override val profileId: String, val enabled: Boolean) : Change {
+data class SetEnabled(override val profileId: String, val enabled: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.enabled(profileId)
   override fun loosens(state: AppState, now: Long) =
     !enabled && state.profile(profileId)?.enabled == true
@@ -82,7 +88,8 @@ data class SetEnabled(override val profileId: String, val enabled: Boolean) : Ch
  */
 @Serializable
 @SerialName("pause")
-data class SetPause(override val profileId: String, val pause: Pause?) : Change {
+data class SetPause(override val profileId: String, val pause: Pause?) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.pause(profileId)
   override fun loosens(state: AppState, now: Long) = Pause.loosens(state.profile(profileId)?.pause, pause, now)
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(pause = pause) }
@@ -99,7 +106,8 @@ enum class ProfileOption {
 
 @Serializable
 @SerialName("option")
-data class SetOption(override val profileId: String, val option: ProfileOption, val on: Boolean) : Change {
+data class SetOption(override val profileId: String, val option: ProfileOption, val on: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.option(profileId, option)
   override fun loosens(state: AppState, now: Long): Boolean =
     !on && state.profile(profileId)?.options?.get(option) == true
@@ -109,7 +117,8 @@ data class SetOption(override val profileId: String, val option: ProfileOption, 
 /** One setting of a profile's Do Not Disturb mode (#64). Loosens when it lets more through. */
 @Serializable
 @SerialName("dnd")
-data class SetDnd(override val profileId: String, val key: DndKey, val value: Int) : Change {
+data class SetDnd(override val profileId: String, val key: DndKey, val value: Int) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.dnd(profileId, key)
   override fun loosens(state: AppState, now: Long): Boolean {
     val o = state.profile(profileId)?.options ?: return false

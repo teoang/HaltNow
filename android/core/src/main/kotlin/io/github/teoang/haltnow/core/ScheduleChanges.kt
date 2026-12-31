@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 @SerialName("always_on")
-data class SetAlwaysOn(override val profileId: String, val alwaysOn: Boolean) : Change {
+data class SetAlwaysOn(override val profileId: String, val alwaysOn: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.alwaysOn(profileId)
   override fun loosens(state: AppState, now: Long) =
     !alwaysOn && state.profile(profileId)?.alwaysOn == true
@@ -14,7 +15,8 @@ data class SetAlwaysOn(override val profileId: String, val alwaysOn: Boolean) : 
 
 @Serializable
 @SerialName("day")
-data class SetDay(override val profileId: String, val day: Int, val included: Boolean) : Change {
+data class SetDay(override val profileId: String, val day: Int, val included: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.day(profileId, day)
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -33,7 +35,8 @@ data class SetDay(override val profileId: String, val day: Int, val included: Bo
  */
 @Serializable
 @SerialName("window")
-data class SetWindow(override val profileId: String, val from: TimeWindow?, val to: TimeWindow?) : Change {
+data class SetWindow(override val profileId: String, val from: TimeWindow?, val to: TimeWindow?) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.window(profileId, from ?: to ?: TimeWindow(0, 0))
   override fun loosens(state: AppState, now: Long): Boolean {
     val p = state.profile(profileId) ?: return false
@@ -67,7 +70,8 @@ data class SetWindow(override val profileId: String, val from: TimeWindow?, val 
  */
 @Serializable
 @SerialName("windows")
-data class SetWindows(override val profileId: String, val windows: List<TimeWindow>) : Change {
+data class SetWindows(override val profileId: String, val windows: List<TimeWindow>) : ProfileChange {
+  override val shownWhileWaiting get() = true
   override val field get() = FieldKeys.windows(profileId)
   override fun loosens(state: AppState, now: Long) = true
   override fun apply(state: AppState) =

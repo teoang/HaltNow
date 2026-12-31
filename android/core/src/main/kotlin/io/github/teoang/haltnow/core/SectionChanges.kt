@@ -11,7 +11,8 @@ import kotlinx.serialization.Serializable
 /** Blocks a section of an app ([AppSection.id]) or stops blocking it. Its exceptions go with it. */
 @Serializable
 @SerialName("section")
-data class SetSection(override val profileId: String, val section: String, val on: Boolean) : Change {
+data class SetSection(override val profileId: String, val section: String, val on: Boolean) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.section(profileId, section)
   override fun loosens(state: AppState, now: Long): Boolean =
     !on && state.profile(profileId)?.sections?.containsKey(section) == true
@@ -24,7 +25,8 @@ data class SetSection(override val profileId: String, val section: String, val o
  */
 @Serializable
 @SerialName("custom_section")
-data class SetCustomSection(override val profileId: String, val sectionId: String, val section: CustomSection?) : Change {
+data class SetCustomSection(override val profileId: String, val sectionId: String, val section: CustomSection?) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.customSection(profileId, sectionId)
   override fun loosens(state: AppState, now: Long): Boolean {
     val was = state.profile(profileId)?.customSections?.find { it.id == sectionId } ?: return false
@@ -51,7 +53,8 @@ data class SetSectionException(
   val section: String,
   val exception: String,
   val on: Boolean,
-) : Change {
+) : ProfileChange {
+  override val shownWhileWaiting get() = false
   override val field get() = FieldKeys.sectionException(profileId, section, exception)
   override fun loosens(state: AppState, now: Long): Boolean {
     val rule = state.profile(profileId)?.sections?.get(section) ?: return false

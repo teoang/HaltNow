@@ -52,7 +52,7 @@ class SectionRules(private val state: AppState, private val c: Conditions, never
   }
 }
 
-/** Turns the windows on screen into what to cover and whether to leave. No state, no Android service. */
+/** Turns the windows on screen into what to cover and whether to leave. No state of its own, no Android service. */
 internal object SectionReader {
 
   /** An app's window. [root] is null while it has no content yet. */
@@ -67,12 +67,13 @@ internal object SectionReader {
 
   /**
    * [before] are the covers now: a window that can't be read, or is hidden by another one, keeps its
-   * own. [screenOf] prepares a window for the detectors.
+   * own. [pages] learns where the user's own are. [screenOf] prepares a window for the detectors.
    */
   fun read(
     windows: List<Window>,
     rules: SectionRules,
     before: Map<Int, WindowCovers>,
+    pages: KnownPages = KnownPages(),
     screenOf: (AccessibilityNodeInfo) -> Screen = ::Screen,
   ): Result {
     val covers = LinkedHashMap<Int, WindowCovers>()
@@ -97,7 +98,7 @@ internal object SectionReader {
       val known = detectors.flatMap { d -> cover(d, screen, rules).also { if (it.isNotEmpty()) sections += d.section } }
       val tree = if (custom.isEmpty()) null else ViewTrees.read(screen)
       val chosen = tree?.let { t ->
-        custom.flatMap { (s, profile) -> cover(s, t, screen.bounds, profile).also { if (it.isNotEmpty()) sections += s } }.distinctBy { it.bounds }
+        custom.flatMap { (s, profile) -> cover(s, t, screen, profile, pages).also { if (it.isNotEmpty()) sections += s } }.distinctBy { it.bounds }
       }.orEmpty()
       val areas = known + chosen
       val now = before[w.id]
@@ -111,6 +112,25 @@ internal object SectionReader {
     return Result(covers, leave, watched, found)
   }
 
+  /**
+   * The windows without covers where one of the [pages] known from before just opened. A few quick
+   * questions: [read] comes right after, and has the last word.
+   */
+  fun readKnown(windows: List<Window>, rules: SectionRules, before: Map<Int, WindowCovers>, pages: KnownPages): Result {
+    val covers = LinkedHashMap<Int, WindowCovers>()
+    val found = LinkedHashMap<Int, Found>()
+    for (w in windows) {
+      val custom = rules.customIn(w.root?.packageName?.toString())
+      if (w.root == null || custom.isEmpty() || before[w.id]?.areas?.isNotEmpty() == true) continue
+      val screen = Screen(w.root)
+      val open = custom.map { (s, profile) -> s to named(pages.find(s, screen), profile) }.filter { it.second.isNotEmpty() }
+      if (open.isEmpty()) continue
+      covers[w.id] = WindowCovers(screen.bounds.width(), screen.bounds.height(), open.flatMap { it.second }.distinctBy { it.bounds })
+      found[w.id] = Found(open.mapTo(LinkedHashSet()) { it.first }, views = 0, screen.notVisible)
+    }
+    return Result(covers, leave = false, watched = covers.isNotEmpty(), found)
+  }
+
   /** False under the notification shade or in Recents: there all the views of an app say they aren't visible. */
   private fun isInView(root: AccessibilityNodeInfo): Boolean = root.refresh() && root.isVisibleToUser
 
@@ -120,8 +140,12 @@ internal object SectionReader {
     return rules.blocker(d, screen)?.let { named(areas, it) }.orEmpty()
   }
 
-  private fun cover(s: CustomSection, tree: ViewTree, from: Rect, by: Profile): List<CoverRect> =
-    named(ViewFinder.hides(s.target, tree).map { Rect(it.left, it.top, it.right, it.bottom).apply { offset(from.left, from.top) } }, by)
+  private fun cover(s: CustomSection, tree: ViewTree, screen: Screen, by: Profile, pages: KnownPages): List<CoverRect> {
+    val from = screen.bounds
+    val areas = ViewFinder.hides(s.target, tree).map { Rect(it.left, it.top, it.right, it.bottom).apply { offset(from.left, from.top) } }
+    pages.learn(s, screen, areas)
+    return named(areas, by)
+  }
 
   /** Who hides them is written on the largest one. */
   private fun named(areas: List<Rect>, by: Profile): List<CoverRect> {

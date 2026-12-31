@@ -91,6 +91,13 @@ object ViewFinder {
     return boxes.filter { b -> boxes.none { it != b && it.has(b) } }.take(MAX_BOXES)
   }
 
+  /** Whether the page that [target] hides as a whole is on the screen. */
+  fun isPageOpen(target: SectionTarget, tree: ViewTree): Boolean = when (target) {
+    is SectionTarget.OneView -> false
+    is SectionTarget.Page -> isOpen(tree, target.signs)
+    is SectionTarget.Words -> target.wholePage && withWords(tree, target).isNotEmpty()
+  }
+
   // ---- One view ----
 
   /** The views at a point, the smallest first: what "smaller" and "larger" go through. */
@@ -220,13 +227,17 @@ object ViewFinder {
 
   // ---- Words ----
 
-  private fun words(tree: ViewTree, target: SectionTarget.Words): List<Box> {
+  private fun withWords(tree: ViewTree, target: SectionTarget.Words): List<Int> {
     val patterns = target.words.mapNotNull(::pattern)
     if (patterns.isEmpty()) return emptyList()
-    val found = tree.nodes.indices.filter { i ->
+    return tree.nodes.indices.filter { i ->
       val n = tree.nodes[i]
       n.isShown && !n.isField && listOfNotNull(n.text, n.description).any { t -> patterns.any { it.containsMatchIn(t) } }
     }
+  }
+
+  private fun words(tree: ViewTree, target: SectionTarget.Words): List<Box> {
+    val found = withWords(tree, target)
     if (target.wholePage) return if (found.isEmpty()) emptyList() else listOf(pageArea(tree))
     return found.map { item(tree, it) }
   }

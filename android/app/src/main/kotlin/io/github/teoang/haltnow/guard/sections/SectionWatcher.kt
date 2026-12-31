@@ -48,6 +48,7 @@ class SectionWatcher(
   private val pace = LookPace()
   private val timing = CoverTiming()
   private val search = ViewSearch()
+  private val pages = KnownPages()
   private var nextLook: Long? = null
   private var afterEvent = false
   /** Also those of windows not on screen now: see [keep]. */
@@ -151,7 +152,12 @@ class SectionWatcher(
     afterEvent = false
     val start = SystemClock.uptimeMillis()
     val windows = windows()
-    val result = read(windows, rules, busy = SystemClock.uptimeMillis() - start >= ViewSearch.BUSY_MS)
+    val busy = SystemClock.uptimeMillis() - start >= ViewSearch.BUSY_MS
+    val known = SectionReader.readKnown(windows, rules, covers, pages)
+    val early = known.covers.isNotEmpty() && (covers + known.covers).let { next ->
+      show(next, round, rules.theme, timing.onLooked(start, SystemClock.uptimeMillis(), known.found, next.keys))
+    }
+    val result = read(windows, rules, busy)
     watching = result.watched
     if (result.leave) {
       DiagnosticLog.detail("sections") { "one to leave is open" }
@@ -160,7 +166,7 @@ class SectionWatcher(
     val next = keep(windows, rules) + result.covers
     coversRules = rules
     val new = timing.onLooked(start, SystemClock.uptimeMillis(), result.found, next.keys)
-    val changed = show(next, round, rules.theme, new)
+    val changed = show(next, round, rules.theme, new) || early
     if (changed || windowsMoved) overlay.attach()
     return changed
   }
@@ -168,7 +174,7 @@ class SectionWatcher(
   private fun read(windows: List<SectionReader.Window>, rules: SectionRules, busy: Boolean): SectionReader.Result {
     val searches = ArrayList<ViewSearch.Look>()
     try {
-      return SectionReader.read(windows, rules, covers) { root -> Screen(root, search.begin(root, busy).also(searches::add)) }
+      return SectionReader.read(windows, rules, covers, pages) { root -> Screen(root, search.begin(root, busy).also(searches::add)) }
     } finally {
       searches.forEach { it.end() }
     }

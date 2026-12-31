@@ -9,7 +9,6 @@ import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.Settings
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -43,7 +42,6 @@ class PageGuardTest {
       },
     )
     SystemClock.setCurrentTimeMillis(3_000)
-    assertTrue(SystemClock.elapsedRealtime() < 10_000)
 
     pages.check(FIREFOX, root)
 

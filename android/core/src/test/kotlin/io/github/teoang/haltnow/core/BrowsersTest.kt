@@ -66,6 +66,41 @@ class BrowsersTest {
     assertEquals("wikipedia.org/wiki/android", Sites.normalizeEntry("https://www.wikipedia.org//wiki///Android/"))
   }
 
+  @Test fun `nothing written after the host can hide it`() {
+    val c = cond("2026-12-09T10:00")
+    val block = strict(sites(BlockMode.ONLY_THESE, "reddit.com"))
+    val allow = strict(sites(BlockMode.ALL_EXCEPT, "wikipedia.org"))
+    for (address in listOf(
+      "reddit.com/#://", "reddit.com/?a=://", "reddit.com?a=://", "reddit.com/#://wikipedia.org", "reddit.com/login?next=https://wikipedia.org/x",
+      "reddit.com\\@wikipedia.org", "wikipedia.org@reddit.com", "reddit.com./x", "reddit.com:443/x", "HTTPS://REDDIT.COM/", "reddit.com/a b", "reddit.com/%20", "reddit.com/%zz",
+      "reddit.com/?q={a}|b", "view-source:https://reddit.com/x", "view-source:reddit.com/x", "blob:https://reddit.com/1-2",
+    )) {
+      assertNotNull(address, BlockEngine.decideSite(block, address, c))
+      assertNotNull(address, BlockEngine.decideSite(allow, address, c))
+    }
+    // The other way round: only named, not open.
+    for (address in listOf("wikipedia.org/#://reddit.com", "wikipedia.org\\@reddit.com", "reddit.com@wikipedia.org")) {
+      assertNull(address, BlockEngine.decideSite(block, address, c))
+      assertNull(address, BlockEngine.decideSite(allow, address, c))
+    }
+  }
+
+  @Test fun `a page is the same however its link is written`() {
+    val c = cond("2026-12-09T10:00")
+    val s = strict(sites(BlockMode.ONLY_THESE, "reddit.com/r/popular"))
+    for (address in listOf("reddit.com/r/%70opular", "reddit.com/a/../r/popular", "reddit.com/r/popular#://")) assertNotNull(address, BlockEngine.decideSite(s, address, c))
+    // Saved by an older version, as it was pasted.
+    val old = strict(sites(BlockMode.ONLY_THESE, "wikipedia.org/wiki/caff%c3%a8"))
+    for (address in listOf("it.wikipedia.org/wiki/Caff%C3%A8", "it.wikipedia.org/wiki/Caffè")) assertNotNull(address, BlockEngine.decideSite(old, address, c))
+  }
+
+  @Test fun `a site with letters of its language is the same in both its forms`() {
+    val c = cond("2026-12-09T10:00")
+    assertEquals("münchen.de", Sites.normalizeEntry("https://www.München.de/"))
+    for (entry in listOf("münchen.de", "xn--mnchen-3ya.de")) for (address in listOf("münchen.de/x", "xn--mnchen-3ya.de"))
+      assertNotNull("$entry $address", BlockEngine.decideSite(strict(sites(BlockMode.ONLY_THESE, entry)), address, c))
+  }
+
   @Test fun `allow-list sites block everything else`() {
     val s = strict(sites(BlockMode.ALL_EXCEPT, "wikipedia.org"))
     val c = cond("2026-12-09T10:00")

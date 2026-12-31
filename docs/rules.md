@@ -75,7 +75,7 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `OpeningsTest`
     * `TimeDelayTest`
 
-14. **Websites.** Blocking a domain blocks all its subdomains; blocking a link blocks that path and everything below it. While a website rule is active, unsupported browsers are blocked completely. Blocked pages are replaced by the browser's new tab, which is never blocked. Narrowing a blocked domain to a link or allowing a blocked site waits `D`.
+14. **Websites.** Blocking a domain blocks all its subdomains; blocking a link blocks that path and everything below it. Only the site that is open counts, however its address is written: OkHttp reads it, never code of our own. While a website rule is active, unsupported browsers are blocked completely. Blocked pages are replaced by the browser's new tab, which is never blocked. Narrowing a blocked domain to a link or allowing a blocked site waits `D`.
 
     * `BrowsersTest`
     * `BlockEngineTest`

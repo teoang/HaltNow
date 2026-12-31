@@ -13,6 +13,8 @@ kotlin {
 
 dependencies {
   api(libs.kotlinx.serialization.json)
+  // Only to read web addresses.
+  implementation(libs.okhttp)
   testImplementation(libs.junit)
 }
 

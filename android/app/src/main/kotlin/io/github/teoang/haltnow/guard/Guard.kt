@@ -996,7 +996,7 @@ class Guard(private val service: GuardService) {
   private fun openUrl(browserPkg: String, address: CharSequence?) {
     val raw = Sites.clean(address?.toString().orEmpty())
     if (raw.isEmpty()) return
-    val uri = (if ("://" in raw) raw else "https://$raw").toUri()
+    val uri = Sites.link(raw).toUri()
     val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (runCatching { service.startActivity(Intent(intent).setPackage(browserPkg)) }.isFailure) {
       runCatching { service.startActivity(intent) }

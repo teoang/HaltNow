@@ -5,9 +5,9 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TOOLS="$DIR/.tools"
 JAR="$TOOLS/tla2tools.jar"
-VERSION="v1.8.0"
+VERSION="v1.7.4"
 URL="https://github.com/tlaplus/tlaplus/releases/download/${VERSION}/tla2tools.jar"
-SHA256="660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8"
+SHA256="936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 
 mkdir -p "$TOOLS"
 if [ ! -f "$JAR" ]; then

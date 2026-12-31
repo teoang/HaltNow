@@ -122,9 +122,12 @@ class DndTest {
 
   @Test fun `a rule that doesn't match the profile is replaced`() {
     val w = DndRules.wanted(dnd(DndKey.GRAYSCALE to 1), cond("2026-12-09T10:00")).first { it.profileId == "work" }
-    assertFalse(DndRules.needsNewRule(w.settings, w))
+    assertFalse(DndRules.needsNewRule(w.settings, isEnabled = true, w))
     // The user turned greyscale off by hand in Settings.
-    assertTrue(DndRules.needsNewRule(w.settings + (DndKey.GRAYSCALE to 0), w))
+    assertTrue(DndRules.needsNewRule(w.settings + (DndKey.GRAYSCALE to 0), isEnabled = true, w))
+    // Disabled in Settings: replaced while the profile blocks, left alone otherwise.
+    assertTrue(DndRules.needsNewRule(w.settings, isEnabled = false, w.copy(active = true)))
+    assertFalse(DndRules.needsNewRule(w.settings, isEnabled = false, w.copy(active = false)))
   }
 
   @Test fun `settings survive saving, and removed notification filter keys from older states are ignored`() {

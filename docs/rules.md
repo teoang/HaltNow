@@ -86,7 +86,7 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `AppSectionsTest`
     * `CustomSectionsTest`
 
-16. **Profile options and new apps.** With `Block new apps` on, newly installed apps are blocked right away, including apps installed while HaltNow was not running. Profile options apply only while the profile blocks, and `Do Not Disturb` turned off manually while blocking is turned back on. Unblocking a new app, turning off any profile option, or weakening a Do Not Disturb setting waits `D`.
+16. **Profile options and new apps.** With `Block new apps` on, newly installed apps are blocked right away, including apps installed while HaltNow was not running. Profile options apply only while the profile blocks, and `Do Not Disturb` turned off manually or disabled in Android's `Settings` while blocking is turned back on. Unblocking a new app, turning off any profile option, or weakening a Do Not Disturb setting waits `D`.
 
     * `NewAppsTest`
     * `DndTest`

@@ -80,7 +80,7 @@ object ZenRules {
           DiagnosticLog.log("modes") { "${DiagnosticText.profile(state, w.profileId)}: first rule, ${w.settings}" }
           nm.addAutomaticZenRule(build(context, w))
         }
-        DndRules.needsNewRule(read(existing.value), w) -> {
+        DndRules.needsNewRule(read(existing.value), existing.value.isEnabled, w) -> {
           DiagnosticLog.log("modes") { "${DiagnosticText.profile(state, w.profileId)}: new rule, ${read(existing.value)} to ${w.settings}" }
           nm.removeAutomaticZenRule(existing.key)
           sent.remove(existing.key)

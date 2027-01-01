@@ -1125,13 +1125,13 @@
     <!-- On the button of Emergency mode after a tap, and over the screen while it is held -->
     <string name="hold_to_open">Hold to open</string>
     <string name="banner_emergency_left">%1$s left</string>
-    <string name="unblock">Unblock</string>
-    <string name="unblock_title">Unblock %1$s</string>
+    <string name="unblock">Pause block</string>
+    <string name="unblock_title">Pause the block on %1$s</string>
     <string name="unblock_body">It is blocked again by itself when the time is up.</string>
-    <string name="unblocks_in">Unblocks in %1$s</string>
+    <string name="unblocks_in">Block pauses in %1$s</string>
     <string name="tap_to_cancel">Tap to cancel</string>
-    <string name="unblocked_until">Unblocked until %1$s</string>
-    <string name="unblock_scheduled">Unblocks at %1$s</string>
+    <string name="unblocked_until">Block paused until %1$s</string>
+    <string name="unblock_scheduled">Block pauses at %1$s</string>
     <string name="block_now">Block now</string>
     <string name="reason_blocked_by">By %1$s</string>
     <string name="list_and">%1$s and %2$s</string>

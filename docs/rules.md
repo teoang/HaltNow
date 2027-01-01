@@ -126,7 +126,7 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
 
 ## Pauses and Emergency mode
 
-22. **Absolute windows for `Pause`, `Unblock`, and `Vacation mode`.** Their picker always sets an absolute `From`/`Until` window (`From` defaults to `Now`). `Time Delay` only delays when the change applies; it never shifts or limits the chosen start or end times. Starting or extending any of them waits `D`; shortening or cancelling is immediate.
+22. **Absolute windows for `Pause`, `Pause block`, and `Vacation mode`.** Their picker always sets an absolute `From`/`Until` window (`From` defaults to `Now`). `Time Delay` only delays when the change applies; it never shifts or limits the chosen start or end times. Starting or extending any of them waits `D`; shortening or cancelling is immediate.
 
     * `PauseTest`
     * `TimeDelayTest`
@@ -137,7 +137,7 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `BlockEngineTest`
     * `TimeDelayTest`
 
-24. **Temporary `Unblock`.** Unblocking an app, site, link, or app section lifts its block across all profiles for the chosen window.
+24. **`Pause block`.** Pausing the block on an app, site, link, or app section lifts its block across all profiles for the chosen window.
 
     * `PauseTest`
     * `BlockEngineTest`

@@ -18,6 +18,7 @@ that isn't out yet go first, under `## Next`: `release.yml` publishes them with 
 - Refreshed block screen
 - Hold `Emergency mode` for 5 seconds to use it, so you can't start it by mistake
 - Clearer options in app limits and `Do Not Disturb`
+- `Unblock` is now called `Pause block`
 - If your saved rules get damaged, HaltNow goes back to the last ones it could read
 
 ### Bug fixes

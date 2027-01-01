@@ -197,7 +197,7 @@ class BlockScreenTest {
     compose.mainClock.autoAdvance = false
     compose.setContent { BannerScreen(b, onClose = { closed++ }, onOpenProfile = {}, autoConfirmSeconds = 5, unblock = action) }
     compose.mainClock.advanceTimeBy(1_000)
-    compose.onNodeWithText("Unblock").performClick()
+    compose.onNodeWithText("Pause block").performClick()
     // Choosing for how long takes its time: the banner doesn't close meanwhile.
     compose.mainClock.advanceTimeBy(20_000)
     assertEquals(0, closed)
@@ -207,8 +207,8 @@ class BlockScreenTest {
     action = action.copy(waiting = Pause(30_000L, 60_000L))
     compose.waitForIdle()
     compose.mainClock.advanceTimeByFrame()
-    compose.onNodeWithText("Unblock").assertDoesNotExist()
-    compose.onNodeWithText("Unblocks in 30\u00A0s").assertExists()
+    compose.onNodeWithText("Pause block").assertDoesNotExist()
+    compose.onNodeWithText("Block pauses in 30\u00A0s").assertExists()
     compose.onNodeWithText("Tap to cancel").performClick()
     assertEquals(1, cancelled)
     assertEquals(0, closed)

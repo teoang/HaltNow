@@ -76,6 +76,13 @@ object BlockEngine {
   }
 
   /**
+   * Why [pkg] can't be used now, or null if it can: blocked itself, or a browser that can't be read.
+   * Whatever acts on a blocked app asks this. [alwaysAllowed] and [browsers] are those on the phone.
+   */
+  fun decide(state: AppState, pkg: String, c: Conditions, alwaysAllowed: Set<String>, browsers: Set<String>): BlockReason? =
+    if (pkg in alwaysAllowed) null else decideApp(state, pkg, c, alwaysAllowed) ?: decideBrowser(state, pkg, browsers, c)
+
+  /**
    * @param alwaysAllowed packages never blocked: HaltNow, System UI, the launcher, the dialer
    *   (emergency calls), keyboards.
    */

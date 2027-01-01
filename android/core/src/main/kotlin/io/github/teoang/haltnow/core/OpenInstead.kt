@@ -21,7 +21,7 @@ object OpenInstead {
     return reason.profileIds.asSequence()
       .flatMap { state.profile(it)?.openInstead.orEmpty() }
       .distinct()
-      .filter { BlockEngine.decideApp(state, it, c, alwaysAllowed) == null && BlockEngine.decideBrowser(state, it, browsers, c) == null }
+      .filter { BlockEngine.decide(state, it, c, alwaysAllowed, browsers) == null }
       .filter(canOpen)
       .take(MAX_OPEN_INSTEAD)
       .toList()

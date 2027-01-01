@@ -100,7 +100,7 @@ internal class UsageMeter(
     if (!isRunning) return emptyMap()
     // One by one: in split screen each app shows its own.
     val counted = conditions()
-    val next = (inUse.all - alwaysAllowed).associateWith { NextLimit.of(state, counted, setOf(it)) }
+    val next = inUse.counted(alwaysAllowed).associateWith { NextLimit.of(state, counted, setOf(it)) }
     next.values.mapNotNull { it.checkIn }.minOrNull()?.let { handler.postDelayed(limitCheck, it) }
     val at = repo.now()
     return buildMap { next.forEach { (pkg, limit) -> limit.pillLeft?.let { put(pkg, at + it) } } }

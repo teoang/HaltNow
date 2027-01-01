@@ -5,6 +5,9 @@ data class AppsInUse(val front: String? = null, val since: Long = 0, val shown: 
 
   val all: Set<String> get() = shown + listOfNotNull(front)
 
+  /** Those that times, limits and the rest count for: not the launcher, the keyboard and the others [alwaysAllowed]. */
+  fun counted(alwaysAllowed: Set<String>): Set<String> = all - alwaysAllowed
+
   operator fun contains(pkg: String) = pkg == front || pkg in shown
 
   /**

@@ -325,7 +325,7 @@ class Guard(private val service: GuardService) {
     val allowed = alwaysAllowed
     val browserPkgs = browsers
     recents.check { pkg ->
-      BlockEngine.decideApp(state, pkg, c, allowed) != null || BlockEngine.decideBrowser(state, pkg, browserPkgs, c) != null
+      BlockEngine.decide(state, pkg, c, allowed, browserPkgs) != null
     }
   }
 
@@ -373,12 +373,12 @@ class Guard(private val service: GuardService) {
     if (overlay.isShown || !isScreenOn()) picker.close()
     val state = repo.state.value
     // With the screen off the colors stay as they are: they'd change in front of the user.
-    if (isScreenOn()) app.gray.value = !keyguard.isKeyguardLocked && DndRules.isGray(state, inUse.all - alwaysAllowed, conditions())
+    if (isScreenOn()) app.gray.value = !keyguard.isKeyguardLocked && DndRules.isGray(state, inUse.counted(alwaysAllowed), conditions())
     val isHidden = overlay.isShown || !isScreenOn()
     if (isHidden) countdown.hide() else countdown.sync(state)
     pills.show(state, isHidden || state.inEmergency(repo.now()))
     // Only what is used for real counts: not behind a cover, with the screen off or locked.
-    checkIns.follow(if (isHidden || keyguard.isKeyguardLocked) emptySet() else inUse.all - alwaysAllowed)
+    checkIns.follow(if (isHidden || keyguard.isKeyguardLocked) emptySet() else inUse.counted(alwaysAllowed))
   }
 
   private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
@@ -445,8 +445,7 @@ class Guard(private val service: GuardService) {
     if (pkg in alwaysAllowed) return
     val state = repo.state.value
     val c = conditions()
-    val reason = BlockEngine.decideApp(state, pkg, c, alwaysAllowed)
-      ?: BlockEngine.decideBrowser(state, pkg, browsers, c)
+    val reason = BlockEngine.decide(state, pkg, c, alwaysAllowed, browsers)
     val at = System.currentTimeMillis()
     if (reason != null) {
       closeSmallWindow(pkg)
@@ -951,7 +950,7 @@ class Guard(private val service: GuardService) {
 
   private fun countUsedToday() {
     val isOn = repo.state.value.settings.usedPill && isScreenOn() && !keyguard.isKeyguardLocked
-    pills.countUsedToday(if (isOn) inUse.all - alwaysAllowed else emptySet())
+    pills.countUsedToday(if (isOn) inUse.counted(alwaysAllowed) else emptySet())
   }
 
   fun label(pkg: String) = installed.label(pkg)

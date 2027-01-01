@@ -188,7 +188,7 @@ fun DumbphoneScreen(
             onClick = { picking = AllowPick(app.packageName) },
           )
         }
-        AddRow(stringResource(R.string.edit), icon = AppIcons.Edit) {
+        AddRow(stringResource(R.string.apps_add_more)) {
           if (apps.isNotEmpty()) picking = AllowPick()
         }
         GroupStatus {

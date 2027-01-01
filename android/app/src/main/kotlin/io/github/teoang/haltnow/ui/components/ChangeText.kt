@@ -55,6 +55,7 @@ import io.github.teoang.haltnow.core.RuleChange
 import io.github.teoang.haltnow.core.SetLimit
 import io.github.teoang.haltnow.core.SetLimitOption
 import io.github.teoang.haltnow.core.SetMascot
+import io.github.teoang.haltnow.core.SetOpenInstead
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
@@ -63,6 +64,7 @@ import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetReason
 import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetSection
 import io.github.teoang.haltnow.core.SetSectionException
@@ -231,6 +233,11 @@ object ChangeText {
       )
       is SetWindows -> value(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
       is SetEmoji -> value(profile, state.profile(change.profileId)?.let { Shown.emoji(it, change.emoji) } ?: "")
+      is SetReason -> value(inProfile(s(R.string.your_reason)), Shown.newReason(change) ?: s(R.string.none))
+      is SetOpenInstead -> value(
+        inProfile(s(R.string.open_instead)),
+        Format.list(context, change.apps.map(appLabel)).ifEmpty { s(R.string.none) },
+      )
       is SetPlace -> value(inProfile(Shown.place(change.place)), s(if (change.on) R.string.value_added else R.string.value_removed))
       is SetPlaceMode -> value(
         inProfile(s(R.string.place_when_there)),

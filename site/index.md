@@ -48,6 +48,8 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 - **Hide notifications**: Those of blocked apps disappear, and come back when the profile stops blocking.
 - **Pause playback**: Stops audio and video that blocked apps play in the background.
 - **Do Not Disturb**: Each profile has its own: who can reach you, and display settings like grayscale.
+- **Your reason**: Write why you made a profile in its Nudges. You read it when the profile blocks something.
+- **Open instead**: Pick up to 3 apps in a profile's Nudges. When it blocks something, you can open one of them instead.
 
 ### What makes it hold
 
@@ -60,7 +62,7 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 
 - **Pause**: Stops one profile for a while, after your delay. It starts again by itself.
 - **Vacation mode**: Rests every profile between two dates. The protection stays on.
-- **Emergency mode**: Opens everything for up to a minute, then makes you wait hours. You can change both or turn it off.
+- **Emergency mode**: Hold its button for 5 seconds. Opens everything for up to a minute, then makes you wait hours. You can change both or turn it off.
 - **Calls**: Your phone app is never blocked.
 
 ### Yours to keep

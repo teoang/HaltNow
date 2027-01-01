@@ -88,6 +88,8 @@ fun HaltSheet(
   danger: Boolean = false,
   other: String? = stringResource(R.string.cancel),
   onOther: (() -> Unit)? = null,
+  /** [onOther] also closes the sheet, as [onConfirm] does. Not when it goes back a step or opens a page. */
+  otherCloses: Boolean = false,
   /** Red, when it is [other] that deletes something. */
   otherDanger: Boolean = false,
   /** 0 when the content is made of [Group]s, which have their own. */
@@ -125,7 +127,13 @@ fun HaltSheet(
       if (other != null) {
         BigButton(
           other,
-          { if (onOther != null) onOther() else close {} },
+          {
+            when {
+              onOther == null -> close {}
+              otherCloses -> close(onOther)
+              else -> onOther()
+            }
+          },
           each().fillMaxHeight(),
           colors = if (otherDanger) ButtonDefaults.buttonColors(colors.error, colors.onError)
           else ButtonDefaults.buttonColors(LocalHaltColors.current.card, colors.onSurface),

@@ -87,12 +87,14 @@ You put your rules in profiles, like "Work" or "Sleep". Each one has its own app
   - `Keep the screen dark`
   - `Dim the wallpaper`
   - `Enable dark theme`
+- **`Your reason`:** write why you made a profile in its `Nudges`. You read it when the profile blocks something.
+- **`Open instead`:** pick up to 3 apps in a profile's `Nudges`. When it blocks something, you can open one of them instead.
 
 **Taking a break**
 
 - **`Pause`:** stops one profile for a while, then it starts again by itself. Pausing has to wait for your delay.
 - **`Vacation mode`:** stops every profile between two dates, but HaltNow stays protected. Turning it on has to wait for your delay.
-- **`Emergency mode`:** opens everything for up to a minute, then you can't use it again for hours. On at first (30 seconds, 12-hour cooldown); you can change it or turn it off in `Settings`.
+- **`Emergency mode`:** opens everything for up to a minute, then you can't use it again for hours. You hold its button for 5 seconds. On at first (30 seconds, 12-hour cooldown); you can change it or turn it off in `Settings`.
 - **Calls:** your phone app is never blocked.
 
 **Everything else**
@@ -149,7 +151,7 @@ Tap its switch. It turns off when your delay is over, and until then you can cha
 <summary><b>What if I really need a blocked app?</b></summary>
 <br>
 
-Use `Emergency mode` on the block page: it opens everything for up to a minute, then you can't use it again for 1 to 24 hours. You can change both or turn it off in `Settings`.
+Hold `Emergency mode` on the block page for 5 seconds: it opens everything for up to a minute, then you can't use it again for 1 to 24 hours. You can change both or turn it off in `Settings`.
 
 </details>
 

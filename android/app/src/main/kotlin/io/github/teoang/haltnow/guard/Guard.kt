@@ -43,15 +43,19 @@ import io.github.teoang.haltnow.core.Leave
 import io.github.teoang.haltnow.core.LockScreen
 import io.github.teoang.haltnow.core.Opening
 import io.github.teoang.haltnow.core.Openings
+import io.github.teoang.haltnow.core.OpenInstead
 import io.github.teoang.haltnow.core.Reopen
 import io.github.teoang.haltnow.core.SetUnblock
 import io.github.teoang.haltnow.core.Sites
 import io.github.teoang.haltnow.core.UsageCounter
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.Wait
+import io.github.teoang.haltnow.core.YourReason
 import io.github.teoang.haltnow.core.sections.SectionCatalog
+import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.diagnostics.DiagnosticLog
 import io.github.teoang.haltnow.diagnostics.PanelRow
+import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.guard.sections.SectionPicker
 import io.github.teoang.haltnow.guard.sections.SectionRules
 import io.github.teoang.haltnow.guard.sections.SectionWatcher
@@ -691,6 +695,12 @@ class Guard(private val service: GuardService) {
       )
     } else null
     val target = (b as? Banner.Blocked)?.reason?.target
+    val instead = (b as? Banner.Blocked)?.takeIf { !it.pinned }?.let {
+      OpenInstead.suggestions(state, it.reason, conditions(), alwaysAllowed, browsers) { pkg ->
+        service.packageManager.getLaunchIntentForPackage(pkg) != null
+      }
+    }.orEmpty().map { AppEntry(it, installed.label(it)) }
+    val withReason = (b as? Banner.Blocked)?.takeIf { !it.pinned }?.let { YourReason.profile(state, it.reason, conditions()) }
     overlay.show(opaque = b is Banner.Blocked && b.pinned) {
       // Live: while it is on screen an unblock can be cancelled, or start.
       val live by repo.state.collectAsState()
@@ -711,6 +721,15 @@ class Guard(private val service: GuardService) {
         onClose = { safe { DiagnosticLog.log("banner") { "OK tapped" }; closeBanner() } },
         onOpenProfile = { id -> safe { DiagnosticLog.log("banner") { "profile tapped" }; closeBanner(); openProfile(id, (b as? Banner.Blocked)?.reason) } },
         onOpenApp = { safe { closeBanner(); openApp() } },
+        yourReason = withReason?.let(Shown::reason),
+        openInstead = instead,
+        onOpenInstead = { pkg ->
+          safe {
+            DiagnosticLog.log("banner") { "Open instead tapped" }
+            closeBanner()
+            openPackage(pkg)
+          }
+        },
         emergency = emergency,
         unblock = target?.let { t ->
           UnblockBannerAction(

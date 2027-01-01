@@ -231,6 +231,8 @@
     <string name="picker_limit_title">Choose apps to limit</string>
     <string name="picker_allow_title">Choose apps to allow</string>
     <string name="picker_exclude_title">Exclude from screen time</string>
+    <string name="picker_suggest_title">Choose up to 3 apps</string>
+    <string name="picker_search_apps">Search apps</string>
     <string name="picker_search">Search apps and categories</string>
     <string name="picker_most_used">Most used today</string>
     <string name="picker_categories">Categories</string>
@@ -475,6 +477,19 @@
     <!-- Written where a section of an app is hidden, above the profile's name. -->
     <string name="section_hidden">Hidden by HaltNow</string>
     <string name="app_sections_footer">The rest of each app stays usable.</string>
+
+    <!-- Nudges of a profile. Your reason: words of the user, shown on the block screen. Open instead: apps offered there -->
+    <string name="nudges">Nudges</string>
+    <string name="nudges_empty">Add your reason, or apps to open instead</string>
+    <string name="your_reason">Your reason</string>
+    <string name="your_reason_add">Add your reason</string>
+    <string name="your_reason_desc">Shown when this profile blocks something</string>
+    <string name="your_reason_sheet">Why did you make this profile? You\'ll read it when it blocks something.</string>
+    <string name="your_reason_example">I want to read before bed</string>
+    <string name="open_instead">Open instead</string>
+    <string name="open_instead_blocked">Blocked by this profile</string>
+    <string name="open_instead_footer">When this profile blocks something, you can open one of these apps instead. Choose up to 3. An app that is blocked isn\'t offered.</string>
+    <string name="summary_open_instead">Offers %1$s</string>
 
     <!-- Parts of apps the user chooses by themselves, in App sections -->
     <string name="beta">BETA</string>
@@ -1084,24 +1099,28 @@
     <string name="banner_until">Until %1$s</string>
   <string name="banner_pinned_hint">This app is pinned. To unpin it, swipe up and hold, or touch and hold Back and Overview.</string>
     <string name="banner_ok">OK</string>
-    <string name="banner_ok_countdown">OK (%1$d)</string>
+    <string name="banner_leave">Let\'s leave</string>
+    <string name="banner_countdown">%1$s (%2$d)</string>
     <string name="banner_emergency">Emergency mode</string>
+    <!-- On the button of Emergency mode after a tap, and over the screen while it is held -->
+    <string name="hold_to_open">Hold to open</string>
     <string name="banner_emergency_left">%1$s left</string>
     <string name="unblock">Unblock</string>
     <string name="unblock_title">Unblock %1$s</string>
     <string name="unblock_body">It is blocked again by itself when the time is up.</string>
     <string name="unblocks_in">Unblocks in %1$s</string>
+    <string name="tap_to_cancel">Tap to cancel</string>
     <string name="unblocked_until">Unblocked until %1$s</string>
     <string name="unblock_scheduled">Unblocks at %1$s</string>
     <string name="block_now">Block now</string>
-    <string name="reason_blocked_by">Blocked by %1$s</string>
+    <string name="reason_blocked_by">By %1$s</string>
     <string name="list_and">%1$s and %2$s</string>
     <string name="list_more">%1$s and more</string>
     <string name="banner_protected_title">Blocked by Strict mode</string>
     <string name="banner_protected_text">I\'m sorry, Dave. I\'m afraid I can\'t do that.\n\nChange HaltNow settings inside the app.</string>
-    <string name="reason_quick_block">Blocked by Dumbphone mode</string>
+    <string name="reason_quick_block">By Dumbphone mode</string>
     <string name="reason_listed_app">@string/reason_blocked_by</string>
-    <string name="reason_not_allowed_app">Blocked by %1$s</string>
+    <string name="reason_not_allowed_app">By %1$s</string>
     <string name="reason_limit_time">You\'ve used your %1$s for today in %2$s.</string>
     <plurals name="reason_limit_opens">
         <item quantity="one">You\'ve used your %1$d open for today in %2$s.</item>
@@ -1111,7 +1130,7 @@
     <string name="reason_listed_site">It\'s on the website block list of %1$s.</string>
     <string name="reason_not_allowed_site">%1$s only allows the websites on its list.</string>
     <string name="reason_app_section">%1$s blocks %2$s.</string>
-    <string name="reason_unsupported_browser">Blocked by %1$s. HaltNow can\'t see websites in this browser.</string>
+    <string name="reason_unsupported_browser">By %1$s. HaltNow can\'t see websites in this browser.</string>
 
     <!-- Navigation bar -->
     <string name="nav_home">Home</string>
@@ -1158,6 +1177,7 @@
 
     <!-- Instead of names, websites and the map while Diagnostic mode is on -->
     <string name="shown_profile">Profile %1$d</string>
+    <string name="shown_reason">Reason %1$d</string>
     <string name="shown_place">Place %1$d</string>
     <string name="shown_website">Website %1$d</string>
     <string name="shown_a_website">A website</string>

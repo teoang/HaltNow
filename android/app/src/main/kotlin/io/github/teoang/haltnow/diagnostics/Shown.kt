@@ -18,6 +18,7 @@ import io.github.teoang.haltnow.core.Place
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.RenamePlace
 import io.github.teoang.haltnow.core.RenameProfile
+import io.github.teoang.haltnow.core.SetReason
 import io.github.teoang.haltnow.core.UnblockTarget
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.sections.CustomSection
@@ -43,7 +44,7 @@ object Shown {
     val key get() = "${kind.word} $number"
   }
 
-  enum class Kind(val word: String) { PROFILE("profile"), PLACE("place"), WEBSITE("website"), NEW_NAME("new name") }
+  enum class Kind(val word: String) { PROFILE("profile"), PLACE("place"), WEBSITE("website"), NEW_NAME("new name"), REASON("reason") }
 
   /** Diagnostic mode is on. */
   var isOn by mutableStateOf(false)
@@ -82,6 +83,7 @@ object Shown {
     if (!isOn) return
     for (p in state.profiles) {
       of(p)
+      if (p.reason != null) of(p.reason, p) else known.remove(ofReason(p).key)
       p.places.forEach(::of)
       p.sites.forEach(::ofSite)
     }
@@ -91,6 +93,7 @@ object Shown {
   /** One that isn't saved yet, while it's being made. */
   fun update(p: Profile) {
     if (isOn && of(p).key in names) show(ofField(p))
+    if (isOn && p.reason != null && of(p.reason, p).key in names) show(ofReason(p))
   }
 
   private fun set(to: Map<String, String>) {
@@ -113,6 +116,14 @@ object Shown {
   fun ofField(p: Profile) = Name(Kind.PROFILE, Aliases.profile(p.id))
 
   private fun of(p: Profile) = ofField(p).also { known[it.key] = p.name }
+
+  /** The field of `Your reason`. It has the number of its profile, and its own eye: it can say much more than a name. */
+  fun ofReason(p: Profile) = Name(Kind.REASON, Aliases.profile(p.id))
+
+  private fun of(reason: String?, p: Profile) = ofReason(p).also { known[it.key] = reason.orEmpty() }
+
+  /** `Your reason`, null without one. */
+  fun reason(p: Profile): String? = if (isOn && p.reason != null) mark(of(p.reason, p)) else p.reason
 
   fun of(p: Place): Name = Name(Kind.PLACE, Aliases.place(p)).also { known[it.key] = p.label }
 
@@ -157,6 +168,8 @@ object Shown {
 
   fun newName(c: RenameProfile): String = newName(c.name)
 
+  fun newReason(c: SetReason): String? = c.reason?.let(::newName)
+
   fun newName(c: RenamePlace): String = newName(c.label)
 
   private fun newName(name: String): String {
@@ -191,6 +204,7 @@ object Shown {
     Kind.PLACE -> string(R.string.shown_place, name.number)
     Kind.WEBSITE -> if (name.number == 0) string(R.string.shown_a_website) else string(R.string.shown_website, name.number)
     Kind.NEW_NAME -> DOTS
+    Kind.REASON -> string(R.string.shown_reason, name.number)
   }
 
   private fun string(id: Int, vararg args: Any): String = res?.getString(id, *args) ?: DOTS

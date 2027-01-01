@@ -109,7 +109,7 @@ import androidx.compose.ui.res.painterResource
 private const val MOST_USED = 5
 private const val MINUTE_MS = 60_000L
 
-enum class PickMode { BLOCK, LIMIT, ALLOW, EXCLUDE }
+enum class PickMode { BLOCK, LIMIT, ALLOW, EXCLUDE, SUGGEST }
 
 @StringRes
 fun AppCategory.title(): Int = when (this) {
@@ -182,6 +182,8 @@ fun AppPicker(
   focus: String? = null,
   /** Whether Done leads to another step for [AppSelection], so the button says Next. */
   needsNext: (AppSelection) -> Boolean = { false },
+  /** How many apps can be checked: then the others can't, until one is unchecked. */
+  max: Int? = null,
 ) {
   var sel by rememberSerializable { mutableStateOf(initial) }
   var query by rememberSaveable { mutableStateOf("") }
@@ -245,10 +247,11 @@ fun AppPicker(
     }
     val lock = locked[a.packageName]
     val waits = stillIn[a.packageName]?.takeIf { waits(a.packageName) }
+    val full = max != null && !shownOn(a.packageName) && sel.apps.count { it.value } >= max
     PickRow(
       checked = lock == null && shownOn(a.packageName),
-      enabled = lock == null && waits == null,
-      faded = lock != null,
+      enabled = lock == null && waits == null && !full,
+      faded = lock != null || full,
       title = a.label,
       subtitle = when {
         lock != null -> stringResource(accessTitle(lock))
@@ -374,6 +377,7 @@ fun AppPicker(
       PickMode.LIMIT -> R.string.picker_limit_title
       PickMode.ALLOW -> R.string.picker_allow_title
       PickMode.EXCLUDE -> R.string.picker_exclude_title
+      PickMode.SUGGEST -> R.string.picker_suggest_title
     },
   )
   val save = @Composable { modifier: Modifier -> BigButton(stringResource(if (needsNext(sel)) R.string.next else R.string.save), { onDone(sel) }, modifier) }
@@ -419,7 +423,7 @@ fun AppPicker(
                   modifier = Modifier.padding(start = 12.dp).semantics { heading() },
                 )
               }
-              search(Modifier, stringResource(R.string.picker_search))
+              search(Modifier, stringResource(if (members.isEmpty()) R.string.picker_search_apps else R.string.picker_search))
             }
           }
         },

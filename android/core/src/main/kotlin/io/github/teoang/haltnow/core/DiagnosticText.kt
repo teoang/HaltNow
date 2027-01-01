@@ -178,6 +178,7 @@ object DiagnosticText {
         (p.appRules.entries.sortedBy { it.key }.map { "${it.key} ${rule(it.value)}" } +
           p.categoryRules.entries.map { "category ${it.key} ${rule(it.value.rule)}" }).joinToString(", "),
     )
+    if (p.openInstead.isNotEmpty() || p.reason != null) add("$name nudges: open instead ${p.openInstead}, own reason ${onOff(p.reason != null)}")
     if (p.sections.isNotEmpty()) add("$name sections: ${p.sections.entries.joinToString { "${it.key} except ${it.value.exceptions}" }}")
     if (p.customSections.isNotEmpty()) add("$name own sections: ${p.customSections.joinToString(transform = ::customSection)}")
     if (p.sites.isNotEmpty() || p.siteMode != BlockMode.ONLY_THESE) add("$name websites: ${p.siteMode} ${p.sites.map { site(state, it) + if ('/' in it) " (a link)" else "" }}")

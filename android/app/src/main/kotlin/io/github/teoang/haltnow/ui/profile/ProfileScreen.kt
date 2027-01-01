@@ -103,6 +103,7 @@ internal enum class Section(val title: Int, val prefix: String, val icon: Int) {
   WHEN(R.string.field_when, "when", AppIcons.Schedule),
   PLACE(R.string.field_place, "place", AppIcons.Place),
   DND(R.string.option_dnd, "dnd", AppIcons.DoNotDisturbOn),
+  NUDGES(R.string.nudges, "nudge", AppIcons.AutoAwesome),
 }
 
 @Composable
@@ -111,7 +112,7 @@ internal fun Section.tone(): IconTone {
   return when (this) {
     Section.APPS, Section.WHEN -> icons.soft
     Section.SITES, Section.PLACE -> icons.other
-    Section.APP_SECTIONS -> icons.strong
+    Section.APP_SECTIONS, Section.NUDGES -> icons.strong
     Section.DND -> icons.quiet
   }
 }
@@ -127,6 +128,7 @@ private fun Section.owns(field: String, id: String): Boolean {
     Section.PLACE -> rest.startsWith("place")
     Section.APP_SECTIONS -> field.startsWith(FieldKeys.sections(id) + "/")
     Section.DND -> rest.startsWith("dnd/") || rest == optionField(ProfileOption.DO_NOT_DISTURB)
+    Section.NUDGES -> rest == "reason"
   }
 }
 
@@ -272,6 +274,9 @@ fun ProfileScreen(
         }
         section == Section.DND -> Column(subpage) {
           DndDisplayEditor(draft, edit, status, isPending)
+        }
+        section == Section.NUDGES -> Column(subpage) {
+          NudgesEditor(draft, apps, alwaysAllowed, vm::label, edit, status)
         }
         section == Section.APP_SECTIONS -> Column(subpage) {
           AppSectionsEditor(
@@ -499,6 +504,11 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
     .let { Format.list(context, it) }
     .ifEmpty { context.getString(R.string.none) }
   Section.DND -> dndSummary(context, p)
+  Section.NUDGES -> listOfNotNull(
+    // That there is one, not its words: they are for the block screen.
+    if (Shown.reason(p) == null) null else context.getString(R.string.your_reason),
+    if (p.openInstead.isEmpty()) null else context.getString(R.string.summary_open_instead, Format.list(context, p.openInstead.map(label))),
+  ).joinToString(" · ").ifEmpty { context.getString(R.string.nudges_empty) }
 }
 
 /** "Instagram, TikTok and YouTube" (apps with a rule that restricts them), "All apps except 2", and the screen time. */

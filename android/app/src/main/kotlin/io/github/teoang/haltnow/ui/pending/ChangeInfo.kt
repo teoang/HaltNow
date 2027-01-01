@@ -45,6 +45,7 @@ import io.github.teoang.haltnow.core.SetEmoji
 import io.github.teoang.haltnow.core.SetEnabled
 import io.github.teoang.haltnow.core.SetLessPreciseLocation
 import io.github.teoang.haltnow.core.SetMascot
+import io.github.teoang.haltnow.core.SetOpenInstead
 import io.github.teoang.haltnow.core.SetOption
 import io.github.teoang.haltnow.core.SetOtherApps
 import io.github.teoang.haltnow.core.SetPause
@@ -53,6 +54,7 @@ import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetReason
 import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.core.SetSection
@@ -109,7 +111,7 @@ fun changeInfo(change: Change, state: AppState): ChangeInfo {
     ChangeInfo(WaitingGroup.Settings, Screen.Settings(highlight), icon)
 
   return when (change) {
-    is CreateProfile, is RenameProfile, is SetEmoji, is MoveProfile -> profile { LeadIcon(AppIcons.Tune) }
+    is CreateProfile, is RenameProfile, is SetEmoji, is MoveProfile, is SetOpenInstead, is SetReason -> profile { LeadIcon(AppIcons.Tune) }
     is DeleteProfile -> profile { LeadIcon(AppIcons.Delete, tone = tones.danger) }
     is SetEnabled -> profile {
       val emoji = state.profile(change.profileId)?.let(Shown::emoji)

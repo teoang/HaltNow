@@ -19,6 +19,7 @@ class DiagnosticTextTest {
     enabled = true,
     alwaysOn = true,
     emoji = "secret-emoji",
+    reason = "secret reason",
     sites = setOf("private.example", "forum.example/topic"),
     appRules = mapOf("com.instagram.android" to AppRule.BLOCKED),
     places = listOf(home),
@@ -35,6 +36,7 @@ class DiagnosticTextTest {
       pending = listOf(
         PendingChange("1", SetSite("secret-id", "private.example", listed = false), now, now + 1000),
         PendingChange("2", RenameProfile("secret-id", "Therapy 2"), now, now + 1000),
+        PendingChange("4", SetReason("secret-id", "secret words"), now, now + 1000),
         PendingChange("3", SetPlace("secret-id", home, on = false), now, now + 1000),
       ),
       unblocked = mapOf(site to Pause(now, now + 60_000)),

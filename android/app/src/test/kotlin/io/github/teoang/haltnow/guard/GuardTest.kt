@@ -394,10 +394,10 @@ class GuardTest {
     assertFalse(waits.single().opened)
     assertTrue(waits.single().end != null)
     screen(HOME)
-    idle(1_100)
+    idle(900)
     windowsChanged()
     assertTrue("the goodbye stays", guard.isCovered)
-    idle(400)
+    idle(200)
     assertFalse(guard.isCovered)
   }
 

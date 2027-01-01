@@ -11,11 +11,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.Pause
+import io.github.teoang.haltnow.data.AppEntry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -47,7 +50,7 @@ class BlockScreenTest {
     assertEquals(1, closed)
   }
 
-  @Test fun `#74 blocked banner counts down and tapping OK dismisses immediately`() {
+  @Test fun `#74 blocked banner counts down and tapping the button dismisses without waiting for it`() {
     var closed = 0
     val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"))
     compose.mainClock.autoAdvance = false
@@ -55,9 +58,39 @@ class BlockScreenTest {
       BannerScreen(b, onClose = { closed++ }, onOpenProfile = {})
     }
     compose.mainClock.advanceTimeByFrame()
-    compose.onNodeWithText("OK (5)").assertExists()
-    compose.onNodeWithText("OK (5)").performClick()
+    compose.onNodeWithText("Let's leave (5)").assertExists()
+    compose.onNodeWithText("Let's leave (5)").performClick()
+    compose.waitForIdle()
+    compose.mainClock.advanceTimeBy(1_000)
     assertEquals(1, closed)
+    compose.mainClock.advanceTimeBy(6_000)
+    assertEquals(1, closed)
+  }
+
+  @Test fun `a blocked banner says Good choice, then opens the app tapped in Open instead`() {
+    val opened = mutableListOf<String>()
+    var closed = 0
+    val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"))
+    compose.mainClock.autoAdvance = false
+    compose.setContent {
+      BannerScreen(
+        b,
+        onClose = { closed++ },
+        onOpenProfile = {},
+        openInstead = listOf(AppEntry("kindle", "Kindle"), AppEntry("duolingo", "Duolingo")),
+        onOpenInstead = { opened += it },
+      )
+    }
+    compose.mainClock.advanceTimeByFrame()
+    compose.onNodeWithContentDescription("Duolingo").performClick()
+    compose.waitForIdle()
+    compose.mainClock.advanceTimeBy(500)
+    compose.onNodeWithText("Good choice").assertExists()
+    compose.onNodeWithText("Instagram can wait.").assertExists()
+    assertEquals(emptyList<String>(), opened)
+    compose.mainClock.advanceTimeBy(10_000)
+    assertEquals(listOf("duolingo"), opened)
+    assertEquals(0, closed)
   }
 
   @Test fun `turning the phone does not restart the countdown`() {
@@ -82,7 +115,7 @@ class BlockScreenTest {
     assertEquals(1, closed)
   }
 
-  @Test fun `#74 pinned banner has no OK button and does not auto-confirm`() {
+  @Test fun `#74 pinned banner has no button to leave and does not auto-confirm`() {
     var closed = 0
     val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"), pinned = true)
     compose.mainClock.autoAdvance = false
@@ -90,24 +123,45 @@ class BlockScreenTest {
       BannerScreen(b, onClose = { closed++ }, onOpenProfile = {})
     }
     compose.mainClock.advanceTimeByFrame()
-    compose.onNodeWithText("OK (5)").assertDoesNotExist()
+    compose.onNodeWithText("Let's leave (5)").assertDoesNotExist()
     compose.mainClock.advanceTimeBy(6_000)
     assertEquals(0, closed)
   }
 
-  @Test fun `#77 blocked banner shows Emergency Mode button when enabled and triggers activation`() {
+  @Test fun `#77 blocked banner shows Emergency Mode button when enabled, and only holding it activates it`() {
     var activated = 0
+    var closed = 0
+    compose.mainClock.autoAdvance = false
     val b = Banner.Blocked("Instagram", BlockReason(BlockReason.Kind.LISTED_APP, "work", "Work"))
     compose.setContent {
       BannerScreen(
         b,
-        onClose = {},
+        onClose = { closed++ },
         onOpenProfile = {},
-        autoConfirmSeconds = 0,
         emergency = EmergencyBannerAction(cooldownLeftMs = 0L, onActivate = { activated++ }),
       )
     }
-    compose.onNodeWithText("Emergency mode").assertIsEnabled().performClick()
+    compose.mainClock.advanceTimeByFrame()
+    val button = compose.onNodeWithText("Emergency mode").assertIsEnabled()
+    button.performTouchInput { down(center) }
+    compose.mainClock.advanceTimeBy(4_500)
+    button.performTouchInput { up() }
+    compose.mainClock.advanceTimeBy(1_000)
+    assertEquals("let go too early", 0, activated)
+
+    // Held, the banner doesn't close by itself.
+    button.performTouchInput { down(center) }
+    compose.mainClock.advanceTimeBy(HOLD_MS + 200)
+    assertEquals(1, activated)
+    assertEquals(0, closed)
+    button.performTouchInput { up() }
+    compose.waitForIdle()
+
+    compose.mainClock.advanceTimeBy(1_000)
+    button.performClick()
+    compose.waitForIdle()
+    compose.mainClock.advanceTimeBy(200)
+    compose.onNodeWithText("Hold to open").assertExists()
     assertEquals(1, activated)
   }
 
@@ -154,8 +208,8 @@ class BlockScreenTest {
     compose.waitForIdle()
     compose.mainClock.advanceTimeByFrame()
     compose.onNodeWithText("Unblock").assertDoesNotExist()
-    compose.onNodeWithText("Unblocks in 30 s").assertExists()
-    compose.onNodeWithText("Cancel").performClick()
+    compose.onNodeWithText("Unblocks in 30\u00A0s").assertExists()
+    compose.onNodeWithText("Tap to cancel").performClick()
     assertEquals(1, cancelled)
     assertEquals(0, closed)
     assertEquals(0, unblocked)

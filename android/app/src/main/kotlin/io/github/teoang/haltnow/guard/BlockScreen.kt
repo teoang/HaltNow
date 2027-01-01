@@ -1,7 +1,10 @@
 package io.github.teoang.haltnow.guard
 
 import android.content.Context
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,15 +32,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
@@ -55,13 +57,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -71,31 +85,37 @@ import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.Banner
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.BlockReason.Kind
+import io.github.teoang.haltnow.core.Covers
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.Pause
 import io.github.teoang.haltnow.core.ThemeMode
 import io.github.teoang.haltnow.core.UsersOwn
+import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.diagnostics.Shown
+import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.BigButton
 import io.github.teoang.haltnow.ui.components.Breath
 import io.github.teoang.haltnow.ui.components.Format
+import io.github.teoang.haltnow.ui.components.LocalHaptics
 import io.github.teoang.haltnow.ui.components.MascotImage
 import io.github.teoang.haltnow.ui.components.Mood
 import io.github.teoang.haltnow.ui.components.NameText
-import io.github.teoang.haltnow.ui.components.Notice
 import io.github.teoang.haltnow.ui.components.SheetShape
 import io.github.teoang.haltnow.ui.components.isSideways
 import io.github.teoang.haltnow.ui.components.scallop
 import io.github.teoang.haltnow.ui.sections.SectionTexts
 import io.github.teoang.haltnow.ui.theme.HaltNowTheme
-import io.github.teoang.haltnow.ui.theme.IconTone
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import io.github.teoang.haltnow.ui.components.AppIcons
 import androidx.compose.ui.res.painterResource
 
 /** Seconds before a banner with an OK button confirms itself (#74). */
 const val BANNER_AUTO_CONFIRM_SECONDS = 5
+
+/** How long the mascot is glad that the user leaves. */
+private const val LEAVING_MS = 500L
 
 /** Emergency Mode button state shown in the "X is blocked" banner when enabled (#77). */
 data class EmergencyBannerAction(
@@ -132,6 +152,11 @@ fun BannerScreen(
   emergency: EmergencyBannerAction? = null,
   unblock: UnblockBannerAction? = null,
   onOpenApp: () -> Unit = {},
+  /** `Your reason`, of the profile that blocks it. */
+  yourReason: String? = null,
+  /** The apps to offer in place of what is blocked. */
+  openInstead: List<AppEntry> = emptyList(),
+  onOpenInstead: (String) -> Unit = {},
   theme: ThemeMode = ThemeMode.SYSTEM,
   mascot: Mascot = Mascot.HAL,
   onColor: (Int) -> Unit = {},
@@ -148,7 +173,7 @@ fun BannerScreen(
         .clickable(remember { MutableInteractionSource() }, indication = null) {},
     ) {
       when (banner) {
-        is Banner.Blocked -> Blocked(banner, mascot, onClose, onOpenProfile, onOpenApp, autoConfirmSeconds, emergency, unblock)
+        is Banner.Blocked -> Blocked(banner, mascot, onClose, onOpenProfile, onOpenApp, autoConfirmSeconds, emergency, unblock, yourReason, openInstead, onOpenInstead)
         Banner.Protected -> Protected(onClose, autoConfirmSeconds)
       }
     }
@@ -158,6 +183,9 @@ fun BannerScreen(
 /** How much of the mascot shows above the buttons, and its whole size. */
 private val PEEK = 300.dp
 private val MASCOT_SIZE = 470.dp
+
+/** The empty part above the mascot's head, of its whole size. */
+private const val ABOVE_HEAD = 0.08f
 
 /**
  * The words at the top, the [actions] at the bottom and the mascot rising from behind them. With the
@@ -172,7 +200,9 @@ internal fun BannerLayout(
   text: String,
   onText: (() -> Unit)? = null,
   breath: Breath? = null,
-  extra: @Composable ColumnScope.() -> Unit = {},
+  /** Where the mascot looks, when not at the words. */
+  look: Offset? = null,
+  extra: @Composable () -> Unit = {},
   actions: (@Composable ColumnScope.() -> Unit)?,
 ) {
   if (isSideways() && actions != null) {
@@ -191,6 +221,7 @@ internal fun BannerLayout(
               size,
               Modifier.wrapContentSize(Alignment.TopCenter, unbounded = true).offset(y = maxHeight - size * 0.63f),
               breath,
+              look,
             )
           }
         }
@@ -203,16 +234,23 @@ internal fun BannerLayout(
     Layout(
       modifier = Modifier.weight(1f).fillMaxWidth(),
       content = {
-        BannerMascot(mascot, mood, MASCOT_SIZE, breath = breath)
+        BannerMascot(mascot, mood, MASCOT_SIZE, breath = breath, look = look)
         Words(title, text, WindowInsetsSides.Top + WindowInsetsSides.Horizontal, onText, extra)
       },
     ) { (mascotBox, texts), constraints ->
       val t = texts.measure(constraints.copy(minWidth = 0, minHeight = 0))
       val m = mascotBox.measure(Constraints())
       layout(constraints.maxWidth, constraints.maxHeight) {
-        // Never behind the words: with a long message it peeks out less.
-        val y = maxOf(constraints.maxHeight - PEEK.roundToPx(), t.height)
-        if (constraints.maxHeight - y > 72.dp.roundToPx()) m.place((constraints.maxWidth - m.width) / 2, y)
+        // Always cut at the same point, below the eyes: with a long message it is smaller, not lower.
+        val head = PEEK.toPx() - MASCOT_SIZE.toPx() * ABOVE_HEAD
+        val scale = ((constraints.maxHeight - t.height) / head).coerceAtMost(1f)
+        if (scale > 0.3f) {
+          m.placeWithLayer((constraints.maxWidth - m.width) / 2, (constraints.maxHeight - PEEK.toPx() * scale).roundToInt()) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0.5f, 0f)
+          }
+        }
         t.place(0, 0)
       }
     }
@@ -221,7 +259,7 @@ internal fun BannerLayout(
 }
 
 @Composable
-private fun BannerMascot(mascot: Mascot, mood: Mood, size: Dp, modifier: Modifier = Modifier, breath: Breath? = null) {
+private fun BannerMascot(mascot: Mascot, mood: Mood, size: Dp, modifier: Modifier = Modifier, breath: Breath? = null, look: Offset? = null) {
   val halt = LocalHaltColors.current
   Box(
     modifier.requiredSize(size).drawWithCache {
@@ -233,37 +271,75 @@ private fun BannerMascot(mascot: Mascot, mood: Mood, size: Dp, modifier: Modifie
         scale(grown, pivot = Offset(this.size.width / 2, (230.dp * scale).toPx())) { drawPath(shape, halt.bannerShape) }
       }
     },
-  ) { MascotImage(mascot, mood, size = size, look = Offset(0f, if (mood == Mood.GUARD) -0.5f else -0.2f), tone = halt.bannerMascot, breath = breath) }
+  ) { MascotImage(mascot, mood, size = size, look = look ?: Offset(0f, if (mood == Mood.GUARD) -0.5f else -0.2f), tone = halt.bannerMascot, breath = breath) }
 }
 
+/**
+ * The [title], the [text] and what there is to add, one below the other. When they don't all fit the
+ * title gets smaller letters, and if that isn't enough [LAST] goes below the rest, where it is
+ * scrolled to.
+ */
 @Composable
-private fun Words(title: String, text: String, insets: WindowInsetsSides, onText: (() -> Unit)?, extra: @Composable ColumnScope.() -> Unit) {
-  Column(
-    Modifier
-      .verticalScroll(rememberScrollState())
-      .windowInsetsPadding(WindowInsets.safeDrawing.only(insets))
-      .widthIn(max = 520.dp)
-      .padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 12.dp),
-    horizontalAlignment = Alignment.Start,
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-  ) {
-    // A long app name gets smaller letters rather than half the screen.
-    val large = Shown.plain(title).length <= 28
-    NameText(title, style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall)
-    if (onText == null) {
-      NameText(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-    } else {
-      Row(
-        // The touch area is wider than the words, which stay in line with the title.
-        Modifier.offset(x = (-12).dp).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onText)
-          .heightIn(min = 48.dp).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        NameText(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-        Icon(painterResource(AppIcons.KeyboardArrowRight), null)
+private fun Words(title: String, text: String, insets: WindowInsetsSides, onText: (() -> Unit)?, extra: @Composable () -> Unit) {
+  val safe = WindowInsets.safeDrawing.only(insets)
+  val measurer = rememberTextMeasurer()
+  val type = MaterialTheme.typography
+  val plain = Shown.plain(title)
+  BoxWithConstraints {
+    val screen = constraints.maxHeight
+    SubcomposeLayout(
+      Modifier
+        .verticalScroll(rememberScrollState())
+        .windowInsetsPadding(safe)
+        .widthIn(max = 520.dp)
+        .padding(start = 20.dp, end = 20.dp, top = WORDS_TOP, bottom = WORDS_BOTTOM),
+    ) { constraints ->
+      val room = screen - safe.getTop(this) - safe.getBottom(this) - (WORDS_TOP + WORDS_BOTTOM).roundToPx()
+      val gap = 16.dp.roundToPx()
+      val loose = constraints.copy(minWidth = 0, minHeight = 0)
+      val below = subcompose("below") {
+        Reason(text, onText)
+        extra()
+      }.map { it.layoutId to it.measure(loose) }
+      val belowHeight = below.sumOf { (_, p) -> p.height + gap }
+      // A long app name gets smaller letters rather than half the screen.
+      val large = plain.length <= 28 &&
+        measurer.measure(plain, type.displayLarge, constraints = Constraints(maxWidth = loose.maxWidth)).size.height + belowHeight <= room
+      val name = subcompose("title") { NameText(title, style = if (large) type.displayLarge else type.displaySmall) }.map { it.measure(loose) }
+      val height = name.sumOf { it.height } + belowHeight
+      val rows = name + (if (height > room) below.sortedBy { (id, _) -> id == LAST } else below).map { it.second }
+      layout(constraints.constrainWidth(rows.maxOf { it.width }), height) {
+        var y = 0
+        rows.forEach {
+          it.placeRelative(0, y)
+          y += it.height + gap
+        }
       }
     }
-    extra()
+  }
+}
+
+private val WORDS_TOP = 24.dp
+private val WORDS_BOTTOM = 12.dp
+
+/** The layoutId of what can wait, when there isn't room for everything. */
+private const val LAST = "last"
+
+/** Why, and with [onText] the way to what decides it. */
+@Composable
+private fun Reason(text: String, onText: (() -> Unit)?) {
+  if (onText == null) {
+    NameText(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+    return
+  }
+  Row(
+    // The touch area is wider than the words, which stay in line with the title.
+    Modifier.offset(x = (-12).dp).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onText)
+      .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    NameText(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+    Icon(painterResource(AppIcons.KeyboardArrowRight), null)
   }
 }
 
@@ -280,7 +356,7 @@ private fun Actions(insets: WindowInsetsSides, content: @Composable ColumnScope.
       Modifier
         .verticalScroll(rememberScrollState())
         .windowInsetsPadding(WindowInsets.safeDrawing.only(insets))
-        .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(8.dp),
       content = content,
@@ -309,14 +385,14 @@ private fun autoConfirm(key: Any, seconds: Int, onClose: () -> Unit, held: Boole
   return remaining
 }
 
-/** OK button showing the seconds left of [autoConfirm]. */
+/** Closes the banner, showing the seconds left of [autoConfirm]. */
 @Composable
-private fun AutoConfirmOkButton(remaining: IntState, onClose: () -> Unit) {
+private fun AutoConfirmButton(text: String, remaining: IntState, onClose: () -> Unit) {
   val left = remaining.intValue
   BigButton(
-    if (left > 0) stringResource(R.string.banner_ok_countdown, left) else stringResource(R.string.banner_ok),
+    if (left > 0) stringResource(R.string.banner_countdown, text, left) else text,
     onClose,
-    Modifier.widthIn(max = 480.dp).heightIn(min = 62.dp),
+    Modifier.widthIn(max = 480.dp),
   )
 }
 
@@ -330,27 +406,58 @@ private fun Blocked(
   autoConfirmSeconds: Int,
   emergency: EmergencyBannerAction?,
   unblock: UnblockBannerAction?,
+  yourReason: String?,
+  openInstead: List<AppEntry>,
+  onOpenInstead: (String) -> Unit,
 ) {
   val context = LocalContext.current
   // A pinned app is still right behind: that banner never closes by itself.
   var asking by remember(b) { mutableStateOf(false) }
-  val remaining = autoConfirm(b, if (b.pinned) 0 else autoConfirmSeconds, onClose, held = asking)
+  val hold = rememberHold { emergency?.onActivate?.invoke() }
+  // The app of Open instead that was tapped. It is a good choice, as giving up an app before opening it: said the same way.
+  var chosen by remember(b) { mutableStateOf<String?>(null) }
+  val open by rememberUpdatedState(onOpenInstead)
+  LaunchedEffect(chosen) {
+    chosen?.let {
+      delay(Covers.GOODBYE_MS)
+      open(it)
+    }
+  }
+  // Tapped, not run out: the mascot is glad for a moment before it closes.
+  var leaving by remember(b) { mutableStateOf(false) }
+  val close by rememberUpdatedState(onClose)
+  LaunchedEffect(leaving) {
+    if (leaving) {
+      delay(LEAVING_MS)
+      close()
+    }
+  }
+  val haptic = LocalHaptics.current
+  val remaining = autoConfirm(b, if (b.pinned || chosen != null || leaving) 0 else autoConfirmSeconds, onClose, held = asking || hold.isHeld)
   if (asking) unblock?.sheet { asking = false }
   val finish by rememberUpdatedState(unblock?.onUnblocked ?: onClose)
   // Once the sheet is gone: it slides away over the banner.
-  val done = unblock?.unblocked == true && !asking
+  val done = unblock?.unblocked == true && !asking && chosen == null && !leaving
   LaunchedEffect(done) { if (done) finish() }
   val waiting = unblock?.waiting
   BannerLayout(
     mascot,
-    Mood.GUARD,
-    stringResource(R.string.banner_blocked_title, Shown.blocked(b)),
-    reasonText(context, b.reason),
+    when {
+      chosen != null || leaving -> Mood.HAPPY
+      hold.isHeld -> Mood.CALM
+      else -> Mood.GUARD
+    },
+    if (chosen != null) stringResource(R.string.opening_refused) else stringResource(R.string.banner_blocked_title, Shown.blocked(b)),
+    if (chosen != null) stringResource(R.string.opening_refused_text, Shown.blocked(b)) else reasonText(context, b.reason),
+    // Wide awake, at the finger.
+    look = if (hold.isHeld) Offset(0.4f, 0.7f) else null,
     // To the profile that blocks it, or to the app, where all of them are.
-    onText = b.reason.profileId?.takeIf { !b.pinned }?.let { id ->
+    onText = b.reason.profileId?.takeIf { !b.pinned && chosen == null }?.let { id ->
       if (b.reason.profileIds.size > 1) onOpenApp else ({ onOpenProfile(id) })
     },
     extra = {
+      if (chosen != null) return@BannerLayout
+      yourReason?.let { YourReasonBubble(it) }
       b.reason.until?.let {
         val halt = LocalHaltColors.current
         Surface(color = halt.onBanner, contentColor = halt.banner, shape = CircleShape) {
@@ -364,7 +471,6 @@ private fun Blocked(
           }
         }
       }
-      if (!b.pinned && waiting != null) UnblockWaiting(waiting, unblock)
       if (b.pinned) {
         Text(
           stringResource(R.string.banner_pinned_hint),
@@ -376,10 +482,17 @@ private fun Blocked(
     // Pinned, it can't be closed from here.
     actions = if (b.pinned) null else {
       {
-        AutoConfirmOkButton(remaining, onClose)
+        if (openInstead.isNotEmpty()) OpenInsteadApps(openInstead) {
+          haptic(HapticFeedbackConstants.CONFIRM)
+          chosen = it
+        }
+        AutoConfirmButton(stringResource(R.string.banner_leave), remaining, onClose = {
+          haptic(HapticFeedbackConstants.CONFIRM)
+          leaving = true
+        })
         val buttons = buildList<@Composable (Modifier) -> Unit> {
-          if (unblock != null && waiting == null) add { UnblockButton({ asking = true }, it) }
-          emergency?.let { em -> add { EmergencyButton(em, it) } }
+          if (unblock != null) add { if (waiting == null) UnblockButton({ asking = true }, it) else UnblockWaiting(waiting, unblock, it) }
+          emergency?.let { em -> add { EmergencyButton(em, hold, it) } }
         }
         val modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
         if (LocalDensity.current.fontScale > 1.15f) {
@@ -392,6 +505,56 @@ private fun Blocked(
       }
     },
   )
+  // On the way out: nothing else can be tapped.
+  if (chosen != null || leaving) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
+}
+
+/** What the user says to themselves: a bubble from the words above. */
+@Composable
+private fun YourReasonBubble(reason: String) {
+  val halt = LocalHaltColors.current
+  Surface(Modifier.layoutId(LAST), color = halt.onBanner, contentColor = halt.banner, shape = BubbleShape) {
+    NameText(
+      reason,
+      Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+      style = MaterialTheme.typography.titleLarge,
+      fontWeight = FontWeight.Medium,
+    )
+  }
+}
+
+private val BubbleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+
+/** On one line, lighter than the buttons below. Only the icons: the names are for TalkBack. */
+@Composable
+private fun OpenInsteadApps(apps: List<AppEntry>, onOpen: (String) -> Unit) {
+  Row(
+    // As far from the button below as from the edge of the sheet.
+    Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(bottom = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      stringResource(R.string.open_instead),
+      modifier = Modifier.weight(1f).padding(start = 8.dp),
+      style = MaterialTheme.typography.titleMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    apps.forEach { app ->
+      Surface(
+        onClick = { onOpen(app.packageName) },
+        shape = CircleShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.size(48.dp).semantics {
+          contentDescription = app.label
+          role = Role.Button
+        },
+      ) {
+        Box(contentAlignment = Alignment.Center) { AppIcon(app.packageName, 28.dp) }
+      }
+    }
+  }
 }
 
 @Composable
@@ -401,37 +564,53 @@ private fun UnblockButton(onClick: () -> Unit, modifier: Modifier) {
   }
 }
 
+/** It opens everything: held, not tapped. Held, it empties until it looks as it does while it waits for the next time. */
 @Composable
-private fun EmergencyButton(em: EmergencyBannerAction, modifier: Modifier) {
+private fun EmergencyButton(em: EmergencyBannerAction, hold: HoldState, modifier: Modifier) {
   val coolingDown = em.cooldownLeftMs > 0L
-  Button(
-    onClick = em.onActivate,
-    enabled = !coolingDown,
-    colors = ButtonDefaults.buttonColors(
-      containerColor = LocalHaltColors.current.outside,
-      contentColor = LocalHaltColors.current.onOutside,
-      disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-      disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ),
-    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-    modifier = modifier.heightIn(min = 54.dp),
+  val halt = LocalHaltColors.current
+  val label = stringResource(if (hold.showsHint() && !coolingDown) R.string.hold_to_open else R.string.banner_emergency)
+  Surface(
+    shape = ButtonDefaults.shape,
+    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = modifier.heightIn(min = 54.dp)
+      .then(if (coolingDown) Modifier.semantics(mergeDescendants = true) { role = Role.Button; disabled() } else Modifier.holdable(hold)),
   ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(stringResource(R.string.banner_emergency), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-      if (coolingDown) {
-        Text(
-          stringResource(R.string.banner_emergency_left, Format.duration(LocalContext.current, em.cooldownLeftMs)),
-          style = MaterialTheme.typography.bodySmall,
-        )
+    Box(contentAlignment = Alignment.Center, propagateMinConstraints = true) {
+      EmergencyLabel(label, if (coolingDown) em.cooldownLeftMs else null)
+      if (!coolingDown) {
+        // The same words in both colors, each on its own part of the button.
+        Surface(
+          color = halt.outside,
+          contentColor = halt.onOutside,
+          modifier = Modifier.matchParentSize().empties(hold).clearAndSetSemantics {},
+        ) { EmergencyLabel(label, null) }
       }
     }
   }
 }
 
-/** The unblock was already asked for: how long it still waits, its window, and the way to cancel it. */
 @Composable
-private fun UnblockWaiting(waiting: Pause, unblock: UnblockBannerAction) {
-  val context = LocalContext.current
+private fun EmergencyLabel(label: String, cooldownLeftMs: Long?) {
+  Column(
+    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+  ) {
+    Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    cooldownLeftMs?.let {
+      Text(
+        stringResource(R.string.banner_emergency_left, Format.duration(LocalContext.current, it)),
+        style = MaterialTheme.typography.bodySmall,
+      )
+    }
+  }
+}
+
+/** In place of [UnblockButton], once it was asked for: how long it still waits. A tap gives it up. */
+@Composable
+private fun UnblockWaiting(waiting: Pause, unblock: UnblockBannerAction, modifier: Modifier) {
   val halt = LocalHaltColors.current
   var left by remember(waiting.startsAt) { mutableLongStateOf(waiting.startsAt - unblock.now()) }
   LaunchedEffect(waiting.startsAt) {
@@ -440,13 +619,27 @@ private fun UnblockWaiting(waiting: Pause, unblock: UnblockBannerAction) {
       left = waiting.startsAt - unblock.now()
     }
   }
-  Notice(
-    icon = AppIcons.HourglassTop,
-    title = stringResource(R.string.unblocks_in, Format.countdown(context, left)),
-    text = stringResource(R.string.time_range, Format.dateTime(context, waiting.startsAt), Format.dateTime(context, waiting.endsAt)),
-    tone = IconTone(halt.waiting, halt.onWaiting),
-    trailing = { TextButton(onClick = unblock.onCancel) { Text(stringResource(R.string.cancel)) } },
-  )
+  Surface(
+    onClick = unblock.onCancel,
+    shape = ButtonDefaults.shape,
+    color = halt.waiting,
+    contentColor = halt.onWaiting,
+    modifier = modifier.heightIn(min = 54.dp).semantics { role = Role.Button },
+  ) {
+    Column(
+      Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      // No seconds over an hour: half the screen is all it has. The time stays on one line.
+      Text(
+        stringResource(R.string.unblocks_in, Format.duration(LocalContext.current, left).replace(' ', '\u00A0')),
+        style = MaterialTheme.typography.labelLarge,
+        textAlign = TextAlign.Center,
+      )
+      Text(stringResource(R.string.tap_to_cancel), style = MaterialTheme.typography.bodySmall)
+    }
+  }
 }
 
 @Composable
@@ -454,7 +647,7 @@ private fun Protected(onClose: () -> Unit, autoConfirmSeconds: Int) {
   // Always Hal, whoever is on Home: it is his line.
   val remaining = autoConfirm(Banner.Protected, autoConfirmSeconds, onClose)
   BannerLayout(Mascot.HAL, Mood.CALM, stringResource(R.string.banner_protected_title), stringResource(R.string.banner_protected_text)) {
-    AutoConfirmOkButton(remaining, onClose)
+    AutoConfirmButton(stringResource(R.string.banner_ok), remaining, onClose)
   }
 }
 

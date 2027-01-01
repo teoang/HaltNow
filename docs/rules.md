@@ -143,9 +143,10 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
     * `BlockEngineTest`
     * `AppSectionsTest`
 
-25. **`Emergency mode`.** Enabled by default on new installs (30 seconds duration, 12 hours cooldown; configurable from 1 to 60 seconds and 1 to 24 hours). Activating it suspends all profile blocks and `Dumbphone mode`, while `Strict mode` stays on. Its cooldown starts at activation and survives reboots. Enabling `Emergency mode`, making it longer, or shortening its cooldown waits `D`.
+25. **`Emergency mode`.** Enabled by default on new installs (30 seconds duration, 12 hours cooldown; configurable from 1 to 60 seconds and 1 to 24 hours). Its button on the block screen must be held for 5 seconds, so it can't be activated by a tap; meanwhile the banner doesn't close by itself. Activating it suspends all profile blocks and `Dumbphone mode`, while `Strict mode` stays on. Its cooldown starts at activation and survives reboots. Enabling `Emergency mode`, making it longer, or shortening its cooldown waits `D`.
 
     * `EmergencyModeTest`
+    * `BlockScreenTest`
 
 ## Protection and data
 
@@ -178,6 +179,19 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
 
     * `SavedStateTest`
     * `StateRepositoryTest`
+
+## Nudges
+
+32. **`Open instead`.** A block offers the apps chosen in the profiles that cause it, in order, without repeats, 3 at most. An app that is blocked at that moment (by a profile, a used-up limit, or as an unsupported browser) or can't be opened is never offered. A tap says `Good choice` for a moment, then opens the app. Nothing is offered during `Dumbphone mode`, on `Strict mode` banners, or while the app is pinned. Editing the list never waits.
+
+    * `OpenInsteadTest`
+    * `BlockScreenTest`
+
+33. **`Your reason`.** A block shows the words written in the first profile that causes it and has some, 60 characters at most. They are left out when `Open instead` offers nothing: during `Dumbphone mode`, on `Strict mode` banners, or while the app is pinned. Writing the first ones is immediate; changing or removing them waits `D`. They are personal text: `Diagnostic mode` hides them and logs only say whether there are some.
+
+    * `YourReasonTest`
+    * `DiagnosticTextTest`
+    * `ShownTest`
 
 ## Simulations
 

@@ -251,6 +251,10 @@ data class Profile(
   val customSections: List<CustomSection> = emptyList(),
   /** This profile alone stops blocking for a while; the switch stays on. Cleared when it is turned off. */
   val pause: Pause? = null,
+  /** `Open instead`: the apps offered when this profile blocks something, at most [MAX_OPEN_INSTEAD]. */
+  val openInstead: List<String> = emptyList(),
+  /** `Your reason`: why the user made this profile, shown when it blocks something. At most [MAX_REASON] long. */
+  @property:UsersOwn val reason: String? = null,
 ) {
   /** The daily limits in force: each limited app's, and the screen time. */
   fun dailyLimits(): List<Limit> = buildList {

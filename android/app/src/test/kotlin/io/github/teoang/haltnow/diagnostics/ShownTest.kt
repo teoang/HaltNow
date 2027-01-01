@@ -53,6 +53,19 @@ class ShownTest {
     assertEquals("Chrome", Shown.blocked(Banner.Blocked("Chrome", b.reason)))
   }
 
+  @OptIn(UsersOwn::class)
+  @Test fun `showing the name of a profile doesn't show its reason`() {
+    val p = work.copy(reason = "Less drinking")
+    assertEquals("Less drinking", Shown.reason(p))
+    assertEquals(null, Shown.reason(home))
+    Shown.turn(true)
+    Shown.learn(AppState(profiles = listOf(p)))
+    Shown.show(Shown.ofField(p))
+    assertFalse("drinking" in Shown.plain(Shown.reason(p)!!))
+    Shown.show(Shown.ofReason(p))
+    assertEquals("Less drinking", Shown.plain(Shown.reason(p)!!))
+  }
+
   @Test fun `each time it starts with everything hidden`() {
     Shown.turn(true)
     Shown.learn(state)

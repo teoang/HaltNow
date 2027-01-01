@@ -32,6 +32,8 @@ object FieldKeys {
   fun windows(id: String) = "p/$id/windows"
   fun window(id: String, w: TimeWindow) = "${windows(id)}/${w.startMinute}-${w.endMinute}"
   fun emoji(id: String) = "p/$id/emoji"
+  fun openInstead(id: String) = "p/$id/open_instead"
+  fun reason(id: String) = "p/$id/reason"
   /** Starts the field of every place of the profile, and of their mode. */
   fun place(id: String) = "p/$id/place"
   fun place(id: String, identity: String) = "${place(id)}/$identity"

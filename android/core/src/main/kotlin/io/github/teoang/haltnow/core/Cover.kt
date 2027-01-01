@@ -288,7 +288,7 @@ data class Covers(
     const val OPENING_MS = 1_000L
     /** Back within this time, an app doesn't make you wait again. */
     const val SAME_USE_MS = 60_000L
-    const val GOODBYE_MS = 1_500L
+    const val GOODBYE_MS = 1_000L
     const val LOOK_AGAIN_MS = 150L
   }
 }

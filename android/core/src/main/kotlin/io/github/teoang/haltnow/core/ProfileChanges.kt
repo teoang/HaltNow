@@ -70,6 +70,33 @@ data class SetEmoji(override val profileId: String, @property:UsersOwn val emoji
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(emoji = emoji) }
 }
 
+/** The apps of `Open instead`. They never unblock anything: immediate. */
+@Serializable
+@SerialName("open_instead")
+data class SetOpenInstead(override val profileId: String, val apps: List<String>) : ProfileChange {
+  override val shownWhileWaiting get() = true
+  override val field get() = FieldKeys.openInstead(profileId)
+  override fun loosens(state: AppState, now: Long) = false
+  override fun apply(state: AppState) =
+    state.updateProfile(profileId) { it.copy(openInstead = apps.distinct().take(MAX_OPEN_INSTEAD)) }
+}
+
+/**
+ * `Your reason`, null or blank for none. Writing the first one is immediate. Changing or removing it
+ * loosens: it isn't to be taken away in the moment it is needed.
+ */
+@Serializable
+@SerialName("reason")
+data class SetReason(override val profileId: String, @property:UsersOwn val reason: String?) : ProfileChange {
+  override val shownWhileWaiting get() = false
+  override val field get() = FieldKeys.reason(profileId)
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val current = state.profile(profileId)?.reason ?: return false
+    return YourReason.clean(reason) != current
+  }
+  override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(reason = YourReason.clean(reason)) }
+}
+
 @Serializable
 @SerialName("enabled")
 data class SetEnabled(override val profileId: String, val enabled: Boolean) : ProfileChange {

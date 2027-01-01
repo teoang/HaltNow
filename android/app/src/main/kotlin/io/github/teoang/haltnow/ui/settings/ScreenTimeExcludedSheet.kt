@@ -1,13 +1,8 @@
 package io.github.teoang.haltnow.ui.settings
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,12 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.teoang.haltnow.R
@@ -32,13 +24,13 @@ import io.github.teoang.haltnow.core.SetScreenTimeExcluded
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.ui.MainViewModel
 import io.github.teoang.haltnow.ui.components.AddRow
-import io.github.teoang.haltnow.ui.components.AppIcon
 import io.github.teoang.haltnow.ui.components.AppIcons
 import io.github.teoang.haltnow.ui.components.FieldStatus
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.HaltSheet
+import io.github.teoang.haltnow.ui.components.RemovableAppRow
 import io.github.teoang.haltnow.ui.profile.AppPicker
 import io.github.teoang.haltnow.ui.profile.AppSelection
 import io.github.teoang.haltnow.ui.profile.PickMode
@@ -89,7 +81,7 @@ fun ScreenTimeExcludedSheet(
       }
       sortedExcluded.forEach { pkg ->
         key(pkg) {
-          ExcludedAppRow(
+          RemovableAppRow(
             pkg = pkg,
             label = vm.label(pkg),
             onRemove = { vm.submit(SetScreenTimeExcluded(pkg, false)) },
@@ -143,30 +135,5 @@ fun ScreenTimeExcludedSheet(
       },
       onDismiss = { picking = false },
     )
-  }
-}
-
-@Composable
-private fun ExcludedAppRow(pkg: String, label: String, onRemove: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    AppIcon(pkg, 40.dp)
-    Text(
-      label,
-      style = MaterialTheme.typography.titleMedium,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.weight(1f),
-    )
-    IconButton(onClick = onRemove) {
-      Icon(
-        painterResource(AppIcons.Close),
-        contentDescription = stringResource(R.string.remove),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
   }
 }

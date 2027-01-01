@@ -35,12 +35,12 @@ class CountdownOverlayTest {
     overlay.sync(emergency(30_000))
     val params = overlay.view!!.layoutParams as WindowManager.LayoutParams
     assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
-    assertEquals("30 s left", overlay.view!!.text)
+    assertEquals("30s left", overlay.view!!.text)
     passUntil(start + 10_000)
-    assertEquals("20 s left", overlay.view!!.text)
+    assertEquals("20s left", overlay.view!!.text)
     passUntil(start + 29_999)
     assertNotNull(overlay.view)
-    assertEquals("1 s left", overlay.view!!.text)
+    assertEquals("1s left", overlay.view!!.text)
     passUntil(start + 30_000)
     assertNull(overlay.view)
   }

@@ -13,7 +13,7 @@ How HaltNow computes screen time in `Statistics` and how it compares to Android'
 | Sudden `DEVICE_SHUTDOWN` | Unclosed sessions dropped (clean shutdowns pause or turn screen off first) | Unclosed sessions dropped |
 | Included apps | Launchable apps (`MAIN` + `CATEGORY_LAUNCHER`), including `Settings` | Launchable apps (`MAIN` + `CATEGORY_LAUNCHER`), including `Settings` |
 | Excluded components | Default launcher, `com.android.systemui`, non-launchable system helpers (`InstalledApps.systemHelpers()`: photo picker, share sheet, permission dialogs, Play Services), plus user-excluded apps (`excludedFromScreenTime`, filtered on display so changes stay reversible) | Default launcher, `com.android.systemui`, non-launchable system components, Digital Wellbeing itself |
-| Minute formatting | Floor (`ms / 60_000`); `< 1 m` for `1..59_999 ms`; `0 m` for `0` | Floor (`ms / 60_000`); `Less than 1 minute` for `1..59_999 ms` |
+| Minute formatting | Floor (`ms / 60_000`); `< 1m` for `1..59_999 ms`; `0m` for `0` | Floor (`ms / 60_000`); `Less than 1 minute` for `1..59_999 ms` |
 | Daily reset | Configurable `dayStartMinute` in `Settings` (default 04:00) | Fixed 00:00 |
 
 ## Known differences vs Digital Wellbeing
@@ -33,7 +33,7 @@ Even with `dayStartMinute = 00:00`, a small difference (typically 1 to 2 minutes
 * [`Stats.usage()`](../android/core/src/main/kotlin/io/github/teoang/haltnow/core/Stats.kt): aggregates per-app totals and deduplicated hourly/daily totals (`covered()`).
 * [`StatsRepository.excluded()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/stats/StatsRepository.kt): builds the system exclusion set (`defaultLauncher()`, `com.android.systemui`, `installed.systemHelpers()`) and filters `excludedFromScreenTime` on display.
 * [`StatsRepository.usedToday()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/stats/StatsRepository.kt): the same per-app total, for `Time used pill`.
-* [`Format.hoursMinutes()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/ui/components/Format.kt): floors milliseconds to whole minutes (`< 1 m` below 60 s).
+* [`Format.hoursMinutes()`](../android/app/src/main/kotlin/io/github/teoang/haltnow/ui/components/Format.kt): floors milliseconds to whole minutes (`< 1m` below 60 s).
 * [`UsageFromEventsTest`](../android/core/src/test/kotlin/io/github/teoang/haltnow/core/UsageFromEventsTest.kt): regression tests for visible time, late stops, dialogs, crashes, screen-off, and sudden shutdowns.
 
 ## Daily limits vs `Statistics`

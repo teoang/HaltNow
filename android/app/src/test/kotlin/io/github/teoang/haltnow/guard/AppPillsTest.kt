@@ -27,15 +27,15 @@ class AppPillsTest {
 
   @Test fun `time left goes by minutes, by seconds in the last one, and goes away by itself`() {
     sync(limitEndsAt = start + 90 * 60_000L)
-    assertEquals(listOf("1 h 30 m left"), texts)
+    assertEquals(listOf("1h 30m left"), texts)
     sync(limitEndsAt = start + 3 * 60_000L)
-    assertEquals(listOf("3 m left"), texts)
+    assertEquals(listOf("3m left"), texts)
     passUntil(start + 60_000L)
-    assertEquals(listOf("2 m left"), texts)
+    assertEquals(listOf("2m left"), texts)
     passUntil(start + 2 * 60_000L)
-    assertEquals(listOf("60 s left"), texts)
+    assertEquals(listOf("60s left"), texts)
     passUntil(start + 2 * 60_000L + 1_000L)
-    assertEquals(listOf("59 s left"), texts)
+    assertEquals(listOf("59s left"), texts)
     passUntil(start + 3 * 60_000L)
     assertEquals(emptyList<String>(), texts)
   }
@@ -43,22 +43,22 @@ class AppPillsTest {
   @Test fun `time used counts up, and gives way to a time left`() {
     val since = start - 59 * 60_000L - 30_000L
     sync(usedSince = since)
-    assertEquals(listOf("59 m today"), texts)
+    assertEquals(listOf("59m today"), texts)
     passUntil(start + 30_000)
-    assertEquals(listOf("1 h today"), texts)
+    assertEquals(listOf("1h today"), texts)
     sync(limitEndsAt = start + 90_000, usedSince = since)
-    assertEquals(listOf("60 s left"), texts)
+    assertEquals(listOf("60s left"), texts)
     sync()
     assertEquals(emptyList<String>(), texts)
   }
 
   @Test fun `a limit that ends leaves the pill of the other app`() {
     pills.sync(ThemeMode.DARK, listOf(AppTimes(spot, limitEndsAt = start + 5_000), AppTimes(spot.copy(window = 2), usedSince = start - 58_000)))
-    assertEquals(listOf("5 s left", "< 1 m today"), texts)
+    assertEquals(listOf("5s left", "< 1m today"), texts)
     passUntil(start + 2_000)
-    assertEquals(listOf("3 s left", "1 m today"), texts)
+    assertEquals(listOf("3s left", "1m today"), texts)
     passUntil(start + 5_000)
-    assertEquals(listOf("1 m today"), texts)
+    assertEquals(listOf("1m today"), texts)
   }
 
   private fun window(pkg: String, id: Int, bounds: Rect, pip: Boolean = false) = AppWindow(pkg, id, bounds, focused = false, active = false, pip, AccessibilityNodeInfo())

@@ -27,7 +27,7 @@ import io.github.teoang.haltnow.ui.theme.liveColors
 
 /**
  * An active Dumbphone mode session as an Android Live Update (#40, #46): the time left counts
- * down on the lock screen and in the status bar chip, with a progress bar and a "+15 m"
+ * down on the lock screen and in the status bar chip, with a progress bar and a "+15m"
  * action. There is no way to end the session from it: that would be a shortcut around the block.
  */
 object DumbphoneLiveUpdate {
@@ -139,7 +139,7 @@ object DumbphoneLiveUpdate {
   private fun chip(minutes: Long): String =
     if (minutes < 60) "${minutes}m" else if (minutes % 60 == 0L) "${minutes / 60}h" else "${minutes / 60}h ${minutes % 60}m"
 
-  /** "+15 m" from the notification: stricter, so it applies right away. */
+  /** "+15m" from the notification: stricter, so it applies right away. */
   fun extend(context: Context) {
     val app = context.applicationContext as HaltNowApp
     val repo = app.repository

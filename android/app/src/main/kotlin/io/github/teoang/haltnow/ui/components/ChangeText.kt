@@ -96,8 +96,8 @@ import io.github.teoang.haltnow.ui.sections.SectionTexts
 /**
  * A waiting change as the user reads it:
  * - [item]: what it touches (title in Waiting changes).
- * - [detail]: optional subtitle (e.g. `"→ 10 s"`, `"→ Allowed"`, `"Until 5:01 PM"`), null when
- *   the countdown pill already says everything (e.g. `"Stops in 28 s"`, `"Turns off in 28 s"`).
+ * - [detail]: optional subtitle (e.g. `"→ 10s"`, `"→ Allowed"`, `"Until 5:01 PM"`), null when
+ *   the countdown pill already says everything (e.g. `"Stops in 28s"`, `"Turns off in 28s"`).
  * - [countdownRes]: format string taking the remaining time (`%1$s`).
  */
 data class ChangeLine(
@@ -344,7 +344,7 @@ object ChangeText {
   fun accessText(context: Context, a: AppAccess): String =
     context.getString(if (a == AppAccess.BLOCKED) R.string.rule_blocked else R.string.rule_allowed)
 
-  /** "Blocked", "Allowed", or a limited app's limits: "30 m a day · 5 opens a day". */
+  /** "Blocked", "Allowed", or a limited app's limits: "30m a day · 5 opens a day". */
   fun ruleText(context: Context, r: AppRule): String = when (r.access) {
     AppRule.Access.BLOCKED -> context.getString(R.string.rule_blocked)
     AppRule.Access.ALLOWED -> context.getString(R.string.rule_allowed)

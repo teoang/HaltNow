@@ -27,7 +27,7 @@ object Format {
     else -> context.getString(R.string.list_more, items.take(MAX_LISTED).joinToString(", "))
   }
 
-  /** Compact duration: "2 d 3 h", "1 h 5 m", "42 m 10 s", "9 s", "0 s". */
+  /** Compact duration: "2d 3h", "1h 5m", "42m 10s", "9s", "0s". */
   fun duration(context: Context, ms: Long): String {
     val total = (ms.coerceAtLeast(0) + 999) / 1000
     val d = total / 86_400
@@ -44,7 +44,7 @@ object Format {
   }
 
   /**
-   * Screen time: "2 h 14 m", "3 h", "45 m", "< 1 m", "0 m" (floored to whole minutes,
+   * Screen time: "2h 14m", "3h", "45m", "< 1m", "0m" (floored to whole minutes,
    * matching Digital Wellbeing).
    */
   fun hoursMinutes(context: Context, ms: Long): String {
@@ -61,16 +61,13 @@ object Format {
   }
 
   /**
-   * Live countdown omitting zero units (#60): "2 d 3 h 5 s", "5 h", "1 h 5 m", "9 s", "0 s".
+   * Live countdown omitting zero units (#60): "2d 3h 5s", "5h", "1h 5m", "9s", "0s".
    */
   fun countdown(context: Context, ms: Long): String = delay(context, (ms.coerceAtLeast(0) + 999) / 1000)
 
-  /**
-   * The countdown of a waiting change, the same wherever it is shown. A line never breaks between
-   * a number and its unit.
-   */
+  /** The countdown of a waiting change, the same wherever it is shown. */
   fun waiting(context: Context, change: PendingChange, now: Long): String =
-    countdown(context, remaining(change.appliesAt, change.createdAt, now)).replace(Regex("(?<=\\d) "), "\u00A0")
+    countdown(context, remaining(change.appliesAt, change.createdAt, now))
 
   /**
    * Remaining milliseconds for a pending change, clamped to [createdAt] so a UI clock lagging
@@ -79,8 +76,8 @@ object Format {
   fun remaining(appliesAt: Long, createdAt: Long, now: Long): Long =
     (appliesAt - maxOf(now, createdAt)).coerceAtLeast(0)
 
-  /** Delay value as shown big in the picker: "1 m", "1 h 30 m", "0 s". */
-  /** The Time Delay to the second, every unit shown: "1 d 2 h 5 s". */
+  /** Delay value as shown big in the picker: "1m", "1h 30m", "0s". */
+  /** The Time Delay to the second, every unit shown: "1d 2h 5s". */
   fun delay(context: Context, seconds: Long): String {
     val total = seconds.coerceAtLeast(0)
     val parts = buildList {

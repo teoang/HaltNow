@@ -22,11 +22,11 @@
     <string name="version_value">Version %1$s</string>
 
     <!-- Durations -->
-    <string name="unit_days">%1$d d</string>
-    <string name="unit_hours">%1$d h</string>
-    <string name="unit_minutes">%1$d m</string>
-    <string name="unit_less_than_minute">&lt; 1 m</string>
-    <string name="unit_seconds">%1$d s</string>
+    <string name="unit_days">%1$dd</string>
+    <string name="unit_hours">%1$dh</string>
+    <string name="unit_minutes">%1$dm</string>
+    <string name="unit_less_than_minute">&lt; 1m</string>
+    <string name="unit_seconds">%1$ds</string>
 
     <!-- Days (ISO order: Monday first) -->
     <string-array name="days_short">
@@ -52,11 +52,11 @@
     <string name="days_weekend">Weekend</string>
 
     <!-- Time Delay picker -->
-    <string name="delay_add_day">+1 d</string>
-    <string name="delay_add_hour">+1 h</string>
-    <string name="delay_add_10min">+10 m</string>
-    <string name="delay_add_min">+1 m</string>
-    <string name="delay_add_sec">+1 s</string>
+    <string name="delay_add_day">+1d</string>
+    <string name="delay_add_hour">+1h</string>
+    <string name="delay_add_10min">+10m</string>
+    <string name="delay_add_min">+1m</string>
+    <string name="delay_add_sec">+1s</string>
     <string name="delay_reset">Reset</string>
     <string name="delay_desc">Changes that weaken your rules wait %1$s before taking effect. Making rules stricter is always immediate.</string>
     <string name="delay_desc_zero">Changes take effect right away. Set a time delay so weakening your rules has to wait.</string>
@@ -164,10 +164,10 @@
     <string name="dumbphone_apps_none">None</string>
     <string name="dumbphone_apps_defaults">Default apps</string>
     <string name="quick_block_active">Everything is blocked</string>
-    <string name="quick_block_countdown">Starting for %1$s in %2$d s</string>
+    <string name="quick_block_countdown">Starting for %1$s in %2$ds</string>
     <string name="quick_block_min_left">m left</string>
-    <string name="quick_block_h_min_left">%1$d m left</string>
-    <string name="quick_block_extend">+15 m</string>
+    <string name="quick_block_h_min_left">%1$dm left</string>
+    <string name="quick_block_extend">+15m</string>
     <string name="quick_block_stop">Stop early</string>
     <string name="place_search">Search for a place</string>
     <string name="place_search_none">No places found</string>
@@ -188,7 +188,7 @@
     <string name="name_placeholder">Work, Night, Study…</string>
     <string name="apps_other">All other apps</string>
     <string name="apps_minutes_used">%1$s of %2$s today</string>
-    <string name="apps_less_than_minute">Less than 1 m</string>
+    <string name="apps_less_than_minute">Less than 1m</string>
     <plurals name="apps_opens_used">
         <item quantity="one">%1$d of %2$d open today</item>
         <item quantity="other">%1$d of %2$d opens today</item>
@@ -297,12 +297,12 @@
     <string name="limit_pause">Pause before opening</string>
     <string name="limit_pause_desc">Wait a few seconds before it opens</string>
     <string name="limit_pause_longer">Longer each open</string>
-    <string name="limit_pause_longer_desc">Adds %1$d s every time you open it, up to %2$d s</string>
-    <string name="limit_pause_longer_max">%1$d s is already the longest wait</string>
+    <string name="limit_pause_longer_desc">Adds %1$ds every time you open it, up to %2$ds</string>
+    <string name="limit_pause_longer_max">%1$ds is already the longest wait</string>
     <string name="limit_pause_wait">Wait</string>
-    <string name="limit_seconds">%1$d s</string>
-    <string name="limit_pause_value">%1$d s pause before opening</string>
-    <string name="limit_pause_value_longer">%1$d s pause before opening, longer each open</string>
+    <string name="limit_seconds">%1$ds</string>
+    <string name="limit_pause_value">%1$ds pause before opening</string>
+    <string name="limit_pause_value_longer">%1$ds pause before opening, longer each open</string>
     <string name="limit_use">Time per use</string>
     <string name="limit_use_desc">Take a break after using it for a while</string>
     <string name="limit_use_ask_on">Choose how long to stay each time you open the app, then it\'s blocked for %1$s</string>
@@ -328,14 +328,14 @@
     <string name="limit_until_tomorrow">Until tomorrow*</string>
     <string name="limit_ask_value">Asks how long, then blocked for %1$s</string>
     <string name="limit_ask_value_tomorrow">Asks how long, then blocked until tomorrow</string>
-    <string name="limit_line_pause">Wait %1$d s before it opens</string>
-    <string name="limit_line_pause_longer">Wait %1$d s before it opens, plus %2$d s every time you open it, up to %3$d s</string>
+    <string name="limit_line_pause">Wait %1$ds before it opens</string>
+    <string name="limit_line_pause_longer">Wait %1$ds before it opens, plus %2$ds every time you open it, up to %3$ds</string>
     <string name="limit_line_ask">Choose how long to stay each time you open it, then it\'s blocked for %1$s</string>
     <string name="limit_line_ask_tomorrow">Choose how long to stay each time you open it, then it\'s blocked until tomorrow</string>
     <string name="limit_line_fixed_tomorrow">Use it for %1$s, then it\'s blocked until tomorrow</string>
     <string name="opening_in">Breathe in</string>
     <string name="opening_out">Breathe out</string>
-    <string name="opening_seconds">%1$d s</string>
+    <string name="opening_seconds">%1$ds</string>
     <string name="opening_how_long">How long do you want to stay?</string>
     <string name="opening_then">Then %1$s is blocked for %2$s.</string>
     <string name="opening_then_tomorrow">Then %1$s is blocked until tomorrow.</string>
@@ -494,7 +494,7 @@
     <string name="open_instead_blocked">Blocked by this profile</string>
     <string name="open_instead_footer">When this profile blocks something, you can open one of these apps instead. Choose up to 3. An app that is blocked isn\'t offered.</string>
     <string name="summary_open_instead">Offers %1$s</string>
-    <!-- Check in: asks whether to go on after using an app for a while. %1$s: a time, like "10 m" -->
+    <!-- Check in: asks whether to go on after using an app for a while. %1$s: a time, like "10m" -->
     <string name="check_in">Check in</string>
     <string name="check_in_add">Add a check in</string>
     <string name="check_in_after">After %1$s</string>
@@ -676,7 +676,7 @@
     <string name="section_emergency_use">When you use it</string>
     <string name="section_update_options">Options</string>
     <string name="delay_summary">Weakening changes wait %1$s</string>
-    <string name="emergency_summary">%1$d s pause, %2$d h cooldown</string>
+    <string name="emergency_summary">%1$ds pause, %2$dh cooldown</string>
     <string name="setting_mascot">Mascot</string>
     <string name="mascot_desc">Shown on Home and when something is blocked</string>
     <string name="mascot_hal">Hal</string>
@@ -719,7 +719,7 @@
     <string name="recording_play">Play</string>
     <string name="recording_pause">Pause</string>
     <string name="recording_stop">Stop</string>
-    <!-- %1$s: for how long, "12 m" -->
+    <!-- %1$s: for how long, "12m" -->
     <string name="recording_now">Diagnostic mode is on, %1$s</string>
     <string name="recording_now_desc">Make the problem happen again, then tap Stop.</string>
     <string name="recording_paused">Diagnostic mode is paused, %1$s saved so far</string>
@@ -742,7 +742,7 @@
     <string name="diagnostic_details">Show details on the screen</string>
     <string name="diagnostic_details_desc">Under the red banner: the app in front, the rule that decides, and what HaltNow does. Useful in a video.</string>
     <string name="logs_header">Diagnostic mode logs</string>
-    <!-- %1$s: how long it is, %2$s: its size, "12 m, 3 MB" -->
+    <!-- %1$s: how long it is, %2$s: its size, "12m, 3 MB" -->
     <string name="log_length">%1$s, %2$s</string>
     <string name="log_open">Open</string>
     <string name="log_share">Share</string>
@@ -755,7 +755,7 @@
     <string name="light_log_desc">A small log of the last 48 hours, to share if you run into a bug.</string>
     <string name="light_log_part">When did the problem happen?</string>
     <string name="light_log_part_desc">Choose a time that includes it, so you share only what is needed.</string>
-    <!-- %s: "45 m", "4 h 5 m" -->
+    <!-- %s: "45m", "4h 5m" -->
     <string name="light_log_last">Last %s</string>
     <string name="light_log_empty">Nothing written</string>
     <string name="light_log_delete_title">Delete the light log?</string>
@@ -1079,11 +1079,11 @@
     <string name="setting_emergency_mode">Emergency mode</string>
     <string name="emergency_mode_desc">Pause all blocks briefly from the block banner</string>
     <string name="setting_emergency_duration">Emergency duration</string>
-    <string name="emergency_duration_desc">Pause all blocks for %1$d s</string>
-    <string name="emergency_duration_value">%1$d s</string>
+    <string name="emergency_duration_desc">Pause all blocks for %1$ds</string>
+    <string name="emergency_duration_value">%1$ds</string>
     <string name="setting_emergency_cooldown">Emergency cooldown</string>
-    <string name="emergency_cooldown_desc">Wait %1$d h before using it again</string>
-    <string name="emergency_cooldown_value">%1$d h</string>
+    <string name="emergency_cooldown_desc">Wait %1$dh before using it again</string>
+    <string name="emergency_cooldown_value">%1$dh</string>
     <string name="setting_clear_from_recents">Clear blocked apps from Recents</string>
     <string name="clear_from_recents_desc">Closes them automatically when supported by your launcher</string>
     <string name="update_dev_build">Updates are off in development builds</string>

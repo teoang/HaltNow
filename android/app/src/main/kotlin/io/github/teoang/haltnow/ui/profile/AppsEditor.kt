@@ -161,7 +161,7 @@ fun AppsEditor(
   usageToday: Map<String, Long> = emptyMap(),
   hasUsageAccess: (Context) -> Boolean = PermissionCheck::usageAccess,
   hasNotificationAccess: (Context) -> Boolean = NotificationGuard::isGranted,
-  /** "Locked for 58 s" for a field whose change waits, else null. */
+  /** "Locked for 58s" for a field whose change waits, else null. */
   lockedFor: @Composable (field: String) -> String? = { null },
   highlightReason: BlockReason.Kind? = null,
   onHighlightConsumed: () -> Unit = {},
@@ -783,7 +783,7 @@ private fun OpensLine(opened: Int?, limit: Int, second: Boolean) {
   )
 }
 
-/** A progress bar and "12 m of 30 m today"; just "30 m a day" when usage isn't known. */
+/** A progress bar and "12m of 30m today"; just "30m a day" when usage isn't known. */
 @Composable
 private fun UsedLine(used: Long?, limitMs: Long) {
   val context = LocalContext.current
@@ -843,7 +843,7 @@ private fun IconRow(
   }
 }
 
-/** "−  30 m  +": steps through values, the lowest being "No limit" (null). */
+/** "−  30m  +": steps through values, the lowest being "No limit" (null). */
 @Composable
 private fun Stepper(
   title: String,
@@ -1054,7 +1054,7 @@ private fun LimitCard(content: @Composable ColumnScope.() -> Unit) = Column(
   content = content,
 )
 
-/** How long the app stays blocked after the chosen time is up: every 5 m, or until tomorrow. */
+/** How long the app stays blocked after the chosen time is up: every 5m, or until tomorrow. */
 @Composable
 private fun BreakDuration(minutes: Int, enabled: Boolean, onChange: (Int) -> Unit) {
   val context = LocalContext.current

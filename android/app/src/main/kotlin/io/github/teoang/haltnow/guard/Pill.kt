@@ -15,7 +15,7 @@ internal data class Pill(val at: Long, val countsUp: Boolean, val fill: Int, val
 
   fun isOver(now: Long) = !countsUp && at <= now
 
-  /** "14 m left" and "9 s left", or "14 m today". */
+  /** "14m left" and "9s left", or "14m today". */
   fun text(context: Context, now: Long): String {
     val left = at - now
     return when {

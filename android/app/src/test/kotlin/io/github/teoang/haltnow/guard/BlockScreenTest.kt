@@ -180,7 +180,7 @@ class BlockScreenTest {
         ),
       )
     }
-    compose.onNodeWithText("2 h left").assertIsNotEnabled()
+    compose.onNodeWithText("2h left").assertIsNotEnabled()
     assertEquals(0, activated)
   }
 
@@ -208,7 +208,7 @@ class BlockScreenTest {
     compose.waitForIdle()
     compose.mainClock.advanceTimeByFrame()
     compose.onNodeWithText("Pause block").assertDoesNotExist()
-    compose.onNodeWithText("Block pauses in 30\u00A0s").assertExists()
+    compose.onNodeWithText("Block pauses in 30s").assertExists()
     compose.onNodeWithText("Tap to cancel").performClick()
     assertEquals(1, cancelled)
     assertEquals(0, closed)

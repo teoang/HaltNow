@@ -728,7 +728,7 @@ internal fun QuickBlockCardContent(
             val left = (active.endsAt - now).coerceAtLeast(0L)
             val total = remember(active.endsAt, left / 60_000) { DumbphoneLiveUpdate.length(context, active.endsAt) }
             TimeRing(left = left.toFloat() / total, size = 118.dp, line = own.ring, track = own.ringTrack) {
-              // Rounded up like the notification: "1 m left" until it ends.
+              // Rounded up like the notification: "1m left" until it ends.
               val minutes = ((left + 59_999) / 60_000).toInt()
               Text(
                 if (minutes < 60) minutes.toString() else stringResource(R.string.unit_hours, minutes / 60L),

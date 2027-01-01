@@ -136,7 +136,7 @@ class ProtectionService : Service() {
         .build()
     }
 
-    /** "Screen on 3 h 22 m (19%), unlocked 24 times (1/h)". Both averages are over the day so far. */
+    /** "Screen on 3h 22m (19%), unlocked 24 times (1/h)". Both averages are over the day so far. */
     private fun todayText(context: Context, today: Today): String {
       val time = Format.hoursMinutes(context, today.screenMs)
       val percent = (today.screenMs * 100.0 / today.elapsedMs.coerceAtLeast(1)).roundToInt().coerceIn(0, 100)

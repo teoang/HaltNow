@@ -300,8 +300,8 @@ class AppsEditorTest {
     }
 
     compose.onNodeWithText("Instagram").performClick()
-    // Pause before opening stays ON at 10 s and disabled; Time a day stays editable.
-    compose.onNodeWithText("10 s").assertExists()
+    // Pause before opening stays ON at 10s and disabled; Time a day stays editable.
+    compose.onNodeWithText("10s").assertExists()
     compose.onNode(isToggleable() and hasText("Time a day")).assertIsOn().assertIsEnabled()
     compose.onNode(isToggleable() and hasText("Pause before opening")).assertIsOn().assertIsNotEnabled()
 
@@ -310,13 +310,13 @@ class AppsEditorTest {
     compose.onNodeWithText("Save").performClick()
     assertEquals(AppRule.limited(25, null), profile.appRules[insta])
 
-    // Reopening and cancelling the pending pause re-enables it at its in-force 10 s value.
+    // Reopening and cancelling the pending pause re-enables it at its in-force 10s value.
     compose.onNodeWithText("Instagram").performClick()
     compose.onNode(isToggleable() and hasText("Pause before opening")).assertIsOn().assertIsNotEnabled()
     compose.onNode(hasText("Cancel pause") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
     compose.waitForIdle()
     compose.onNode(isToggleable() and hasText("Pause before opening")).assertIsOn().assertIsEnabled()
-    compose.onNodeWithText("10 s").assertExists()
+    compose.onNodeWithText("10s").assertExists()
   }
 
   /** A category's change covers many apps: while one waits, more can be taken out, and those waiting stay checked. */
@@ -328,12 +328,12 @@ class AppsEditorTest {
       HaltNowTheme {
         AppsEditor(
           profile, entries + AppEntry(tiktok, "TikTok"), { profile = it }, PaddingValues(),
-          waiting = saved, isPending = { it == "p/p/cat/$social" }, lockedFor = { "Locked for 58 s" },
+          waiting = saved, isPending = { it == "p/p/cat/$social" }, lockedFor = { "Locked for 58s" },
         )
       }
     }
     compose.onNodeWithText("Social media").performClick()
-    compose.onAllNodesWithText("Locked for 58 s")[0].assertExists()
+    compose.onAllNodesWithText("Locked for 58s")[0].assertExists()
     compose.onAllNodesWithText("TikTok")[0].assertIsNotEnabled()
     compose.onAllNodesWithText("Instagram")[0].performClick()
     compose.onNodeWithText("Save").performClick()
@@ -366,7 +366,7 @@ class AppsEditorTest {
       HaltNowTheme {
         AppsEditor(
           profile, entries + AppEntry(tiktok, "TikTok"), { profile = it }, PaddingValues(),
-          waiting = saved, isPending = { it == "p/p/cat/$social" }, lockedFor = { "Locked for 58 s" },
+          waiting = saved, isPending = { it == "p/p/cat/$social" }, lockedFor = { "Locked for 58s" },
         )
       }
     }

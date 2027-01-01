@@ -34,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -603,7 +602,8 @@ private fun UnblockWaiting(waiting: Pause, unblock: UnblockBannerAction, modifie
   }
   Surface(
     onClick = unblock.onCancel,
-    shape = ButtonDefaults.shape,
+    // Round like a button, but without cutting the text when large text makes it taller.
+    shape = RoundedCornerShape(27.dp),
     color = halt.waiting,
     contentColor = halt.onWaiting,
     modifier = modifier.heightIn(min = 54.dp).semantics { role = Role.Button },

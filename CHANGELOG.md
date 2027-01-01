@@ -5,6 +5,23 @@ to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. Th
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Notes for a beta
 that isn't out yet go first, under `## Next`: `release.yml` publishes them with it and writes its version here. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
+## Next
+
+### New features
+- `Your reason`: write why you made a profile and read it when it blocks something
+- `Open instead`: pick up to 3 apps to open when a profile blocks something
+- `Check in`: after a while in an app, HaltNow asks if you still want to be there
+- `Except during calls`: with `Grayscale` on, the colors come back in calls and video calls
+
+### Improvements
+- New full-screen map to choose a place
+- Refreshed block screen
+- Hold `Emergency mode` for 5 seconds to use it, so you can't start it by mistake
+- Clearer options in app limits and `Do Not Disturb`
+- If your saved rules get damaged, HaltNow goes back to the last ones it could read
+
+### Bug fixes
+
 ## 0.2.27 — 2026-12-31
 
 ### New features

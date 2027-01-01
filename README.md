@@ -83,7 +83,7 @@ You put your rules in profiles, like "Work" or "Sleep". Each one has its own app
 - **`Pause playback`:** a blocked app can't keep playing audio or video in the background.
 - **`Do Not Disturb`:** turn it on while a profile is blocking, with the options you want.
   - `Allow all notifications`
-  - `Grayscale`
+  - `Grayscale`, also `Except during calls`
   - `Keep the screen dark`
   - `Dim the wallpaper`
   - `Enable dark theme`

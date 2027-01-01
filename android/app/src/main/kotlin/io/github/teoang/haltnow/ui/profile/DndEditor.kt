@@ -32,14 +32,17 @@ import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
+import io.github.teoang.haltnow.ui.components.GroupSubOptions
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.home.MissingPermissionsCard
 import kotlinx.coroutines.delay
 
+private fun effects(dnd: (DndKey) -> Int) = DndKey.entries.filter { it != DndKey.GRAYSCALE_EXCEPT_CALLS && dnd(it) == 1 }
+
 /** What a Do Not Disturb mode changes, for its row (#66). */
 fun dndEffects(context: Context, dnd: (DndKey) -> Int): String {
-  val effects = DndKey.entries.filter { dnd(it) == 1 }
+  val effects = effects(dnd)
   return if (effects.isEmpty()) context.getString(R.string.dnd_display_none)
   else Format.list(context, effects.map { ChangeText.dndTitle(context, it) })
 }
@@ -49,7 +52,7 @@ fun dndSummary(context: Context, profile: Profile): String {
   val o = profile.options
   return when {
     !o.doNotDisturb -> context.getString(R.string.value_off)
-    DndKey.entries.none { o.dnd(it) == 1 } -> context.getString(R.string.option_dnd_desc)
+    effects(o::dnd).isEmpty() -> context.getString(R.string.option_dnd_desc)
     else -> dndEffects(context, o::dnd)
   }
 }
@@ -112,12 +115,12 @@ fun DndDisplayEditor(
 ) {
   val context = LocalContext.current
   @Composable
-  fun Toggle(k: DndKey, desc: Int) {
+  fun Toggle(k: DndKey, desc: Int, title: String = ChangeText.dndTitle(context, k)) {
     val field = keyField(k)
     val on = dnd(k) == 1
     val locked = isPending(field)
     SwitchSettingRow(
-      title = ChangeText.dndTitle(context, k),
+      title = title,
       subtitle = stringResource(desc),
       checked = on,
       enabled = !locked,
@@ -147,6 +150,9 @@ fun DndDisplayEditor(
         SectionHeader(stringResource(R.string.dnd_display))
         Group {
           Toggle(DndKey.GRAYSCALE, R.string.dnd_grayscale_desc)
+          GroupSubOptions(visible = dnd(DndKey.GRAYSCALE) == 1) {
+            Toggle(DndKey.GRAYSCALE_EXCEPT_CALLS, R.string.dnd_except_calls_desc, stringResource(R.string.dnd_except_calls))
+          }
           Toggle(DndKey.KEEP_SCREEN_DARK, R.string.dnd_dark_screen_desc)
           Toggle(DndKey.DIM_WALLPAPER, R.string.dnd_dim_wallpaper_desc)
           Toggle(DndKey.DARK_THEME, R.string.dnd_dark_theme_desc)

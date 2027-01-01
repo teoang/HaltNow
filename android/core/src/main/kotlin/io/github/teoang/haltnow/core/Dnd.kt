@@ -20,11 +20,13 @@ enum class DndKey(val default: Int = 0, private val allows: Boolean = false) {
   KEEP_SCREEN_DARK,
   DIM_WALLPAPER,
   DARK_THEME,
+  /** With [GRAYSCALE], the colors come back during calls. Not a setting of Android's Mode: [DndRules] does it. */
+  GRAYSCALE_EXCEPT_CALLS(allows = true),
   ;
 
   /**
-   * How much [value] restricts: turning a display effect off (1 -> 0) or allowing all
-   * notifications (0 -> 1) loosens and waits for the delay.
+   * How much [value] restricts: turning a display effect off (1 -> 0), or allowing all
+   * notifications or the colors during calls (0 -> 1), loosens and waits for the delay.
    */
   fun strictness(value: Int): Int = if (allows) 1 - value else value
 }

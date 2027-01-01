@@ -39,6 +39,25 @@ class DndRulesTest {
     assertEquals(listOf("r2", "r3", "r4"), DndRules.stale(existing, wanted))
   }
 
+  @Test fun `a call gives the colors back and leaves the rest of the mode on`() {
+    val options = dnd.withDnd(DndKey.GRAYSCALE, 1).withDnd(DndKey.DIM_WALLPAPER, 1)
+    fun rules(o: ProfileOptions, at: String, inCall: Boolean, gray: Boolean = false) =
+      DndRules.wanted(state.copy(profiles = listOf(work().copy(options = o))), cond(at), gray = gray, inCall = inCall)
+    fun isGray(r: List<DndRules.Wanted>) = r.any { it.active && it.settings[DndKey.GRAYSCALE] == 1 }
+    val during = "2026-12-09T10:00"
+    val except = options.withDnd(DndKey.GRAYSCALE_EXCEPT_CALLS, 1)
+    assertEquals(true, isGray(rules(except, during, inCall = false)))
+    val inCall = rules(except, during, inCall = true)
+    assertEquals(false, isGray(inCall))
+    val work = inCall.first { it.profileId == "work" }
+    assertEquals(true, work.active)
+    assertEquals(1, work.settings[DndKey.DIM_WALLPAPER])
+    assertEquals("the rule doesn't change with the call", rules(except, during, inCall = false).first { it.profileId == "work" }, work)
+    assertEquals("without the option", true, isGray(rules(options, during, inCall = true)))
+    assertEquals("an app with its own Grayscale", true, isGray(rules(except, during, inCall = true, gray = true)))
+    assertEquals("not blocking", false, isGray(rules(except, "2026-12-09T20:00", inCall = false)))
+  }
+
   @Test fun `Dumbphone mode with Do Not Disturb has its own rule, active only while running and not in emergency`() {
     val c = cond("2026-12-09T10:00")
     val d = DumbphoneSettings(doNotDisturb = true, dndSettings = mapOf(DndKey.GRAYSCALE to 1))

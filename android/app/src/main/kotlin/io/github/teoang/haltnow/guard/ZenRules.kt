@@ -62,10 +62,10 @@ object ZenRules {
 
   // The Modes keep their real names while Diagnostic mode is on: Android would make new ones.
   @OptIn(UsersOwn::class)
-  fun sync(context: Context, state: AppState, c: Conditions, gray: Boolean = false) {
+  fun sync(context: Context, state: AppState, c: Conditions, gray: Boolean = false, inCall: Boolean = false) {
     val nm = context.getSystemService(NotificationManager::class.java)
     val ours = nm.automaticZenRules
-    val wanted = DndRules.wanted(state, c, context.getString(R.string.quick_block_title), context.getString(R.string.dnd_grayscale), gray)
+    val wanted = DndRules.wanted(state, c, context.getString(R.string.quick_block_title), context.getString(R.string.dnd_grayscale), gray, inCall)
     for (id in DndRules.stale(ours.mapValues { profileOf(it.value) }, wanted)) {
       DiagnosticLog.log("modes") { "remove the rule of ${ours[id]?.let(::profileOf)?.let { DiagnosticText.profile(state, it) }}, not needed anymore" }
       nm.removeAutomaticZenRule(id)

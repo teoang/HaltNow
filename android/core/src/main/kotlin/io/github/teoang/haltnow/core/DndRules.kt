@@ -12,7 +12,7 @@ object DndRules {
     @property:UsersOwn val name: String,
     val active: Boolean,
     /** Every setting of the mode, defaults included (#64). */
-    val settings: Map<DndKey, Int> = DndKey.entries.associateWith { it.default },
+    val settings: Map<DndKey, Int> = MODE_SETTINGS.associateWith { it.default },
     /** Profile icon id (or null for Dumbphone mode). */
     val icon: String? = null,
   )
@@ -20,33 +20,56 @@ object DndRules {
   /** Rule id for Dumbphone mode's Do Not Disturb rule (distinct from any UUID profile id). */
   const val DUMBPHONE_ID = "dumbphone"
 
-  /** Rule id for the one that makes the screen black and white in the apps with `Grayscale`. */
+  /** What Android's Mode itself has. */
+  private val MODE_SETTINGS = DndKey.entries - DndKey.GRAYSCALE_EXCEPT_CALLS
+
+  /**
+   * Rule id for the one that only makes the screen black and white: in the apps with `Grayscale`,
+   * and for the profiles whose `Grayscale` stops during calls, as the rest of their mode goes on.
+   */
   const val GRAYSCALE_ID = "grayscale"
 
   /** It silences nothing and changes only the colors. */
-  private val GRAYSCALE_SETTINGS = DndKey.entries.associateWith { if (it == DndKey.GRAYSCALE || it == DndKey.ALLOW_ALL_NOTIFICATIONS) 1 else 0 }
+  private val GRAYSCALE_SETTINGS = MODE_SETTINGS.associateWith { if (it == DndKey.GRAYSCALE || it == DndKey.ALLOW_ALL_NOTIFICATIONS) 1 else 0 }
 
   /** Whether one of the apps [onScreen] has `Grayscale` now. */
   fun isGray(state: AppState, onScreen: Set<String>, c: Conditions): Boolean = onScreen.any { pkg ->
     Openings.active(state, pkg, c).any { p -> Openings.rules(p, pkg).values.any { it.grayscale } }
   }
 
-  /** [gray]: an app with `Grayscale` is on screen. */
+  /** The settings of a mode of its own, and whether its black and white goes in the other rule. */
+  private fun split(all: Map<DndKey, Int>): Pair<Map<DndKey, Int>, Boolean> {
+    val isApart = all[DndKey.GRAYSCALE] == 1 && all[DndKey.GRAYSCALE_EXCEPT_CALLS] == 1
+    val own = all - DndKey.GRAYSCALE_EXCEPT_CALLS
+    return (if (isApart) own + (DndKey.GRAYSCALE to 0) else own) to isApart
+  }
+
+  /** [gray]: an app with `Grayscale` is on screen. [inCall]: in a call or a video call. */
   fun wanted(
     state: AppState,
     c: Conditions,
     dumbphoneName: String = "Dumbphone mode",
     grayscaleName: String = "Grayscale",
     gray: Boolean = false,
+    inCall: Boolean = false,
   ): List<Wanted> = buildList {
+    // Whether each mode with its black and white apart is on.
+    val apart = mutableListOf<Boolean>()
+    fun add(id: String, name: String, active: Boolean, all: Map<DndKey, Int>, icon: String? = null) {
+      val (own, isApart) = split(all)
+      if (isApart) apart += active
+      add(Wanted(id, name, active, own, icon))
+    }
     state.profiles.filter { it.options.doNotDisturb }
-      .mapTo(this) { Wanted(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd(), it.emoji) }
+      .forEach { add(it.id, it.name, BlockEngine.isActive(it, state, c), it.options.allDnd(), it.emoji) }
     val d = state.settings.dumbphone
     if (d.doNotDisturb) {
       val active = !state.inEmergency(c.now) && state.activeQuickBlock(c.now) != null
-      add(Wanted(DUMBPHONE_ID, dumbphoneName, active, d.allDnd()))
+      add(DUMBPHONE_ID, dumbphoneName, active, d.allDnd())
     }
-    if (state.profiles.any { it.hasLimitOption(LimitOption.GRAYSCALE) }) add(Wanted(GRAYSCALE_ID, grayscaleName, gray, GRAYSCALE_SETTINGS))
+    if (apart.isNotEmpty() || state.profiles.any { it.hasLimitOption(LimitOption.GRAYSCALE) }) {
+      add(Wanted(GRAYSCALE_ID, grayscaleName, gray || !inCall && apart.any { it }, GRAYSCALE_SETTINGS))
+    }
   }
 
   /**

@@ -435,6 +435,7 @@ object ChangeText {
       DndKey.KEEP_SCREEN_DARK -> R.string.dnd_dark_screen
       DndKey.DIM_WALLPAPER -> R.string.dnd_dim_wallpaper
       DndKey.DARK_THEME -> R.string.dnd_dark_theme
+      DndKey.GRAYSCALE_EXCEPT_CALLS -> R.string.dnd_grayscale_except_calls
     },
   )
 

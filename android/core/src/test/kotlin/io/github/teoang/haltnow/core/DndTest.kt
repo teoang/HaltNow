@@ -54,7 +54,7 @@ class DndTest {
     assertNull(TamperDetector.detect(listOf(bedtime), vocab.copy(label = "HaltNow")))
   }
 
-  @Test fun `allow all notifications and the four display settings exist and default to off`() {
+  @Test fun `allow all notifications and the display settings exist and default to off`() {
     assertEquals(
       setOf(
         DndKey.ALLOW_ALL_NOTIFICATIONS,
@@ -62,6 +62,7 @@ class DndTest {
         DndKey.KEEP_SCREEN_DARK,
         DndKey.DIM_WALLPAPER,
         DndKey.DARK_THEME,
+        DndKey.GRAYSCALE_EXCEPT_CALLS,
       ),
       DndKey.entries.toSet(),
     )
@@ -85,6 +86,8 @@ class DndTest {
   @Test fun `allow all notifications - on waits, off is immediate`() {
     assertNotNull(submit(dnd(), DndKey.ALLOW_ALL_NOTIFICATIONS, 1).queued)
     assertNull(submit(dnd(DndKey.ALLOW_ALL_NOTIFICATIONS to 1), DndKey.ALLOW_ALL_NOTIFICATIONS, 0).queued)
+    assertNotNull(submit(dnd(DndKey.GRAYSCALE to 1), DndKey.GRAYSCALE_EXCEPT_CALLS, 1).queued)
+    assertNull(submit(dnd(DndKey.GRAYSCALE_EXCEPT_CALLS to 1), DndKey.GRAYSCALE_EXCEPT_CALLS, 0).queued)
   }
 
   @Test fun `turning Do Not Disturb off turns its settings off, back on starts from the defaults`() {

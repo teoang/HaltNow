@@ -401,6 +401,10 @@
     <string name="dnd_display_none">No display changes</string>
     <string name="dnd_grayscale">Grayscale</string>
     <string name="dnd_grayscale_desc">Change the screen to black and white</string>
+    <!-- Under Grayscale. The long name is for lists of changes, where Grayscale isn't above it -->
+    <string name="dnd_except_calls">Except during calls</string>
+    <string name="dnd_except_calls_desc">Colors come back in calls and video calls</string>
+    <string name="dnd_grayscale_except_calls">Grayscale except during calls</string>
     <string name="dnd_dark_screen">Keep the screen dark</string>
     <string name="dnd_dark_screen_desc">Disable always on display</string>
     <string name="dnd_dim_wallpaper">Dim the wallpaper</string>
@@ -634,9 +638,9 @@
     <string name="missing_location_settings">Location or its accuracy is off: places can\'t be detected</string>
     <string name="missing_notifications">Notifications are off</string>
     <string name="missing_battery">Battery optimization can stop HaltNow</string>
-    <string name="grayscale_rule_trigger">While you use an app with Grayscale on in HaltNow</string>
-    <string name="grayscale_rule_on">An app with Grayscale is open</string>
-    <string name="grayscale_rule_off">No app with Grayscale is open</string>
+    <string name="grayscale_rule_trigger">While HaltNow makes the screen black and white</string>
+    <string name="grayscale_rule_on">Black and white now</string>
+    <string name="grayscale_rule_off">In color now</string>
     <string name="dnd_rule_trigger">While this HaltNow profile is blocking</string>
     <string name="dnd_rule_on">The profile is blocking</string>
     <string name="dnd_rule_off">The profile isn\'t blocking</string>

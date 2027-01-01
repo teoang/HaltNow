@@ -5,7 +5,7 @@ to the notes of GitHub release `vX.Y.Z` by `.github/workflows/changelog.yml`. Th
 them in `What's new`, and the website on its [What's new](https://teoang.github.io/HaltNow/news.html) page. Notes for a beta
 that isn't out yet go first, under `## Next`: `release.yml` publishes them with it and writes its version here. Use `### New features`, `### Improvements` and `### Bug fixes`.
 
-## Next
+## 0.2.28 — 2027-01-01
 
 ### New features
 - `Your reason`: write why you made a profile and read it when it blocks something

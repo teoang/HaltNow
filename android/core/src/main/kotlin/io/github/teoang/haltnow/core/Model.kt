@@ -255,6 +255,8 @@ data class Profile(
   val openInstead: List<String> = emptyList(),
   /** `Your reason`: why the user made this profile, shown when it blocks something. At most [MAX_REASON] long. */
   @property:UsersOwn val reason: String? = null,
+  /** `Check in`: after how many minutes in an app to ask whether to go on ([CheckIns]). Null for never. */
+  val checkInMinutes: Int? = null,
 ) {
   /** The daily limits in force: each limited app's, and the screen time. */
   fun dailyLimits(): List<Limit> = buildList {

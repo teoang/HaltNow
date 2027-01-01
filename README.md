@@ -89,6 +89,7 @@ You put your rules in profiles, like "Work" or "Sleep". Each one has its own app
   - `Enable dark theme`
 - **`Your reason`:** write why you made a profile in its `Nudges`. You read it when the profile blocks something.
 - **`Open instead`:** pick up to 3 apps in a profile's `Nudges`. When it blocks something, you can open one of them instead.
+- **`Check in`:** after a while in an app with a daily limit or a pause, HaltNow asks if you still want to be there. Set the time in a profile's `Nudges`.
 
 **Taking a break**
 

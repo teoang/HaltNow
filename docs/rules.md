@@ -191,6 +191,12 @@ HaltNow does not use passwords or PINs. Tightening a rule is immediate; loosenin
 
     * `YourReasonTest`
     * `DiagnosticTextTest`
+
+34. **`Check in`.** After the chosen time in an app without a stop (5 to 60 minutes), it asks whether to go on; with several profiles, after the shortest. Up to 30 seconds away is the same use, and only time on screen counts. `Keep going` is held for 5 seconds, and asks again after 20 minutes, or the chosen time if longer. `I'm done` goes Home, or closes only the small window; without an answer it is chosen after 5 seconds, which stop while `Keep going` is held. Only for apps with a daily limit or a pause: never with a time per use, when the limit ends within 2 minutes, in `Emergency mode`, or while unblocked. It waits for a call to end, the keyboard to close and the app to be unpinned. A block takes its place. Turning it on or shortening it is immediate; turning it off or lengthening it waits `D`.
+
+    * `CheckInTest`
+    * `CoverTest`
+    * `GuardTest`
     * `ShownTest`
 
 ## Simulations

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -27,27 +29,34 @@ import androidx.compose.ui.unit.dp
 import io.github.teoang.haltnow.R
 import io.github.teoang.haltnow.core.AppRule
 import io.github.teoang.haltnow.core.Categories
+import io.github.teoang.haltnow.core.DEFAULT_CHECK_IN_MINUTES
 import io.github.teoang.haltnow.core.FieldKeys
+import io.github.teoang.haltnow.core.MAX_CHECK_IN_MINUTES
 import io.github.teoang.haltnow.core.MAX_OPEN_INSTEAD
 import io.github.teoang.haltnow.core.MAX_REASON
+import io.github.teoang.haltnow.core.MINUTE_MS
+import io.github.teoang.haltnow.core.MIN_CHECK_IN_MINUTES
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.UsersOwn
 import io.github.teoang.haltnow.core.YourReason
 import io.github.teoang.haltnow.data.AppEntry
 import io.github.teoang.haltnow.diagnostics.Shown
 import io.github.teoang.haltnow.ui.components.AddRow
+import io.github.teoang.haltnow.ui.components.BigValue
 import io.github.teoang.haltnow.ui.components.EyeButton
 import io.github.teoang.haltnow.ui.components.FieldShape
+import io.github.teoang.haltnow.ui.components.Format
 import io.github.teoang.haltnow.ui.components.Group
 import io.github.teoang.haltnow.ui.components.GroupStatus
 import io.github.teoang.haltnow.ui.components.HaltSheet
 import io.github.teoang.haltnow.ui.components.RemovableAppRow
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.SettingRow
+import io.github.teoang.haltnow.ui.components.StepSlider
 import io.github.teoang.haltnow.ui.components.haltFieldColors
 import io.github.teoang.haltnow.ui.theme.LocalHaltColors
 
-/** What a profile offers besides blocking: `Your reason` and `Open instead`. */
+/** What a profile does besides blocking: `Your reason`, `Open instead` and `Check in`. */
 @Composable
 fun NudgesEditor(
   profile: Profile,
@@ -60,6 +69,7 @@ fun NudgesEditor(
 ) {
   var picking by rememberSaveable { mutableStateOf(false) }
   var writing by rememberSaveable { mutableStateOf(false) }
+  var timing by rememberSaveable { mutableStateOf(false) }
   val chosen = profile.openInstead
   fun isBlocked(pkg: String) = pkg !in alwaysAllowed && profile.ruleFor(pkg).access == AppRule.Access.BLOCKED
   Column(modifier) {
@@ -92,7 +102,25 @@ fun NudgesEditor(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
     )
+    SectionHeader(stringResource(R.string.check_in))
+    Group {
+      val minutes = profile.checkInMinutes
+      if (minutes == null) AddRow(stringResource(R.string.check_in_add)) { timing = true }
+      else SettingRow(
+        stringResource(R.string.check_in_after, Format.duration(LocalContext.current, minutes * MINUTE_MS)),
+        subtitle = stringResource(R.string.check_in_desc),
+        onClick = { timing = true },
+      )
+      GroupStatus { status(FieldKeys.checkIn(profile.id)) }
+    }
+    Text(
+      stringResource(R.string.check_in_footer),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
+    )
   }
+  if (timing) CheckInSheet(profile, { onChange(profile.copy(checkInMinutes = it)) }, onDismiss = { timing = false })
   if (writing) ReasonSheet(profile, { onChange(profile.copy(reason = it)) }, onDismiss = { writing = false })
   if (picking) {
     AppPicker(
@@ -114,6 +142,28 @@ fun NudgesEditor(
       },
       onDismiss = { picking = false },
     )
+  }
+}
+
+@Composable
+private fun CheckInSheet(profile: Profile, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
+  // As it was when the sheet opened, or the buttons would change while it slides away. 0 for off.
+  val saved = rememberSaveable { profile.checkInMinutes ?: 0 }
+  var minutes by rememberSaveable { mutableIntStateOf(if (saved == 0) DEFAULT_CHECK_IN_MINUTES else saved) }
+  HaltSheet(
+    title = stringResource(R.string.check_in),
+    subtitle = stringResource(R.string.check_in_sheet),
+    onDismiss = onDismiss,
+    confirm = stringResource(R.string.save),
+    onConfirm = { onSave(minutes) },
+    confirmEnabled = minutes != saved,
+    other = stringResource(if (saved == 0) R.string.cancel else R.string.remove),
+    onOther = if (saved == 0) null else ({ onSave(null) }),
+    otherCloses = true,
+    otherDanger = saved != 0,
+  ) {
+    BigValue(Format.duration(LocalContext.current, minutes * MINUTE_MS))
+    StepSlider(minutes, MIN_CHECK_IN_MINUTES..MAX_CHECK_IN_MINUTES, step = 5, showSteps = true) { minutes = it }
   }
 }
 

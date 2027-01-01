@@ -18,6 +18,7 @@ import io.github.teoang.haltnow.core.EditPlace
 import io.github.teoang.haltnow.core.FinishOnboarding
 import io.github.teoang.haltnow.core.LimitAmount
 import io.github.teoang.haltnow.core.LimitOption
+import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.core.Openings
 import io.github.teoang.haltnow.core.Mascot
 import io.github.teoang.haltnow.core.MoveProfile
@@ -64,6 +65,7 @@ import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetCheckIn
 import io.github.teoang.haltnow.core.SetReason
 import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetSection
@@ -234,6 +236,10 @@ object ChangeText {
       is SetWindows -> value(inProfile(s(R.string.field_times)), Format.windows(context, change.windows))
       is SetEmoji -> value(profile, state.profile(change.profileId)?.let { Shown.emoji(it, change.emoji) } ?: "")
       is SetReason -> value(inProfile(s(R.string.your_reason)), Shown.newReason(change) ?: s(R.string.none))
+      is SetCheckIn -> value(
+        inProfile(s(R.string.check_in)),
+        change.minutes?.let { s(R.string.check_in_after, Format.duration(context, it * MINUTE_MS)) } ?: s(R.string.value_off),
+      )
       is SetOpenInstead -> value(
         inProfile(s(R.string.open_instead)),
         Format.list(context, change.apps.map(appLabel)).ifEmpty { s(R.string.none) },

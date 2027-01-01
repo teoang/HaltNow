@@ -53,6 +53,7 @@ import io.github.teoang.haltnow.core.BlockMode
 import io.github.teoang.haltnow.core.BlockReason
 import io.github.teoang.haltnow.core.DeleteProfile
 import io.github.teoang.haltnow.core.FieldKeys
+import io.github.teoang.haltnow.core.MINUTE_MS
 import io.github.teoang.haltnow.core.Profile
 import io.github.teoang.haltnow.core.ProfileDiff
 import io.github.teoang.haltnow.core.ProfileOption
@@ -508,6 +509,7 @@ internal fun sectionSummary(context: Context, s: Section, p: Profile, label: (St
     // That there is one, not its words: they are for the block screen.
     if (Shown.reason(p) == null) null else context.getString(R.string.your_reason),
     if (p.openInstead.isEmpty()) null else context.getString(R.string.summary_open_instead, Format.list(context, p.openInstead.map(label))),
+    p.checkInMinutes?.let { context.getString(R.string.summary_check_in, Format.duration(context, it * MINUTE_MS)) },
   ).joinToString(" · ").ifEmpty { context.getString(R.string.nudges_empty) }
 }
 

@@ -50,6 +50,7 @@ Turning a profile off, unblocking an app, and uninstalling with `Strict mode` on
 - **Do Not Disturb**: Each profile has its own: who can reach you, and display settings like grayscale.
 - **Your reason**: Write why you made a profile in its Nudges. You read it when the profile blocks something.
 - **Open instead**: Pick up to 3 apps in a profile's Nudges. When it blocks something, you can open one of them instead.
+- **Check in**: After a while in an app with a daily limit or a pause, HaltNow asks if you still want to be there.
 
 ### What makes it hold
 

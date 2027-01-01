@@ -116,6 +116,14 @@ class Guard(private val service: GuardService) {
   private var followingPlayback: Job? = null
 
   private val silence = WaitingSilence(service)
+  private val checkIns = CheckInWatcher(
+    service,
+    app,
+    // A limit that is almost over is looked at too: from the use counted up to now.
+    canAsk = { countUsage(); !overlay.isShown && covers.cover == Cover.None },
+    isPinned = ::isPinned,
+    onDue = { go(covers.checkIn(it)) },
+  )
 
   val anti = AntiTamper(service, this)
 
@@ -186,11 +194,14 @@ class Guard(private val service: GuardService) {
   /** What covers the screen now, for tests: they check [Guard] from outside. */
   internal val shownBanner: Banner? get() = (covers.cover as? Banner)?.takeIf { overlay.isShown }
   internal val shownWait: String? get() = covers.waitingFor?.takeIf { overlay.isShown }
+  internal val shownCheckIn: String? get() = (covers.cover as? Cover.CheckIn)?.pkg?.takeIf { overlay.isShown }
   internal val isCovered: Boolean get() = overlay.isShown
   internal val coverColor: Int get() = overlay.coverColor
   internal val shownPills: List<AppPills.Shown> get() = pills.shown
   internal fun chooseOpen(minutes: Int?) { waitId()?.let { open(it, minutes) } }
   internal fun chooseRefuse() { waitId()?.let(::refuse) }
+  internal fun chooseKeepGoing() { (covers.cover as? Cover.CheckIn)?.let(::keepGoing) }
+  internal fun chooseDone() { (covers.cover as? Cover.CheckIn)?.let(::doneWith) }
   private fun waitId() = (covers.cover as? Cover.Waiting)?.id ?: (covers.cover as? Cover.Goodbye)?.id
 
   fun start() = safe {
@@ -261,6 +272,7 @@ class Guard(private val service: GuardService) {
     handler.removeCallbacksAndMessages(null)
     repo.flushUsage()
     covers = Covers()
+    checkIns.stop()
     silence.stop()
     recents.stop()
     picker.close()
@@ -365,6 +377,8 @@ class Guard(private val service: GuardService) {
     val isHidden = overlay.isShown || !isScreenOn()
     if (isHidden) countdown.hide() else countdown.sync(state)
     pills.show(state, isHidden || state.inEmergency(repo.now()))
+    // Only what is used for real counts: not behind a cover, with the screen off or locked.
+    checkIns.follow(if (isHidden || keyguard.isKeyguardLocked) emptySet() else inUse.all - alwaysAllowed)
   }
 
   private fun isScreenOn() = service.getSystemService(PowerManager::class.java).isInteractive
@@ -486,7 +500,7 @@ class Guard(private val service: GuardService) {
   /** Does what [step] says, in its order. */
   private fun go(step: CoverStep) {
     covers = step.state
-    if (covers.isWaiting) silence.start() else silence.stop()
+    if (covers.isAsking) silence.start() else silence.stop()
     step.effects.forEach(::run)
   }
 
@@ -494,6 +508,7 @@ class Guard(private val service: GuardService) {
     when (e) {
       is CoverEffect.ShowBanner -> showBanner(e.banner, e.fresh)
       is CoverEffect.ShowWaiting -> showWaiting(e.waiting, e.opening)
+      is CoverEffect.ShowCheckIn -> showCheckIn(e.checkIn)
       CoverEffect.Uncover -> {
         overlay.hide()
         service.early?.open()
@@ -507,7 +522,7 @@ class Guard(private val service: GuardService) {
       is CoverEffect.GoAway -> goAway(e.pkg, e.leave)
       is CoverEffect.AlreadyAsked -> log.onAlreadyAsked(e.leave, e.agoMs)
       is CoverEffect.SayGoodbye -> {
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        e.smallWindow?.let(::closeSmallWindow) ?: service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         handler.postDelayed({ safe { go(covers.goodbyeOver(e.id)) } }, e.ms)
       }
       CoverEffect.Unpin -> unpin()
@@ -557,6 +572,41 @@ class Guard(private val service: GuardService) {
   private fun refuse(id: Int) {
     DiagnosticLog.log("wait") { "given up ${covers.waitingFor}" }
     go(covers.refuse(id))
+  }
+
+  // ---- While in use ----
+
+  private fun showCheckIn(asked: Cover.CheckIn) {
+    val usedMs = checkIns.onAsked(asked.pkg)
+    val settings = repo.state.value.settings
+    overlay.show {
+      key(asked.id) {
+        CheckInScreen(
+          app = installed.label(asked.pkg),
+          usedMs = usedMs,
+          onDone = { safe { doneWith(asked) } },
+          onKeepGoing = { safe { keepGoing(asked) } },
+          theme = settings.theme,
+          mascot = settings.mascot,
+          onColor = { overlay.coverColor = it },
+        )
+      }
+    }
+    pills.clearLimits()
+    showCountdown()
+  }
+
+  private fun keepGoing(asked: Cover.CheckIn) {
+    if (covers.cover != asked) return
+    checkIns.onKept(asked.pkg)
+    go(covers.keepGoing(asked.id))
+  }
+
+  private fun doneWith(asked: Cover.CheckIn) {
+    if (covers.cover != asked) return
+    checkIns.onDone(asked.pkg)
+    val own = AppsOnScreen.read(service).windows.filter { it.pkg == asked.pkg }
+    go(covers.doneWith(asked.id, inSmallWindow = own.isNotEmpty() && own.all { it.pip }))
   }
 
   /**

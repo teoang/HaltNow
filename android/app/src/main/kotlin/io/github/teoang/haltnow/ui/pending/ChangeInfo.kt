@@ -54,6 +54,7 @@ import io.github.teoang.haltnow.core.SetPlaceMode
 import io.github.teoang.haltnow.core.SetPlaces
 import io.github.teoang.haltnow.core.SetPreventBypasses
 import io.github.teoang.haltnow.core.SetQuickBlockEnd
+import io.github.teoang.haltnow.core.SetCheckIn
 import io.github.teoang.haltnow.core.SetReason
 import io.github.teoang.haltnow.core.SetScreenTime
 import io.github.teoang.haltnow.core.SetScreenTimeExcluded
@@ -111,7 +112,7 @@ fun changeInfo(change: Change, state: AppState): ChangeInfo {
     ChangeInfo(WaitingGroup.Settings, Screen.Settings(highlight), icon)
 
   return when (change) {
-    is CreateProfile, is RenameProfile, is SetEmoji, is MoveProfile, is SetOpenInstead, is SetReason -> profile { LeadIcon(AppIcons.Tune) }
+    is CreateProfile, is RenameProfile, is SetEmoji, is MoveProfile, is SetOpenInstead, is SetReason, is SetCheckIn -> profile { LeadIcon(AppIcons.Tune) }
     is DeleteProfile -> profile { LeadIcon(AppIcons.Delete, tone = tones.danger) }
     is SetEnabled -> profile {
       val emoji = state.profile(change.profileId)?.let(Shown::emoji)

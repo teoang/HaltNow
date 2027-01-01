@@ -53,6 +53,14 @@ class CoverTest {
     assertFalse(step.state.isWaiting)
   }
 
+  @Test fun `a block takes the place of a check in, and its late answers do nothing`() {
+    val asked = Covers().checkIn("app").state
+    val id = (asked.cover as Cover.CheckIn).id
+    val banner = block(asked, at = 11_000).state
+    assertEquals(blocked, banner.cover)
+    for (step in listOf(banner.keepGoing(id), banner.doneWith(id, inSmallWindow = false), banner.checkIn("app"))) assertSame(banner, step.state)
+  }
+
   @Test fun `a wait can't be closed like a banner`() {
     val w = waiting()
     assertSame(w, w.close(11_000, protectedOpen = false, isPinned = { false }).state)

@@ -97,6 +97,7 @@ import io.github.teoang.haltnow.ui.Screen
 import io.github.teoang.haltnow.ui.SettingsHighlight
 import io.github.teoang.haltnow.ui.SettingsPage
 import io.github.teoang.haltnow.ui.components.BackTopBar
+import io.github.teoang.haltnow.ui.components.BigValue
 import io.github.teoang.haltnow.ui.components.ChangeText
 import io.github.teoang.haltnow.ui.components.CountBadge
 import io.github.teoang.haltnow.ui.components.DangerHeader
@@ -818,16 +819,6 @@ private fun MascotPicker(selected: Mascot, modifier: Modifier = Modifier, onSele
     }
   }
 }
-
-/** The value a dialog's slider changes. */
-@Composable
-private fun BigValue(text: String) = Text(
-  text,
-  style = MaterialTheme.typography.displayMedium,
-  color = MaterialTheme.colorScheme.primary,
-  textAlign = TextAlign.Center,
-  modifier = Modifier.fillMaxWidth(),
-)
 
 @Composable
 private fun PrivacyPage(vm: MainViewModel) {

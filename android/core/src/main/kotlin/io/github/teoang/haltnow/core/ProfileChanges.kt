@@ -97,6 +97,20 @@ data class SetReason(override val profileId: String, @property:UsersOwn val reas
   override fun apply(state: AppState) = state.updateProfile(profileId) { it.copy(reason = YourReason.clean(reason)) }
 }
 
+/** `Check in`, null for off. Turning it on or asking sooner is immediate; turning it off or asking later loosens. */
+@Serializable
+@SerialName("check_in")
+data class SetCheckIn(override val profileId: String, val minutes: Int?) : ProfileChange {
+  override val shownWhileWaiting get() = false
+  override val field get() = FieldKeys.checkIn(profileId)
+  override fun loosens(state: AppState, now: Long): Boolean {
+    val current = state.profile(profileId)?.checkInMinutes ?: return false
+    return minutes == null || minutes > current
+  }
+  override fun apply(state: AppState) =
+    state.updateProfile(profileId) { it.copy(checkInMinutes = minutes?.coerceIn(MIN_CHECK_IN_MINUTES, MAX_CHECK_IN_MINUTES)) }
+}
+
 @Serializable
 @SerialName("enabled")
 data class SetEnabled(override val profileId: String, val enabled: Boolean) : ProfileChange {

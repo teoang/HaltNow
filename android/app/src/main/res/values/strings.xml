@@ -480,7 +480,7 @@
 
     <!-- Nudges of a profile. Your reason: words of the user, shown on the block screen. Open instead: apps offered there -->
     <string name="nudges">Nudges</string>
-    <string name="nudges_empty">Add your reason, or apps to open instead</string>
+    <string name="nudges_empty">Add your reason, apps to open instead, or a check in</string>
     <string name="your_reason">Your reason</string>
     <string name="your_reason_add">Add your reason</string>
     <string name="your_reason_desc">Shown when this profile blocks something</string>
@@ -490,6 +490,22 @@
     <string name="open_instead_blocked">Blocked by this profile</string>
     <string name="open_instead_footer">When this profile blocks something, you can open one of these apps instead. Choose up to 3. An app that is blocked isn\'t offered.</string>
     <string name="summary_open_instead">Offers %1$s</string>
+    <!-- Check in: asks whether to go on after using an app for a while. %1$s: a time, like "10 m" -->
+    <string name="check_in">Check in</string>
+    <string name="check_in_add">Add a check in</string>
+    <string name="check_in_after">After %1$s</string>
+    <string name="check_in_desc">Asks if you still want to be there</string>
+    <string name="check_in_sheet">How long can you use an app before HaltNow asks if you still want to be there?</string>
+    <string name="check_in_footer">When you\'ve been in an app for a while, HaltNow asks if you still want to be there. It works in the apps of this profile that have a daily limit or Pause before opening, but not Time per use.</string>
+    <string name="summary_check_in">Checks in after %1$s</string>
+    <string name="check_in_question">Still want to be here?</string>
+    <plurals name="check_in_used">
+        <item quantity="one">%1$d minute on %2$s</item>
+        <item quantity="other">%1$d minutes on %2$s</item>
+    </plurals>
+    <string name="check_in_done">I\'m done</string>
+    <string name="check_in_keep_going">Keep going</string>
+    <string name="check_in_hold">Hold to keep going</string>
 
     <!-- Parts of apps the user chooses by themselves, in App sections -->
     <string name="beta">BETA</string>

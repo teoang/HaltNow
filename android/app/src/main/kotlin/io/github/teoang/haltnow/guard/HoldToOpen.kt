@@ -3,7 +3,10 @@ package io.github.teoang.haltnow.guard
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -15,11 +18,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +34,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import io.github.teoang.haltnow.ui.components.LocalHaptics
 import kotlinx.coroutines.delay
 
-/** How long the button of Emergency mode must be held. */
+/** How long a [HoldButton] must be held. */
 internal const val HOLD_MS = 5_000L
 /** Let go, it fills again this much faster than it emptied. */
 private const val BACK_SPEED = 12
@@ -121,6 +128,41 @@ internal fun Modifier.holdable(state: HoldState): Modifier = this
       }
     }
   }
+
+/**
+ * A pill that is held, not tapped. Held, it empties of its [color] until it looks as it does when
+ * not [enabled]: all in the [empty] one.
+ */
+@Composable
+internal fun HoldButton(
+  hold: HoldState,
+  color: Color,
+  contentColor: Color,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  empty: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+  content: @Composable () -> Unit,
+) {
+  Surface(
+    shape = ButtonDefaults.shape,
+    color = empty,
+    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = modifier
+      .then(if (enabled) Modifier.holdable(hold) else Modifier.semantics(mergeDescendants = true) { role = Role.Button; disabled() }),
+  ) {
+    Box(contentAlignment = Alignment.Center, propagateMinConstraints = true) {
+      content()
+      if (enabled) {
+        // The same words in both colors, each on its own part of the button.
+        Surface(
+          color = color,
+          contentColor = contentColor,
+          modifier = Modifier.matchParentSize().empties(hold).clearAndSetSemantics {},
+        ) { content() }
+      }
+    }
+  }
+}
 
 /** What is left of the full button while it is held: it empties toward its start. */
 internal fun Modifier.empties(state: HoldState): Modifier = drawWithContent {

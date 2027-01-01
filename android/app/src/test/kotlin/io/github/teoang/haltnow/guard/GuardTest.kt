@@ -53,6 +53,7 @@ import org.robolectric.shadows.ShadowAccessibilityRecord
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowUsageStatsManager
+import android.media.AudioManager
 
 /** [Guard] from outside: windows and events go in, covers and Home or Back come out. */
 @RunWith(RobolectricTestRunner::class)
@@ -624,6 +625,58 @@ class GuardTest {
     assertTrue("the break ends on time, with nothing happening", app.repository.usage.value.sessions.isEmpty())
     show(ALLOWED)
     assertEquals(ALLOWED, guard.shownWait)
+  }
+
+  // ---- While in use ----
+
+  private fun checksIn() = rules(ALLOWED to AppRule.limited(60, null)) { it.copy(checkInMinutes = 5) }
+
+  @Test fun `after a while in an app it asks, and done goes Home`() {
+    checksIn()
+    show(ALLOWED)
+    idle(4 * 60_000)
+    assertFalse(guard.isCovered)
+    idle(61_000)
+    assertEquals(ALLOWED, guard.shownCheckIn)
+    guard.closeBanner()
+    assertEquals("only an answer closes it", ALLOWED, guard.shownCheckIn)
+    guard.chooseDone()
+    assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_HOME), actions)
+    screen(HOME)
+    idle(1_500)
+    assertFalse(guard.isCovered)
+  }
+
+  @Test fun `keep going gives the app back, and the screen off takes the question away`() {
+    checksIn()
+    show(ALLOWED)
+    idle(5 * 60_000 + 1_000)
+    guard.chooseKeepGoing()
+    assertFalse(guard.isCovered)
+    idle(19 * 60_000)
+    assertFalse(guard.isCovered)
+    idle(2 * 60_000)
+    assertEquals(ALLOWED, guard.shownCheckIn)
+    assertEquals(emptyList<Int>(), actions)
+    screenOff()
+    assertFalse(guard.isCovered)
+  }
+
+  @Test fun `it waits for a call to end, and closes only a small window`() {
+    checksIn()
+    val audio = app.getSystemService(AudioManager::class.java)
+    audio.mode = AudioManager.MODE_IN_COMMUNICATION
+    var closed = false
+    screen(Win(HOME), Win(ALLOWED, focused = false, pip = true, onDismiss = { closed = true }))
+    windowsChanged()
+    idle(6 * 60_000)
+    assertFalse(guard.isCovered)
+    audio.mode = AudioManager.MODE_NORMAL
+    idle(11_000)
+    assertEquals(ALLOWED, guard.shownCheckIn)
+    guard.chooseDone()
+    assertTrue(closed)
+    assertEquals(emptyList<Int>(), actions)
   }
 
   /** One minute chosen and used up, with a break of a minute after it. */

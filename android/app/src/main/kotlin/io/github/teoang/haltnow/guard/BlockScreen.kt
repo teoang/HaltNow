@@ -72,8 +72,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -370,7 +368,7 @@ private fun Actions(insets: WindowInsetsSides, content: @Composable ColumnScope.
  * While [held] it waits, and then starts over.
  */
 @Composable
-private fun autoConfirm(key: Any, seconds: Int, onClose: () -> Unit, held: Boolean = false): IntState {
+internal fun autoConfirm(key: Any, seconds: Int, onClose: () -> Unit, held: Boolean = false): IntState {
   val remaining = remember(key, seconds) { mutableIntStateOf(seconds) }
   val close by rememberUpdatedState(onClose)
   LaunchedEffect(key, seconds, held) {
@@ -387,7 +385,7 @@ private fun autoConfirm(key: Any, seconds: Int, onClose: () -> Unit, held: Boole
 
 /** Closes the banner, showing the seconds left of [autoConfirm]. */
 @Composable
-private fun AutoConfirmButton(text: String, remaining: IntState, onClose: () -> Unit) {
+internal fun AutoConfirmButton(text: String, remaining: IntState, onClose: () -> Unit) {
   val left = remaining.intValue
   BigButton(
     if (left > 0) stringResource(R.string.banner_countdown, text, left) else text,
@@ -564,30 +562,14 @@ private fun UnblockButton(onClick: () -> Unit, modifier: Modifier) {
   }
 }
 
-/** It opens everything: held, not tapped. Held, it empties until it looks as it does while it waits for the next time. */
+/** It opens everything: held, not tapped. Empty, it looks as it does while it waits for the next time. */
 @Composable
 private fun EmergencyButton(em: EmergencyBannerAction, hold: HoldState, modifier: Modifier) {
   val coolingDown = em.cooldownLeftMs > 0L
   val halt = LocalHaltColors.current
   val label = stringResource(if (hold.showsHint() && !coolingDown) R.string.hold_to_open else R.string.banner_emergency)
-  Surface(
-    shape = ButtonDefaults.shape,
-    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    modifier = modifier.heightIn(min = 54.dp)
-      .then(if (coolingDown) Modifier.semantics(mergeDescendants = true) { role = Role.Button; disabled() } else Modifier.holdable(hold)),
-  ) {
-    Box(contentAlignment = Alignment.Center, propagateMinConstraints = true) {
-      EmergencyLabel(label, if (coolingDown) em.cooldownLeftMs else null)
-      if (!coolingDown) {
-        // The same words in both colors, each on its own part of the button.
-        Surface(
-          color = halt.outside,
-          contentColor = halt.onOutside,
-          modifier = Modifier.matchParentSize().empties(hold).clearAndSetSemantics {},
-        ) { EmergencyLabel(label, null) }
-      }
-    }
+  HoldButton(hold, halt.outside, halt.onOutside, modifier.heightIn(min = 54.dp), enabled = !coolingDown) {
+    EmergencyLabel(label, if (coolingDown) em.cooldownLeftMs else null)
   }
 }
 

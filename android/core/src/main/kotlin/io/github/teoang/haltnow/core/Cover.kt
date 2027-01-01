@@ -7,6 +7,9 @@ sealed interface Cover {
   /** The screen before an app is opened (`Pause before opening`, `Ask how long`), up since [since]. */
   data class Waiting(val id: Int, val pkg: String, val splitScreen: Boolean, val since: Long) : Cover
 
+  /** `Check in`: whether the user still wants to be in [pkg]. */
+  data class CheckIn(val id: Int, val pkg: String) : Cover
+
   /** Given up: the same screen says goodbye while [pkg] is sent away. */
   data class Goodbye(val id: Int, val pkg: String) : Cover
 }
@@ -56,14 +59,15 @@ sealed interface CoverEffect {
   /** [fresh]: nothing covered the screen before. */
   data class ShowBanner(val banner: Banner, val fresh: Boolean) : CoverEffect
   data class ShowWaiting(val waiting: Cover.Waiting, val opening: Opening) : CoverEffect
+  data class ShowCheckIn(val checkIn: Cover.CheckIn) : CoverEffect
   data object Uncover : CoverEffect
   /** The wait for [pkg] is over, and [opened] tells if the app was then used. */
   data class EndWait(val pkg: String, val opened: Boolean) : CoverEffect
   /** Leave [pkg], after its banner is up. */
   data class GoAway(val pkg: String, val leave: Leave) : CoverEffect
   data class AlreadyAsked(val leave: Leave, val agoMs: Long) : CoverEffect
-  /** Home, and [Covers.goodbyeOver] after [ms]. */
-  data class SayGoodbye(val id: Int, val ms: Long) : CoverEffect
+  /** Home, and [Covers.goodbyeOver] after [ms]. In a [smallWindow] only that is closed: what is behind stays. */
+  data class SayGoodbye(val id: Int, val ms: Long, val smallWindow: String? = null) : CoverEffect
   data object Unpin : CoverEffect
   /** [Covers.pinWatched] after [ms]. */
   data class WatchPin(val ms: Long) : CoverEffect
@@ -99,6 +103,9 @@ data class Covers(
   /** The app behind the screen before opening, its goodbye included. */
   val waitingFor: String? get() = (cover as? Cover.Waiting)?.pkg ?: (cover as? Cover.Goodbye)?.pkg
   val isWaiting get() = waitingFor != null
+
+  /** Something is asked about the app behind: only an answer uncovers it. */
+  val isAsking get() = isWaiting || cover is Cover.CheckIn
 
   private fun stay() = CoverStep(this)
 
@@ -148,7 +155,7 @@ data class Covers(
    * the one of a pinned app as long as the app is right behind it.
    */
   fun close(at: Long, protectedOpen: Boolean, isPinned: () -> Boolean): CoverStep {
-    if (isWaiting || isHeld(protectedOpen, isPinned)) return stay()
+    if (isAsking || isHeld(protectedOpen, isPinned)) return stay()
     return CoverStep(
       copy(cover = Cover.None, reopen = null, closedAt = at),
       // If something blocked is still in front (Home didn't work), it is blocked again.
@@ -250,6 +257,7 @@ data class Covers(
    * again next time. The event that names an app comes before its window, so it gets some time.
    */
   fun onApps(visible: Set<String>, top: String?, at: Long): CoverStep {
+    (cover as? Cover.CheckIn)?.let { return if (top == null || it.pkg in visible) stay() else uncover() }
     val w = cover as? Cover.Waiting ?: return stay()
     if (top == null || if (w.splitScreen) w.pkg in visible else top == w.pkg) return stay()
     val age = at - w.since
@@ -264,9 +272,34 @@ data class Covers(
 
   /** The seconds don't go by with the screen off, and an app left on it is opened again. */
   fun screenOff(at: Long): CoverStep {
-    val ended = if (isWaiting) endWait(opened = false) else stay()
+    val ended = if (isWaiting) endWait(opened = false) else if (cover is Cover.CheckIn) uncover() else stay()
     return CoverStep(ended.state.copy(passed = passed.mapValues { it.value ?: at }), ended.effects)
   }
+
+  // ---- While in use ----
+
+  /** [pkg] has been used for a while: asks whether to go on. Anything else that covers the screen comes first. */
+  fun checkIn(pkg: String): CoverStep {
+    if (cover != Cover.None) return stay()
+    val next = Cover.CheckIn(waits, pkg)
+    return CoverStep(copy(cover = next, waits = waits + 1), listOf(CoverEffect.ShowCheckIn(next)))
+  }
+
+  /** The user goes on. */
+  fun keepGoing(id: Int): CoverStep = if ((cover as? Cover.CheckIn)?.id == id) uncover() else stay()
+
+  /** The user is done. [inSmallWindow]: the app is only in picture in picture. */
+  fun doneWith(id: Int, inSmallWindow: Boolean): CoverStep {
+    val pkg = (cover as? Cover.CheckIn)?.takeIf { it.id == id }?.pkg ?: return stay()
+    // Opened again right away, it is a new use: its pause too.
+    val next = copy(cover = Cover.Goodbye(id, pkg), passed = passed - pkg)
+    return CoverStep(next, listOf(CoverEffect.SayGoodbye(id, GOODBYE_MS, pkg.takeIf { inSmallWindow })))
+  }
+
+  private fun uncover() = CoverStep(
+    copy(cover = Cover.None),
+    listOf(CoverEffect.Uncover, CoverEffect.CountUsage, CoverEffect.FollowSections, CoverEffect.LookAgain(LOOK_AGAIN_MS)),
+  )
 
   /** The app of the wait [id]. Null once it is over, its goodbye included: a late tap changes nothing. */
   private fun pkgOf(id: Int): String? = (cover as? Cover.Waiting)?.takeIf { it.id == id }?.pkg

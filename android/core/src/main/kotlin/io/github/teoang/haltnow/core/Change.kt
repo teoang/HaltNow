@@ -34,6 +34,7 @@ object FieldKeys {
   fun emoji(id: String) = "p/$id/emoji"
   fun openInstead(id: String) = "p/$id/open_instead"
   fun reason(id: String) = "p/$id/reason"
+  fun checkIn(id: String) = "p/$id/check_in"
   /** Starts the field of every place of the profile, and of their mode. */
   fun place(id: String) = "p/$id/place"
   fun place(id: String, identity: String) = "${place(id)}/$identity"

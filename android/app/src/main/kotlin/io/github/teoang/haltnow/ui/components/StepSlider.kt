@@ -25,6 +25,20 @@ import io.github.teoang.haltnow.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+
+/** The value a [StepSlider] changes. */
+@Composable
+fun BigValue(text: String) = Text(
+  text,
+  style = MaterialTheme.typography.displayMedium,
+  color = MaterialTheme.colorScheme.primary,
+  textAlign = TextAlign.Center,
+  modifier = Modifier.fillMaxWidth(),
+)
 
 /**
  * A slider over whole numbers in steps of [step], with − and + to move one step at a time;

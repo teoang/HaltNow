@@ -54,6 +54,7 @@ object ProfileDiff {
       if (old.emoji != new.emoji) add(SetEmoji(id, new.emoji))
       if (old.openInstead != new.openInstead) add(SetOpenInstead(id, new.openInstead))
       if (old.reason != new.reason) add(SetReason(id, new.reason))
+      if (old.checkInMinutes != new.checkInMinutes) add(SetCheckIn(id, new.checkInMinutes))
       // The apps let through come before a block on all the others, or they would be blocked too
       // until their own rule stops waiting.
       val blocksOthers = old.otherApps != new.otherApps && new.otherApps == AppAccess.BLOCKED
@@ -267,6 +268,7 @@ data class Backup(
         p.days.all { it in 1..7 } &&
           p.openInstead.size <= MAX_OPEN_INSTEAD &&
           (p.reason?.length ?: 0) <= MAX_REASON &&
+          (p.checkInMinutes ?: MIN_CHECK_IN_MINUTES) in MIN_CHECK_IN_MINUTES..MAX_CHECK_IN_MINUTES &&
           p.windows.isNotEmpty() &&
           p.windows.all { it.startMinute in 0 until MINUTES_PER_DAY && it.endMinute in 0 until MINUTES_PER_DAY } &&
           (p.screenTimeMinutes == null || p.screenTimeMinutes >= 0) &&

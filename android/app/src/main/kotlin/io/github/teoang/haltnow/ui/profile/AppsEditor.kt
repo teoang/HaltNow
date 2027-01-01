@@ -95,6 +95,7 @@ import io.github.teoang.haltnow.ui.components.ProgressLine
 import io.github.teoang.haltnow.ui.components.SectionHeader
 import io.github.teoang.haltnow.ui.components.Segments
 import io.github.teoang.haltnow.ui.components.StepButton
+import io.github.teoang.haltnow.ui.components.SubOptions
 import io.github.teoang.haltnow.ui.components.SwitchSettingRow
 import io.github.teoang.haltnow.ui.components.segmentTick
 import io.github.teoang.haltnow.ui.components.stepTick
@@ -957,7 +958,6 @@ private fun LimitOptions(
     status = { if (!ruleLocked && pauseField != null) status(pauseField) },
   ) { seconds, set ->
     AmountRow(R.string.limit_pause_wait, stringResource(R.string.limit_seconds, seconds), seconds, step = 1, max = MAX_PAUSE_SECONDS, set, min = MIN_PAUSE_SECONDS, enabled = !pauseLocked)
-    OptionDivider()
     optionRow(LimitOption.LONGER_PAUSE, longerPauseText(seconds), blocked = pauseLocked)
   }
 
@@ -1004,7 +1004,6 @@ private fun LimitOptions(
         { onChange(rule.copy(fixedStayMinutes = it)) }, enabled = !stayLocked,
       )
     } else StayTimes(if (stayLocked) inForce.stayMinutes else rule.stayMinutes, enabled = !stayLocked) { onChange(rule.copy(stayMinutes = it)) }
-    OptionDivider()
     BreakDuration(minutes, enabled = !breakLocked, onChange = set)
   }
 
@@ -1158,10 +1157,7 @@ private fun LimitOption(
       onCheckedChange = { onChange(if (it) default else null) },
       enabled = enabled,
     )
-    if (value != null) {
-      OptionDivider()
-      amount(value, onChange)
-    }
+    if (value != null) SubOptions { amount(value, onChange) }
     GroupStatus { status() }
   }
 }

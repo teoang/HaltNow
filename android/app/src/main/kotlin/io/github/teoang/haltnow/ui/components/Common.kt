@@ -2,6 +2,7 @@ package io.github.teoang.haltnow.ui.components
 
 import android.util.LruCache
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -10,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -375,6 +377,16 @@ fun GroupStatus(content: @Composable () -> Unit) {
       placed.forEach { it.place(14.dp.roundToPx(), y); y += it.height }
     }
   }
+}
+
+/** The options that depend on the row above them: on its card, further in, with no line between. */
+@Composable
+fun SubOptions(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(start = 24.dp), content = content)
+
+/** [SubOptions] of the row above in a [Group], there only while [visible]. */
+@Composable
+fun GroupSubOptions(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+  AnimatedVisibility(visible, Modifier.layoutId(SameCard)) { SubOptions(content) }
 }
 
 /**
